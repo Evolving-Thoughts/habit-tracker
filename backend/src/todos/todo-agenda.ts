@@ -136,19 +136,17 @@ export async function backlogTodos(
   userId: string,
 ): Promise<TodoEntity[]> {
   const repository = manager.getRepository(TodoEntity);
-  const [candidates, live] = await Promise.all([
-    repository.find({
-      where: { userId, completed: false, scheduledDate: IsNull() },
-      order: {
-        backlogPosition: { direction: 'ASC', nulls: 'LAST' },
-        createdAt: 'ASC',
-        id: 'ASC',
-      },
-    }),
-    repository.find({
-      select: { id: true, parentId: true, completed: true },
-      where: { userId },
-    }),
-  ]);
+  const candidates = await repository.find({
+    where: { userId, completed: false, scheduledDate: IsNull() },
+    order: {
+      backlogPosition: { direction: 'ASC', nulls: 'LAST' },
+      createdAt: 'ASC',
+      id: 'ASC',
+    },
+  });
+  const live = await repository.find({
+    select: { id: true, parentId: true, completed: true },
+    where: { userId },
+  });
   return workableBacklog(candidates, live);
 }

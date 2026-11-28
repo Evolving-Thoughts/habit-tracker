@@ -102,34 +102,27 @@ export class DayPlannerService {
   ): Promise<DayPlannerResponseDto> {
     const today = dayOf(now);
 
-    const [todos, occurrences, context] = await Promise.all([
-      this.findTodosForToday(manager, userId, today),
-      this.scheduling.todayRuns(manager, userId, now),
-      loadAgendaContext(manager, userId, today),
-    ]);
+    // One transaction, one connection: the reads go in order, not in parallel.
+    const todos = await this.findTodosForToday(manager, userId, today);
+    const occurrences = await this.scheduling.todayRuns(manager, userId, now);
+    const context = await loadAgendaContext(manager, userId, today);
     const { ancestry } = context;
     // Runs are as of now: the challenge counts today's as stored.
     const monthChallenge = await runningChallengeResponse(manager, userId, now);
 
     // The week's stretches: today's work and the week's quest hours.
     const { startDate, endDate } = weekRange(today);
-    const [parents, habitGoalsByHabit, logs, questTarget, streaks] =
-      await Promise.all([
-        this.parentsOf(manager, userId, todos),
-        this.habitGoalsFor(
-          manager,
-          userId,
-          occurrences.map((occurrence) => occurrence.habitId),
-          today,
-        ),
-        logsOfDays(manager, userId, startDate, endDate),
-        weeklyQuestTarget(manager, userId, startDate),
-        loadStreaks(
-          manager,
-          occurrences.map((occurrence) => occurrence.habitId),
-          now,
-        ),
-      ]);
+    const habitIds = occurrences.map((occurrence) => occurrence.habitId);
+    const parents = await this.parentsOf(manager, userId, todos);
+    const habitGoalsByHabit = await this.habitGoalsFor(
+      manager,
+      userId,
+      habitIds,
+      today,
+    );
+    const logs = await logsOfDays(manager, userId, startDate, endDate);
+    const questTarget = await weeklyQuestTarget(manager, userId, startDate);
+    const streaks = await loadStreaks(manager, habitIds, now);
     const workedOn = (key: 'todoId' | 'occurrenceId', id: number): number =>
       workedMinutes(
         logs.filter((log) => log[key] === id),
@@ -369,25 +362,23 @@ export class DayPlannerService {
           forecastHabitIds.length
       )
         throw new NotFoundException('An item to sort was not found');
-      const [todos, occurrences, events] = await Promise.all([
-        todoIds.length
-          ? manager
-              .getRepository(TodoEntity)
-              .countBy({ userId, id: In(todoIds) })
-          : 0,
-        occurrenceIds.length
-          ? ownedOccurrences(manager, userId)
-              .andWhere('"occurrence"."id" IN (:...occurrenceIds)', {
-                occurrenceIds,
-              })
-              .getCount()
-          : 0,
-        eventIds.length
-          ? manager
-              .getRepository(ExternalEventEntity)
-              .countBy({ userId, id: In(eventIds) })
-          : 0,
-      ]);
+      const todos = todoIds.length
+        ? await manager
+            .getRepository(TodoEntity)
+            .countBy({ userId, id: In(todoIds) })
+        : 0;
+      const occurrences = occurrenceIds.length
+        ? await ownedOccurrences(manager, userId)
+            .andWhere('"occurrence"."id" IN (:...occurrenceIds)', {
+              occurrenceIds,
+            })
+            .getCount()
+        : 0;
+      const events = eventIds.length
+        ? await manager
+            .getRepository(ExternalEventEntity)
+            .countBy({ userId, id: In(eventIds) })
+        : 0;
       if (
         todos !== todoIds.length ||
         occurrences !== occurrenceIds.length ||
@@ -487,13 +478,11 @@ export class DayPlannerService {
     today: string,
   ): Promise<TodoEntity[]> {
     const day = { firstDay: today, lastDay: today };
-    const [open, completed] = await Promise.all([
-      openScheduledTodos(manager, userId, {
-        ...day,
-        includeOverdue: true,
-      }),
-      completedTodos(manager, userId, day),
-    ]);
+    const open = await openScheduledTodos(manager, userId, {
+      ...day,
+      includeOverdue: true,
+    });
+    const completed = await completedTodos(manager, userId, day);
     return [...open, ...completed];
   }
 

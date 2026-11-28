@@ -706,16 +706,18 @@ export class HabitSchedulingService {
 
     if (!habits.length) return [];
     const habitId = In(habits.map((habit) => habit.id));
-    const [occurrences, versions] = await Promise.all([
-      manager.getRepository(HabitOccurrenceEntity).find({
+    const occurrences = await manager
+      .getRepository(HabitOccurrenceEntity)
+      .find({
         where: { habitId },
         order: { scheduledDate: 'ASC', id: 'ASC' },
-      }),
-      manager.getRepository(HabitScheduleVersionEntity).find({
+      });
+    const versions = await manager
+      .getRepository(HabitScheduleVersionEntity)
+      .find({
         where: { habitId },
         order: { effectiveAt: 'ASC', id: 'ASC' },
-      }),
-    ]);
+      });
     const ofHabit = <Row extends { habitId: number }>(rows: Row[]) => {
       const groups = new Map<number, Row[]>();
       for (const row of rows) {

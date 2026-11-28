@@ -47,33 +47,33 @@ async function loadRuns(
   habitId: number,
   window: ChallengeWindow,
 ): Promise<{ versions: HabitScheduleVersionEntity[]; runs: ChallengeRun[] }> {
-  const [versions, runs] = await Promise.all([
-    manager.getRepository(HabitScheduleVersionEntity).find({
+  const versions = await manager
+    .getRepository(HabitScheduleVersionEntity)
+    .find({
       where: { habitId },
       order: { effectiveAt: 'ASC', id: 'ASC' },
-    }),
-    manager
-      .getRepository(HabitOccurrenceEntity)
-      .createQueryBuilder('occurrence')
-      .select([
-        'occurrence.id',
-        'occurrence.scheduleVersionId',
-        'occurrence.scheduledDate',
-        'occurrence.movedToDate',
-        'occurrence.status',
-        'occurrence.resolvedDate',
-      ])
-      .where('"occurrence"."habitId" = :habitId', { habitId })
-      .andWhere(
-        new Brackets((query) =>
-          query
-            .where('"occurrence"."scheduledDate" BETWEEN :first AND :last')
-            .orWhere('"occurrence"."resolvedDate" BETWEEN :first AND :last'),
-        ),
-        window,
-      )
-      .getMany(),
-  ]);
+    });
+  const runs = await manager
+    .getRepository(HabitOccurrenceEntity)
+    .createQueryBuilder('occurrence')
+    .select([
+      'occurrence.id',
+      'occurrence.scheduleVersionId',
+      'occurrence.scheduledDate',
+      'occurrence.movedToDate',
+      'occurrence.status',
+      'occurrence.resolvedDate',
+    ])
+    .where('"occurrence"."habitId" = :habitId', { habitId })
+    .andWhere(
+      new Brackets((query) =>
+        query
+          .where('"occurrence"."scheduledDate" BETWEEN :first AND :last')
+          .orWhere('"occurrence"."resolvedDate" BETWEEN :first AND :last'),
+      ),
+      window,
+    )
+    .getMany();
   return { versions, runs };
 }
 

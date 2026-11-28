@@ -156,11 +156,10 @@ export class TodosService {
     return this.unitOfWork.read(async (manager) => {
       const todos = await this.findAll(userId, manager);
       const progress = this.tree(todos).progress();
-      const [goals, ancestry, inProgress] = await Promise.all([
-        habitGoals(manager, todos),
-        this.ancestry(userId, manager),
-        inProgressTodoIds(manager, userId, todos),
-      ]);
+      // One transaction, one connection: the reads go in order, not in parallel.
+      const goals = await habitGoals(manager, todos);
+      const ancestry = await this.ancestry(userId, manager);
+      const inProgress = await inProgressTodoIds(manager, userId, todos);
       return todos.map((todo) => ({
         ...TodoMapper.toResponseDto(todo, ancestry),
         progress: progress.get(todo.id)!,

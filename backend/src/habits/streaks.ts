@@ -235,22 +235,22 @@ export async function loadStreaks(
   const ids = [...new Set(habitIds)];
   const result = new Map<number, Streak>();
   if (!ids.length) return result;
-  const [versions, occurrences] = await Promise.all([
-    manager.getRepository(HabitScheduleVersionEntity).find({
+  const versions = await manager
+    .getRepository(HabitScheduleVersionEntity)
+    .find({
       where: { habitId: In(ids) },
-    }),
-    manager.getRepository(HabitOccurrenceEntity).find({
-      select: {
-        id: true,
-        habitId: true,
-        scheduleVersionId: true,
-        scheduledDate: true,
-        status: true,
-        resolvedDate: true,
-      },
-      where: { habitId: In(ids) },
-    }),
-  ]);
+    });
+  const occurrences = await manager.getRepository(HabitOccurrenceEntity).find({
+    select: {
+      id: true,
+      habitId: true,
+      scheduleVersionId: true,
+      scheduledDate: true,
+      status: true,
+      resolvedDate: true,
+    },
+    where: { habitId: In(ids) },
+  });
   for (const id of ids)
     result.set(
       id,

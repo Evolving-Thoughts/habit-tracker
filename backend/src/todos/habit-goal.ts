@@ -95,18 +95,16 @@ export async function habitGoals(
   const result = new Map<number, HabitGoalProgress>();
   if (!goals.length) return result;
   const habitIds = goals.map((todo) => todo.goalHabitId!);
-  const [habits, completions] = await Promise.all([
-    manager
-      .getRepository(HabitEntity)
-      .find({ where: { id: In(habitIds) }, withDeleted: true }),
-    manager.getRepository(HabitOccurrenceEntity).find({
-      select: { habitId: true, resolvedDate: true },
-      where: {
-        habitId: In(habitIds),
-        status: HabitOccurrenceStatus.COMPLETED,
-      },
-    }),
-  ]);
+  const habits = await manager
+    .getRepository(HabitEntity)
+    .find({ where: { id: In(habitIds) }, withDeleted: true });
+  const completions = await manager.getRepository(HabitOccurrenceEntity).find({
+    select: { habitId: true, resolvedDate: true },
+    where: {
+      habitId: In(habitIds),
+      status: HabitOccurrenceStatus.COMPLETED,
+    },
+  });
   for (const todo of goals) {
     const completed = countedRuns(todo, completions);
     result.set(todo.id, {

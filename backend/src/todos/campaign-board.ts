@@ -131,25 +131,23 @@ export async function inProgressTodoIds(
   const open = todos.filter((todo) => !todo.completed);
   if (!open.length) return new Set();
   const ids = open.map((todo) => todo.id);
-  const [timers, logs] = await Promise.all([
-    manager
-      .getRepository(TimerEntity)
-      .createQueryBuilder('timer')
-      .select('"timer"."todoId"', 'todoId')
-      .where('"timer"."userId" = :userId', { userId })
-      .andWhere(`"timer"."state" IN ('running', 'paused')`)
-      .andWhere('"timer"."todoId" = ANY(:ids)', { ids })
-      .getRawMany<{ todoId: number }>(),
-    manager
-      .getRepository(WorkLogEntity)
-      .createQueryBuilder('log')
-      .select('"log"."todoId"', 'todoId')
-      .addSelect('MAX("log"."endedAt")', 'endedAt')
-      .where('"log"."userId" = :userId', { userId })
-      .andWhere('"log"."todoId" = ANY(:ids)', { ids })
-      .groupBy('"log"."todoId"')
-      .getRawMany<{ todoId: number; endedAt: Date }>(),
-  ]);
+  const timers = await manager
+    .getRepository(TimerEntity)
+    .createQueryBuilder('timer')
+    .select('"timer"."todoId"', 'todoId')
+    .where('"timer"."userId" = :userId', { userId })
+    .andWhere(`"timer"."state" IN ('running', 'paused')`)
+    .andWhere('"timer"."todoId" = ANY(:ids)', { ids })
+    .getRawMany<{ todoId: number }>();
+  const logs = await manager
+    .getRepository(WorkLogEntity)
+    .createQueryBuilder('log')
+    .select('"log"."todoId"', 'todoId')
+    .addSelect('MAX("log"."endedAt")', 'endedAt')
+    .where('"log"."userId" = :userId', { userId })
+    .andWhere('"log"."todoId" = ANY(:ids)', { ids })
+    .groupBy('"log"."todoId"')
+    .getRawMany<{ todoId: number; endedAt: Date }>();
   const timed = new Set(timers.map((timer) => timer.todoId));
   const lastWork = new Map(logs.map((log) => [log.todoId, log.endedAt]));
   return new Set(
