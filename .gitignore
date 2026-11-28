@@ -65,3 +65,7 @@ Desktop.ini
 # Focus sounds (ElevenLabs output must not be published)
 /sounds-raw/
 /sounds/
+
+# Impeccable lokal halten (eingebunden ueber claude-config/scripts/add-impeccable.ps1)
+.claude/skills/impeccable/
+.claude/agents/impeccable-*.md
