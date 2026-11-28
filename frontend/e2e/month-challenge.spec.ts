@@ -92,7 +92,7 @@ test("Monats-Challenge: started on a Daily, its run in Heute's order, ticked the
   await expect(
     focus.getByRole("heading", { name: "Sport", exact: true }),
   ).toBeVisible();
-  await expect(focus.locator(".focus__challenge")).toHaveText(
+  await expect(focus.locator(".challenge-line")).toHaveText(
     `Monats-Challenge · Tag 1 · noch ${left}`,
   );
 
@@ -110,7 +110,7 @@ test("Monats-Challenge: started on a Daily, its run in Heute's order, ticked the
     .click();
   await showResolved(page);
   await expect(
-    page.locator(".resolved .planner-item__challenge"),
+    page.locator(".resolved .challenge-line"),
   ).toHaveText(
     left > 1
       ? `Monats-Challenge · Tag 1 · 1 von 1 geschafft · noch ${left - 1}`

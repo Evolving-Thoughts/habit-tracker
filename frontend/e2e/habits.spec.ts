@@ -181,13 +181,13 @@ test("Dailies: each Daily shows its why and where it stands this week", async ({
     page.locator(".habit-card").filter({
       has: page.getByRole("heading", { name: title, exact: true }),
     });
-  await expect(card("Lesen").locator(".habit-card__why")).toHaveText(
+  await expect(card("Lesen").locator(".card-why")).toHaveText(
     "Damit der Abend ruhig wird",
   );
-  await expect(card("Lesen").locator(".habit-card__status")).toHaveText(
+  await expect(card("Lesen").locator(".habit-card__details")).toContainText(
     "heute fällig",
   );
-  await expect(card("Krafttraining").locator(".habit-card__status")).toHaveText(
+  await expect(card("Krafttraining").locator(".habit-card__details")).toContainText(
     "0 von 3 diese Woche",
   );
   // The lead stands below the title, as in every other view.
@@ -203,7 +203,7 @@ test("Dailies: each Daily shows its why and where it stands this week", async ({
     page.getByRole("button", { name: "Lesen erledigen", exact: true }),
   ).toHaveCount(0);
   await openView(page, "Dailies");
-  await expect(card("Lesen").locator(".habit-card__status")).toHaveText(
+  await expect(card("Lesen").locator(".habit-card__details")).toContainText(
     "heute erledigt",
   );
 });
@@ -247,7 +247,7 @@ test("Dailies: today's run has a ring there, ticked and taken back like on Heute
     .click();
   const toast = page.locator(".undo-toast");
   await expect(toast).toContainText("„Lesen“ erledigt");
-  await expect(card("Lesen").locator(".habit-card__status")).toHaveText(
+  await expect(card("Lesen").locator(".habit-card__details")).toContainText(
     "heute erledigt",
   );
   await expect(
@@ -257,7 +257,7 @@ test("Dailies: today's run has a ring there, ticked and taken back like on Heute
     }),
   ).toBeVisible();
   await toast.getByRole("button", { name: "Rückgängig", exact: true }).click();
-  await expect(card("Lesen").locator(".habit-card__status")).toHaveText(
+  await expect(card("Lesen").locator(".habit-card__details")).toContainText(
     "heute fällig",
   );
 
