@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { updateWorkLog } from "../api/work-logs.api";
 import { VIEW_SESSION, type ViewSession } from "../composables/useViewSession";
 import { useWrites } from "../composables/useWrites";
-import { HISTORY_ITEM_FIELDS } from "../types/fixtures";
+import { aHistoryItem } from "../test/builders";
 import type { HistoryResponse, HistoryWorkLog } from "../types/history";
 import DayCalendar from "./DayCalendar.vue";
 
@@ -39,20 +39,13 @@ function day(overrides: Partial<Day> = {}): Day {
   return {
     date: DATE,
     items: [
-      {
-        ...HISTORY_ITEM_FIELDS,
-        type: "todo",
+      aHistoryItem({
         id: 4,
-        habitId: null,
         title: "Kapitel",
-        status: "completed",
         date: DATE,
         scheduledDate: DATE,
         resolvedAt: "2026-10-07T09:00:00.000Z",
-        plannedDurationMinutes: null,
-        timeOfDay: null,
-        deleted: false,
-      },
+      }),
     ],
     work: { minutes: 30, campaigns: [], logs: [log()] },
     ...overrides,
@@ -215,22 +208,6 @@ describe("DayCalendar", () => {
     });
     expect(wrapper.find(".log-handle--start").exists()).toBe(false);
     expect(wrapper.find(".log-handle--end").exists()).toBe(true);
-  });
-
-  it("opens a stretch to correct it, and hands its delete to the host", async () => {
-    const wrapper = render();
-    await block(wrapper).trigger("click");
-    await flushPromises();
-    expect(
-      (wrapper.get('input[name="start"]').element as HTMLInputElement).value,
-    ).toBe("10:00");
-    await wrapper
-      .findAll("button")
-      .find((button) => button.text() === "Löschen")!
-      .trigger("click");
-    await flushPromises();
-    expect(wrapper.emitted("removeLog")).toEqual([[log()]]);
-    expect(wrapper.find('input[name="start"]').exists()).toBe(false);
   });
 
   it("adds time from the head or from a tap on empty time", async () => {

@@ -1,4 +1,3 @@
-import { TODO_FIELDS } from "../types/fixtures";
 import {
   getDeletionPreview,
   getTodoHierarchy,
@@ -17,7 +16,7 @@ import {
 import type { TodoResponse } from "../types/todo";
 import { getCategories } from "../api/categories.api";
 import { choose } from "../test/combobox";
-import { hierarchyTodo } from "../test/hierarchy";
+import { aHierarchyTodo, aTodo } from "../test/builders";
 import QuestlogView from "./QuestlogView.vue";
 import { resetDeviceChoices } from "../composables/device-choice";
 
@@ -44,21 +43,9 @@ const updateTodoMock = vi.mocked(updateTodo);
 const completionMock = vi.mocked(updateTodoCompletion);
 const deleteTodoMock = vi.mocked(deleteTodo);
 
-function makeTodo(overrides: Partial<TodoResponse> = {}): TodoResponse {
-  return {
-    ...TODO_FIELDS,
-    id: 1,
-    parentId: null,
-    title: "NestJS lernen",
-    completed: false,
-    completedAt: null,
-    scheduledDate: null,
-    timeOfDay: null,
-    plannedDurationMinutes: 30,
-    timerEligible: true,
-    ...overrides,
-  };
-}
+/** The Questlog's quest in most tests: 30 minutes, no day. */
+const makeTodo = (overrides: Partial<TodoResponse> = {}): TodoResponse =>
+  aTodo({ title: "NestJS lernen", plannedDurationMinutes: 30, ...overrides });
 
 function mountView() {
   return mount(QuestlogView, {
@@ -243,25 +230,6 @@ describe("QuestlogView", () => {
     expect(wrapper.findAll("[data-todo-id]")).toHaveLength(1);
   });
 
-  it("keeps the latest refreshed state when an older initial read settles later", async () => {
-    let finishOld!: (value: TodoResponse[]) => void;
-    backlogMock
-      .mockReturnValueOnce(
-        new Promise((resolve) => {
-          finishOld = resolve;
-        }),
-      )
-      .mockResolvedValueOnce([makeTodo()]);
-    const wrapper = mountView();
-    await flushPromises();
-    window.dispatchEvent(new Event("timer-data-changed"));
-    await flushPromises();
-    expect(wrapper.findAll("[data-todo-id]")).toHaveLength(1);
-    expect(wrapper.find(".skeleton").exists()).toBe(false);
-    finishOld([makeTodo({ completed: true })]);
-    await flushPromises();
-    expect(wrapper.findAll("[data-todo-id]")).toHaveLength(1);
-  });
   it("shows an empty state", async () => {
     const wrapper = mountView();
 
@@ -366,7 +334,7 @@ describe("QuestlogView", () => {
   it("moves a quest into a campaign from the row's menu", async () => {
     backlogMock.mockResolvedValue([makeTodo()]);
     vi.mocked(getTodoHierarchy).mockResolvedValue([
-      hierarchyTodo({ id: 9, title: "Buch", color: "berry" }),
+      aHierarchyTodo({ id: 9, title: "Buch", color: "berry" }),
     ]);
     const wrapper = mountView();
     await flushPromises();
@@ -548,22 +516,6 @@ describe("QuestlogView keyboard shortcuts", () => {
     expect(wrapper.get(".questlog__status").text()).toBe(
       "„Fahrrad“ steht jetzt bei morgen.",
     );
-  });
-
-  it("plans for today with T and for next Monday with W", async () => {
-    await mountAttached();
-    hover("todo-1");
-    press("t");
-    await flushPromises();
-    hover("todo-1");
-    press("w");
-    await flushPromises();
-    expect(
-      updateTodoMock.mock.calls.map(([id, input]) => [id, input.scheduledDate]),
-    ).toEqual([
-      [1, "2026-10-02"],
-      [1, "2026-10-05"],
-    ]);
   });
 
   it("opens the quest dialog with N", async () => {

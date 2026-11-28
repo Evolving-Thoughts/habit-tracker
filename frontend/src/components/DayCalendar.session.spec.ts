@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { updateWorkLog } from "../api/work-logs.api";
 import { notifyDataChanged } from "../composables/data-sync";
 import { useViewSession } from "../composables/useViewSession";
-import { HISTORY_ITEM_FIELDS } from "../types/fixtures";
+import { aHistoryItem } from "../test/builders";
 import type { HistoryResponse } from "../types/history";
 import DayCalendar from "./DayCalendar.vue";
 
@@ -22,20 +22,13 @@ const PX_PER_MINUTE = (4 * 16) / 60;
 const day: Day = {
   date: DATE,
   items: [
-    {
-      ...HISTORY_ITEM_FIELDS,
-      type: "todo",
+    aHistoryItem({
       id: 4,
-      habitId: null,
       title: "Kapitel",
-      status: "completed",
       date: DATE,
       scheduledDate: DATE,
       resolvedAt: "2026-10-07T09:00:00.000Z",
-      plannedDurationMinutes: null,
-      timeOfDay: null,
-      deleted: false,
-    },
+    }),
   ],
   work: {
     minutes: 30,

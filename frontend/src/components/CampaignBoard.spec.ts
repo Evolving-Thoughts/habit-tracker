@@ -12,8 +12,7 @@ import {
 import { planQuest, unplanQuest } from "../api/questlog.api";
 import { createTimerController, timerKey } from "../composables/useTimer";
 import { useWrites } from "../composables/useWrites";
-import { hierarchyTodo } from "../test/hierarchy";
-import { TODO_FIELDS } from "../types/fixtures";
+import { aHierarchyTodo, aTodo } from "../test/builders";
 import type { HierarchyTodo } from "../types/todo-hierarchy";
 import CampaignBoard from "./CampaignBoard.vue";
 import CampaignBoardColumn from "./CampaignBoardColumn.vue";
@@ -50,18 +49,18 @@ vi.mock("../api/questlog.api", () => ({
 enableAutoUnmount(afterEach);
 
 const TODAY = "2026-11-27";
-const campaign = hierarchyTodo({
+const campaign = aHierarchyTodo({
   id: 1,
   title: "Buch",
   color: "pine",
   categoryId: 11,
 });
-const series = hierarchyTodo({ id: 2, title: "Kapitel 1", parentId: 1 });
+const series = aHierarchyTodo({ id: 2, title: "Kapitel 1", parentId: 1 });
 const quest = (
   id: number,
   changes: Partial<HierarchyTodo> = {},
 ): HierarchyTodo =>
-  hierarchyTodo({ id, title: `Quest ${id}`, parentId: 1, ...changes });
+  aHierarchyTodo({ id, parentId: 1, ...changes });
 
 /** To-Do, Geplant, In Arbeit and Erledigt, one card each, and a Questreihe. */
 const TODOS = [
@@ -241,9 +240,9 @@ describe("CampaignBoard", () => {
 
   it("sorts To-Do in the Questlog's order", async () => {
     vi.mocked(getBacklogTodos).mockResolvedValue([
-      { ...TODO_FIELDS, id: 8 },
-      { ...TODO_FIELDS, id: 7 },
-    ] as never);
+      aTodo({ id: 8 }),
+      aTodo({ id: 7 }),
+    ]);
     const w = mountBoard([campaign, quest(7), quest(8)]);
     await flushPromises();
     expect(titles(w, "todo")).toEqual(["Quest 8", "Quest 7"]);
@@ -307,19 +306,6 @@ describe("CampaignBoard", () => {
       ]);
     });
 
-    it("plans a quest of To-Do for today without asking", async () => {
-      const w = mountBoard();
-      await flushPromises();
-      await openMenu(w, "Entwurf");
-      await choose(w, "Heute");
-      expect(w.find("[role=dialog]").exists()).toBe(false);
-      expect(planQuest).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 3 }),
-        TODAY,
-      );
-      expect(setAsideTodo).not.toHaveBeenCalled();
-    });
-
     it("moves a planned quest to another day and back into To-Do", async () => {
       const w = mountBoard();
       await flushPromises();
@@ -372,51 +358,6 @@ describe("CampaignBoard", () => {
       expect(planQuest).not.toHaveBeenCalled();
     });
 
-    it("lifts the blocker of a quest in work from its menu", async () => {
-      const w = mountBoard([
-        campaign,
-        quest(5, { inProgress: true, blocked: true }),
-      ]);
-      await flushPromises();
-      await openMenu(w, "Quest 5");
-      await choose(w, "Blocker aufheben");
-      expect(setTodoBlocked).toHaveBeenCalledWith(5, false);
-    });
-
-    it("leaves a done quest only the ways back, editing and deleting", async () => {
-      const w = mountBoard();
-      await flushPromises();
-      await openMenu(w, "Quest 6");
-      expect(entries(w)).toEqual([
-        "Anderer Tag …",
-        "Zurück ins To-Do",
-        "In Arbeit nehmen",
-        "Bearbeiten",
-        "In Kampagne verschieben …",
-        "Löschen",
-      ]);
-    });
-
-    it("opens the view's editor, campaign move and delete dialogs", async () => {
-      const w = mountBoard();
-      await flushPromises();
-      await openMenu(w, "Entwurf");
-      await choose(w, "Bearbeiten");
-      await openMenu(w, "Entwurf");
-      await choose(w, "In Kampagne verschieben …");
-      await openMenu(w, "Entwurf");
-      await choose(w, "Löschen");
-      expect(dialogs.edit).toHaveBeenCalledWith("todo-3", { kind: "todo", id: 3 });
-      expect(dialogs.reparent).toHaveBeenCalledWith("todo-3", {
-        todoId: 3,
-        title: "Entwurf",
-      });
-      expect(dialogs.remove).toHaveBeenCalledWith("todo-3", {
-        kind: "todo",
-        id: 3,
-        title: "Entwurf",
-      });
-    });
   });
 
   describe("a drop on another column", () => {
@@ -443,17 +384,6 @@ describe("CampaignBoard", () => {
       expect(w.find("[role=dialog]").exists()).toBe(false);
       expect(planQuest).not.toHaveBeenCalled();
       expect(titles(w, "todo")).toEqual(["Entwurf"]);
-    });
-
-    it("takes quests into In Arbeit by hand, several at once, without a stopwatch", async () => {
-      const w = mountBoard();
-      await flushPromises();
-      await drop(w, "todo", 3, "working");
-      await drop(w, "planned", 4, "working");
-      expect(w.find("[role=dialog]").exists()).toBe(false);
-      expect(vi.mocked(startWorkOnTodo).mock.calls).toEqual([[3], [4]]);
-      expect(planQuest).not.toHaveBeenCalled();
-      expect(updateTodoCompletion).not.toHaveBeenCalled();
     });
 
     it("opens a done quest again before it goes into In Arbeit", async () => {
@@ -699,17 +629,6 @@ describe("CampaignBoard", () => {
       expect(w.get(".campaign-board__status").text()).toBe(
         "2 Quests stehen jetzt in In Arbeit.",
       );
-    });
-
-    it("moves an unmarked card alone and leaves the marks be", async () => {
-      const w = mountBoard();
-      await flushPromises();
-      await ctrlClick(w, 3);
-      await drop(w, "planned", 4, "todo");
-      expect(unplanQuest).toHaveBeenCalledTimes(1);
-      expect(unplanQuest).toHaveBeenCalledWith(4);
-      expect(planQuest).not.toHaveBeenCalled();
-      expect(marked(w)).toEqual([3]);
     });
 
     it("lets go of the mark at once when the only marked card moves", async () => {

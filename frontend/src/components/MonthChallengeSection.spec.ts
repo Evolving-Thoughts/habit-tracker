@@ -7,8 +7,7 @@ import {
   updateMonthChallenge,
 } from "../api/month-challenges.api";
 import MonthChallengeSection from "./MonthChallengeSection.vue";
-import { HABIT_FIELDS } from "../types/fixtures";
-import type { HabitResponse } from "../types/habit";
+import { aHabit } from "../test/builders";
 import type {
   MonthChallenge,
   MonthChallenges,
@@ -45,18 +44,6 @@ const challenge = (change: Partial<MonthChallenge> = {}): MonthChallenge => ({
   ...change,
 });
 
-const habit = (id: number, title: string, isActive = true): HabitResponse => ({
-  ...HABIT_FIELDS,
-  id,
-  title,
-  isActive,
-  plannedDurationMinutes: null,
-  timerOccurrenceId: null,
-  timerDurationMinutes: null,
-  currentSchedule: null,
-  upcomingSchedule: null,
-});
-
 function render(overview: Partial<MonthChallenges> = {}) {
   return mount(MonthChallengeSection, {
     props: {
@@ -67,7 +54,11 @@ function render(overview: Partial<MonthChallenges> = {}) {
         past: [],
         ...overview,
       },
-      habits: [habit(7, "Sport"), habit(8, "Lesen"), habit(9, "Pause", false)],
+      habits: [
+        aHabit({ id: 7, title: "Sport" }),
+        aHabit({ id: 8, title: "Lesen" }),
+        aHabit({ id: 9, title: "Pause", isActive: false }),
+      ],
       busy: false,
     },
     attachTo: document.body,

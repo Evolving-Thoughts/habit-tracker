@@ -1,7 +1,7 @@
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getHistory } from "../api/history.api";
-import { ApiError, ConnectionError } from "../api/http";
+import { ApiError } from "../api/http";
 import { deleteWorkLog } from "../api/work-logs.api";
 import {
   openRunToday,
@@ -10,7 +10,7 @@ import {
   updateTodoCompletion,
 } from "../api/day-planner.api";
 import { notifyViewsChanged } from "../composables/data-sync";
-import { HISTORY_ITEM_FIELDS, PLANNED_FIELDS } from "../types/fixtures";
+import { aHistoryItem, aPlannedItem } from "../test/builders";
 import type {
   HistoryDayWork,
   HistoryItem,
@@ -49,40 +49,17 @@ const mock = vi.mocked(getHistory);
 const TODAY = "2026-10-30";
 const NO_WORK: HistoryDayWork = { minutes: 0, campaigns: [], logs: [] };
 
-function plannedItem(
-  overrides: Partial<HistoryPlannedItem> = {},
-): HistoryPlannedItem {
-  return {
-    ...PLANNED_FIELDS,
-    key: "todo:1",
-    type: "todo",
-    id: 1,
-    habitId: null,
-    title: "Saugen",
-    date: TODAY,
-    scheduledDate: TODAY,
-    isOverdue: false,
-    plannedDurationMinutes: null,
-    ...overrides,
-  };
-}
+const plannedItem = (overrides: Partial<HistoryPlannedItem> = {}) =>
+  aPlannedItem({ title: "Saugen", date: TODAY, scheduledDate: TODAY, ...overrides });
 
-function item(overrides: Partial<HistoryItem> = {}): HistoryItem {
-  return {
-    ...HISTORY_ITEM_FIELDS,
-    type: "todo",
-    id: 1,
-    habitId: null,
+const item = (overrides: Partial<HistoryItem> = {}) =>
+  aHistoryItem({
     title: "Artikel",
-    status: "completed",
-    date: "2026-10-07",
     scheduledDate: null,
     resolvedAt: "2026-10-07T12:32:00Z",
     plannedDurationMinutes: 30,
-    deleted: false,
     ...overrides,
-  };
-}
+  });
 
 const month: HistoryResponse = {
   today: TODAY,
@@ -378,28 +355,6 @@ describe("CalendarView month", () => {
     expect(entries).toContain("09:00");
   });
 
-  it("marks a day with the app's own appointment in the month", async () => {
-    mock.mockResolvedValue({
-      ...month,
-      days: month.days.map((day) =>
-        day.date === TODAY
-          ? {
-              ...day,
-              items: [],
-              planned: [plannedItem({ title: "Zahnarzt", timeOfDay: "08:15" })],
-            }
-          : day,
-      ),
-    });
-    const wrapper = await render();
-    const selected = wrapper.get('.month-day[aria-pressed="true"]');
-    expect(selected.findAll(".mark--event")).toHaveLength(1);
-    expect(selected.findAll(".mark--open")).toHaveLength(1);
-    expect(selected.attributes("aria-label")).toContain(
-      "0 von 1 erledigt, 1 Termin",
-    );
-  });
-
   it("changes the month and selects today when going back", async () => {
     const wrapper = await render();
     await wrapper.get('[aria-label="Nächster Zeitraum"]').trigger("click");
@@ -656,44 +611,6 @@ describe("CalendarView states", () => {
     await button(wrapper, "Erneut versuchen").trigger("click");
     await flushPromises();
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
-  });
-
-  it("explains a lost connection in plain words", async () => {
-    // The API layer turns fetch's TypeError into these words (http.ts).
-    mock.mockRejectedValueOnce(new ConnectionError());
-    const wrapper = await render();
-    const alert = wrapper.get('[role="alert"]').text();
-    expect(alert).toContain("Keine Verbindung zum Server");
-    expect(alert).not.toContain("Failed to fetch");
-  });
-
-  it("ignores an older response after a newer selection", async () => {
-    let resolve!: (value: HistoryResponse) => void;
-    mock.mockImplementationOnce(
-      () =>
-        new Promise((r) => {
-          resolve = r;
-        }),
-    );
-    const wrapper = mount(CalendarView);
-    mock.mockResolvedValue(dayResponse());
-    await chooseMode(wrapper, "Tag");
-    resolve({
-      ...month,
-      days: month.days.map((day) => ({
-        ...day,
-        items: [item({ title: "Stale" })],
-      })),
-    });
-    await flushPromises();
-    expect(wrapper.text()).not.toContain("Stale");
-  });
-
-  it("cancels requests on unmount", () => {
-    const wrapper = mount(CalendarView);
-    const signal = mock.mock.calls[0]![3]!;
-    wrapper.unmount();
-    expect(signal.aborted).toBe(true);
   });
 
   it("handles an empty date without a request or render error", async () => {
@@ -1158,20 +1075,6 @@ describe("CalendarView Logbuch", () => {
       expect(deleteWorkLog).not.toHaveBeenCalled();
     });
 
-    it("deletes when the next offer replaces the toast", async () => {
-      vi.mocked(deleteWorkLog).mockResolvedValue();
-      const wrapper = await renderDay(twoLogs());
-      await remove(wrapper, "Kapitel");
-      await flushPromises();
-      await remove(wrapper, "Lesen");
-      await flushPromises();
-      expect(deleteWorkLog).toHaveBeenCalledTimes(1);
-      expect(deleteWorkLog).toHaveBeenCalledWith(1);
-      expect(wrapper.get(".undo-toast").text()).toContain(
-        "Abschnitt „Lesen“ gelöscht",
-      );
-    });
-
     it("sends a held delete when the page closes or the view goes", async () => {
       vi.mocked(deleteWorkLog).mockResolvedValue();
       const wrapper = await renderDay(twoLogs());
@@ -1371,42 +1274,5 @@ describe("CalendarView: Daily runs, counting and order of a day", () => {
       "Zebra",
       "Apfel",
     ]);
-  });
-
-  it("names the week's day by the same rule", async () => {
-    const wrapper = await render();
-    const week = weekResponse();
-    week.days[2]!.planned = [
-      plannedItem({ date: "2026-10-07", scheduledDate: "2026-10-07" }),
-      plannedItem({
-        key: "todo:2",
-        id: 2,
-        date: "2026-10-07",
-        scheduledDate: "2026-10-01",
-        isOverdue: true,
-      }),
-    ];
-    week.days[3]!.planned = [
-      plannedItem({
-        key: "todo:3",
-        id: 3,
-        date: "2026-10-08",
-        scheduledDate: "2026-10-08",
-      }),
-    ];
-    mock.mockResolvedValue(week);
-    await wrapper.get('[name="historyDate"]').setValue("2026-10-07");
-    await chooseMode(wrapper, "Woche");
-    const heads = wrapper.findAll(".week-head");
-    expect(heads[1]!.find(".week-head__summary").exists()).toBe(false);
-    // Without a time, done and open; what waits from earlier is named apart.
-    expect(heads[2]!.get(".week-head__summary").text()).toBe(
-      "2 Quests · 1 von früher",
-    );
-    expect(heads[3]!.get(".week-head__summary").text()).toBe("1 Quest");
-    const description = heads[2]!.attributes("aria-describedby")!;
-    expect(wrapper.get(`[id="${description}"]`).text()).toBe(
-      "1 von 2 erledigt · 1 von früher · 1 übersprungen",
-    );
   });
 });

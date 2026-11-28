@@ -1,50 +1,12 @@
-import { PLANNER_HABIT_FIELDS, PLANNER_TODO_FIELDS } from "../types/fixtures";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTimerController, timerKey } from "../composables/useTimer";
-import type {
-  DayPlannerHabitItem,
-  DayPlannerItem,
-  DayPlannerTodoItem,
-} from "../types/day-planner";
+import { aPlannerHabit as makeHabit, aPlannerTodo as makeTodo } from "../test/builders";
+import type { DayPlannerItem } from "../types/day-planner";
 import type { MenuEntry } from "../utils/row-actions";
 import FocusCard from "./FocusCard.vue";
 
 enableAutoUnmount(afterEach);
-
-function makeTodo(over: Partial<DayPlannerTodoItem> = {}): DayPlannerTodoItem {
-  return {
-    ...PLANNER_TODO_FIELDS,
-    type: "todo",
-    todoId: 1,
-    title: "NestJS lernen",
-    status: "pending",
-    scheduledDate: "2026-10-02",
-    completedAt: null,
-    plannedDurationMinutes: 30,
-    isOverdue: false,
-    timerEligible: true,
-    ...over,
-  };
-}
-
-function makeHabit(over: Partial<DayPlannerHabitItem> = {}): DayPlannerHabitItem {
-  return {
-    ...PLANNER_HABIT_FIELDS,
-    type: "habit",
-    plannedDurationMinutes: null,
-    occurrenceId: 20,
-    habitId: 10,
-    title: "Joggen",
-    status: "pending",
-    scheduledDate: "2026-10-02",
-    moveUntil: null,
-    scheduleType: "interval",
-    isOverdue: false,
-    timerEligible: true,
-    ...over,
-  };
-}
 
 const MENU: MenuEntry[] = [
   { id: "edit", label: "Bearbeiten", icon: "edit", run: () => {} },

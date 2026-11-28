@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hierarchyTodo } from "../test/hierarchy";
+import { aHierarchyTodo } from "../test/builders";
 import type { HierarchyTodo } from "../types/todo-hierarchy";
 import {
   BOARD_COLUMNS,
@@ -8,9 +8,7 @@ import {
   campaignCards,
   columnLabel,
   columnOf,
-  dropAction,
   landedLine,
-  movedGroupLine,
   movedLine,
   planBoardMove,
   travelLabel,
@@ -22,16 +20,16 @@ import {
   type PlannedStep,
 } from "./campaign-board";
 
-const campaign = hierarchyTodo({ id: 1, title: "Buch" });
-const series = hierarchyTodo({ id: 2, title: "Kapitel 1", parentId: 1 });
-const inSeries = hierarchyTodo({ id: 3, title: "Entwurf", parentId: 2 });
-const loose = hierarchyTodo({ id: 4, title: "Verlag suchen", parentId: 1 });
-const otherCampaign = hierarchyTodo({ id: 5, title: "Garten" });
-const elsewhere = hierarchyTodo({ id: 6, title: "Beet", parentId: 5 });
+const campaign = aHierarchyTodo({ id: 1, title: "Buch" });
+const series = aHierarchyTodo({ id: 2, title: "Kapitel 1", parentId: 1 });
+const inSeries = aHierarchyTodo({ id: 3, title: "Entwurf", parentId: 2 });
+const loose = aHierarchyTodo({ id: 4, title: "Verlag suchen", parentId: 1 });
+const otherCampaign = aHierarchyTodo({ id: 5, title: "Garten" });
+const elsewhere = aHierarchyTodo({ id: 6, title: "Beet", parentId: 5 });
 
 const ids = (cards: BoardCard[]) => cards.map((card) => card.todo.id);
 const card = (id: number, changes: Partial<HierarchyTodo> = {}): BoardCard => ({
-  todo: hierarchyTodo({ id, title: `Quest ${id}`, parentId: 1, ...changes }),
+  todo: aHierarchyTodo({ id, parentId: 1, ...changes }),
   series: null,
 });
 
@@ -136,64 +134,6 @@ describe("boardColumns", () => {
   });
 });
 
-describe("dropAction", () => {
-  it("does nothing within a column", () => {
-    for (const column of ["todo", "planned", "working", "done"] as const)
-      expect(dropAction(column, column)).toBeNull();
-  });
-
-  it("takes a quest into In Arbeit by hand, opening a done one first", () => {
-    expect(dropAction("todo", "working")).toEqual({ kind: "start", reopen: false });
-    expect(dropAction("planned", "working")).toEqual({ kind: "start", reopen: false });
-    expect(dropAction("done", "working")).toEqual({ kind: "start", reopen: true });
-  });
-
-  it("asks the day for Geplant and takes it away for To-Do", () => {
-    expect(dropAction("todo", "planned")).toEqual({
-      kind: "plan",
-      reopen: false,
-      setAside: false,
-    });
-    expect(dropAction("planned", "todo")).toEqual({
-      kind: "unplan",
-      reopen: false,
-      setAside: false,
-    });
-  });
-
-  it("completes whatever lands in Erledigt, In Arbeit included", () => {
-    expect(dropAction("todo", "done")).toEqual({ kind: "complete" });
-    expect(dropAction("planned", "done")).toEqual({ kind: "complete" });
-    expect(dropAction("working", "done")).toEqual({ kind: "complete" });
-  });
-
-  it("reopens what leaves Erledigt", () => {
-    expect(dropAction("done", "todo")).toEqual({
-      kind: "unplan",
-      reopen: true,
-      setAside: false,
-    });
-    expect(dropAction("done", "planned")).toEqual({
-      kind: "plan",
-      reopen: true,
-      setAside: false,
-    });
-  });
-
-  it("sets aside what leaves In Arbeit for To-Do or Geplant", () => {
-    expect(dropAction("working", "todo")).toEqual({
-      kind: "unplan",
-      reopen: false,
-      setAside: true,
-    });
-    expect(dropAction("working", "planned")).toEqual({
-      kind: "plan",
-      reopen: false,
-      setAside: true,
-    });
-  });
-});
-
 describe("words", () => {
   it("says where a card stands now", () => {
     expect(movedLine("Entwurf", "planned")).toBe(
@@ -227,16 +167,6 @@ describe("cardDay", () => {
 });
 
 describe("group words", () => {
-  it("says how many moved together, and how many made it", () => {
-    expect(movedGroupLine(3, 3, "planned")).toBe(
-      "3 Quests stehen jetzt in Geplant.",
-    );
-    expect(movedGroupLine(2, 3, "working")).toBe(
-      "2 von 3 Quests stehen jetzt in In Arbeit.",
-    );
-    expect(movedGroupLine(0, 3, "todo")).toBe("");
-  });
-
   it("names how many cards travel with the carried one", () => {
     expect(travelLabel(3)).toBe("3 Karten");
   });

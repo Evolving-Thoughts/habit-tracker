@@ -1,7 +1,7 @@
-import { TODO_FIELDS, HABIT_FIELDS } from "../types/fixtures";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHabit, createTodo } from "../api/day-planner.api";
+import { aHabit, aTodo } from "../test/builders";
 import type { HabitResponse } from "../types/habit";
 import CreateItemDialog from "./CreateItemDialog.vue";
 vi.mock("../api/day-planner.api", () => ({
@@ -16,17 +16,6 @@ vi.mock("../api/todo-hierarchy.api", () => ({
   getTodoHierarchy: vi.fn(async () => []),
 }));
 enableAutoUnmount(afterEach);
-const habit: HabitResponse = {
-  ...HABIT_FIELDS,
-  id: 10,
-  title: "Joggen",
-  isActive: true,
-  plannedDurationMinutes: null,
-  timerOccurrenceId: null,
-  timerDurationMinutes: null,
-  currentSchedule: null,
-  upcomingSchedule: null,
-};
 const cancel = (wrapper: ReturnType<typeof mount>) =>
   wrapper
     .findAll("button")
@@ -35,19 +24,8 @@ const cancel = (wrapper: ReturnType<typeof mount>) =>
 describe("CreateItemDialog", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(createHabit).mockResolvedValue(habit);
-    vi.mocked(createTodo).mockResolvedValue({
-      ...TODO_FIELDS,
-      id: 1,
-      parentId: null,
-      title: "Test",
-      completed: false,
-      completedAt: null,
-      scheduledDate: null,
-      timeOfDay: null,
-      plannedDurationMinutes: null,
-      timerEligible: true,
-    });
+    vi.mocked(createHabit).mockResolvedValue(aHabit());
+    vi.mocked(createTodo).mockResolvedValue(aTodo({ title: "Test" }));
   });
   it("opens on the quest form with Quest | Daily on top", async () => {
     const wrapper = mount(CreateItemDialog);
@@ -143,7 +121,7 @@ describe("CreateItemDialog", () => {
     ).toBe(true);
     await wrapper.get("dialog").trigger("cancel");
     expect(wrapper.emitted("close")).toBeUndefined();
-    resolve(habit);
+    resolve(aHabit());
     await flushPromises();
     expect(wrapper.emitted("created")).toEqual([["habit"]]);
   });

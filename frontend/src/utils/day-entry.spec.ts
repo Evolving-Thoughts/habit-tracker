@@ -1,17 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  NO_QUEST_HOURS,
-  PLANNED_FIELDS,
-  PLANNER_HABIT_FIELDS,
-  PLANNER_TODO_FIELDS,
-  WEEK_ENTRY_FIELDS,
-  WEEK_HABIT_FIELDS,
-} from "../types/fixtures";
-import type {
-  DayPlannerHabitItem,
-  DayPlannerResponse,
-  DayPlannerTodoItem,
-} from "../types/day-planner";
+  aDayPlanner,
+  aPlannedItem,
+  aPlannerHabit,
+  aPlannerTodo,
+  aWeekEventEntry,
+  aWeekHabitEntry,
+  aWeekTodoEntry,
+} from "../test/builders";
 import type { HistoryPlannedItem } from "../types/history";
 import type { WeekPlanEntry } from "../types/week-plan";
 import {
@@ -36,84 +32,54 @@ const TOMORROW = "2026-11-18";
 const STREAK = { current: 2, best: 5, unit: "runs" as const };
 const CAMPAIGN = { id: 4, title: "Halbmarathon", color: null, icon: null };
 
-const plannerTodo: DayPlannerTodoItem = {
-  ...PLANNER_TODO_FIELDS,
-  type: "todo",
+const plannerTodo = aPlannerTodo({
   todoId: 7,
   title: "Steuer",
-  status: "pending",
   scheduledDate: TODAY,
   timeOfDay: "10:00",
-  completedAt: null,
-  plannedDurationMinutes: 30,
-  isOverdue: false,
   timerEligible: false,
   why: "Ruhe",
   categoryName: "Haus",
   workedMinutes: 12,
   campaign: CAMPAIGN,
-};
-const plannerRun: DayPlannerHabitItem = {
-  ...PLANNER_HABIT_FIELDS,
-  type: "habit",
-  occurrenceId: 20,
+});
+const plannerRun = aPlannerHabit({
   habitId: 3,
   title: "Laufen",
-  status: "pending",
   scheduledDate: "2026-11-16",
-  plannedDurationMinutes: null,
   moveUntil: TOMORROW,
   scheduleType: "fixed_weekdays",
   isOverdue: true,
-  timerEligible: true,
   streak: STREAK,
-};
-const weekTodo: WeekPlanEntry = {
-  ...WEEK_ENTRY_FIELDS,
-  type: "todo",
-  todoId: 7,
-  title: "Steuer",
-  status: "pending",
-  scheduledDate: TODAY,
-};
-const weekRun: WeekPlanEntry = {
-  ...WEEK_ENTRY_FIELDS,
-  ...WEEK_HABIT_FIELDS,
-  type: "habit",
+});
+const weekTodo: WeekPlanEntry = aWeekTodoEntry({ todoId: 7, title: "Steuer", scheduledDate: TODAY });
+const weekRun: WeekPlanEntry = aWeekHabitEntry({
   habitId: 3,
   occurrenceId: 20,
-  title: "Laufen",
-  status: "pending",
   moveUntil: TOMORROW,
   timerEligible: true,
   streak: STREAK,
   monthChallenge: true,
-};
-const weekEvent: WeekPlanEntry = {
-  ...WEEK_ENTRY_FIELDS,
-  type: "event",
+});
+/* On TOMORROW, 10 to 11 UTC. */
+const weekEvent: WeekPlanEntry = aWeekEventEntry({
   eventId: 9,
   title: "Zahnarzt",
   status: "completed",
-  start: `${TOMORROW}T10:00:00Z`,
-  end: `${TOMORROW}T11:00:00Z`,
   timeOfDay: "11:00",
-};
-const planned = (changes: Partial<HistoryPlannedItem>): HistoryPlannedItem => ({
-  ...PLANNED_FIELDS,
-  key: "planned-1",
-  type: "habit",
-  id: 20,
-  habitId: 3,
-  title: "Laufen",
-  date: TODAY,
-  scheduledDate: "2026-11-16",
-  isOverdue: false,
-  plannedDurationMinutes: null,
-  timeOfDay: null,
-  moveUntil: TOMORROW,
-  ...changes,
 });
+const planned = (changes: Partial<HistoryPlannedItem>) =>
+  aPlannedItem({
+    key: "planned-1",
+    type: "habit",
+    id: 20,
+    habitId: 3,
+    title: "Laufen",
+    date: TODAY,
+    scheduledDate: "2026-11-16",
+    moveUntil: TOMORROW,
+    ...changes,
+  });
 
 describe("the adapters: one entry from each read", () => {
   it.each<[string, DayEntry | null, Partial<DayEntry> | null]>([
@@ -309,16 +275,13 @@ describe("the drag data pair", () => {
 
 describe("withEventDone: a tick shown at once, in either read", () => {
   it("ticks Heute's event and leaves the others", () => {
-    const today: DayPlannerResponse = {
+    const today = aDayPlanner({
       date: TODAY,
-      items: [],
       externalEvents: [
         { id: 9, title: "Zahnarzt", start: "s", end: "e", dayPosition: null, done: false },
         { id: 4, title: "Essen", start: "s", end: "e", dayPosition: null, done: false },
       ],
-      workedMinutes: 0,
-      questHours: NO_QUEST_HOURS,
-    };
+    });
     const ticked = withEventDone(today, 9, true);
     expect(ticked.externalEvents.map(({ done }) => done)).toEqual([true, false]);
     expect(withEventDone(ticked, 9, false)).toEqual(today);

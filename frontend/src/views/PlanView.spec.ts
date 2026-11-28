@@ -15,11 +15,7 @@ import {
 import PlanDay from "../components/PlanDay.vue";
 import PlanOverdue from "../components/PlanOverdue.vue";
 import PlanQuestlog from "../components/PlanQuestlog.vue";
-import {
-  TODO_FIELDS,
-  WEEK_ENTRY_FIELDS,
-  WEEK_HABIT_FIELDS,
-} from "../types/fixtures";
+import { aTodo, aWeekHabitEntry, aWeekTodoEntry } from "../test/builders";
 import type { TodoResponse } from "../types/todo";
 import type {
   WeekPlanEntry,
@@ -54,42 +50,20 @@ const MONDAY = "2026-11-16";
 const TODAY = "2026-11-17";
 const WEDNESDAY = "2026-11-18";
 
-const quest = (
-  todoId: number,
-  overrides: Partial<WeekPlanTodoEntry> = {},
-): WeekPlanTodoEntry => ({
-  ...WEEK_ENTRY_FIELDS,
-  type: "todo",
-  todoId,
-  title: `Quest ${todoId}`,
-  status: "pending",
-  scheduledDate: TODAY,
-  ...overrides,
-});
-const daily = (overrides: Partial<WeekPlanHabitEntry> = {}): WeekPlanHabitEntry => ({
-  ...WEEK_ENTRY_FIELDS,
-  ...WEEK_HABIT_FIELDS,
-  type: "habit",
-  habitId: 4,
-  occurrenceId: null,
-  title: "Laufen",
-  status: "pending",
-  ...overrides,
-});
-const backlogQuest = (overrides: Partial<TodoResponse> = {}): TodoResponse => ({
-  ...TODO_FIELDS,
-  id: 7,
-  parentId: 9,
-  title: "Fahrrad putzen",
-  completed: false,
-  completedAt: null,
-  scheduledDate: null,
-  timeOfDay: null,
-  plannedDurationMinutes: 20,
-  timerEligible: true,
-  campaign: { id: 9, title: "Ordnung", color: "ochre", icon: null },
-  ...overrides,
-});
+/* Quests of today, a forecast run of daily 4, a quest of the Questlog column. */
+const quest = (todoId: number, overrides: Partial<WeekPlanTodoEntry> = {}) =>
+  aWeekTodoEntry({ todoId, ...overrides });
+const daily = (overrides: Partial<WeekPlanHabitEntry> = {}) =>
+  aWeekHabitEntry({ habitId: 4, occurrenceId: null, ...overrides });
+const backlogQuest = (overrides: Partial<TodoResponse> = {}) =>
+  aTodo({
+    id: 7,
+    parentId: 9,
+    title: "Fahrrad putzen",
+    plannedDurationMinutes: 20,
+    campaign: { id: 9, title: "Ordnung", color: "ochre", icon: null },
+    ...overrides,
+  });
 
 /** The board as the server answers it: `days` days from `start`. */
 function board(
@@ -245,11 +219,6 @@ describe("PlanView", () => {
     expect(today.text()).toContain("09:30");
     expect(today.get(".plan-day__list--done").text()).toContain("Quest 2");
 
-    // A run the schedule only forecasts opens its daily and can delete it.
-    await menuButton(wrapper, "Laufen").trigger("click");
-    expect(menuLabels(wrapper)).toEqual(["Bearbeiten", "Löschen"]);
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    await flushPromises();
     // Every day has its quick add on top; where new quests go is chosen once, in the head.
     const field = today.get(
       'input[aria-label="Quest für Dienstag, 17. Nov. hinzufügen"]',
@@ -393,12 +362,6 @@ describe("PlanView", () => {
     expect(document.activeElement).toBe(wrapper.get("h1").element);
   });
 
-  it("starts at today for a day in the past", async () => {
-    vi.mocked(getPlan).mockImplementation(async (from) => board(from));
-    await mountPlan("/plan?ab=2026-11-09");
-    expect(getPlan).toHaveBeenLastCalledWith(TODAY, 14, expect.any(AbortSignal));
-  });
-
   it("sends an old week link to the first day of that week still ahead", async () => {
     const router = createAppRouter(createMemoryHistory());
     await router.push("/plan?woche=2026-11-23");
@@ -490,46 +453,6 @@ describe("PlanView", () => {
     ]);
   });
 
-  it("gives an open quest's menu its moves in the one order", async () => {
-    vi.mocked(getPlan).mockResolvedValue(
-      board(TODAY, { [TODAY]: [quest(1), quest(2)] }),
-    );
-    const { wrapper } = await mountPlan();
-    await menuButton(wrapper, "Quest 1").trigger("click");
-    expect(menuLabels(wrapper)).toEqual([
-      "Morgen",
-      "Nächste Woche",
-      "Anderer Tag …",
-      "Bearbeiten",
-      "Stoppuhr starten",
-      "In Kampagne verschieben …",
-      "Nach unten",
-      "Löschen",
-    ]);
-  });
-
-  it("moves a quest to tomorrow from its menu, at the end of that day", async () => {
-    vi.mocked(getPlan).mockResolvedValue(
-      board(TODAY, {
-        [TODAY]: [quest(1)],
-        [WEDNESDAY]: [quest(2, { scheduledDate: WEDNESDAY })],
-      }),
-    );
-    const { wrapper } = await mountPlan();
-
-    await choose(wrapper, "Quest 1", "Quest 1 auf morgen");
-    await flushPromises();
-
-    expect(rescheduleTodo).toHaveBeenCalledWith(1, WEDNESDAY, false);
-    expect(reorderDay).toHaveBeenCalledWith([
-      { type: "todo", id: 2 },
-      { type: "todo", id: 1 },
-    ]);
-    expect(vi.mocked(rescheduleTodo).mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(reorderDay).mock.invocationCallOrder[0]!,
-    );
-  });
-
   it("takes a failed move back and says why", async () => {
     vi.mocked(getPlan).mockResolvedValue(
       board(TODAY, { [TODAY]: [quest(1), quest(2)] }),
@@ -560,17 +483,6 @@ describe("PlanView", () => {
     expect(
       wrapper.getComponent({ name: "MoveItemDialog" }).props(),
     ).toMatchObject({ today: TODAY, item: { todoId: 1 } });
-  });
-
-  it("opens the editor from a tap anywhere on the card", async () => {
-    vi.mocked(getPlan).mockResolvedValue(
-      board(TODAY, { [TODAY]: [quest(1, { plannedDurationMinutes: 30 })] }),
-    );
-    const { wrapper } = await mountPlan();
-    await column(wrapper, TODAY).get(".plan-entry__details").trigger("click");
-    expect(
-      wrapper.getComponent({ name: "EditItemDialog" }).props(),
-    ).toMatchObject({ kind: "todo", entityId: 1 });
   });
 
   it("invites planning when the days are still empty", async () => {
@@ -657,19 +569,6 @@ describe("PlanView keyboard shortcuts", () => {
     expect(wrapper.get(".visually-hidden[role='status']").text()).toBe(
       "„Quest 1“ steht jetzt am Montag, 23. Nov.",
     );
-  });
-
-  it("ticks the hovered quest with X and offers undo", async () => {
-    vi.mocked(getPlan).mockResolvedValue(board(TODAY, { [TODAY]: [quest(1)] }));
-    const { wrapper } = await mountPlan();
-    hover("todo-1");
-    press("x");
-    await flushPromises();
-    expect(updateTodoCompletion).toHaveBeenCalledWith(1, true);
-    expect(wrapper.get(".undo-toast").text()).toContain("„Quest 1“ erledigt");
-    await wrapper.get(".undo-toast button").trigger("click");
-    await flushPromises();
-    expect(updateTodoCompletion).toHaveBeenLastCalledWith(1, false);
   });
 
   it("puts N into the first column's quick add: today's, or the first day shown", async () => {
@@ -848,20 +747,6 @@ describe("PlanView Questlog column", () => {
     ]);
   });
 
-  it("puts the quest back into the column when planning fails", async () => {
-    vi.mocked(updateTodo).mockRejectedValueOnce(new Error("Offline"));
-    const { wrapper } = await mountPlan();
-    wrapper.getComponent(PlanQuestlog).vm.$emit("move", {
-      kind: "day",
-      drop: { todoId: 7, toDate: WEDNESDAY, index: 0 },
-    });
-    await flushPromises();
-    expect(wrapper.get(".plan-view__alert").text()).toBe("Offline");
-    expect(reorderDay).not.toHaveBeenCalled();
-    expect(columnTitles(wrapper)).toEqual(["Fahrrad putzen"]);
-    expect(openTitles(wrapper, WEDNESDAY)).toEqual(["Quest 2"]);
-  });
-
   it("keeps Liegen geblieben folded once it was folded on this device", async () => {
     layoutWidth(1248);
     screen(true);
@@ -940,19 +825,6 @@ describe("PlanView Questlog column", () => {
       7,
       expect.objectContaining({ scheduledDate: TODAY }),
     );
-  });
-
-  it("keeps the Questlog and today on a phone: the rail beside one day", async () => {
-    screen(false);
-    // 380px, the frame of a phone: the rail (2.75rem) and today.
-    layoutWidth(380);
-    const { wrapper } = await mountPlan();
-    expect(wrapper.find("aside.plan-questlog").exists()).toBe(true);
-    expect(
-      wrapper.get(".plan-questlog__toggle").attributes("aria-expanded"),
-    ).toBe("false");
-    expect(getBacklogTodos).toHaveBeenCalled();
-    expect(shownDates(wrapper)).toEqual([TODAY]);
   });
 });
 

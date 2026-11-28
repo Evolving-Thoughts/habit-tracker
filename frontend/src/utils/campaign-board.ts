@@ -161,7 +161,7 @@ export type BoardAction =
  * The drop rules. Null where nothing happens: within a column (no manual
  * order on the board).
  */
-export function dropAction(
+function dropAction(
   from: BoardColumn,
   to: BoardColumn,
 ): BoardAction | null {
@@ -459,7 +459,7 @@ export function movedLine(title: string, column: BoardColumn): string {
  * The live region's line after several cards moved together: "3 Quests
  * stehen jetzt in Geplant.", or how many of them made it.
  */
-export function movedGroupLine(
+function movedGroupLine(
   landed: number,
   total: number,
   column: BoardColumn,

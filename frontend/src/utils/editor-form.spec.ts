@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  HABIT_FIELDS,
-  HIERARCHY_FIELDS,
-  TODO_FIELDS,
-} from "../types/fixtures";
-import type { HabitResponse } from "../types/habit";
+import { aHabit, aHierarchyTodo, aTodo } from "../test/builders";
 import type { TodoResponse } from "../types/todo";
-import type { HierarchyTodo } from "../types/todo-hierarchy";
 import {
   canBecomeDaily,
   chosenCampaignId,
@@ -24,52 +18,13 @@ import {
 import { emptyScheduleDraft } from "./habit-schedule";
 import type { ParentChoice } from "./parent-choice";
 
-const todo = (fields: Partial<TodoResponse> = {}): TodoResponse => ({
-  ...TODO_FIELDS,
-  id: 1,
-  parentId: null,
-  title: "Steuer",
-  completed: false,
-  completedAt: null,
-  scheduledDate: null,
-  timeOfDay: null,
-  plannedDurationMinutes: null,
-  timerEligible: true,
-  ...fields,
-});
+const todo = (fields: Partial<TodoResponse> = {}) => aTodo({ title: "Steuer", ...fields });
 const ownCampaign = { id: 1, title: "Steuer", color: null, icon: null };
 
-const habit = (fields: Partial<HabitResponse> = {}): HabitResponse => ({
-  ...HABIT_FIELDS,
-  id: 10,
-  title: "Joggen",
-  isActive: true,
-  plannedDurationMinutes: null,
-  timerOccurrenceId: null,
-  timerDurationMinutes: null,
-  currentSchedule: null,
-  upcomingSchedule: null,
-  ...fields,
-});
-
-const hierarchy = (fields: Partial<HierarchyTodo>): HierarchyTodo => ({
-  ...todo(),
-  ...HIERARCHY_FIELDS,
-  progress: {
-    mode: "count",
-    completed: 0,
-    total: 0,
-    percentage: 0,
-    knownDurationMinutes: 0,
-    todoCount: 0,
-    doneCount: 0,
-  },
-  ...fields,
-});
 /** "Umzug" (category 5, Warum "Neue Stadt") and "Kisten" below it. */
 const umzugWhy = { text: "Neue Stadt", fromId: 20, fromTitle: "Umzug" };
-const umzug = hierarchy({ id: 20, title: "Umzug", categoryId: 5, why: "Neue Stadt" });
-const kisten = hierarchy({
+const umzug = aHierarchyTodo({ id: 20, title: "Umzug", categoryId: 5, why: "Neue Stadt" });
+const kisten = aHierarchyTodo({
   id: 21,
   title: "Kisten",
   parentId: 20,
@@ -111,7 +66,7 @@ describe("todoForm and habitForm", () => {
   it("fill a daily's fields and leave a quest's empty", () => {
     expect(
       habitForm(
-        habit({ isActive: false, campaignId: 3, timeOfDay: "07:00", focusBlock: "never" }),
+        aHabit({ isActive: false, campaignId: 3, timeOfDay: "07:00", focusBlock: "never" }),
       ),
     ).toEqual({
       ...emptyEditorForm(),
@@ -213,7 +168,7 @@ describe("placeBrings", () => {
   });
 
   it("takes a sub-quest's own category and Warum over the campaign's", () => {
-    const own = hierarchy({ ...kisten, categoryId: 8, why: "Platz" });
+    const own = aHierarchyTodo({ ...kisten, categoryId: 8, why: "Platz" });
     expect(
       placeBrings({ ...atKisten, todo: own }, null),
     ).toEqual({
@@ -246,11 +201,11 @@ describe("placeBringsInEditor", () => {
 
 describe("habitSave", () => {
   const today = "2026-11-28";
-  const form = habitForm(habit());
+  const form = habitForm(aHabit());
   const noChange = { change: false, effectiveFrom: today, draft: emptyScheduleDraft() };
 
   it("plans neither request for an untouched daily", () => {
-    expect(habitSave(form, habit(), noChange, today)).toEqual({
+    expect(habitSave(form, aHabit(), noChange, today)).toEqual({
       metadata: null,
       schedule: null,
     });
@@ -260,7 +215,7 @@ describe("habitSave", () => {
     expect(
       habitSave(
         { ...form, title: "Laufen" },
-        habit(),
+        aHabit(),
         { ...noChange, change: true, effectiveFrom: "2026-12-01" },
         today,
       ),
@@ -280,7 +235,7 @@ describe("habitSave", () => {
     expect(() =>
       habitSave(
         { ...form, title: "Laufen" },
-        habit(),
+        aHabit(),
         { ...noChange, change: true, effectiveFrom },
         today,
       ),
@@ -291,7 +246,7 @@ describe("habitSave", () => {
     expect(() =>
       habitSave(
         { ...form, title: " " },
-        habit(),
+        aHabit(),
         { ...noChange, change: true, effectiveFrom: "2026-11-27" },
         today,
       ),

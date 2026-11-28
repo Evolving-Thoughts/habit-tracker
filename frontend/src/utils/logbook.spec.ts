@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HISTORY_ITEM_FIELDS, PLANNED_FIELDS } from "../types/fixtures";
+import { aHistoryItem, aPlannedItem } from "../test/builders";
 import type { HistoryWorkLog } from "../types/history";
 import {
   DONE_MARK_MINUTES,
@@ -63,22 +63,14 @@ describe("blocks of a day", () => {
     const blocks = planBlocks({
       date: DAY,
       items: [
-        {
-          ...HISTORY_ITEM_FIELDS,
-          type: "todo",
-          id: 1,
-          habitId: null,
+        aHistoryItem({
           title: "Zahnarzt",
-          status: "completed",
           date: DAY,
           scheduledDate: DAY,
-          resolvedAt: null,
           plannedDurationMinutes: 45,
           timeOfDay: "10:00",
-          deleted: false,
-        },
-        {
-          ...HISTORY_ITEM_FIELDS,
+        }),
+        aHistoryItem({
           type: "habit",
           id: 2,
           habitId: 3,
@@ -86,26 +78,19 @@ describe("blocks of a day", () => {
           status: "skipped",
           date: DAY,
           scheduledDate: DAY,
-          resolvedAt: null,
           plannedDurationMinutes: 20,
           timeOfDay: "07:00",
-          deleted: false,
-        },
+        }),
       ],
       planned: [
-        {
-          ...PLANNED_FIELDS,
+        aPlannedItem({
           key: "todo:5",
-          type: "todo",
           id: 5,
-          habitId: null,
           title: "Telefonat",
           date: DAY,
           scheduledDate: DAY,
-          isOverdue: false,
-          plannedDurationMinutes: null,
           timeOfDay: "16:30",
-        },
+        }),
       ],
       external: [
         {
@@ -130,20 +115,15 @@ describe("completions on the axis", () => {
     resolvedAt: string | null,
     timeOfDay: string | null = null,
     status: "completed" | "skipped" = "completed",
-  ) => ({
-    ...HISTORY_ITEM_FIELDS,
-    type: "todo" as const,
-    id,
-    habitId: null,
-    title: `Quest ${id}`,
-    status,
-    date: DAY,
-    scheduledDate: null,
-    resolvedAt,
-    plannedDurationMinutes: null,
-    timeOfDay,
-    deleted: false,
-  });
+  ) =>
+    aHistoryItem({
+      id,
+      status,
+      date: DAY,
+      scheduledDate: null,
+      resolvedAt,
+      timeOfDay,
+    });
 
   it("marks the moment an untimed entry was ticked off, not the timed or skipped ones", () => {
     const blocks = planBlocks({

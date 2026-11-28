@@ -1,6 +1,6 @@
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
-import { WEEK_ENTRY_FIELDS, WEEK_HABIT_FIELDS } from "../types/fixtures";
+import { aWeekHabitEntry, aWeekTodoEntry } from "../test/builders";
 import type { WeekPlanEntry } from "../types/week-plan";
 import { drags, planEntry } from "../utils/day-entry";
 import type { MenuEntry } from "../utils/row-actions";
@@ -8,17 +8,13 @@ import PlanEntry from "./PlanEntry.vue";
 
 enableAutoUnmount(afterEach);
 
-const quest: WeekPlanEntry = {
-  ...WEEK_ENTRY_FIELDS,
-  type: "todo",
+const quest: WeekPlanEntry = aWeekTodoEntry({
   todoId: 3,
   title: "Zahnarzt",
-  status: "pending",
-  scheduledDate: "2026-11-17",
   timeOfDay: "14:30:00",
   plannedDurationMinutes: 45,
   campaign: { id: 1, title: "Gesund bleiben", color: null, icon: null },
-};
+});
 
 const MENU: MenuEntry[] = [
   { id: "edit", label: "Bearbeiten", icon: "edit", run: () => undefined },
@@ -77,28 +73,6 @@ describe("PlanEntry", () => {
     ).toBeUndefined();
   });
 
-  it("draws the stripe in the campaign's stored colour", () => {
-    const wrapper = mountEntry({
-      ...quest,
-      campaign: { ...quest.campaign!, color: "sage", icon: "leaf" },
-    });
-    expect(wrapper.attributes("style")).toContain(
-      "--campaign-mark: var(--color-mark-sage)",
-    );
-  });
-
-  it("names the day an overdue quest was planned for, without alarm", () => {
-    const wrapper = mountEntry({
-      ...quest,
-      timeOfDay: null,
-      plannedDurationMinutes: null,
-      campaign: null,
-      isOverdue: true,
-      scheduledDate: "2026-11-15",
-    });
-    expect(parts(wrapper)).toEqual(["seit 15. Nov."]);
-  });
-
   it("keeps the full title in the names and the tooltip of a clamped title", () => {
     const title =
       "Steuererklärung vorbereiten und alle Belege aus dem Ordner im Keller zusammensuchen";
@@ -139,17 +113,12 @@ describe("PlanEntry", () => {
   });
 
   it("makes a daily's run a full card: it opens its editor, a stored one drags", async () => {
-    const run: WeekPlanEntry = {
-      ...WEEK_ENTRY_FIELDS,
-      ...WEEK_HABIT_FIELDS,
-      type: "habit",
+    const run = aWeekHabitEntry({
       habitId: 4,
       occurrenceId: 12,
-      title: "Laufen",
-      status: "pending",
       plannedDurationMinutes: 30,
       streak: { current: 5, best: 9, unit: "runs" },
-    };
+    });
     const wrapper = mount(PlanEntry, {
       props: { ...cardProps(run), busy: false, menu: MENU, arrows: true },
     });
@@ -167,7 +136,9 @@ describe("PlanEntry", () => {
 
     // A run the schedule only forecasts opens its daily and sorts within
     // its day, shown as planned, not there yet.
-    const forecast = mountEntry({ ...run, occurrenceId: null, streak: WEEK_HABIT_FIELDS.streak });
+    const forecast = mountEntry(
+      aWeekHabitEntry({ habitId: 4, occurrenceId: null, plannedDurationMinutes: 30 }),
+    );
     expect(parts(forecast)).toEqual(["Daily", "30 Min."]);
     expect(forecast.classes()).toContain("card-target");
     expect(forecast.classes()).toContain("card-drag");

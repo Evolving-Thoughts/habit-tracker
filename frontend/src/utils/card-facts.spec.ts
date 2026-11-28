@@ -1,22 +1,20 @@
 import { describe, expect, it } from "vitest";
-import type {
-  DayPlannerHabitItem,
-  DayPlannerItem,
-  DayPlannerTodoItem,
-} from "../types/day-planner";
 import {
-  HABIT_FIELDS,
-  PLANNED_FIELDS,
-  PLANNER_HABIT_FIELDS,
-  PLANNER_TODO_FIELDS,
-  TODO_FIELDS,
-  WEEK_ENTRY_FIELDS,
-  WEEK_HABIT_FIELDS,
-} from "../types/fixtures";
+  aHabit,
+  aHistoryItem,
+  aPlannedItem,
+  aPlannerHabit,
+  aPlannerTodo,
+  aTodo,
+  aWeekEventEntry,
+  aWeekHabitEntry,
+  aWeekTodoEntry,
+} from "../test/builders";
+import type { DayPlannerItem, DayPlannerTodoItem } from "../types/day-planner";
 import type { HabitResponse } from "../types/habit";
 import type { HistoryItem, HistoryPlannedItem } from "../types/history";
 import type { TodoResponse } from "../types/todo";
-import type { WeekPlanEntry } from "../types/week-plan";
+import type { WeekPlanEntry, WeekPlanTodoEntry } from "../types/week-plan";
 import {
   dailyFacts,
   focusCardFacts,
@@ -60,39 +58,10 @@ function said({ line }: CardFacts): string[] {
   });
 }
 
-function quest(over: Partial<DayPlannerTodoItem> = {}): DayPlannerTodoItem {
-  return {
-    ...PLANNER_TODO_FIELDS,
-    type: "todo",
-    todoId: 1,
-    title: "Steuer",
-    status: "pending",
-    scheduledDate: "2026-11-28",
-    completedAt: null,
-    plannedDurationMinutes: null,
-    isOverdue: false,
-    timerEligible: true,
-    ...over,
-  };
-}
-
-function run(over: Partial<DayPlannerHabitItem> = {}): DayPlannerHabitItem {
-  return {
-    ...PLANNER_HABIT_FIELDS,
-    type: "habit",
-    occurrenceId: 20,
-    habitId: 10,
-    title: "Joggen",
-    status: "pending",
-    scheduledDate: "2026-11-28",
-    plannedDurationMinutes: null,
-    moveUntil: null,
-    scheduleType: "interval",
-    isOverdue: false,
-    timerEligible: true,
-    ...over,
-  };
-}
+/** A quest on Heute without a Soll, so the line says only what a case adds. */
+const quest = (over: Partial<DayPlannerTodoItem> = {}) =>
+  aPlannerTodo({ plannedDurationMinutes: null, ...over });
+const run = aPlannerHabit;
 
 describe("plannerFacts (Heute)", () => {
   it.each<[string, DayPlannerItem, { timeShown?: boolean }, string[]]>([
@@ -276,27 +245,9 @@ describe("stageFacts (Fokus-Modus)", () => {
 });
 
 describe("planFacts (Plan)", () => {
-  const todo = (over: Partial<WeekPlanEntry> = {}) =>
-    ({
-      ...WEEK_ENTRY_FIELDS,
-      type: "todo",
-      todoId: 1,
-      title: "Steuer",
-      status: "pending",
-      scheduledDate: "2026-11-20",
-      ...over,
-    }) as WeekPlanEntry;
-  const habit = (over: Partial<WeekPlanEntry> = {}) =>
-    ({
-      ...WEEK_ENTRY_FIELDS,
-      ...WEEK_HABIT_FIELDS,
-      type: "habit",
-      habitId: 10,
-      occurrenceId: 20,
-      title: "Joggen",
-      status: "pending",
-      ...over,
-    }) as WeekPlanEntry;
+  const todo = (over: Partial<WeekPlanTodoEntry> = {}) =>
+    aWeekTodoEntry({ scheduledDate: "2026-11-20", ...over });
+  const habit = aWeekHabitEntry;
 
   it.each<[string, WeekPlanEntry, string[]]>([
     [
@@ -326,15 +277,7 @@ describe("planFacts (Plan)", () => {
     ],
     [
       "a Google event names its calendar",
-      {
-        ...WEEK_ENTRY_FIELDS,
-        type: "event",
-        eventId: 3,
-        title: "Arzt",
-        status: "pending",
-        start: "",
-        end: "",
-      },
+      aWeekEventEntry(),
       ["Google Kalender"],
     ],
   ])("%s", (_, entry, expected) => {
@@ -353,19 +296,7 @@ describe("planFacts (Plan)", () => {
 });
 
 describe("historyFacts (Kalender)", () => {
-  const item = (over: Partial<HistoryPlannedItem> = {}): HistoryPlannedItem => ({
-    ...PLANNED_FIELDS,
-    key: "todo-1",
-    type: "todo",
-    id: 1,
-    habitId: null,
-    title: "Steuer",
-    date: "2026-11-28",
-    scheduledDate: "2026-11-28",
-    isOverdue: false,
-    plannedDurationMinutes: null,
-    ...over,
-  });
+  const item = aPlannedItem;
 
   it.each<[string, HistoryPlannedItem, string[]]>([
     [
@@ -399,24 +330,8 @@ describe("historyFacts (Kalender)", () => {
 });
 
 describe("recordFacts (Kalender, what was done)", () => {
-  const record = (over: Partial<HistoryItem> = {}): HistoryItem => ({
-    type: "todo",
-    id: 1,
-    habitId: null,
-    title: "Steuer",
-    categoryName: null,
-    categoryColor: null,
-    why: null,
-    campaign: null,
-    status: "completed",
-    date: "2026-11-28",
-    scheduledDate: "2026-11-28",
-    resolvedAt: "2026-11-28T17:30:00Z",
-    plannedDurationMinutes: null,
-    timeOfDay: null,
-    deleted: false,
-    ...over,
-  });
+  const record = (over: Partial<HistoryItem> = {}) =>
+    aHistoryItem({ date: "2026-11-28", scheduledDate: "2026-11-28", ...over });
 
   it.each<[string, HistoryItem, string | null, string[]]>([
     [
@@ -455,19 +370,7 @@ describe("recordFacts (Kalender, what was done)", () => {
 });
 
 describe("questFacts (Questlog, a campaign's tree)", () => {
-  const todo = (over: Partial<TodoResponse> = {}): TodoResponse => ({
-    ...TODO_FIELDS,
-    id: 1,
-    title: "Steuer",
-    parentId: null,
-    completed: false,
-    completedAt: null,
-    scheduledDate: null,
-    timeOfDay: null,
-    plannedDurationMinutes: null,
-    timerEligible: true,
-    ...over,
-  });
+  const todo = aTodo;
 
   it.each<[string, TodoResponse, string[]]>([
     [
@@ -530,26 +433,19 @@ describe("questFacts (Questlog, a campaign's tree)", () => {
 });
 
 describe("dailyFacts (Dailies)", () => {
-  const habit = (over: Partial<HabitResponse> = {}): HabitResponse => ({
-    ...HABIT_FIELDS,
-    id: 10,
-    title: "Joggen",
-    isActive: true,
-    plannedDurationMinutes: null,
-    timerOccurrenceId: null,
-    timerDurationMinutes: null,
-    currentSchedule: {
-      id: 1,
-      effectiveFrom: "2026-11-01",
-      schedule: {
-        type: "fixed_weekdays",
-        weekdays: ["monday", "wednesday"],
-        missedOccurrencePolicy: "skip",
-      },
-    } as HabitResponse["currentSchedule"],
-    upcomingSchedule: null,
-    ...over,
-  });
+  const habit = (over: Partial<HabitResponse> = {}) =>
+    aHabit({
+      currentSchedule: {
+        id: 1,
+        effectiveFrom: "2026-11-01",
+        schedule: {
+          type: "fixed_weekdays",
+          weekdays: ["monday", "wednesday"],
+          missedOccurrencePolicy: "skip",
+        },
+      } as HabitResponse["currentSchedule"],
+      ...over,
+    });
 
   it("says its week, series, category, schedule, time, Soll and campaign", () => {
     const facts = dailyFacts(

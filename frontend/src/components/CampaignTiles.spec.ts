@@ -1,6 +1,6 @@
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
-import { HIERARCHY_FIELDS, TODO_FIELDS } from "../types/fixtures";
+import { aHierarchyTodo } from "../test/builders";
 import type { CampaignTile } from "../utils/quest-hours";
 import CampaignTiles from "./CampaignTiles.vue";
 
@@ -12,28 +12,7 @@ const tile = (
   changes: Partial<CampaignTile> = {},
   completed = false,
 ): CampaignTile => ({
-  todo: {
-    ...TODO_FIELDS,
-    ...HIERARCHY_FIELDS,
-    id,
-    parentId: null,
-    title: `Kampagne ${id}`,
-    completed,
-    completedAt: null,
-    scheduledDate: null,
-    timeOfDay: null,
-    plannedDurationMinutes: null,
-    timerEligible: true,
-    progress: {
-      mode: "count",
-      completed: 0,
-      total: 0,
-      percentage: 0,
-      knownDurationMinutes: 0,
-      todoCount: 0,
-      doneCount: 0,
-    },
-  },
+  todo: aHierarchyTodo({ id, title: `Kampagne ${id}`, completed }),
   color: null,
   icon: null,
   minutes: 0,
@@ -57,13 +36,8 @@ const withProgress = (id: number, done: number, all: number, completed = false) 
   const made = tile(id, {}, completed);
   return { ...made, todo: { ...made.todo, progress: progress(done, all) } };
 };
-const quest = (id: number, scheduledDate: string | null, timerEligible = true) => ({
-  ...tile(id).todo,
-  parentId: 1,
-  title: `Quest ${id}`,
-  scheduledDate,
-  timerEligible,
-});
+const quest = (id: number, scheduledDate: string | null, timerEligible = true) =>
+  aHierarchyTodo({ id, parentId: 1, scheduledDate, timerEligible });
 
 describe("CampaignTiles", () => {
   it("shows the week against the goal with a bar, without warning colour", () => {

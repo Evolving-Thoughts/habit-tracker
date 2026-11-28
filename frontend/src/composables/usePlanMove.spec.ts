@@ -7,12 +7,8 @@ import {
   rescheduleTodo,
 } from "../api/day-planner.api";
 import { planQuest, unplanQuest } from "../api/questlog.api";
-import { WEEK_ENTRY_FIELDS, WEEK_HABIT_FIELDS } from "../types/fixtures";
-import type {
-  WeekPlanDay,
-  WeekPlanEntry,
-  WeekPlanTodoEntry,
-} from "../types/week-plan";
+import { aWeekHabitEntry, aWeekTodoEntry } from "../test/builders";
+import type { WeekPlanDay, WeekPlanTodoEntry } from "../types/week-plan";
 import { planEntry, planRead, type PlanRead } from "../utils/day-entry";
 import type { QuestlogQuest } from "../utils/week-plan";
 import { usePlanMove } from "./usePlanMove";
@@ -36,29 +32,10 @@ vi.mock("../api/questlog.api", () => ({
 const TODAY = "2026-11-17";
 const WEDNESDAY = "2026-11-18";
 
-const quest = (
-  todoId: number,
-  overrides: Partial<WeekPlanTodoEntry> = {},
-): WeekPlanTodoEntry => ({
-  ...WEEK_ENTRY_FIELDS,
-  type: "todo",
-  todoId,
-  title: `Quest ${todoId}`,
-  status: "pending",
-  scheduledDate: TODAY,
-  ...overrides,
-});
-
-const run = (): WeekPlanEntry => ({
-  ...WEEK_ENTRY_FIELDS,
-  ...WEEK_HABIT_FIELDS,
-  type: "habit",
-  habitId: 5,
-  occurrenceId: 9,
-  title: "Laufen",
-  status: "pending",
-  moveUntil: TODAY,
-});
+/* Quests of today; run 9 may not wait beyond today. */
+const quest = (todoId: number, overrides: Partial<WeekPlanTodoEntry> = {}) =>
+  aWeekTodoEntry({ todoId, ...overrides });
+const run = (moveUntil = TODAY) => aWeekHabitEntry({ moveUntil });
 
 function board(days: Record<string, WeekPlanDay["entries"]>): PlanRead {
   const dates = [TODAY, WEDNESDAY];
@@ -159,7 +136,7 @@ describe("usePlanMove", () => {
   it("uses the move's own error text when the server gives none", async () => {
     vi.mocked(rescheduleOccurrence).mockRejectedValueOnce("nope");
     const { errorMessage, move } = harness(
-      board({ [TODAY]: [{ ...run(), moveUntil: WEDNESDAY } as WeekPlanEntry] }),
+      board({ [TODAY]: [run(WEDNESDAY)] }),
     );
     await move({ kind: "run", drop: { occurrenceId: 9, toDate: WEDNESDAY, index: 0 } });
     expect(errorMessage.value).toBe("Das Daily konnte nicht verschoben werden.");

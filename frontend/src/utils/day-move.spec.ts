@@ -1,16 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  NO_QUEST_HOURS,
-  PLANNER_HABIT_FIELDS,
-  PLANNER_TODO_FIELDS,
-  WEEK_ENTRY_FIELDS,
-  WEEK_HABIT_FIELDS,
-} from "../types/fixtures";
-import type {
-  DayPlannerHabitItem,
-  DayPlannerResponse,
-  DayPlannerTodoItem,
-} from "../types/day-planner";
+  aDayPlanner,
+  aPlannerHabit,
+  aPlannerTodo,
+  aWeekEventEntry,
+  aWeekHabitEntry,
+  aWeekTodoEntry,
+} from "../test/builders";
+import type { DayPlannerResponse } from "../types/day-planner";
 import type { MonthChallenge } from "../types/month-challenge";
 import type {
   WeekPlanDay,
@@ -101,18 +98,9 @@ describe("placeLine", () => {
       {
         date: "2026-11-18",
         entries: [
-          { ...WEEK_ENTRY_FIELDS, type: "todo", todoId: 1, title: "Q1", status: "pending", scheduledDate: "2026-11-18" },
-          {
-            ...WEEK_ENTRY_FIELDS,
-            type: "event",
-            eventId: 9,
-            title: "E9",
-            status: "pending",
-            start: "2026-11-18T10:00:00Z",
-            end: "2026-11-18T11:00:00Z",
-            timeOfDay: "11:00",
-          },
-          { ...WEEK_ENTRY_FIELDS, type: "todo", todoId: 2, title: "Q2", status: "pending", scheduledDate: "2026-11-18" },
+          aWeekTodoEntry({ todoId: 1, title: "Q1", scheduledDate: "2026-11-18" }),
+          aWeekEventEntry({ eventId: 9, title: "E9", timeOfDay: "11:00" }),
+          aWeekTodoEntry({ todoId: 2, title: "Q2", scheduledDate: "2026-11-18" }),
         ],
       },
     ],
@@ -131,34 +119,16 @@ describe("pillDrop: a card dropped on a day pill", () => {
   const TOMORROW = "2026-11-18";
   const shown = (entry: WeekPlanTodoEntry | WeekPlanHabitEntry | WeekPlanEventEntry) =>
     planEntry(entry, TODAY);
-  const quest = shown({
-    ...WEEK_ENTRY_FIELDS,
-    type: "todo",
-    todoId: 1,
-    title: "Steuer",
-    status: "pending",
-    scheduledDate: TODAY,
-  });
-  const run = (moveUntil: string | null) =>
-    shown({
-      ...WEEK_ENTRY_FIELDS,
-      ...WEEK_HABIT_FIELDS,
-      type: "habit",
-      habitId: 5,
-      occurrenceId: 9,
-      title: "Laufen",
-      status: "pending",
-      moveUntil,
-    });
-  const event = shown({
-    ...WEEK_ENTRY_FIELDS,
-    type: "event",
-    eventId: 3,
-    title: "Zahnarzt",
-    status: "pending",
-    start: `${TODAY}T10:00:00Z`,
-    end: `${TODAY}T11:00:00Z`,
-  });
+  const quest = shown(aWeekTodoEntry({ title: "Steuer", scheduledDate: TODAY }));
+  const run = (moveUntil: string | null) => shown(aWeekHabitEntry({ moveUntil }));
+  const event = shown(
+    aWeekEventEntry({
+      eventId: 3,
+      title: "Zahnarzt",
+      start: `${TODAY}T10:00:00Z`,
+      end: `${TODAY}T11:00:00Z`,
+    }),
+  );
   const forecast: DayEntry = {
     ...(run(null) as ItemEntry),
     kind: "forecast",
@@ -175,6 +145,7 @@ describe("pillDrop: a card dropped on a day pill", () => {
     ["a done quest stays quiet", { ...quest, status: "completed" } as DayEntry, TOMORROW, null],
     ["a run moves within its window", run(TOMORROW), TOMORROW, { move: run(TOMORROW) as ItemEntry }],
     ["a run beyond its window says how far", run(TODAY), TOMORROW, { refused: "„Laufen“ lässt sich nur bis heute verschieben." }],
+    ["a run beyond a later end says until which day", run(TOMORROW), "2026-11-19", { refused: "„Laufen“ lässt sich nur bis Mittwoch, 18. Nov. verschieben." }],
     ["a run that may not move says so", run(null), TOMORROW, { refused: "„Laufen“ lässt sich nicht verschieben." }],
     ["a Google event stays on its day", event, TOMORROW, { refused: "„Zahnarzt“ kommt aus Google Kalender und bleibt an seinem Tag. Verschieben lässt er sich nur dort." }],
     ["a forecast stays on its day", forecast, TODAY, { refused: "„Laufen“ ist erst eingeplant und bleibt an seinem Tag. Sortieren lässt es sich dort." }],
@@ -185,54 +156,17 @@ describe("pillDrop: a card dropped on a day pill", () => {
 
 /* Heute: the focus card, the evening's challenge run, carried-over items. */
 
-const item = (
-  todoId: number,
-  dayPosition: number,
-  timeOfDay: string | null = null,
-): DayPlannerTodoItem => ({
-  ...PLANNER_TODO_FIELDS,
-  type: "todo",
-  todoId,
-  title: `Q${todoId}`,
-  status: "pending",
-  scheduledDate: "2026-10-02",
-  completedAt: null,
-  plannedDurationMinutes: null,
-  isOverdue: false,
-  timerEligible: true,
-  timeOfDay,
-  dayPosition,
-});
-const heute = (items: DayPlannerResponse["items"]): DayPlannerResponse => ({
-  date: "2026-10-02",
-  items,
-  externalEvents: [],
-  workedMinutes: 0,
-  questHours: NO_QUEST_HOURS,
-});
+const item = (todoId: number, dayPosition: number, timeOfDay: string | null = null) =>
+  aPlannerTodo({ todoId, title: `Q${todoId}`, plannedDurationMinutes: null, timeOfDay, dayPosition });
+const heute = (items: DayPlannerResponse["items"]) => aDayPlanner({ items });
 /* Nine o'clock: no appointment runs, the head of the order is in focus. */
 const nine = 9 * 60;
 const ids = (order: { id: number }[]) => order.map(({ id }) => id);
 
 /* The Monats-Challenge's run (occurrence 70), stored third; 20:00 is evening. */
 const evening = 20 * 60;
-const challengeRun = (dayPosition: number): DayPlannerHabitItem => ({
-  ...PLANNER_HABIT_FIELDS,
-  type: "habit",
-  occurrenceId: 70,
-  habitId: 7,
-  title: "Sport",
-  status: "pending",
-  scheduledDate: "2026-10-02",
-  plannedDurationMinutes: null,
-  moveUntil: null,
-  scheduleType: "interval",
-  isOverdue: false,
-  timerEligible: true,
-  timeOfDay: null,
-  dayPosition,
-  monthChallenge: true,
-});
+const challengeRun = (dayPosition: number) =>
+  aPlannerHabit({ occurrenceId: 70, habitId: 7, title: "Sport", dayPosition, monthChallenge: true });
 const withChallenge = (
   items: DayPlannerResponse["items"],
 ): DayPlannerResponse => ({
@@ -432,47 +366,18 @@ const MONDAY = "2026-11-16";
 const TODAY = "2026-11-17";
 const WEDNESDAY = "2026-11-18";
 
-const quest = (
-  todoId: number,
-  overrides: Partial<WeekPlanTodoEntry> = {},
-): WeekPlanTodoEntry => ({
-  ...WEEK_ENTRY_FIELDS,
-  type: "todo",
-  todoId,
-  title: `Quest ${todoId}`,
-  status: "pending",
-  scheduledDate: TODAY,
-  ...overrides,
-});
-
-const daily = (
-  occurrenceId: number | null,
-  overrides: Partial<WeekPlanHabitEntry> = {},
-): WeekPlanHabitEntry => ({
-  ...WEEK_ENTRY_FIELDS,
-  ...WEEK_HABIT_FIELDS,
-  type: "habit",
-  habitId: 5,
-  occurrenceId,
-  title: "Laufen",
-  status: "pending",
-  ...overrides,
-});
+/* Quests of today and runs of daily 5 (`aWeekTodoEntry`, `aWeekHabitEntry`). */
+const quest = (todoId: number, overrides: Partial<WeekPlanTodoEntry> = {}) =>
+  aWeekTodoEntry({ todoId, ...overrides });
+const daily = (occurrenceId: number | null, overrides: Partial<WeekPlanHabitEntry> = {}) =>
+  aWeekHabitEntry({ occurrenceId, ...overrides });
 
 /** A stored run that may move until Wednesday. */
 const run = (overrides: Partial<WeekPlanHabitEntry> = {}) =>
   daily(9, { moveUntil: WEDNESDAY, ...overrides });
 
-const event = (eventId: number, timeOfDay: string): WeekPlanEventEntry => ({
-  ...WEEK_ENTRY_FIELDS,
-  type: "event",
-  eventId,
-  status: "pending",
-  start: `${WEDNESDAY}T10:00:00Z`,
-  end: `${WEDNESDAY}T11:00:00Z`,
-  title: `Termin ${eventId}`,
-  timeOfDay,
-});
+/* A Google event on Wednesday (`aWeekEventEntry`). */
+const event = (eventId: number, timeOfDay: string) => aWeekEventEntry({ eventId, timeOfDay });
 
 /** The Plan's read of a week from Monday, as entries (`planRead`). */
 function week(

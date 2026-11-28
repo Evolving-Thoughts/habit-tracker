@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HABIT_FIELDS } from "../types/fixtures";
+import { aHabit } from "../test/builders";
 import type { HabitResponse } from "../types/habit";
 import {
   dailyCampaigns,
@@ -9,21 +9,8 @@ import {
   passesFilter,
 } from "./daily-groups";
 
-const habit = (
-  id: number,
-  changes: Partial<HabitResponse> = {},
-): HabitResponse => ({
-  ...HABIT_FIELDS,
-  id,
-  title: `Daily ${id}`,
-  isActive: true,
-  plannedDurationMinutes: null,
-  timerOccurrenceId: null,
-  timerDurationMinutes: null,
-  currentSchedule: null,
-  upcomingSchedule: null,
-  ...changes,
-});
+const habit = (id: number, changes: Partial<HabitResponse> = {}) =>
+  aHabit({ id, title: `Daily ${id}`, ...changes });
 const campaign = (id: number, title: string) => ({
   id,
   title,

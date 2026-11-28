@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { WEEK_ENTRY_FIELDS, WEEK_HABIT_FIELDS } from "../types/fixtures";
-import type {
-  WeekPlanEntry,
-  WeekPlanEventEntry,
-  WeekPlanHabitEntry,
-  WeekPlanTodoEntry,
-} from "../types/week-plan";
+import {
+  aWeekEventEntry,
+  aWeekHabitEntry,
+  aWeekTodoEntry,
+} from "../test/builders";
+import type { WeekPlanEntry } from "../types/week-plan";
 import { planEntry } from "./day-entry";
 import {
   boardColumns,
@@ -26,34 +25,6 @@ import {
 const MONDAY = "2026-11-16";
 const TODAY = "2026-11-17";
 const WEDNESDAY = "2026-11-18";
-
-const quest = (
-  todoId: number,
-  overrides: Partial<WeekPlanTodoEntry> = {},
-): WeekPlanTodoEntry => ({
-  ...WEEK_ENTRY_FIELDS,
-  type: "todo",
-  todoId,
-  title: `Quest ${todoId}`,
-  status: "pending",
-  scheduledDate: TODAY,
-  ...overrides,
-});
-
-const daily = (
-  occurrenceId: number | null,
-  overrides: Partial<WeekPlanHabitEntry> = {},
-): WeekPlanHabitEntry => ({
-  ...WEEK_ENTRY_FIELDS,
-  ...WEEK_HABIT_FIELDS,
-  type: "habit",
-  habitId: 5,
-  occurrenceId,
-  title: "Laufen",
-  status: "pending",
-  ...overrides,
-});
-
 
 describe("firstDayFromQuery", () => {
   it("takes a day after today from the address", () => {
@@ -99,10 +70,10 @@ describe("openSummary", () => {
       openSummary({
         date: TODAY,
         entries: [
-          quest(1, { plannedDurationMinutes: 60 }),
-          daily(2, { plannedDurationMinutes: 30 }),
-          quest(3),
-          quest(4, { status: "completed", plannedDurationMinutes: 90 }),
+          aWeekTodoEntry({ todoId: 1, plannedDurationMinutes: 60 }),
+          aWeekHabitEntry({ occurrenceId: 2, plannedDurationMinutes: 30 }),
+          aWeekTodoEntry({ todoId: 3 }),
+          aWeekTodoEntry({ todoId: 4, status: "completed", plannedDurationMinutes: 90 }),
         ].map((entry: WeekPlanEntry) => planEntry(entry, TODAY)),
       }),
     ).toBe("3 offen · 1 Std. 30 Min.");
@@ -110,6 +81,15 @@ describe("openSummary", () => {
 
   it("stays empty for a day without anything open", () => {
     expect(openSummary({ date: TODAY, entries: [] })).toBe("");
+  });
+
+  it("does not count a Google event as open work", () => {
+    expect(
+      openSummary({
+        date: WEDNESDAY,
+        entries: [planEntry(aWeekEventEntry({ eventId: 9, timeOfDay: "11:00" }), WEDNESDAY)],
+      }),
+    ).toBe("");
   });
 });
 
@@ -228,30 +208,5 @@ describe("the phone's board: chips, start column and the column in view", () => 
     expect(columnAt(99_999, 340, 5)).toBe(4);
     expect(columnAt(-20, 340, 5)).toBe(0);
     expect(columnAt(100, 0, 5)).toBe(0);
-  });
-});
-
-describe("a Google event on the Plan", () => {
-  const event = (
-    eventId: number,
-    timeOfDay: string,
-  ): WeekPlanEventEntry => ({
-    ...WEEK_ENTRY_FIELDS,
-    type: "event",
-    eventId,
-    status: "pending",
-    start: `${WEDNESDAY}T10:00:00Z`,
-    end: `${WEDNESDAY}T11:00:00Z`,
-    title: `Termin ${eventId}`,
-    timeOfDay,
-  });
-
-  it("is not counted as open work", () => {
-    expect(
-      openSummary({
-        date: WEDNESDAY,
-        entries: [planEntry(event(9, "11:00"), WEDNESDAY)],
-      }),
-    ).toBe("");
   });
 });

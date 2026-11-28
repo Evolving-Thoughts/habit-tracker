@@ -1,37 +1,14 @@
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WEEK_ENTRY_FIELDS, WEEK_HABIT_FIELDS } from "../types/fixtures";
+import { aWeekHabitEntry, aWeekTodoEntry } from "../test/builders";
 import { planEntry, type DayEntry } from "../utils/day-entry";
 import PlanOverdue from "./PlanOverdue.vue";
 
 enableAutoUnmount(afterEach);
 
 const left = (todoId: number) =>
-  planEntry(
-    {
-      ...WEEK_ENTRY_FIELDS,
-      type: "todo",
-      todoId,
-      title: `Quest ${todoId}`,
-      status: "pending",
-      scheduledDate: "2026-11-14",
-      isOverdue: true,
-    },
-    null,
-  );
-const run = planEntry(
-  {
-    ...WEEK_ENTRY_FIELDS,
-    ...WEEK_HABIT_FIELDS,
-    type: "habit",
-    habitId: 3,
-    occurrenceId: 9,
-    title: "Laufen",
-    status: "pending",
-    isOverdue: true,
-  },
-  null,
-);
+  planEntry(aWeekTodoEntry({ todoId, scheduledDate: "2026-11-14", isOverdue: true }), null);
+const run = planEntry(aWeekHabitEntry({ habitId: 3, isOverdue: true }), null);
 const menu = vi.fn((entry: DayEntry) => [
   {
     id: "edit",

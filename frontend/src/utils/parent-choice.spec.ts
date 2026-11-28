@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { hierarchyTodo } from "../test/hierarchy";
+import { aHierarchyTodo } from "../test/builders";
 import { categoryOfChoice, parentChoices } from "./parent-choice";
 
 const TODOS = [
-  hierarchyTodo({ id: 1, title: "Buch", categoryId: 7 }),
-  hierarchyTodo({ id: 2, title: "Kapitel 1", parentId: 1 }),
-  hierarchyTodo({ id: 3, title: "Szene", parentId: 2, categoryId: 8 }),
-  hierarchyTodo({ id: 4, title: "Kapitel 2", parentId: 1, completed: true }),
-  hierarchyTodo({ id: 5, title: "Marathon", color: "pine" }),
-  hierarchyTodo({ id: 6, title: "Zahnarzt" }),
+  aHierarchyTodo({ id: 1, title: "Buch", categoryId: 7 }),
+  aHierarchyTodo({ id: 2, title: "Kapitel 1", parentId: 1 }),
+  aHierarchyTodo({ id: 3, title: "Szene", parentId: 2, categoryId: 8 }),
+  aHierarchyTodo({ id: 4, title: "Kapitel 2", parentId: 1, completed: true }),
+  aHierarchyTodo({ id: 5, title: "Marathon", color: "pine" }),
+  aHierarchyTodo({ id: 6, title: "Zahnarzt" }),
 ];
 const paths = (choices: ReturnType<typeof parentChoices>) =>
   choices.map((choice) => choice.path.join(" › "));

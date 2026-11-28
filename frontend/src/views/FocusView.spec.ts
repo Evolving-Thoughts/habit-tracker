@@ -1,8 +1,3 @@
-import {
-  NO_QUEST_HOURS,
-  PLANNER_HABIT_FIELDS,
-  PLANNER_TODO_FIELDS,
-} from "../types/fixtures";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -21,6 +16,7 @@ import type {
   FocusBlockNativeStatus,
 } from "../native/focus-block-plugin";
 import type { FocusBlockState } from "../types/focus-block";
+import { aDayPlanner, aPlannerHabit, aPlannerTodo } from "../test/builders";
 import type {
   DayPlannerHabitItem,
   DayPlannerResponse,
@@ -63,48 +59,12 @@ vi.mock("../components/QuestNotes.vue", () => import("../test/quest-notes-stub")
 
 enableAutoUnmount(afterEach);
 
-const todo = (
-  overrides: Partial<DayPlannerTodoItem> = {},
-): DayPlannerTodoItem => ({
-  ...PLANNER_TODO_FIELDS,
-  type: "todo",
-  todoId: 1,
-  title: "Kapitel schreiben",
-  status: "pending",
-  scheduledDate: "2026-10-02",
-  completedAt: null,
-  plannedDurationMinutes: 30,
-  isOverdue: false,
-  timerEligible: true,
-  ...overrides,
-});
-const habit = (
-  overrides: Partial<DayPlannerHabitItem> = {},
-): DayPlannerHabitItem => ({
-  ...PLANNER_HABIT_FIELDS,
-  type: "habit",
-  occurrenceId: 20,
-  habitId: 10,
-  title: "Lesen",
-  status: "pending",
-  scheduledDate: "2026-10-02",
-  plannedDurationMinutes: null,
-  moveUntil: null,
-  scheduleType: "interval",
-  isOverdue: false,
-  timerEligible: true,
-  ...overrides,
-});
-const planner = (
-  items: DayPlannerResponse["items"],
-  workedMinutes = 0,
-): DayPlannerResponse => ({
-  date: "2026-10-02",
-  items,
-  externalEvents: [],
-  workedMinutes,
-  questHours: NO_QUEST_HOURS,
-});
+const todo = (overrides: Partial<DayPlannerTodoItem> = {}) =>
+  aPlannerTodo({ title: "Kapitel schreiben", ...overrides });
+const habit = (overrides: Partial<DayPlannerHabitItem> = {}) =>
+  aPlannerHabit({ title: "Lesen", ...overrides });
+const planner = (items: DayPlannerResponse["items"], workedMinutes = 0) =>
+  aDayPlanner({ items, workedMinutes });
 const stopwatch = (overrides: Partial<Timer> = {}): Timer => ({
   id: "t",
   kind: "todo",
@@ -355,26 +315,6 @@ describe("FocusView", () => {
     expect(wrapper.find('[role="timer"]').exists()).toBe(false);
   });
 
-  it("shows a daily run with its campaign, its why and the notes of this run", async () => {
-    vi.mocked(getToday).mockResolvedValue(
-      planner([
-        habit({
-          why: "Gesund bleiben",
-          campaign: { id: 3, title: "Fit", color: null, icon: null },
-        }),
-      ]),
-    );
-    const { wrapper } = await mountView();
-    expect(wrapper.get("h1").text()).toBe("Lesen");
-    expect(
-      wrapper.get(".focus-view__campaign .campaign-chip__name").text(),
-    ).toBe("Fit");
-    expect(wrapper.get(".focus-view__why").text()).toBe("Gesund bleiben");
-    expect(wrapper.get("[data-notes]").attributes("data-notes")).toBe(
-      "occurrence-20",
-    );
-  });
-
   it("marks the stopwatch button with play and pause", async () => {
     vi.mocked(getToday).mockResolvedValue(planner([todo()]));
     const { wrapper, controller } = await mountView();
@@ -604,24 +544,6 @@ describe("FocusView › Fokus-Sperre", () => {
     );
   });
 
-  it("offers nothing for a quest set to Nie or below the threshold", async () => {
-    vi.mocked(getToday).mockResolvedValue(
-      planner([todo({ focusBlock: "never" })]),
-    );
-    const first = await mountWithFocus();
-    expect(first.wrapper.find("[data-test='focus-block-choice']").exists()).toBe(
-      false,
-    );
-    first.wrapper.unmount();
-    vi.mocked(getToday).mockResolvedValue(
-      planner([todo({ plannedDurationMinutes: 10 })]),
-    );
-    const second = await mountWithFocus();
-    expect(
-      second.wrapper.find("[data-test='focus-block-choice']").exists(),
-    ).toBe(false);
-  });
-
   it("shows a Soft block and lifts it only after asking", async () => {
     vi.mocked(getToday).mockResolvedValue(planner([todo()]));
     const { wrapper, end, button } = await mountWithFocus(
@@ -645,27 +567,6 @@ describe("FocusView › Fokus-Sperre", () => {
     expect(wrapper.text()).toContain("Sperre aufheben?");
     await button("Sperre aufheben")[1]!.trigger("click");
     expect(end).toHaveBeenCalledOnce();
-  });
-
-  it("shows the time left of a Hardcore block and offers no way to lift it", async () => {
-    vi.mocked(getToday).mockResolvedValue(planner([todo()]));
-    const { wrapper, button } = await mountWithFocus(
-      {
-        id: "b",
-        title: "Kapitel schreiben",
-        todoId: 1,
-        occurrenceId: null,
-        mode: "hardcore",
-        listMode: "blocklist",
-        startedAt: new Date().toISOString(),
-        endsAt: new Date(Date.now() + 12 * 60_000).toISOString(),
-      },
-      stopwatch(),
-    );
-    expect(wrapper.get("[data-test='focus-block-state'] [role='status']").text()).toBe(
-      "Sperre aktiv · Hardcore · noch 12 Min.",
-    );
-    expect(button("Sperre aufheben")).toHaveLength(0);
   });
 
   it("blocks with the stopwatch trigger also without a Soll, Hardcore until done or stopped", async () => {

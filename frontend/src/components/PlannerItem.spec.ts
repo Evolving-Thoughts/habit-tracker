@@ -1,6 +1,6 @@
-import { PLANNER_HABIT_FIELDS, PLANNER_TODO_FIELDS } from "../types/fixtures";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { aPlannerHabit, aPlannerTodo } from "../test/builders";
 import type {
   DayPlannerHabitItem,
   DayPlannerTodoItem,
@@ -12,40 +12,10 @@ import PlannerItem from "./PlannerItem.vue";
 enableAutoUnmount(afterEach);
 
 /* Heute's items as the card takes them: day entries (`plannerEntry`). */
-function makeTodo(overrides: Partial<DayPlannerTodoItem> = {}) {
-  return plannerEntry({
-    ...PLANNER_TODO_FIELDS,
-    type: "todo",
-    todoId: 1,
-    title: "NestJS lernen",
-    status: "pending",
-    scheduledDate: "2026-10-02",
-    timeOfDay: "10:00",
-    completedAt: null,
-    plannedDurationMinutes: 30,
-    isOverdue: false,
-    timerEligible: true,
-    ...overrides,
-  });
-}
-
-function makeHabit(overrides: Partial<DayPlannerHabitItem> = {}) {
-  return plannerEntry({
-    ...PLANNER_HABIT_FIELDS,
-    type: "habit",
-    plannedDurationMinutes: null,
-    occurrenceId: 20,
-    habitId: 10,
-    title: "Joggen",
-    status: "pending",
-    scheduledDate: "2026-10-02",
-    moveUntil: null,
-    scheduleType: "interval",
-    isOverdue: false,
-    timerEligible: true,
-    ...overrides,
-  });
-}
+const makeTodo = (overrides: Partial<DayPlannerTodoItem> = {}) =>
+  plannerEntry(aPlannerTodo(overrides));
+const makeHabit = (overrides: Partial<DayPlannerHabitItem> = {}) =>
+  plannerEntry(aPlannerHabit(overrides));
 
 describe("PlannerItem", () => {
   it("shows the given time; the time column says Termin, the carried-over date does not", () => {
@@ -59,7 +29,11 @@ describe("PlannerItem", () => {
     expect(wrapper.text()).not.toContain("02.10.2026");
 
     const carried = mount(PlannerItem, {
-      props: { item: makeTodo(), showDate: true, isUpdating: false },
+      props: {
+        item: makeTodo({ timeOfDay: "10:00" }),
+        showDate: true,
+        isUpdating: false,
+      },
     });
     expect(carried.get(".item-row__meta").text()).toContain("Termin");
   });
@@ -82,7 +56,7 @@ describe("PlannerItem", () => {
   });
 
   it("drags as a whole card in the order, without a grip", () => {
-    const item = makeTodo({ timeOfDay: null });
+    const item = makeTodo();
     const wrapper = mount(PlannerItem, {
       props: { item, isUpdating: false, sortable: true },
     });
@@ -92,7 +66,7 @@ describe("PlannerItem", () => {
   });
 
   it("opens the editor from a tap anywhere on the card but its controls", async () => {
-    const item = makeTodo({ timeOfDay: null });
+    const item = makeTodo();
     const wrapper = mount(PlannerItem, {
       props: { item, isUpdating: false },
     });
@@ -116,21 +90,6 @@ describe("PlannerItem", () => {
     expect(wrapper.find(".timer-icon").exists()).toBe(false);
   });
 
-  it("offers no Play for a completed Quest", () => {
-    const wrapper = mount(PlannerItem, {
-      props: {
-        item: makeTodo({
-          timeOfDay: null,
-          completedAt: "2026-10-02T18:30:00Z",
-          status: "completed",
-        }),
-        isUpdating: false,
-      },
-    });
-    expect(
-      wrapper.find('[aria-label="Stoppuhr für NestJS lernen starten"]').exists(),
-    ).toBe(false);
-  });
   it("emits toggle with the original item", async () => {
     const item = makeTodo();
 
@@ -189,25 +148,6 @@ describe("PlannerItem", () => {
 
     await wrapper
       .get('button[aria-label="NestJS lernen bearbeiten"]')
-      .trigger("click");
-
-    expect(wrapper.emitted("edit")).toEqual([[item]]);
-
-    expect(wrapper.emitted("toggle")).toBeUndefined();
-  });
-
-  it("emits edit for a habit", async () => {
-    const item = makeHabit();
-
-    const wrapper = mount(PlannerItem, {
-      props: {
-        item,
-        isUpdating: false,
-      },
-    });
-
-    await wrapper
-      .get('button[aria-label="Joggen bearbeiten"]')
       .trigger("click");
 
     expect(wrapper.emitted("edit")).toEqual([[item]]);

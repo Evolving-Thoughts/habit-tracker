@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HIERARCHY_FIELDS, TODO_FIELDS } from "../types/fixtures";
+import { aHierarchyTodo } from "../test/builders";
 import type { HierarchyTodo } from "../types/todo-hierarchy";
 import {
   goalWords,
@@ -13,28 +13,7 @@ const todo = (
   id: number,
   parentId: number | null,
   completed = false,
-): HierarchyTodo => ({
-  ...TODO_FIELDS,
-  ...HIERARCHY_FIELDS,
-  id,
-  parentId,
-  title: `Quest ${id}`,
-  completed,
-  completedAt: null,
-  scheduledDate: null,
-  timeOfDay: null,
-  plannedDurationMinutes: null,
-  timerEligible: true,
-  progress: {
-    mode: "count",
-    completed: 0,
-    total: 0,
-    percentage: 0,
-    knownDurationMinutes: 0,
-    todoCount: 0,
-    doneCount: 0,
-  },
-});
+): HierarchyTodo => aHierarchyTodo({ id, parentId, completed });
 
 describe("nextQuest", () => {
   it("takes the first open quest in the campaign's order", () => {

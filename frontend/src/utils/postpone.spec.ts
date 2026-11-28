@@ -1,32 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { PLANNER_HABIT_FIELDS, PLANNER_TODO_FIELDS } from "../types/fixtures";
-import type { DayPlannerHabitItem, DayPlannerTodoItem } from "../types/day-planner";
+import { aPlannerHabit, aPlannerTodo } from "../test/builders";
+import type { DayPlannerTodoItem } from "../types/day-planner";
 import { movingLine, postponePlan, stayingLines } from "./postpone";
 
-const todo = (
-  todoId: number,
-  overrides: Partial<DayPlannerTodoItem> = {},
-): DayPlannerTodoItem =>
-  ({
-    ...PLANNER_TODO_FIELDS,
-    type: "todo",
-    todoId,
-    title: `Quest ${todoId}`,
-    status: "pending",
-    ...overrides,
-  }) as DayPlannerTodoItem;
-const run = (
-  occurrenceId: number,
-  moveUntil: string | null,
-): DayPlannerHabitItem =>
-  ({
-    ...PLANNER_HABIT_FIELDS,
-    type: "habit",
-    occurrenceId,
-    title: `Daily ${occurrenceId}`,
-    status: "pending",
-    moveUntil,
-  }) as DayPlannerHabitItem;
+const todo = (todoId: number, overrides: Partial<DayPlannerTodoItem> = {}) =>
+  aPlannerTodo({ todoId, title: `Quest ${todoId}`, ...overrides });
+const run = (occurrenceId: number, moveUntil: string | null) =>
+  aPlannerHabit({ occurrenceId, title: `Daily ${occurrenceId}`, moveUntil });
 const none = () => false;
 
 describe("Auf morgen: what moves and what stays", () => {

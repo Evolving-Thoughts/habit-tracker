@@ -1,33 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { WeekPlanEntry } from "../types/week-plan";
+import { aWeekHabitEntry, aWeekTodoEntry } from "../test/builders";
 import { planEntry } from "./day-entry";
 import { relationLabel, tallyOfEntries } from "./other-day";
-
-const context = {
-  title: "Steuer",
-  timeOfDay: null,
-  plannedDurationMinutes: 30,
-  campaign: null,
-  isOverdue: false,
-};
-const quest: WeekPlanEntry = {
-  ...context,
-  type: "todo",
-  todoId: 7,
-  status: "pending",
-  scheduledDate: "2026-11-26",
-};
-const forecast: WeekPlanEntry = {
-  ...context,
-  title: "Laufen",
-  type: "habit",
-  habitId: 3,
-  occurrenceId: null,
-  status: "pending",
-  moveUntil: null,
-  timerEligible: false,
-  streak: { current: 2, best: 5, unit: "runs" },
-};
 
 describe("relationLabel", () => {
   it("names the days next to today in words, the rest by distance", () => {
@@ -50,9 +24,9 @@ describe("tallyOfEntries", () => {
     expect(
       tallyOfEntries(
         [
-          quest,
-          { ...quest, todoId: 8, status: "completed" } as const,
-          { ...forecast, occurrenceId: 4, status: "skipped" } as const,
+          aWeekTodoEntry({ todoId: 7 }),
+          aWeekTodoEntry({ todoId: 8, status: "completed" }),
+          aWeekHabitEntry({ status: "skipped" }),
         ].map((entry) => planEntry(entry, "2026-11-26")),
       ),
     ).toEqual({ completed: 1, open: 1, carriedOver: 0, skipped: 1 });

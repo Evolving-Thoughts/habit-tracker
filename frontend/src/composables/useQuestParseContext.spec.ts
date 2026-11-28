@@ -1,8 +1,7 @@
-import { TODO_FIELDS } from "../types/fixtures";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getCategories } from "../api/categories.api";
 import { getTodoHierarchy } from "../api/todo-hierarchy.api";
-import { hierarchyTodo } from "../test/hierarchy";
+import { aHierarchyTodo, aTodo } from "../test/builders";
 import {
   forgetQuestParseContext,
   useQuestParseContext,
@@ -25,8 +24,8 @@ describe("useQuestParseContext › supply", () => {
 
     names.supply({
       todos: [
-        hierarchyTodo({ id: 1, title: "Buch schreiben", categoryId: 11 }),
-        hierarchyTodo({ id: 2, title: "Kapitel 3", parentId: 1 }),
+        aHierarchyTodo({ id: 1, title: "Buch schreiben", categoryId: 11 }),
+        aHierarchyTodo({ id: 2, title: "Kapitel 3", parentId: 1 }),
       ],
     });
     expect(names.options.value.campaigns).toEqual([
@@ -44,18 +43,7 @@ describe("useQuestParseContext › supply", () => {
     names.supply({ categories: [] });
     names.remember({
       category: { id: 12, name: "Haushalt" },
-      campaign: {
-        ...TODO_FIELDS,
-        id: 40,
-        parentId: null,
-        title: "Umzug",
-        completed: false,
-        completedAt: null,
-        scheduledDate: null,
-        timeOfDay: null,
-        plannedDurationMinutes: null,
-        timerEligible: true,
-      },
+      campaign: aTodo({ id: 40, title: "Umzug" }),
     });
     expect(names.options.value.categories).toEqual([
       expect.objectContaining({ id: 12, name: "Haushalt" }),

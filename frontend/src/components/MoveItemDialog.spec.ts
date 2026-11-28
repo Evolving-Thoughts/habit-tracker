@@ -1,4 +1,3 @@
-import { PLANNER_HABIT_FIELDS, PLANNER_TODO_FIELDS } from "../types/fixtures";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rescheduleOccurrence, rescheduleTodo } from "../api/day-planner.api";
@@ -6,6 +5,7 @@ import type {
   DayPlannerHabitItem,
   DayPlannerTodoItem,
 } from "../types/day-planner";
+import { aPlannerHabit, aPlannerTodo } from "../test/builders";
 import MoveItemDialog from "./MoveItemDialog.vue";
 
 vi.mock("../api/day-planner.api", () => ({
@@ -14,32 +14,18 @@ vi.mock("../api/day-planner.api", () => ({
 }));
 enableAutoUnmount(afterEach);
 
-const todo: DayPlannerTodoItem = {
-    ...PLANNER_TODO_FIELDS,
-  type: "todo",
-  todoId: 1,
+const todo = aPlannerTodo({
   title: "Saugen",
-  status: "pending",
   scheduledDate: "2026-10-30",
-  completedAt: null,
   plannedDurationMinutes: null,
-  isOverdue: false,
-  timerEligible: true,
-};
-const habit: DayPlannerHabitItem = {
-    ...PLANNER_HABIT_FIELDS,
-  type: "habit",
+});
+const habit = aPlannerHabit({
   occurrenceId: 2,
-  plannedDurationMinutes: null,
   habitId: 3,
   title: "Laufen",
-  status: "pending",
   scheduledDate: "2026-10-30",
   moveUntil: "2026-10-31",
-  scheduleType: "interval",
-  isOverdue: false,
-  timerEligible: true,
-};
+});
 
 function render(
   item: DayPlannerTodoItem | DayPlannerHabitItem,

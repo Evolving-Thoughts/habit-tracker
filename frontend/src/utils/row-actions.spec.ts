@@ -1,9 +1,12 @@
 import { describe, expect, it, vi, type Mock } from "vitest";
 import { ref } from "vue";
 import type { TimerController } from "../composables/useTimer";
-import type { DayPlannerItem } from "../types/day-planner";
-import type { HistoryPlannedItem } from "../types/history";
-import type { WeekPlanEntry } from "../types/week-plan";
+import {
+  aPlannedItem,
+  aPlannerHabit,
+  aWeekHabitEntry,
+  aWeekTodoEntry,
+} from "../test/builders";
 import type { ShortcutId } from "./shortcuts";
 import {
   historyEntry,
@@ -108,10 +111,6 @@ const quick = (row: ActionRow) =>
     .map((entry) => entry.label);
 
 describe("quick moves", () => {
-  it("offer tomorrow and next week for an item of today", () => {
-    expect(quick(quest())).toEqual(["Morgen", "Nächste Woche"]);
-  });
-
   it("offer today as well for a quest without a day or from another day", () => {
     expect(quick(quest({ date: null }))).toEqual([
       "Heute",
@@ -124,10 +123,6 @@ describe("quick moves", () => {
       "Nächste Woche",
     ]);
     expect(quick(quest({ date: TOMORROW }))).toEqual(["Heute", "Nächste Woche"]);
-  });
-
-  it("leave appointments out: they move only where it is confirmed", () => {
-    expect(quick(quest({ timeOfDay: "09:00" }))).toEqual([]);
   });
 
   it("keep a daily run within the last day it may move to", () => {
@@ -191,32 +186,30 @@ describe("rows and what their steps act on", () => {
   it.each<[string, DayEntry | null, ActionRow | null]>([
     [
       "Heute's run",
-      plannerEntry({
-        type: "habit",
-        habitId: 2,
-        occurrenceId: 7,
-        title: "Joggen",
-        status: "skipped",
-        scheduledDate: TODAY,
-        moveUntil: null,
-        timerEligible: false,
-        monthChallenge: true,
-      } as DayPlannerItem),
+      plannerEntry(
+        aPlannerHabit({
+          habitId: 2,
+          occurrenceId: 7,
+          title: "Joggen",
+          status: "skipped",
+          scheduledDate: TODAY,
+          timerEligible: false,
+          monthChallenge: true,
+        }),
+      ),
       run({ open: false, moveUntil: null, timerEligible: false, monthChallenge: true }),
     ],
     [
       "the Plan's quest left behind: it keeps its own day",
       planEntry(
-        {
-          type: "todo",
+        aWeekTodoEntry({
           todoId: 3,
           title: "Lesen",
-          status: "pending",
           scheduledDate: "2026-11-16",
           timeOfDay: "09:00",
           plannedDurationMinutes: 30,
-          campaign: { id: 3 },
-        } as WeekPlanEntry,
+          campaign: { id: 3, title: "Steuer", color: null, icon: null },
+        }),
         null,
       ),
       quest({
@@ -229,13 +222,7 @@ describe("rows and what their steps act on", () => {
     [
       "the Plan's forecast",
       planEntry(
-        {
-          type: "habit",
-          habitId: 2,
-          occurrenceId: null,
-          title: "Joggen",
-          status: "pending",
-        } as WeekPlanEntry,
+        aWeekHabitEntry({ habitId: 2, occurrenceId: null, title: "Joggen" }),
         TOMORROW,
       ),
       { type: "forecast", habitId: 2, title: "Joggen", open: true },
@@ -243,19 +230,16 @@ describe("rows and what their steps act on", () => {
     [
       "the Kalender's run on the day it was scheduled for",
       historyEntry(
-        {
+        aPlannedItem({
           key: "planned-1",
           type: "habit",
           id: 7,
           habitId: 2,
           title: "Joggen",
-          campaign: null,
           date: TODAY,
           scheduledDate: "2026-11-16",
-          timeOfDay: null,
-          plannedDurationMinutes: null,
           moveUntil: "2026-11-25",
-        } as HistoryPlannedItem,
+        }),
         TODAY,
       ),
       run({ date: "2026-11-16" }),

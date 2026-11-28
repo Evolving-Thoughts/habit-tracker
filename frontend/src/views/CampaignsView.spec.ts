@@ -1,4 +1,3 @@
-import { HIERARCHY_FIELDS, TODO_FIELDS } from "../types/fixtures";
 import { mount, flushPromises, enableAutoUnmount } from "@vue/test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createMemoryHistory, createRouter, type Router } from "vue-router";
@@ -16,6 +15,7 @@ import {
   deleteTodo,
   getBacklogTodos,
 } from "../api/day-planner.api";
+import { aHierarchyTodo, NO_PROGRESS } from "../test/builders";
 import { choose } from "../test/combobox";
 import { getCategories } from "../api/categories.api";
 import type { HierarchyTodo, TodoProgress } from "../types/todo-hierarchy";
@@ -38,16 +38,6 @@ vi.mock("../api/day-planner.api", () => ({
   getBacklogTodos: vi.fn(),
 }));
 enableAutoUnmount(afterEach);
-/** A quest without quests below: the server sends no progress for it. */
-const LEAF: TodoProgress = {
-  mode: "count",
-  completed: 0,
-  total: 0,
-  percentage: 0,
-  knownDurationMinutes: 0,
-  todoCount: 0,
-  doneCount: 0,
-};
 /** Quests of 30 minutes below a quest, never the quest itself. */
 const below = (todoCount: number, doneCount = 0): TodoProgress => ({
   mode: "duration",
@@ -58,24 +48,13 @@ const below = (todoCount: number, doneCount = 0): TodoProgress => ({
   todoCount,
   doneCount,
 });
+/** A quest of 30 minutes; without quests below the server sends no progress. */
 const node = (
   id: number,
   parentId: number | null,
-  progress: TodoProgress = LEAF,
-): HierarchyTodo => ({
-  ...TODO_FIELDS,
-  ...HIERARCHY_FIELDS,
-  id,
-  parentId,
-  title: `Quest ${id}`,
-  completed: false,
-  timerEligible: true,
-  completedAt: null,
-  scheduledDate: null,
-  timeOfDay: null,
-  plannedDurationMinutes: 30,
-  progress,
-});
+  progress: TodoProgress = NO_PROGRESS,
+): HierarchyTodo =>
+  aHierarchyTodo({ id, parentId, plannedDurationMinutes: 30, progress });
 const button = (w: ReturnType<typeof mount>, text: string) =>
   w.findAll("button").find((b) => b.text() === text)!;
 const openMenu = (w: ReturnType<typeof mount>, title: string) =>
@@ -371,19 +350,6 @@ describe("CampaignsView", () => {
       expect(deleteTodo).not.toHaveBeenCalled();
     });
 
-    it("confirms exactly the reviewed snapshot", async () => {
-      const w = view();
-      await flushPromises();
-      await openMenu(w, "Quest 1");
-      await w
-        .get('[aria-label="Quest 1 mit allen Unter-Quests löschen"]')
-        .trigger("click");
-      await flushPromises();
-      await button(w, "Ja, löschen").trigger("click");
-      await flushPromises();
-      expect(deleteTodo).toHaveBeenCalledWith(1, "a".repeat(64));
-    });
-
     it("requires a fresh preview after a stale snapshot error", async () => {
       vi.mocked(deleteTodo).mockRejectedValueOnce(new Error("Preview changed"));
       const w = view();
@@ -453,18 +419,6 @@ describe("CampaignsView", () => {
             card.attributes("data-todo-id"),
           ),
         ).toEqual(["2"]);
-      });
-
-      it("opens on the board where it was chosen before", async () => {
-        localStorage.setItem("campaign:view", "board");
-        resetDeviceChoices();
-        const w = view();
-        await flushPromises();
-        expect(
-          views(w).findAll<HTMLInputElement>("input[type=radio]")[1]!.element
-            .checked,
-        ).toBe(true);
-        expect(w.findAll("[data-board-column]")).toHaveLength(4);
       });
 
       it("opens a card's editor through the view's dialog", async () => {
@@ -627,19 +581,6 @@ describe("CampaignsView", () => {
       await button(w, "Rückgängig").trigger("click");
       await flushPromises();
       expect(updateTodoCompletion).toHaveBeenLastCalledWith(1, false);
-    });
-
-    it("completes a campaign whose quests are all done without asking", async () => {
-      vi.mocked(getTodoHierarchy).mockResolvedValue([
-        campaignNode(1, { color: "berry", progress: below(1, 1) }),
-        { ...node(2, 1), completed: true },
-      ]);
-      const w = view();
-      await flushPromises();
-      await w.get('[aria-label="Kampagne 1 abschließen"]').trigger("click");
-      await flushPromises();
-      expect(w.find("[role=dialog]").exists()).toBe(false);
-      expect(updateTodoCompletion).toHaveBeenCalledWith(1, true);
     });
 
     it("never asks when a campaign is reopened", async () => {

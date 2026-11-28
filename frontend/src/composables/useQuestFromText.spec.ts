@@ -1,12 +1,10 @@
-import { HIERARCHY_FIELDS, TODO_FIELDS } from "../types/fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCategory } from "../api/categories.api";
 import { createTodo } from "../api/day-planner.api";
 import { NewPlaceError } from "../api/new-places.api";
-import type { TodoResponse } from "../types/todo";
+import { aHierarchyTodo, aTodo } from "../test/builders";
 import { colorOfName } from "../utils/category-mark";
 import type { QuestParse } from "../utils/quest-parse";
-import type { HierarchyTodo } from "../types/todo-hierarchy";
 import type { ParentChoice } from "../utils/parent-choice";
 import {
   fieldsFromText,
@@ -26,19 +24,6 @@ const parse = (fields: Partial<QuestParse> = {}): QuestParse => ({
   title: "Kisten packen",
   matches: [],
   ...fields,
-});
-
-const todo = (id: number, title: string): TodoResponse => ({
-  ...TODO_FIELDS,
-  id,
-  parentId: null,
-  title,
-  completed: false,
-  completedAt: null,
-  scheduledDate: null,
-  timeOfDay: null,
-  plannedDurationMinutes: null,
-  timerEligible: true,
 });
 
 describe("questDay", () => {
@@ -107,7 +92,7 @@ describe("placeFromText", () => {
   const campaignCategory = (id: number) => categories[id] ?? null;
   const own = { parentId: 9, categoryId: 4 };
   const created = {
-    campaign: todo(30, "Umzug"),
+    campaign: aTodo({ id: 30, title: "Umzug" }),
     category: { id: 40, name: "Haushalt", color: "pine" },
   };
 
@@ -138,21 +123,8 @@ describe("fieldsFromText", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  const campaign = (id: number, categoryId: number | null): HierarchyTodo => ({
-    ...todo(id, `Kampagne ${id}`),
-    ...HIERARCHY_FIELDS,
-    categoryId,
-    why: `Warum ${id}`,
-    progress: {
-      mode: "count",
-      completed: 0,
-      total: 0,
-      percentage: 0,
-      knownDurationMinutes: 0,
-      todoCount: 0,
-      doneCount: 0,
-    },
-  });
+  const campaign = (id: number, categoryId: number | null) =>
+    aHierarchyTodo({ id, title: `Kampagne ${id}`, categoryId, why: `Warum ${id}` });
   const choices: Record<number, ParentChoice> = Object.fromEntries(
     [campaign(1, 11), campaign(2, null)].map((entry) => [
       entry.id,
@@ -294,7 +266,7 @@ describe("useQuestFromText", () => {
   };
 
   it("creates only the quest when nothing is new, and announces nothing", async () => {
-    vi.mocked(createTodo).mockResolvedValue(todo(7, "Kisten packen"));
+    vi.mocked(createTodo).mockResolvedValue(aTodo({ id: 7, title: "Kisten packen" }));
     const learn = vi.fn();
     const wanted = plan(newPlaces(parse()));
     const created = await useQuestFromText({ learn }).create(wanted);
@@ -310,8 +282,8 @@ describe("useQuestFromText", () => {
     const category = { id: 12, name: "Haushalt" };
     vi.mocked(createCategory).mockResolvedValue(category);
     vi.mocked(createTodo)
-      .mockResolvedValueOnce(todo(40, "Umzug"))
-      .mockResolvedValueOnce(todo(7, "Kisten packen"));
+      .mockResolvedValueOnce(aTodo({ id: 40, title: "Umzug" }))
+      .mockResolvedValueOnce(aTodo({ id: 7, title: "Kisten packen" }));
     const learn = vi.fn();
     await useQuestFromText({ learn }).create(
       plan({ category: "Haushalt", campaign: "Umzug" }, 10),
@@ -332,15 +304,15 @@ describe("useQuestFromText", () => {
     expect(learn).toHaveBeenCalledTimes(1);
     expect(learn).toHaveBeenCalledWith({
       category,
-      campaign: todo(40, "Umzug"),
+      campaign: aTodo({ id: 40, title: "Umzug" }),
     });
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
   it("gives a new campaign the existing category it is handed", async () => {
     vi.mocked(createTodo)
-      .mockResolvedValueOnce(todo(40, "Umzug"))
-      .mockResolvedValueOnce(todo(7, "Kisten packen"));
+      .mockResolvedValueOnce(aTodo({ id: 40, title: "Umzug" }))
+      .mockResolvedValueOnce(aTodo({ id: 7, title: "Kisten packen" }));
     await useQuestFromText().create(plan({ campaign: "Umzug" }, 10));
     expect(createTodo).toHaveBeenNthCalledWith(
       1,
@@ -374,8 +346,8 @@ describe("useQuestFromText", () => {
     await expect(quest.create(plan(wanted))).rejects.toThrow();
 
     vi.mocked(createTodo)
-      .mockResolvedValueOnce(todo(40, "Umzug"))
-      .mockResolvedValueOnce(todo(7, "Kisten packen"));
+      .mockResolvedValueOnce(aTodo({ id: 40, title: "Umzug" }))
+      .mockResolvedValueOnce(aTodo({ id: 7, title: "Kisten packen" }));
     const retry = plan(wanted);
     await quest.create(retry);
     expect(createCategory).toHaveBeenCalledTimes(1);
@@ -385,7 +357,7 @@ describe("useQuestFromText", () => {
     );
     expect(retry.input).toHaveBeenCalledWith({
       category,
-      campaign: todo(40, "Umzug"),
+      campaign: aTodo({ id: 40, title: "Umzug" }),
     });
   });
 
@@ -399,7 +371,7 @@ describe("useQuestFromText", () => {
     );
     expect(changed).toHaveBeenCalledTimes(1);
 
-    vi.mocked(createTodo).mockResolvedValue(todo(7, "Kisten packen"));
+    vi.mocked(createTodo).mockResolvedValue(aTodo({ id: 7, title: "Kisten packen" }));
     await quest.create(plan({ category: "Haushalt" }));
     expect(createCategory).toHaveBeenCalledTimes(1);
     expect(createTodo).toHaveBeenLastCalledWith(
@@ -420,7 +392,7 @@ describe("useQuestFromText", () => {
     vi.mocked(createTodo).mockRejectedValueOnce(new Error("Offline"));
     const quest = useQuestFromText();
     await expect(quest.create(plan({ category: "Haushalt" }))).rejects.toThrow();
-    vi.mocked(createTodo).mockResolvedValue(todo(7, "Kisten packen"));
+    vi.mocked(createTodo).mockResolvedValue(aTodo({ id: 7, title: "Kisten packen" }));
     await quest.create(plan({ category: "Garten" }));
     expect(createCategory).toHaveBeenLastCalledWith("Garten");
     expect(createTodo).toHaveBeenLastCalledWith(

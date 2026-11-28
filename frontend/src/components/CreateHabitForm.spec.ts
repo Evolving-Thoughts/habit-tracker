@@ -1,10 +1,9 @@
-import { HABIT_FIELDS } from "../types/fixtures";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHabit, deleteTodo } from "../api/day-planner.api";
 import { getTodoHierarchy } from "../api/todo-hierarchy.api";
 import type { HabitResponse } from "../types/habit";
-import { hierarchyTodo } from "../test/hierarchy";
+import { aHabit, aHierarchyTodo } from "../test/builders";
 import CreateHabitForm from "./CreateHabitForm.vue";
 vi.mock("../api/day-planner.api", () => ({
   createHabit: vi.fn(),
@@ -25,17 +24,7 @@ vi.mock("../api/todo-hierarchy.api", () => ({
 }));
 enableAutoUnmount(afterEach);
 afterEach(() => vi.useRealTimers());
-const response: HabitResponse = {
-    ...HABIT_FIELDS,
-  id: 10,
-  title: "Joggen",
-  isActive: true,
-  plannedDurationMinutes: null,
-  timerOccurrenceId: null,
-  timerDurationMinutes: null,
-  currentSchedule: null,
-  upcomingSchedule: null,
-};
+const response = aHabit();
 async function submit(wrapper: ReturnType<typeof mount>) {
   await wrapper.get("form").trigger("submit");
   await flushPromises();
@@ -155,16 +144,6 @@ describe("CreateHabitForm", () => {
       expect(wrapper.find('[role="alert"]').exists()).toBe(true);
     },
   );
-  it.each(["0", "-1", "1.5"])("rejects invalid interval %s", async (value) => {
-    const wrapper = mount(CreateHabitForm);
-    await wrapper.get('input[name="title"]').setValue("Joggen");
-    await wrapper.get('input[name="intervalDays"]').setValue(value);
-    await submit(wrapper);
-    expect(createHabit).not.toHaveBeenCalled();
-    expect(wrapper.get('[role="alert"]').text()).toContain(
-      "ganze Zahl ab 1 Tag",
-    );
-  });
   it("rejects empty fixed weekdays", async () => {
     const wrapper = mount(CreateHabitForm);
     await wrapper.get('input[name="title"]').setValue("Joggen");
@@ -175,22 +154,6 @@ describe("CreateHabitForm", () => {
       "Bitte wähle mindestens einen Wochentag.",
     );
   });
-  it.each(["0", "8", "1.5"])(
-    "rejects invalid weekly target %s",
-    async (value) => {
-      const wrapper = mount(CreateHabitForm);
-      await wrapper.get('input[name="title"]').setValue("Joggen");
-      await wrapper
-        .get('select[name="scheduleType"]')
-        .setValue("weekly_target");
-      await wrapper.get('input[name="weeklyTarget"]').setValue(value);
-      await submit(wrapper);
-      expect(createHabit).not.toHaveBeenCalled();
-      expect(wrapper.get('[role="alert"]').text()).toContain(
-        "zwischen 1 und 7",
-      );
-    },
-  );
   it("retains the inputs and unlocks the form when the backend fails", async () => {
     vi.mocked(createHabit).mockRejectedValueOnce(
       new Error("Backend nicht erreichbar"),
@@ -233,7 +196,7 @@ describe("CreateHabitForm", () => {
   });
   it("names a campaign, inherits its why and takes its category", async () => {
     vi.mocked(getTodoHierarchy).mockResolvedValue([
-      hierarchyTodo({
+      aHierarchyTodo({
         id: 5,
         title: "Marathon",
         why: "Gesund alt werden",

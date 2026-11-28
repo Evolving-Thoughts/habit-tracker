@@ -1,5 +1,5 @@
-import { HIERARCHY_FIELDS, TODO_FIELDS } from "../types/fixtures";
 import { describe, it, expect } from "vitest";
+import { aHierarchyTodo, NO_PROGRESS } from "../test/builders";
 import {
   hasProgress,
   openBelow,
@@ -9,28 +9,8 @@ import {
   visibleHierarchy,
 } from "./todo-hierarchy";
 import type { HierarchyTodo, TodoProgress } from "../types/todo-hierarchy";
-const node = (id: number, parentId: number | null): HierarchyTodo => ({
-    ...TODO_FIELDS,
-    ...HIERARCHY_FIELDS,
-  id,
-  parentId,
-  title: `Quest ${id}`,
-  completed: false,
-  timerEligible: true,
-  completedAt: null,
-  scheduledDate: null,
-  timeOfDay: null,
-  plannedDurationMinutes: null,
-  progress: {
-    mode: "count",
-    completed: 0,
-    total: 0,
-    percentage: 0,
-    knownDurationMinutes: 0,
-    todoCount: 0,
-    doneCount: 0,
-  },
-});
+const node = (id: number, parentId: number | null): HierarchyTodo =>
+  aHierarchyTodo({ id, parentId });
 describe("Iterative hierarchy navigation", () => {
   it("retains parent and intermediate nodes once in depth-first order", () => {
     expect(
@@ -61,13 +41,7 @@ describe("Iterative hierarchy navigation", () => {
 
 describe("progress as the server counts it", () => {
   const progress = (changes: Partial<TodoProgress>): TodoProgress => ({
-    mode: "count",
-    completed: 0,
-    total: 0,
-    percentage: 0,
-    knownDurationMinutes: 0,
-    todoCount: 0,
-    doneCount: 0,
+    ...NO_PROGRESS,
     ...changes,
   });
 
