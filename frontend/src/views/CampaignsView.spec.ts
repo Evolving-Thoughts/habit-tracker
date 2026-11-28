@@ -19,6 +19,7 @@ import {
 import { choose } from "../test/combobox";
 import { getCategories } from "../api/categories.api";
 import type { HierarchyTodo, TodoProgress } from "../types/todo-hierarchy";
+import { resetDeviceChoices } from "../composables/device-choice";
 vi.mock("../api/todo-hierarchy.api", () => ({
   getTodoHierarchy: vi.fn(),
   getDeletionPreview: vi.fn(),
@@ -426,8 +427,6 @@ describe("CampaignsView", () => {
     });
 
     describe("Liste · Board", () => {
-      beforeEach(() => localStorage.removeItem("campaign:view"));
-      afterEach(() => localStorage.removeItem("campaign:view"));
       const views = (w: ReturnType<typeof view>) =>
         w.get('[role=radiogroup][aria-label="Quests zeigen als"]');
 
@@ -458,6 +457,7 @@ describe("CampaignsView", () => {
 
       it("opens on the board where it was chosen before", async () => {
         localStorage.setItem("campaign:view", "board");
+        resetDeviceChoices();
         const w = view();
         await flushPromises();
         expect(
@@ -469,6 +469,7 @@ describe("CampaignsView", () => {
 
       it("opens a card's editor through the view's dialog", async () => {
         localStorage.setItem("campaign:view", "board");
+        resetDeviceChoices();
         const w = view();
         await flushPromises();
         await w.get('[data-board-column] [aria-label="Quest 2 bearbeiten"]').trigger("click");

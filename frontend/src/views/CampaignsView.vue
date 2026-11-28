@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { deviceChoice, oneOf } from "../composables/device-choice";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { getTodoHierarchy } from "../api/todo-hierarchy.api";
@@ -233,21 +234,13 @@ const VIEWS: { value: QuestView; label: string }[] = [
   { value: "list", label: "Liste" },
   { value: "board", label: "Board" },
 ];
-function storedView(): QuestView {
-  try {
-    return localStorage.getItem(VIEW_KEY) === "board" ? "board" : "list";
-  } catch {
-    return "list";
-  }
-}
-const questView = ref<QuestView>(storedView());
+const questView = deviceChoice<QuestView>(
+  VIEW_KEY,
+  "list",
+  oneOf(["list", "board"]),
+);
 function chooseView(next: QuestView): void {
   questView.value = next;
-  try {
-    localStorage.setItem(VIEW_KEY, next);
-  } catch {
-    // Without storage the choice lasts until the page is left.
-  }
 }
 const boardShown = computed(
   () => questView.value === "board" && openTile.value !== null,

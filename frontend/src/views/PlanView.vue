@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { asFlag, asText, deviceChoice } from "../composables/device-choice";
 import {
   computed,
   nextTick,
@@ -131,35 +132,16 @@ const wide = useMediaQuery("(min-width: 56rem)");
  */
 const phone = useMediaQuery(SHEET_QUERY);
 const QUESTLOG_KEY = "plan:questlog";
-function readQuestlogChoice(): string | null {
-  try {
-    return localStorage.getItem(QUESTLOG_KEY);
-  } catch {
-    return null;
-  }
-}
 /** "Liegen geblieben" stays as it was left on this device; open by default. */
 const OVERDUE_KEY = "plan:overdue";
-function readOverdueOpen(): boolean {
-  try {
-    return localStorage.getItem(OVERDUE_KEY) !== "closed";
-  } catch {
-    return true;
-  }
-}
-const overdueOpen = ref(readOverdueOpen());
+const overdueOpen = deviceChoice(OVERDUE_KEY, true, asFlag("open", "closed"));
 /** A phone shows it open: a column of its own needs no folding. */
 const overdueShown = computed(() => phone.value || overdueOpen.value);
 function toggleOverdue(): void {
   overdueOpen.value = !overdueOpen.value;
-  try {
-    localStorage.setItem(OVERDUE_KEY, overdueOpen.value ? "open" : "closed");
-  } catch {
-    // Without storage the choice lasts until the page is left.
-  }
 }
 /** A choice made on this device; until then the window's width decides. */
-const questlogChoice = ref<string | null>(readQuestlogChoice());
+const questlogChoice = deviceChoice(QUESTLOG_KEY, null, asText);
 const questlogOpen = computed(() =>
   phone.value ||
   questlogStartsOpen(questlogChoice.value, frameWidth.value ? frameWidth.value >= BOARD.questlogOpen + BOARD.column + BOARD.gap : wide.value),
@@ -167,11 +149,6 @@ const questlogOpen = computed(() =>
 function toggleQuestlog(): void {
   const choice: QuestlogChoice = questlogOpen.value ? "closed" : "open";
   questlogChoice.value = choice;
-  try {
-    localStorage.setItem(QUESTLOG_KEY, choice);
-  } catch {
-    // Without storage the choice lasts until the page is left.
-  }
 }
 
 /** The days that fit, with or without the column of what was left behind. */

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { deviceChoice, oneOf } from "../composables/device-choice";
 import { computed, nextTick, onDeactivated, ref, watch } from "vue";
 import {
   getHabits,
@@ -233,21 +234,9 @@ const PANES = computed<{ value: Pane; label: string }[]>(() => [
     label: shownDate.value > today.value ? "Termine" : "Logbuch",
   },
 ]);
-function storedPane(): Pane {
-  try {
-    return localStorage.getItem(PANE_KEY) === "logbook" ? "logbook" : "list";
-  } catch {
-    return "list";
-  }
-}
-const pane = ref<Pane>(storedPane());
+const pane = deviceChoice<Pane>(PANE_KEY, "list", oneOf(["list", "logbook"]));
 function choosePane(next: Pane): void {
   pane.value = next;
-  try {
-    localStorage.setItem(PANE_KEY, next);
-  } catch {
-    // Without storage the choice lasts until the page is left.
-  }
 }
 const showsList = computed(() => wide.value || pane.value === "list");
 const showsCalendar = computed(() => wide.value || pane.value === "logbook");
