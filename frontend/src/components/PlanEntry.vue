@@ -1,15 +1,12 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import ActionMenu from "./ActionMenu.vue";
-import AppIcon from "./AppIcon.vue";
 import CampaignChip from "./CampaignChip.vue";
-import ChallengeMark from "./ChallengeMark.vue";
+import CardMeta from "./CardMeta.vue";
 import type { WeekPlanEntry } from "../types/week-plan";
 import { onCardClick } from "../utils/card-click";
-import { campaignMark as markOf } from "../utils/category-mark";
-import { shortDate } from "../utils/history";
+import { planFacts } from "../utils/card-facts";
 import type { MenuEntry } from "../utils/row-actions";
-import { streakLine } from "../utils/streak";
 import { isForecast, isMovable, isMovableRun } from "../utils/week-plan";
 
 /**
@@ -58,33 +55,8 @@ const done = computed(() => props.entry.status !== "pending");
 /** A run the schedule only forecasts: planned, not there yet. */
 const forecast = computed(() => isForecast(props.entry));
 
-const details = computed(() => {
-  const parts: string[] = [];
-  const { entry } = props;
-  if (entry.type === "habit") {
-    const series = streakLine(entry.streak);
-    if (series) parts.push(series);
-  }
-  if (entry.timeOfDay) parts.push(entry.timeOfDay.slice(0, 5));
-  if (entry.plannedDurationMinutes != null)
-    parts.push(`${entry.plannedDurationMinutes} Min.`);
-  if (entry.type === "habit" && entry.status === "skipped")
-    parts.push("Übersprungen");
-  if (entry.type === "todo" && entry.isOverdue)
-    parts.push(`seit ${shortDate(entry.scheduledDate)}`);
-  if (entry.type === "event") parts.push("Google Kalender");
-  return parts;
-});
-
-/** Every campaign has its own colour, as on Heute. */
-const campaignMark = computed(() => markOf(props.entry.campaign));
-/** A campaign's own quest wears its stripe but does not repeat its name. */
-const campaign = computed(() => {
-  const { entry } = props;
-  return entry.type === "todo" && entry.campaign?.id === entry.todoId
-    ? null
-    : entry.campaign;
-});
+/* What the card says about itself; its chip stands on a line of its own. */
+const facts = computed(() => planFacts(props.entry));
 </script>
 
 <template>
@@ -92,13 +64,13 @@ const campaign = computed(() => {
     class="plan-entry"
     :class="{
       'plan-entry--done': done,
-      'plan-entry--campaign': campaignMark,
+      'plan-entry--campaign': facts.mark,
       'plan-entry--event': event,
       'plan-entry--forecast': forecast,
       'card-target': true,
       'card-drag': movable,
     }"
-    :style="campaignMark ? { '--campaign-mark': campaignMark } : undefined"
+    :style="facts.mark ? { '--campaign-mark': facts.mark } : undefined"
     @click="openFromCard"
   >
     <div class="plan-entry__body">
@@ -131,21 +103,12 @@ const campaign = computed(() => {
       <p v-if="forecast" class="visually-hidden">
         Eingeplant; der Lauf entsteht an seinem Tag.
       </p>
-      <p
-        v-if="entry.type === 'habit' || details.length"
-        class="plan-entry__details"
-      >
-        <span v-if="entry.type === 'habit'" class="plan-entry__daily">
-          <AppIcon name="dailies" />Daily
-        </span>
-        <ChallengeMark
-          v-if="entry.type === 'habit' && entry.monthChallenge"
-        />
-        <span v-for="part in details" :key="part">{{ part }}</span>
+      <p v-if="facts.line.length" class="plan-entry__details">
+        <CardMeta :line="facts.line" />
       </p>
       <!-- Icon and name; a long name ends in an ellipsis, its tooltip names it. -->
-      <p v-if="campaign" class="plan-entry__campaign">
-        <CampaignChip :campaign="campaign" />
+      <p v-if="facts.campaign" class="plan-entry__campaign">
+        <CampaignChip :campaign="facts.campaign" />
       </p>
       <div v-if="menu?.length" class="plan-entry__menu">
         <ActionMenu :title="entry.title" :entries="menu" :disabled="busy" />
@@ -302,21 +265,9 @@ const campaign = computed(() => {
   font-variant-numeric: tabular-nums;
 }
 
-/* "seit 16. Nov." stays one piece; the parts wrap as wholes. */
-.plan-entry__details > span {
+/* "seit 16. Nov." stays one piece; the parts (CardMeta's) wrap as wholes. */
+.plan-entry__details > :deep(span) {
   white-space: nowrap;
-}
-
-.plan-entry__daily {
-  display: inline-flex;
-  gap: 0.25rem;
-  align-items: center;
-  font-weight: 700;
-}
-
-.plan-entry__daily :deep(svg) {
-  width: 0.875rem;
-  height: 0.875rem;
 }
 
 .plan-entry__campaign {

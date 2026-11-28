@@ -12,18 +12,28 @@ export const WEEKDAY_OPTIONS: { value: Weekday; label: string }[] = [
   { value: "saturday", label: "Samstag" },
   { value: "sunday", label: "Sonntag" },
 ];
-export function formatHabitSchedule(rule: HabitScheduleRule): string {
+/**
+ * A schedule as a person would say it: "Täglich", "Alle 3 Tage", "3 Mal pro
+ * Woche", "Montag, Mittwoch". `short` for a card's meta line: "3× pro
+ * Woche", "Mo, Mi".
+ */
+export function formatHabitSchedule(
+  rule: HabitScheduleRule,
+  { short = false }: { short?: boolean } = {},
+): string {
   switch (rule.type) {
     case "interval":
       return rule.intervalDays === 1
         ? "Täglich"
         : `Alle ${rule.intervalDays} Tage`;
     case "weekly_target":
-      return `${rule.weeklyTarget} Mal pro Woche`;
+      return short
+        ? `${rule.weeklyTarget}× pro Woche`
+        : `${rule.weeklyTarget} Mal pro Woche`;
     case "fixed_weekdays":
       return WEEKDAY_OPTIONS
         .filter((day) => rule.weekdays.includes(day.value))
-        .map((day) => day.label)
+        .map((day) => (short ? day.label.slice(0, 2) : day.label))
         .join(", ");
   }
 }

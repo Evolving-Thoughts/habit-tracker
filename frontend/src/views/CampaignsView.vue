@@ -17,6 +17,7 @@ import {
 } from "../utils/todo-hierarchy";
 import ActionMenu from "../components/ActionMenu.vue";
 import AppIcon from "../components/AppIcon.vue";
+import CardMeta from "../components/CardMeta.vue";
 import CheckRing from "../components/CheckRing.vue";
 import CreateButton from "../components/CreateButton.vue";
 import ModalDialog from "../components/ModalDialog.vue";
@@ -39,12 +40,9 @@ import { useShortcutHandlers } from "../composables/useShortcuts";
 import { campaignMark } from "../utils/category-mark";
 import { onCardClick } from "../utils/card-click";
 import { useCategoryLabels } from "../composables/useCategoryLabels";
+import { questFacts } from "../utils/card-facts";
 import ItemPlayButton from "../components/ItemPlayButton.vue";
-import {
-  formatDateForGermanDisplay,
-  getCurrentDateInTimeZone,
-  weekStart,
-} from "../utils/date";
+import { getCurrentDateInTimeZone, weekStart } from "../utils/date";
 import { formatDuration } from "../utils/today-agenda";
 import { againstTargetParts, campaignTiles } from "../utils/quest-hours";
 import { readyToComplete } from "../utils/campaign-next";
@@ -260,9 +258,15 @@ watch(
   () => (doneOpen.value = false),
 );
 const doneQuests = computed(() => rowsWhere(true, new Set()).length);
+/* Each quest of the tree with what its row says about itself. */
+const withFacts = (rows: ReturnType<typeof rowsWhere>) =>
+  rows.map((row) => ({
+    ...row,
+    facts: questFacts(row.todo, labelOf(row.todo.categoryId), { tree: true }),
+  }));
 const lists = computed(() => [
-  { key: "open", rows: rowsWhere(false) },
-  { key: "done", rows: doneOpen.value ? rowsWhere(true) : [] },
+  { key: "open", rows: withFacts(rowsWhere(false)) },
+  { key: "done", rows: withFacts(doneOpen.value ? rowsWhere(true) : []) },
 ]);
 const children = computed(() => hierarchyChildren(todos.value));
 const titles = computed(
@@ -271,27 +275,6 @@ const titles = computed(
 // Category names only decorate the meta line, so a failure stays silent.
 const { load: loadCategories, labelOf } = useCategoryLabels();
 onMounted(loadCategories);
-function shortDate(isoDate: string) {
-  return formatDateForGermanDisplay(isoDate).slice(0, 6);
-}
-function details(todo: HierarchyTodo): string[] {
-  const parts: string[] = [];
-  if (todo.plannedDurationMinutes != null)
-    parts.push(`${todo.plannedDurationMinutes} Min.`);
-  if (todo.scheduledDate)
-    parts.push(
-      todo.timeOfDay
-        ? `${shortDate(todo.scheduledDate)}, ${todo.timeOfDay} Uhr`
-        : shortDate(todo.scheduledDate),
-    );
-  if (todo.periodStart && todo.periodEnd)
-    parts.push(`${shortDate(todo.periodStart)}–${shortDate(todo.periodEnd)}`);
-  if (todo.habitGoal)
-    parts.push(
-      `${todo.habitGoal.habitTitle} ${todo.habitGoal.completed}/${todo.habitGoal.target}${todo.habitGoal.reached ? ", erreicht" : ""}`,
-    );
-  return parts;
-}
 /*
  * What a quest of the tree can do: its editor, an Unter-Quest, the
  * campaign move and Löschen, which takes the quests below along
@@ -707,7 +690,7 @@ useShortcutHandlers({
         :aria-label="list.key === 'done' ? 'Erledigte Quests der Kampagne' : 'Quests der Kampagne'"
       >
         <li
-          v-for="{ todo, depth } in list.rows"
+          v-for="{ todo, depth, facts } in list.rows"
           :key="todo.id"
           class="row card-target"
           :class="{
@@ -768,20 +751,10 @@ useShortcutHandlers({
             <span v-if="todo.parentId !== null" class="visually-hidden">
               Gehört zu „{{ titles.get(todo.parentId) }}“
             </span>
-            <p
-              v-if="labelOf(todo.categoryId) || details(todo).length"
-              class="row__meta"
-            >
-              <span v-if="labelOf(todo.categoryId)" class="row__category">
-                <i
-                  class="category-mark"
-                  :style="{ background: labelOf(todo.categoryId)!.mark }"
-                  aria-hidden="true"
-                />{{ labelOf(todo.categoryId)!.name }}
-              </span>
-              <span v-for="part in details(todo)" :key="part">{{ part }}</span>
+            <p v-if="facts.line.length" class="row__meta">
+              <CardMeta :line="facts.line" />
             </p>
-            <p v-if="todo.why" class="row__why">{{ todo.why }}</p>
+            <p v-if="facts.why" class="card-why">{{ facts.why }}</p>
             <div v-if="hasProgress(todo.progress)" class="row__progress">
               <span
                 class="row__bar"
@@ -1032,25 +1005,6 @@ useShortcutHandlers({
   color: var(--color-ink-muted);
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
-}
-
-.row__category {
-  display: inline-flex;
-  gap: 0.375rem;
-  align-items: center;
-}
-
-.category-mark {
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: 0.2rem;
-}
-
-.row__why {
-  margin: 0.15rem 0 0;
-  color: var(--color-ink-muted);
-  font-size: 0.875rem;
-  overflow-wrap: anywhere;
 }
 
 .row__progress {

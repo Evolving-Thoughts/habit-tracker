@@ -6,7 +6,7 @@ import { useRowDialogs, type RowDialog } from "../composables/useRowDialogs";
 import { useRowActions, type RowCall } from "../composables/useRowActions";
 import { useSortable } from "../composables/useSortable";
 import AppIcon from "../components/AppIcon.vue";
-import CampaignChip from "../components/CampaignChip.vue";
+import CardMeta from "../components/CardMeta.vue";
 import ItemRow from "../components/ItemRow.vue";
 import { useCategoryLabels } from "../composables/useCategoryLabels";
 import { useViewSession } from "../composables/useViewSession";
@@ -20,8 +20,7 @@ import CreateItemDialog from "../components/CreateItemDialog.vue";
 import RowDialogs from "../components/RowDialogs.vue";
 import UndoToast from "../components/UndoToast.vue";
 import type { TodoResponse } from "../types/todo";
-import { shownWhy } from "../utils/why";
-import { campaignMark } from "../utils/category-mark";
+import { questFacts } from "../utils/card-facts";
 import { moved } from "../utils/today-agenda";
 import { measureOf, questRow, rowControl } from "../utils/row-actions";
 
@@ -96,10 +95,6 @@ const done = computed(() =>
     (item) => !todos.value.some((open) => open.id === item.id),
   ),
 );
-const lists = computed(() => [
-  { key: "open", items: todos.value },
-  { key: "done", items: doneOpen.value ? done.value : [] },
-]);
 function forgetDone(id: number): void {
   doneHere.value = doneHere.value.filter((item) => item.id !== id);
 }
@@ -108,17 +103,19 @@ function forgetDone(id: number): void {
 const ticks = useTicks(write);
 const { undo, undoLast } = ticks;
 
-const categoryOf = (todo: TodoResponse) => labelOf(todo.categoryId);
-/** A campaign's own quest wears its stripe but does not repeat its name. */
-const campaignOf = (todo: TodoResponse) =>
-  todo.campaign && todo.campaign.id !== todo.id ? todo.campaign : null;
-
-function detailsOf(todo: TodoResponse): string[] {
-  const parts: string[] = [];
-  if (todo.plannedDurationMinutes !== null)
-    parts.push(`${todo.plannedDurationMinutes} Min.`);
-  return parts;
-}
+/* Each quest with what its card says about itself. */
+const lists = computed(() =>
+  [
+    { key: "open", items: todos.value },
+    { key: "done", items: doneOpen.value ? done.value : [] },
+  ].map((list) => ({
+    ...list,
+    rows: list.items.map((todo) => ({
+      todo,
+      facts: questFacts(todo, labelOf(todo.categoryId)),
+    })),
+  })),
+);
 
 /** The ring: done, or open again (`useRowActions`). */
 function toggleTodo(todo: TodoResponse): void {
@@ -326,7 +323,7 @@ useShortcutHandlers({
           :aria-label="list.key === 'done' ? 'Erledigt' : 'Offene Quests'"
         >
           <li
-            v-for="todo in list.items"
+            v-for="{ todo, facts } in list.rows"
             :key="todo.id"
             :data-todo-id="todo.id"
             :data-focus-key="`todo-${todo.id}`"
@@ -338,35 +335,17 @@ useShortcutHandlers({
               :ring-pressed="todo.completed"
               :busy="isBusy"
               :draggable="!todo.completed"
-              :campaign-mark="campaignMark(todo.campaign)"
+              :campaign-mark="facts.mark"
               :measure="todo.completed ? null : measureOf(questRow(todo))"
               :menu="rowActions.menu(callOf(todo))"
               @toggle="toggleTodo(todo)"
               @edit="openEditing(todo)"
             >
-              <template
-                v-if="
-                  categoryOf(todo) || detailsOf(todo).length || campaignOf(todo)
-                "
-                #meta
-              >
-                <span v-if="categoryOf(todo)" class="dump-item__category">
-                  <i
-                    class="category-mark"
-                    :style="{ background: categoryOf(todo)!.mark }"
-                    aria-hidden="true"
-                  />{{ categoryOf(todo)!.name }}
-                </span>
-                <span v-for="part in detailsOf(todo)" :key="part">{{
-                  part
-                }}</span>
-                <CampaignChip
-                  v-if="campaignOf(todo)"
-                  :campaign="campaignOf(todo)!"
-                />
+              <template v-if="facts.line.length" #meta>
+                <CardMeta :line="facts.line" />
               </template>
-              <template v-if="shownWhy(todo)" #below>
-                <p class="dump-item__why">{{ shownWhy(todo) }}</p>
+              <template v-if="facts.why" #below>
+                <p class="card-why card-why--measure">{{ facts.why }}</p>
               </template>
             </ItemRow>
           </li>
@@ -404,25 +383,6 @@ useShortcutHandlers({
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.dump-item__why {
-  max-width: 60ch;
-  margin: 0.1rem 0 0;
-  color: var(--color-ink-muted);
-  font-size: 0.9375rem;
-}
-
-.dump-item__category {
-  display: inline-flex;
-  gap: 0.375rem;
-  align-items: center;
-}
-
-.category-mark {
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: 0.2rem;
 }
 
 /* Finished items fold away, like on Heute; the heading only carries the level. */

@@ -317,7 +317,9 @@ const timerState = computed(() => timerStateOf(controller, props.measure));
 /*
  * A phone keeps the meta line to one line, so a row stays short; the last
  * part (usually the campaign, also named by the stripe) ends in an ellipsis.
- * Lists where every part counts opt out with `wrapMeta`.
+ * Lists where every part counts opt out with `wrapMeta`. The parts come
+ * from the slot, often as CardMeta's parts without an element of their own,
+ * hence `:deep` on the line's children.
  */
 @media (max-width: 39.99rem) {
   .item-row:not(.item-row--wrap-meta) .item-row__meta {
@@ -326,12 +328,11 @@ const timerState = computed(() => timerStateOf(controller, props.measure));
     white-space: nowrap;
   }
 
-  .item-row:not(.item-row--wrap-meta) .item-row__meta > *,
-  .item-row:not(.item-row--wrap-meta) .item-row__meta :slotted(*) {
+  .item-row:not(.item-row--wrap-meta) .item-row__meta > :deep(*) {
     flex: none;
   }
 
-  .item-row:not(.item-row--wrap-meta) .item-row__meta :slotted(:last-child) {
+  .item-row:not(.item-row--wrap-meta) .item-row__meta > :deep(:last-child) {
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;

@@ -221,7 +221,7 @@ describe("QuestlogView", () => {
     ]);
     const wrapper = mountView();
     await flushPromises();
-    expect(wrapper.get(".dump-item__why").text()).toBe("Für das neue Projekt");
+    expect(wrapper.get(".card-why").text()).toBe("Für das neue Projekt");
     expect(wrapper.get(".item-row__meta").text()).toBe("Lernen30 Min.");
     expect(wrapper.get(".dump-item").text()).not.toContain("Quest");
     expect(

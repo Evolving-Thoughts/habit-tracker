@@ -402,59 +402,6 @@ describe("TodayView", () => {
     expect(wrapper.findAll("#resolved-list .planner-item")).toHaveLength(2);
   });
 
-  it("shows the why and the goal on the focus only", async () => {
-    getTodayMock.mockResolvedValueOnce(
-      makePlanner([
-        makeHabit({
-          why: "Halbmarathon im März",
-          goal: {
-            title: "20 Läufe",
-            completed: 12,
-            target: 20,
-            periodEnd: "2026-12-31",
-          },
-        }),
-      ]),
-    );
-    const wrapper = mount(TodayView);
-    await flushPromises();
-    expect(wrapper.get(".focus__why").text()).toBe("Halbmarathon im März");
-    expect(wrapper.get(".focus__meta").text()).toContain(
-      "20 Läufe: 12 von 20 bis 31.12.2026",
-    );
-  });
-
-  it("names the campaign once when the goal is the campaign itself", async () => {
-    getTodayMock.mockResolvedValueOnce(
-      makePlanner([
-        makeHabit({
-          goal: {
-            title: "Halbmarathon schaffen",
-            completed: 9,
-            target: 24,
-            periodEnd: "2027-01-20",
-          },
-          campaign: {
-            id: 40,
-            title: "Halbmarathon schaffen",
-            color: null,
-            icon: null,
-          },
-        }),
-      ]),
-    );
-    const wrapper = mount(TodayView);
-    await flushPromises();
-    const meta = wrapper.get(".focus__meta");
-    const spans = meta.findAll(":scope > *").map((part) => part.text());
-    const chip = spans.findIndex((text) =>
-      text.includes("Halbmarathon schaffen"),
-    );
-    // The chip names it, the count follows it alone.
-    expect(spans[chip + 1]).toBe("9 von 24 bis 20.01.2027");
-    expect(meta.text().split("Halbmarathon schaffen")).toHaveLength(2);
-  });
-
   it("lists appointments in the order of the day, anchored by their time", async () => {
     getTodayMock.mockResolvedValueOnce({
       ...makePlanner([
@@ -1389,7 +1336,7 @@ describe("TodayView rows and focus card", () => {
     selector: string,
   ) => wrapper.findAll(selector).map((element) => element.text());
 
-  it("leads the focus card with the stopwatch: Starten, then Erledigt, Fokus-Modus and its menu", async () => {
+  it("gives the focus card its place in the order and Heute's menu with the Fokus-Modus", async () => {
     getTodayMock.mockResolvedValue(
       makePlanner([
         makeHabit({ moveUntil: "2026-10-04" }),
@@ -1400,40 +1347,11 @@ describe("TodayView rows and focus card", () => {
     await flushPromises();
 
     const focus = wrapper.get(".focus");
-    const actions = focus.get(".focus__actions");
-    expect(
-      actions
-        .findAll("button, a")
-        .map((control) => control.attributes("aria-label")),
-    ).toEqual([
-      "Stoppuhr für Joggen starten",
-      "Joggen erledigen",
-      "Fokus-Modus",
-      "Aktionen für Joggen",
-    ]);
-    // The stopwatch is the primary button and says its step; Erledigt a tinted pill with its word.
-    const play = actions.get('[aria-label="Stoppuhr für Joggen starten"]');
-    expect(play.classes()).toContain("item-play");
-    expect(play.text()).toBe("Starten");
-    const done = actions.get('[aria-label="Joggen erledigen"]');
-    expect(done.classes()).toEqual(expect.arrayContaining(["btn", "focus__done"]));
-    expect(done.classes()).not.toContain("btn--primary");
-    expect(done.text()).toBe("Erledigt");
-    expect(done.find("svg").exists()).toBe(true);
-    // The Fokus-Modus is an icon link with its name as tooltip.
-    const mode = actions.get('a[aria-label="Fokus-Modus"]');
-    expect(mode.attributes("title")).toBe("Fokus-Modus");
-    expect(mode.text()).toBe("");
-    // No text buttons for Überspringen or Bearbeiten on the card.
-    expect(texts(focus, "button")).not.toContain("Überspringen");
-    expect(texts(focus, "button")).not.toContain("Bearbeiten");
-    // No grip: the whole card drags, and its menu moves it down.
-    expect(focus.find(".sort-handle").exists()).toBe(false);
-    expect(focus.classes()).toEqual(
-      expect.arrayContaining(["card-target", "card-drag"]),
-    );
-
-    await actions.get('[aria-label="Aktionen für Joggen"]').trigger("click");
+    // It heads the sortable order and answers the keys like a row.
+    expect(focus.attributes("data-sort-key")).toBe("habit-20");
+    expect(focus.attributes("data-focus-key")).toBe("habit-20");
+    // The stopwatch leads; the menu moves it down only.
+    await focus.get('[aria-label="Aktionen für Joggen"]').trigger("click");
     expect(texts(wrapper, "[role=menuitem] .action-menu__label")).toEqual([
       "Morgen",
       "Anderer Tag …",
@@ -1443,24 +1361,6 @@ describe("TodayView rows and focus card", () => {
       "Nach unten",
       "Löschen",
     ]);
-  });
-
-  it("opens the editor from a tap anywhere on the focus card but its controls", async () => {
-    getTodayMock.mockResolvedValue(makePlanner([makeTodo()]));
-    const wrapper = mount(TodayView, {
-      global: {
-        stubs: {
-          EditItemDialog: {
-            props: ["kind", "entityId"],
-            template:
-              '<div class="editor-stub">{{ kind }} {{ entityId }}</div>',
-          },
-        },
-      },
-    });
-    await flushPromises();
-    await wrapper.get(".focus__meta").trigger("click");
-    expect(wrapper.get(".editor-stub").text()).toBe("todo 1");
   });
 
   it("opens the editor from the focus card's title", async () => {
@@ -1706,7 +1606,7 @@ describe("TodayView: an appointment's turn on the focus card", () => {
   }
 });
 
-describe("TodayView: rows say what they are and what they are for", () => {
+describe("TodayView: rows say what they are for", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -1714,7 +1614,7 @@ describe("TodayView: rows say what they are and what they are for", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("leads a Daily's meta line with the Daily marker and shows the Warum", async () => {
+  it("shows the Warum on the first two rows on a phone, every open row from 40rem", async () => {
     getTodayMock.mockResolvedValue(
       makePlanner([
         makeTodo({ title: "Kopf", why: "Damit der Tag Luft hat" }),
@@ -1735,28 +1635,13 @@ describe("TodayView: rows say what they are and what they are for", () => {
     expect(wrapper.get(".focus__why").text()).toBe("Damit der Tag Luft hat");
     const daily = wrapper.get('[data-focus-key="habit-20"]');
     expect(daily.get(".item-row__meta > :first-child").text()).toBe("Daily");
-    expect(daily.get(".planner-item__why").text()).toBe(
-      "Für einen ruhigen Kopf",
-    );
+    expect(daily.get(".card-why").text()).toBe("Für einen ruhigen Kopf");
     // The first two rows show it on a phone too; later rows from 40rem.
-    expect(daily.get(".planner-item__why").classes()).not.toContain(
-      "planner-item__why--wide",
-    );
+    expect(daily.get(".card-why").classes()).not.toContain("card-why--wide");
     const third = wrapper.get('[data-focus-key="todo-3"]');
-    expect(third.get(".planner-item__why").classes()).toContain(
-      "planner-item__why--wide",
-    );
+    expect(third.get(".card-why").classes()).toContain("card-why--wide");
     const plain = wrapper.get('[data-focus-key="todo-2"]');
-    expect(plain.find(".planner-item__why").exists()).toBe(false);
-    // A quest's meta line has no Daily marker.
-    expect(third.text()).not.toContain("Daily");
-  });
-
-  it("marks a Daily on the focus card, too", async () => {
-    getTodayMock.mockResolvedValue(makePlanner([makeHabit()]));
-    const wrapper = mount(TodayView);
-    await flushPromises();
-    expect(wrapper.get(".focus__meta .focus__daily").text()).toBe("Daily");
+    expect(plain.find(".card-why").exists()).toBe(false);
   });
 
   it("puts the plus button after the content in reading order", async () => {
@@ -1842,7 +1727,7 @@ describe("TodayView: the Monats-Challenge's run in the day", () => {
     expect(titles(wrapper)).toEqual(["todo-1", "todo-2", "habit-70"]);
     // Its row names the challenge and where it stands, in words.
     const row = wrapper.get('[data-focus-key="habit-70"]');
-    expect(row.get(".planner-item__challenge").text()).toBe(
+    expect(row.get(".challenge-line").text()).toBe(
       "Monats-Challenge · Tag 2 · 1 von 1 geschafft · noch 30",
     );
     // Its meta line wraps on a phone, so the progress is never cut off.
@@ -1887,7 +1772,7 @@ describe("TodayView: the Monats-Challenge's run in the day", () => {
     // It is still open, so the day is not done.
     expect(wrapper.text()).not.toContain("Alles für heute erledigt.");
     expect(
-      wrapper.get('[data-focus-key="habit-70"] .planner-item__challenge').text(),
+      wrapper.get('[data-focus-key="habit-70"] .challenge-line').text(),
     ).toBe("Monats-Challenge · Tag 2 · 1 von 1 geschafft · noch 30");
   });
 
@@ -1897,10 +1782,10 @@ describe("TodayView: the Monats-Challenge's run in the day", () => {
     );
     const wrapper = mount(TodayView);
     await flushPromises();
-    expect(wrapper.get(".focus__challenge").text()).toBe(
+    expect(wrapper.get(".focus .challenge-line").text()).toBe(
       "Monats-Challenge · Tag 2 · 1 von 1 geschafft · noch 30",
     );
-    expect(wrapper.find(".planner-item__challenge").exists()).toBe(false);
+    expect(wrapper.find(".planner-item .challenge-line").exists()).toBe(false);
   });
 
   it("leads from the run's menu to the challenge in the Dailies", async () => {

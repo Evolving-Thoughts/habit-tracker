@@ -34,6 +34,24 @@ describe("formatHabitSchedule", () => {
       formatHabitSchedule({ type: "weekly_target", weeklyTarget: 4 }),
     ).toBe("4 Mal pro Woche");
   });
+  it("says it short for a card's meta line", () => {
+    expect(
+      formatHabitSchedule(
+        { type: "weekly_target", weeklyTarget: 4 },
+        { short: true },
+      ),
+    ).toBe("4× pro Woche");
+    expect(
+      formatHabitSchedule(
+        {
+          type: "fixed_weekdays",
+          weekdays: ["friday", "monday"],
+          missedOccurrencePolicy: "skip",
+        },
+        { short: true },
+      ),
+    ).toBe("Mo, Fr");
+  });
 });
 describe("dailyWeekStatus", () => {
   // Wednesday, 18 November 2026.

@@ -29,16 +29,14 @@ import { useShortcutHandlers } from "../composables/useShortcuts";
 import { hrefOf } from "../routes";
 import type { DayPlannerItem, DayPlannerResponse } from "../types/day-planner";
 import CampaignChip from "../components/CampaignChip.vue";
-import ChallengeMark from "../components/ChallengeMark.vue";
+import CardMeta from "../components/CardMeta.vue";
+import { stageFacts } from "../utils/card-facts";
 import { plannerRow, targetOf } from "../utils/row-actions";
 import { formatStopwatch } from "../utils/stopwatch";
-import { streakLine } from "../utils/streak";
 import {
   APPOINTMENT_LEAD_MINUTES,
-  appointmentWindow,
   arrangeToday,
   formatDuration,
-  formatWindow,
   itemKey,
   nextChangeAt,
   plannedClock,
@@ -116,21 +114,8 @@ const sound = useFocusSound({
   reached: () => running.value && !!timer?.reached.value,
 });
 
-const facts = computed(() => {
-  const item = current.value;
-  if (!item) return [];
-  const parts: string[] = [];
-  // A daily's running series, calm and only while there is one.
-  const series = item.type === "habit" ? streakLine(item.streak) : null;
-  if (series) parts.push(series);
-  if (item.plannedDurationMinutes != null)
-    parts.push(`Soll ${formatDuration(item.plannedDurationMinutes)}`);
-  if (item.workedMinutes > 0)
-    parts.push(`heute schon ${formatDuration(item.workedMinutes)}`);
-  const window = appointmentWindow(item);
-  if (window) parts.push(`Termin ${formatWindow(window)}`);
-  return parts;
-});
+/* What the stage says under the stopwatch, and the chip above the title. */
+const facts = computed(() => (current.value ? stageFacts(current.value) : null));
 
 const titleOf = (entry: AppointmentEntry): string =>
   entry.kind === "item" ? entry.item.title : entry.event.title;
@@ -360,13 +345,13 @@ useShortcutHandlers({
       class="focus-view__stage"
       aria-labelledby="focus-view-title"
     >
-      <p v-if="current.campaign" class="focus-view__campaign">
-        <CampaignChip :campaign="current.campaign" />
+      <p v-if="facts?.campaign" class="focus-view__campaign">
+        <CampaignChip :campaign="facts.campaign" />
       </p>
       <h1 id="focus-view-title" class="focus-view__title">
         {{ current.title }}
       </h1>
-      <p v-if="current.why" class="focus-view__why">{{ current.why }}</p>
+      <p v-if="facts?.why" class="focus-view__why">{{ facts.why }}</p>
 
       <p
         class="focus-view__time"
@@ -378,10 +363,7 @@ useShortcutHandlers({
       </p>
       <p class="focus-view__state">
         <strong>{{ stateLabel }}</strong>
-        <ChallengeMark
-          v-if="current.type === 'habit' && current.monthChallenge"
-        />
-        <span v-for="fact in facts" :key="fact">{{ fact }}</span>
+        <CardMeta v-if="facts" :line="facts.line" />
       </p>
       <p v-if="comingUp" class="focus-view__soon">
         <AppIcon name="calendar" />

@@ -595,17 +595,17 @@ describe("CalendarView entries", () => {
     const wrapper = await renderDay(data);
     const rows = wrapper.findAll(".history-item");
     expect(rows[0]!.get(".history-item__why").text()).toBe("Kopf frei");
-    expect(rows[0]!.get(".history-item__category").text()).toBe("Gesundheit");
-    expect(rows[0]!.find(".history-item__mark").exists()).toBe(true);
-    expect(rows[1]!.find(".history-item__category").exists()).toBe(false);
+    expect(rows[0]!.get(".card-meta__category").text()).toBe("Gesundheit");
+    expect(rows[0]!.find(".category-mark").exists()).toBe(true);
+    expect(rows[1]!.find(".card-meta__category").exists()).toBe(false);
     expect(rows[1]!.find(".history-item__why").exists()).toBe(false);
     const parts = (row: (typeof rows)[number]) =>
       row.findAll(".history-item__details > span").map((part) => part.text());
     expect(parts(rows[0]!)).not.toContain("Quest");
     expect(parts(rows[1]!)).not.toContain("Daily");
     const planned = wrapper.get(".planned-item");
-    expect(planned.get(".planned-item__category").text()).toBe("Haushalt");
-    expect(planned.get(".planned-item__why").text()).toBe("Ruhe zuhause");
+    expect(planned.get(".card-meta__category").text()).toBe("Haushalt");
+    expect(planned.get(".card-why").text()).toBe("Ruhe zuhause");
   });
 
   it("drops the time column when there is no time", async () => {

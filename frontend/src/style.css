@@ -760,6 +760,75 @@ textarea.input {
   margin: 0;
 }
 
+/*
+ * The parts of a card's meta line (CardMeta, utils/card-facts.ts): "Daily"
+ * with its icon, a category's mark beside its name, a part in ink or kept
+ * whole. The line itself (size, gap, wrapping) belongs to the card; a card
+ * with a larger line sets `--card-meta-icon`.
+ */
+.card-meta__daily {
+  display: inline-flex;
+  gap: 0.25rem;
+  align-items: center;
+  font-weight: 700;
+}
+
+.card-meta__daily svg.app-icon {
+  width: var(--card-meta-icon, 0.875rem);
+  height: var(--card-meta-icon, 0.875rem);
+}
+
+.card-meta__category {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+}
+
+.category-mark {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 0.2rem;
+}
+
+.card-meta__ink {
+  color: var(--color-ink);
+}
+
+.card-meta__whole {
+  white-space: nowrap;
+}
+
+/*
+ * The Warum below a card's meta line: quiet, muted ink. `--line` keeps it
+ * to one line with an ellipsis (its unbroken text must not widen the list
+ * it sits in), `--wide` leaves it out on a phone, `--measure` keeps a long
+ * one readable on a wide card.
+ */
+.card-why {
+  margin: 0.1rem 0 0;
+  color: var(--color-ink-muted);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.card-why--line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  contain: inline-size;
+}
+
+.card-why--measure {
+  max-width: 60ch;
+}
+
+@media (max-width: 39.99rem) {
+  .card-why--wide {
+    display: none;
+  }
+}
+
 /* Calm states. */
 .empty-state {
   display: grid;

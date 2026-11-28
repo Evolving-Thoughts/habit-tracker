@@ -27,7 +27,6 @@ const props = defineProps<{
   filter: HistoryFilter;
   filterLabel: string;
   actions: PlannedActions;
-  reload: (showPageLoading?: boolean) => Promise<void>;
   /** Stretches whose delete waits behind the undo toast: already out of view. */
   hiddenLogs?: ReadonlySet<number>;
 }>();

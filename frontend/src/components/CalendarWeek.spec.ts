@@ -85,7 +85,6 @@ function mountWeek(today: string) {
       result: week(today),
       filter: "all",
       filterLabel: "Alle",
-      reload: async () => {},
     },
     global: { stubs: { DayCalendar: true } },
   });

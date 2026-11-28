@@ -271,7 +271,7 @@ describe("HabitsView", () => {
     ]);
     const wrapper = mount(HabitsView);
     await flushPromises();
-    expect(wrapper.get(".habit-card__why").text()).toBe("Damit ich fit bleibe");
+    expect(wrapper.get(".card-why").text()).toBe("Damit ich fit bleibe");
     expect(wrapper.get(".habit-card__details").text()).toBe(
       "Sport3× pro Woche07:30 Uhr20 Min.",
     );
@@ -289,7 +289,7 @@ describe("HabitsView", () => {
     ]);
     const wrapper = mount(HabitsView);
     await flushPromises();
-    expect(wrapper.get(".habit-card__why").text()).toBe("Für den Marathon");
+    expect(wrapper.get(".card-why").text()).toBe("Für den Marathon");
   });
   describe("status this week", () => {
     // Saturday, 3 October 2026 (see the clock above); the week is 28 Sep to 4 Oct.
@@ -384,7 +384,7 @@ describe("HabitsView", () => {
       await flushPromises();
       expect(getHistory).toHaveBeenCalledWith(TODAY, "week", "habits");
       const status = (id: number) =>
-        wrapper.find(`[data-habit-id="${id}"] .habit-card__status`);
+        wrapper.find(`[data-habit-id="${id}"] .card-meta__ink`);
       expect(status(1).text()).toBe("2 von 3 diese Woche");
       expect(status(2).text()).toBe("heute erledigt");
       expect(status(3).text()).toBe("heute fällig");
@@ -439,7 +439,7 @@ describe("HabitsView", () => {
       const wrapper = mount(HabitsView);
       await flushPromises();
       expect(wrapper.text()).toContain("Joggen");
-      expect(wrapper.find(".habit-card__status").exists()).toBe(false);
+      expect(wrapper.find(".card-meta__ink").exists()).toBe(false);
       expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     });
   });
@@ -819,7 +819,7 @@ describe("HabitsView", () => {
       const wrapper = mount(HabitsView);
       await flushPromises();
       const streak = (id: number) =>
-        wrapper.find(`[data-habit-id="${id}"] .habit-card__streak`);
+        wrapper.find(`[data-habit-id="${id}"] .card-meta__whole`);
       expect(streak(1).text()).toBe("12 in Folge · Rekord 21");
       expect(streak(2).text()).toBe("0 Wochen in Folge · Rekord 4 Wochen");
       expect(streak(3).exists()).toBe(false);
