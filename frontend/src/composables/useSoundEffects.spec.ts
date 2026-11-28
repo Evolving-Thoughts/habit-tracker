@@ -5,13 +5,13 @@ import {
   type FocusSoundNative,
 } from "../native/focus-sound-plugin";
 import type { Sound } from "../types/sound";
+import { resetDeviceChoices } from "./device-choice";
 import { resetSoundCatalog } from "./sound-catalog";
 import { FOCUS_SOUND_STORAGE_KEY } from "./useFocusSoundSettings";
 import {
   migrateSoundEffects,
   parseSoundEffects,
   playEffect,
-  reloadSoundEffects,
   SOUND_EFFECTS_STORAGE_KEY,
   updateSoundEffects,
   useSoundEffects,
@@ -43,8 +43,9 @@ const stored = () =>
 let play: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
+  // From the Töne off of test/setup.ts to a device that has none stored.
   localStorage.clear();
-  reloadSoundEffects();
+  resetDeviceChoices();
   resetSoundCatalog();
   vi.mocked(listSounds).mockReset().mockResolvedValue(CATALOG);
   vi.mocked(focusSoundNative).mockReturnValue(null);
@@ -52,11 +53,7 @@ beforeEach(() => {
     .spyOn(HTMLMediaElement.prototype, "play")
     .mockResolvedValue(undefined);
 });
-afterEach(() => {
-  vi.restoreAllMocks();
-  // The other specs start with "Töne" off (test/setup.ts).
-  updateSoundEffects({ enabled: false });
-});
+afterEach(() => vi.restoreAllMocks());
 
 const played = () =>
   play.mock.contexts.map((audio: unknown) => {
@@ -73,7 +70,7 @@ describe("sound effect settings", () => {
     updateSoundEffects({ volume: 0.25 });
     updateSoundEffects({ enabled: false });
     expect(stored()).toEqual({ enabled: false, volume: 0.25 });
-    reloadSoundEffects();
+    resetDeviceChoices();
     expect(useSoundEffects().settings.value).toEqual({
       enabled: false,
       volume: 0.25,
@@ -82,14 +79,14 @@ describe("sound effect settings", () => {
 
   it("fall back field by field on anything broken", () => {
     expect(parseSoundEffects("kaputt")).toEqual({ enabled: true, volume: 0.6 });
-    expect(
-      parseSoundEffects(JSON.stringify({ enabled: "ja", volume: 7 })),
-    ).toEqual({ enabled: true, volume: 1 });
-    expect(parseSoundEffects(JSON.stringify({ volume: -1 })).volume).toBe(0);
+    expect(parseSoundEffects({ enabled: "ja", volume: 7 })).toEqual({
+      enabled: true,
+      volume: 1,
+    });
+    expect(parseSoundEffects({ volume: -1 }).volume).toBe(0);
   });
 
   it("start off where the Fokus-Klänge had their chimes switched off", () => {
-    expect(migrateSoundEffects(null).enabled).toBe(true);
     expect(migrateSoundEffects("kaputt").enabled).toBe(true);
     expect(migrateSoundEffects(JSON.stringify({ chimes: true })).enabled).toBe(
       true,
@@ -102,7 +99,7 @@ describe("sound effect settings", () => {
       FOCUS_SOUND_STORAGE_KEY,
       JSON.stringify({ soundId: "rain", volume: 0.3, chimes: false }),
     );
-    reloadSoundEffects();
+    resetDeviceChoices();
     expect(useSoundEffects().settings.value.enabled).toBe(false);
     // Kept at once, before the Fokus-Klänge drop the old field.
     expect(stored()).toEqual({ enabled: false, volume: 0.6 });
@@ -110,22 +107,10 @@ describe("sound effect settings", () => {
       FOCUS_SOUND_STORAGE_KEY,
       JSON.stringify({ soundId: "rain", volume: 0.3 }),
     );
-    reloadSoundEffects();
+    resetDeviceChoices();
     expect(useSoundEffects().settings.value.enabled).toBe(false);
   });
 
-  it("keep working without storage", () => {
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new Error("blocked");
-    });
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("blocked");
-    });
-    reloadSoundEffects();
-    expect(useSoundEffects().settings.value.enabled).toBe(true);
-    updateSoundEffects({ enabled: false });
-    expect(useSoundEffects().settings.value.enabled).toBe(false);
-  });
 });
 
 describe("playEffect", () => {

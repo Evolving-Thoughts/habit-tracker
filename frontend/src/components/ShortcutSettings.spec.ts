@@ -2,14 +2,14 @@ import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import ShortcutSettings from "./ShortcutSettings.vue";
 import {
-  reloadShortcutSettings,
   singleKeys,
 } from "../composables/useShortcuts";
+import { resetDeviceChoices } from "../composables/device-choice";
 
 enableAutoUnmount(afterEach);
 beforeEach(() => {
   localStorage.clear();
-  reloadShortcutSettings();
+  resetDeviceChoices();
 });
 
 describe("ShortcutSettings", () => {
@@ -35,7 +35,7 @@ describe("ShortcutSettings", () => {
 
   it("reads the stored choice", () => {
     localStorage.setItem("shortcuts:single-keys", "off");
-    reloadShortcutSettings();
+    resetDeviceChoices();
     const wrapper = mount(ShortcutSettings);
     expect(wrapper.get('[role="switch"]').attributes("aria-checked")).toBe(
       "false",

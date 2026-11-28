@@ -6,6 +6,7 @@ import {
   matchShortcuts,
   type ShortcutId,
 } from "../utils/shortcuts";
+import { asFlag, deviceChoice } from "./device-choice";
 import { whileActive } from "./useActive";
 
 /**
@@ -35,30 +36,14 @@ type Layer = {
 
 const layers = shallowReactive<Layer[]>([]);
 
-/* The switch in the settings, per device. */
-const STORAGE_KEY = "shortcuts:single-keys";
-function readSingleKeys(): boolean {
-  try {
-    return localStorage.getItem(STORAGE_KEY) !== "off";
-  } catch {
-    return true;
-  }
-}
-/** Single-key shortcuts (H, X, ?, Space, …) are on. */
-export const singleKeys = ref(readSingleKeys());
+/** Single-key shortcuts (H, X, ?, Space, …) are on; per device, "off" when not. */
+export const singleKeys = deviceChoice(
+  "shortcuts:single-keys",
+  true,
+  asFlag(null, "off"),
+);
 export function setSingleKeys(on: boolean): void {
   singleKeys.value = on;
-  try {
-    if (on) localStorage.removeItem(STORAGE_KEY);
-    else localStorage.setItem(STORAGE_KEY, "off");
-  } catch {
-    // Without storage the choice lasts until the page is reloaded.
-  }
-}
-
-/** Read again, e.g. after a test changed the storage. */
-export function reloadShortcutSettings(): void {
-  singleKeys.value = readSingleKeys();
 }
 
 /*

@@ -8,9 +8,9 @@ import {
 import { WHISPER_PLANS } from "../composables/dictation/whisper-model";
 import {
   VOICE_INPUT_STORAGE_KEY,
-  reloadVoiceInputSettings,
 } from "../composables/useVoiceInputSettings";
 import VoiceInputSettings from "./VoiceInputSettings.vue";
+import { resetDeviceChoices } from "../composables/device-choice";
 
 vi.mock("../composables/useDictation", () => ({
   describeDictation: vi.fn(),
@@ -31,7 +31,7 @@ async function render(device: DictationDevice) {
 describe("VoiceInputSettings", () => {
   beforeEach(() => {
     localStorage.clear();
-    reloadVoiceInputSettings();
+    resetDeviceChoices();
     vi.clearAllMocks();
   });
 

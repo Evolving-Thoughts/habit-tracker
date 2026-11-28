@@ -1,4 +1,5 @@
 import { computed, ref, watch } from "vue";
+import { deviceChoice, oneOf } from "./device-choice";
 
 /**
  * Light or dark, chosen per device in the settings. "system" follows the
@@ -24,16 +25,13 @@ export const THEME_COLORS: Record<Theme, string> = {
   dark: "#1e1611",
 };
 
-function readChoice(): ThemeChoice {
-  try {
-    const stored = localStorage.getItem(THEME_STORAGE_KEY);
-    return stored === "light" || stored === "dark" ? stored : "system";
-  } catch {
-    return "system";
-  }
-}
-
-export const themeChoice = ref<ThemeChoice>(readChoice());
+/** The choice on this device, also one made in another tab; "system" is no entry. */
+export const themeChoice = deviceChoice<ThemeChoice>(
+  THEME_STORAGE_KEY,
+  "system",
+  oneOf(["system", "light", "dark"], "system"),
+  { otherTabs: true },
+);
 const systemDark = ref(false);
 
 /** The theme on screen now. */
@@ -47,17 +45,6 @@ export const theme = computed<Theme>(() =>
 
 export function setThemeChoice(choice: ThemeChoice): void {
   themeChoice.value = choice;
-  try {
-    if (choice === "system") localStorage.removeItem(THEME_STORAGE_KEY);
-    else localStorage.setItem(THEME_STORAGE_KEY, choice);
-  } catch {
-    // Without storage the choice lasts until the page is reloaded.
-  }
-}
-
-/** Read again, e.g. after a test changed the storage. */
-export function reloadThemeChoice(): void {
-  themeChoice.value = readChoice();
 }
 
 const media = (query: string): MediaQueryList | null =>
@@ -96,11 +83,6 @@ export function startTheme(): void {
   systemDark.value = dark?.matches ?? false;
   dark?.addEventListener?.("change", (event) => {
     systemDark.value = event.matches;
-  });
-  // Another tab of the app changed the choice.
-  window.addEventListener("storage", (event) => {
-    if (event.key === THEME_STORAGE_KEY || event.key === null)
-      reloadThemeChoice();
   });
   apply(theme.value, false);
   watch(theme, (next) => apply(next, true));

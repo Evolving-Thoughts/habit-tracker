@@ -12,10 +12,7 @@ import {
   useFocusSound,
   type SoundOutput,
 } from "./useFocusSound";
-import {
-  reloadFocusSoundSettings,
-  updateFocusSound,
-} from "./useFocusSoundSettings";
+import { updateFocusSound } from "./useFocusSoundSettings";
 import { playEffect } from "./useSoundEffects";
 
 vi.mock("../api/sounds.api", () => ({
@@ -96,8 +93,6 @@ async function setup(
 }
 
 beforeEach(() => {
-  localStorage.clear();
-  reloadFocusSoundSettings();
   resetSoundCatalog();
   vi.mocked(listSounds).mockReset().mockResolvedValue(CATALOG);
   vi.mocked(playEffect).mockClear();

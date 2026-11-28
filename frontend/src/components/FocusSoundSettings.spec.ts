@@ -5,9 +5,9 @@ import type { Sound } from "../types/sound";
 import { resetSoundCatalog } from "../composables/useFocusSound";
 import {
   FOCUS_SOUND_STORAGE_KEY,
-  reloadFocusSoundSettings,
 } from "../composables/useFocusSoundSettings";
 import FocusSoundSettings from "./FocusSoundSettings.vue";
+import { resetDeviceChoices } from "../composables/device-choice";
 
 vi.mock("../api/sounds.api", () => ({
   listSounds: vi.fn(),
@@ -25,7 +25,7 @@ const sound = (id: string, title: string, kind: Sound["kind"]): Sound => ({
 
 beforeEach(() => {
   localStorage.clear();
-  reloadFocusSoundSettings();
+  resetDeviceChoices();
   resetSoundCatalog();
   vi.mocked(listSounds)
     .mockReset()

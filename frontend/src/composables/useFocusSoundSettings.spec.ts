@@ -1,16 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { resetDeviceChoices } from "./device-choice";
 import {
   FOCUS_SOUND_STORAGE_KEY,
   parseFocusSound,
-  reloadFocusSoundSettings,
   useFocusSoundSettings,
 } from "./useFocusSoundSettings";
-
-beforeEach(() => {
-  localStorage.clear();
-  reloadFocusSoundSettings();
-});
-afterEach(() => vi.restoreAllMocks());
 
 const stored = () =>
   JSON.parse(localStorage.getItem(FOCUS_SOUND_STORAGE_KEY) ?? "null");
@@ -48,7 +42,7 @@ describe("focus sound settings", () => {
       FOCUS_SOUND_STORAGE_KEY,
       JSON.stringify({ soundId: "cafe", volume: 0.25, chimes: false }),
     );
-    reloadFocusSoundSettings();
+    resetDeviceChoices();
     expect(useFocusSoundSettings().settings.value).toEqual({
       soundId: "cafe",
       volume: 0.25,
@@ -57,29 +51,12 @@ describe("focus sound settings", () => {
   });
 
   it("falls back field by field on anything broken", () => {
-    expect(parseFocusSound("not json")).toEqual(parseFocusSound(null));
-    expect(parseFocusSound("[1]").volume).toBe(0.6);
+    expect(parseFocusSound([1]).volume).toBe(0.6);
     expect(
-      parseFocusSound(
-        JSON.stringify({ soundId: 4, volume: "laut", chimes: "ja" }),
-      ),
+      parseFocusSound({ soundId: 4, volume: "laut", chimes: "ja" }),
     ).toEqual({ soundId: null, volume: 0.6, lastSoundId: null });
-    expect(parseFocusSound(JSON.stringify({ volume: 7 })).volume).toBe(1);
-    expect(parseFocusSound(JSON.stringify({ volume: -1 })).volume).toBe(0);
-    expect(parseFocusSound(JSON.stringify({ soundId: "" })).soundId).toBeNull();
-  });
-
-  it("keeps working without storage", () => {
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new Error("blocked");
-    });
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("blocked");
-    });
-    reloadFocusSoundSettings();
-    const { settings, update } = useFocusSoundSettings();
-    expect(settings.value.volume).toBe(0.6);
-    update({ soundId: "rain" });
-    expect(settings.value.soundId).toBe("rain");
+    expect(parseFocusSound({ volume: 7 }).volume).toBe(1);
+    expect(parseFocusSound({ volume: -1 }).volume).toBe(0);
+    expect(parseFocusSound({ soundId: "" }).soundId).toBeNull();
   });
 });

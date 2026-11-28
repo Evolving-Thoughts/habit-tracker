@@ -31,13 +31,13 @@ import { listSounds } from "../api/sounds.api";
 import type { Sound } from "../types/sound";
 import { resetSoundCatalog } from "../composables/useFocusSound";
 import {
-  reloadFocusSoundSettings,
   updateFocusSound,
 } from "../composables/useFocusSoundSettings";
 import { updateSoundEffects } from "../composables/useSoundEffects";
 import { getWeekReview } from "../api/week-review.api";
 import type { WeekReviewResponse } from "../types/week-review";
 import FocusView from "./FocusView.vue";
+import { resetDeviceChoices } from "../composables/device-choice";
 
 vi.mock("../api/day-planner.api", () => ({
   getToday: vi.fn(),
@@ -146,7 +146,7 @@ describe("FocusView", () => {
     vi.mocked(listSounds).mockResolvedValue([]);
     resetSoundCatalog();
     localStorage.clear();
-    reloadFocusSoundSettings();
+    resetDeviceChoices();
   });
   afterEach(() => vi.useRealTimers());
 
@@ -802,7 +802,7 @@ describe("FocusView › Fokus-Klänge", () => {
     vi.setSystemTime(new Date("2026-10-02T06:00:00Z"));
     resetSoundCatalog();
     localStorage.clear();
-    reloadFocusSoundSettings();
+    resetDeviceChoices();
     vi.mocked(listSounds).mockResolvedValue(SOUNDS);
     play = vi
       .spyOn(HTMLMediaElement.prototype, "play")

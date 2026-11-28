@@ -1,9 +1,9 @@
 import { enableAutoUnmount, mount } from "@vue/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
+import { resetDeviceChoices } from "./device-choice";
 import {
   focusWhenReady,
-  reloadShortcutSettings,
   runShortcut,
   setSingleKeys,
   singleKeys,
@@ -46,10 +46,6 @@ function press(
   return event;
 }
 
-beforeEach(() => {
-  localStorage.clear();
-  reloadShortcutSettings();
-});
 afterEach(() => {
   document.body.innerHTML = "";
 });
@@ -204,10 +200,10 @@ describe("useShortcutHandlers", () => {
     expect(today).not.toHaveBeenCalled();
     expect(menu).toHaveBeenCalled();
 
-    reloadShortcutSettings();
+    resetDeviceChoices();
     expect(singleKeys.value).toBe(false);
     setSingleKeys(true);
-    reloadShortcutSettings();
+    resetDeviceChoices();
     expect(singleKeys.value).toBe(true);
     press("h");
     expect(today).toHaveBeenCalled();

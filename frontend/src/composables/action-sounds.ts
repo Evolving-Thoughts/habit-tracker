@@ -16,6 +16,7 @@ import {
   type MilestoneReading,
   type MilestoneSnapshot,
 } from "../utils/milestones";
+import { asJson, deviceChoice, stringList } from "./device-choice";
 import {
   playEffect,
   soundEffectsEnabled,
@@ -62,20 +63,15 @@ const SEEN_LIMIT = 24;
 type Cached = { reading: MilestoneReading; at: number; ttl: number };
 const cache = new Map<MilestoneKind, Cached>();
 
-function loadSeen(): Set<string> {
-  try {
-    const parsed: unknown = JSON.parse(
-      localStorage.getItem(MILESTONES_STORAGE_KEY) ?? "[]",
-    );
-    return new Set(
-      Array.isArray(parsed)
-        ? parsed.filter((key): key is string => typeof key === "string")
-        : [],
-    );
-  } catch {
-    return new Set();
-  }
-}
+/* The keys already sounded or found reached, oldest first; another tab's too. */
+const seenKeys = deviceChoice<string[]>(
+  MILESTONES_STORAGE_KEY,
+  [],
+  asJson(stringList),
+  { otherTabs: true },
+);
+
+const loadSeen = (): Set<string> => new Set(seenKeys.value);
 
 function remember(keys: string[]): void {
   if (!keys.length) return;
@@ -85,14 +81,8 @@ function remember(keys: string[]): void {
     seen.delete(key);
     seen.add(key);
   }
-  try {
-    localStorage.setItem(
-      MILESTONES_STORAGE_KEY,
-      JSON.stringify([...seen].slice(-SEEN_LIMIT)),
-    );
-  } catch {
-    // Without storage a milestone may sound once more after a reload.
-  }
+  // Without storage a milestone may sound once more after a reload.
+  seenKeys.value = [...seen].slice(-SEEN_LIMIT);
 }
 
 function withTimeout<T>(promise: Promise<T>): Promise<T> {

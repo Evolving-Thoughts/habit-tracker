@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { nextTick } from "vue";
 import ThemeSetting from "./ThemeSetting.vue";
 import {
-  reloadThemeChoice,
   setThemeChoice,
   startTheme,
 } from "../composables/useTheme";
+import { resetDeviceChoices } from "../composables/device-choice";
 
 enableAutoUnmount(afterEach);
 
@@ -18,7 +18,7 @@ window.matchMedia = ((query: string) => ({
 
 beforeEach(() => {
   localStorage.clear();
-  reloadThemeChoice();
+  resetDeviceChoices();
   startTheme();
 });
 

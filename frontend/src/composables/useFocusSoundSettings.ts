@@ -1,4 +1,5 @@
-import { readonly, ref } from "vue";
+import { readonly } from "vue";
+import { asJson, deviceChoice } from "./device-choice";
 
 /**
  * The Fokus-Klänge as chosen on this device (docs/focus-sounds.md): which
@@ -27,15 +28,11 @@ const idOrNull = (value: unknown): string | null =>
   typeof value === "string" && value.length > 0 ? value : null;
 
 /** Whatever is stored, read as valid settings; each bad field falls back alone. */
-export function parseFocusSound(raw: string | null): FocusSoundSettings {
-  let stored: Record<string, unknown> = {};
-  try {
-    const parsed: unknown = raw ? JSON.parse(raw) : null;
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
-      stored = parsed as Record<string, unknown>;
-  } catch {
-    // Not JSON: the defaults.
-  }
+export function parseFocusSound(value: unknown): FocusSoundSettings {
+  const stored: Record<string, unknown> =
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
   const volume = stored.volume;
   return {
     soundId: idOrNull(stored.soundId),
@@ -47,33 +44,17 @@ export function parseFocusSound(raw: string | null): FocusSoundSettings {
   };
 }
 
-function read(): FocusSoundSettings {
-  try {
-    return parseFocusSound(localStorage.getItem(FOCUS_SOUND_STORAGE_KEY));
-  } catch {
-    return { ...DEFAULT_FOCUS_SOUND };
-  }
-}
-
-const settings = ref<FocusSoundSettings>(read());
+const settings = deviceChoice<FocusSoundSettings>(
+  FOCUS_SOUND_STORAGE_KEY,
+  DEFAULT_FOCUS_SOUND,
+  asJson(parseFocusSound),
+);
 
 /** Changes some of the settings and stores them on this device. */
 export function updateFocusSound(change: Partial<FocusSoundSettings>): void {
-  const next = parseFocusSound(
-    JSON.stringify({ ...settings.value, ...change }),
-  );
+  const next = parseFocusSound({ ...settings.value, ...change });
   if (next.soundId) next.lastSoundId = next.soundId;
   settings.value = next;
-  try {
-    localStorage.setItem(FOCUS_SOUND_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // Without storage the choice lasts until the page is reloaded.
-  }
-}
-
-/** Read again, e.g. after a test changed the storage. */
-export function reloadFocusSoundSettings(): void {
-  settings.value = read();
 }
 
 export function useFocusSoundSettings() {

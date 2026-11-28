@@ -4,11 +4,11 @@ import { listSounds } from "../api/sounds.api";
 import type { Sound } from "../types/sound";
 import { resetSoundCatalog } from "../composables/sound-catalog";
 import {
-  reloadSoundEffects,
   SOUND_EFFECTS_STORAGE_KEY,
   updateSoundEffects,
 } from "../composables/useSoundEffects";
 import SoundEffectSettings from "./SoundEffectSettings.vue";
+import { resetDeviceChoices } from "../composables/device-choice";
 
 vi.mock("../api/sounds.api", () => ({
   listSounds: vi.fn(),
@@ -20,7 +20,7 @@ enableAutoUnmount(afterEach);
 let play: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   localStorage.clear();
-  reloadSoundEffects();
+  resetDeviceChoices();
   resetSoundCatalog();
   vi.mocked(listSounds).mockResolvedValue([
     { id: "chime-done", title: "Erledigt", kind: "chime", version: "1" },

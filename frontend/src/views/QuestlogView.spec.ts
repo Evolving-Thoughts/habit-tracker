@@ -19,7 +19,7 @@ import { getCategories } from "../api/categories.api";
 import { choose } from "../test/combobox";
 import { hierarchyTodo } from "../test/hierarchy";
 import QuestlogView from "./QuestlogView.vue";
-import { reloadShortcutSettings } from "../composables/useShortcuts";
+import { resetDeviceChoices } from "../composables/device-choice";
 
 vi.mock("../api/categories.api", () => ({ getCategories: vi.fn() }));
 vi.mock("../components/QuestNotes.vue", () => import("../test/quest-notes-stub"));
@@ -488,7 +488,7 @@ describe("QuestlogView keyboard shortcuts", () => {
     // Friday, 2 Oct 2026, 08:00 in Berlin.
     vi.setSystemTime(new Date("2026-10-02T06:00:00Z"));
     localStorage.clear();
-    reloadShortcutSettings();
+    resetDeviceChoices();
     vi.mocked(getCategories).mockResolvedValue([]);
     backlogMock.mockResolvedValue([
       makeTodo({ id: 1, title: "Steuer" }),
@@ -581,7 +581,7 @@ describe("QuestlogView Einplanen", () => {
     // Friday, 2 Oct 2026, 08:00 in Berlin.
     vi.setSystemTime(new Date("2026-10-02T06:00:00Z"));
     localStorage.clear();
-    reloadShortcutSettings();
+    resetDeviceChoices();
     vi.mocked(getCategories).mockResolvedValue([]);
     backlogMock.mockResolvedValue([
       makeTodo({
