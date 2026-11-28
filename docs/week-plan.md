@@ -75,13 +75,13 @@ Every query is scoped to the user; occurrences through their habit.
   endpoint and moves to another day with `POST /habit-occurrences/:id/reschedule`
   (Heute's "Morgen" and "Anderer Tag …"), then the target day's order is
   stored. It only moves within its window, from today to `moveUntil`
-  (`utils/week-plan.ts` `runMayMoveTo`, the server checks the same); a drop
+  (`utils/day-entry.ts` `withinWindow`, the server checks the same); a drop
   beyond it stays where it was and the board says how far it may wait. A
   forecast run has nothing stored and does not drag.
 - The past takes no drops, and reschedule refuses past days anyway.
 - The day's order sent to the server holds every open quest and stored habit run,
-  including appointments. Forecast runs have no occurrence ID to send
-  (`utils/week-plan.ts` `dayOrder`).
+  including appointments; a forecast run is sent by its daily and its day
+  (`utils/day-entry.ts` `orderRef`).
 - **From the Questlog column** a quest has no day yet, and `reschedule`
   refuses quests without one. It is planned with the Questlog editor's own
   save (`PATCH /todos/:id` with title, day, no time and its duration;
@@ -213,19 +213,22 @@ redirected by the router to the first day of that week still ahead
 - `views/PlanView.vue` (`#/plan`, `?ab=<first day>`): the range as heading,
   "Heute" and the arrows, loading skeleton, load error with retry, a lead
   when nothing is planned on the days shown and nothing was left behind.
-- `utils/plan-move.ts`: "move this entry there" as one pure rule.
-  `boardDrop` reads where a drag ended from the card (`data-todo-id`,
-  `data-run-id`, `data-event-id`, `data-forecast-id`) and the list's
-  `data-date` / `data-questlog`; `planMove` says what any such move means,
+- The board works on the Plan's read as day entries (`utils/day-entry.ts`
+  `planRead`, see `day-order.md` › Frontend); every card that drags carries
+  `dragData` (`data-sort-key` and `data-todo-id`, `data-run-id`,
+  `data-event-id` or `data-forecast-id`).
+- `utils/day-move.ts`: "move this entry there" as one pure rule.
+  `boardDrop` reads where a drag ended from the card (`dragOf`) and the
+  list's `data-date` / `data-questlog`; `planMove` says what any such move means,
   by kind (a quest from a day, left behind or from the Questlog column; a
   stored run within its window; an event or forecast within its day; a
   quest into the Questlog column): the plan (and column) as shown at once,
   the writes in their order, the status line and the error text, or why it
   may not land. `stepDrop` turns "Nach oben" / "Nach unten" and the arrow
   keys into the same moves.
-- `utils/week-plan.ts`: the board's read and layout: which entries move
-  (`isMovable`, `isMovableRun`), `arrangeOpen` mirroring the server's
-  sorting for the optimistic view, plus the column and address rules above.
+- `utils/week-plan.ts`: the board's layout: a day's open and done
+  entries, the Questlog quest as an entry (`questlogEntry`), the day's
+  summary, plus the column and address rules above.
 - `composables/usePlanMove.ts` sends a move for the Plan and Heute's other
   days alike, through the view's writes (`useViewSession`: one at a
   time, then `notifyDataChanged` and a quiet reload). A failed write puts

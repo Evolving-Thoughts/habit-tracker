@@ -13,38 +13,27 @@ import { useViewSession } from "../composables/useViewSession";
 import { useListFocus } from "../composables/useListFocus";
 import type { RowDialogs } from "../composables/useRowDialogs";
 import { useRowActions, type RowCall } from "../composables/useRowActions";
-import { DAY_DROP, useSortable } from "../composables/useSortable";
+import { useSortable } from "../composables/useSortable";
+import { useDayDrop } from "../composables/useDayDrop";
 import { useEventTick } from "../composables/useEventTick";
-import {
-  eventStaysLine,
-  forecastStaysLine,
-  runWindowLine,
-} from "../utils/day-drop";
 import { usePlanMove } from "../composables/usePlanMove";
 import { useTicks } from "../composables/useTicks";
-import type { WeekPlanEntry, WeekPlanResponse } from "../types/week-plan";
-import { dayRelation, tallyLine } from "../utils/day-tally";
-import { dayLabel, fullStop } from "../utils/history";
-import { asPlannerItem, relationLabel, tallyOfEntries } from "../utils/other-day";
 import {
-  planRow,
-  targetOf,
-  whereLabel,
-  type MenuEntry,
-} from "../utils/row-actions";
-import { boardDrop } from "../utils/plan-move";
-import {
-  doneEntries,
+  dragData,
+  drags,
   DRAGGABLE,
   entryKey,
-  isEvent,
-  isMovable,
-  isMovableRun,
-  isForecast,
-  openEntries,
-  runMayMoveTo,
-  withEventDone,
-} from "../utils/week-plan";
+  isDragged,
+  planRead,
+  type DayEntry,
+  type PlanRead,
+} from "../utils/day-entry";
+import { boardDrop } from "../utils/day-move";
+import { dayRelation, tallyLine } from "../utils/day-tally";
+import { dayLabel } from "../utils/history";
+import { relationLabel, tallyOfEntries } from "../utils/other-day";
+import { entryRow, type MenuEntry } from "../utils/row-actions";
+import { doneEntries, openEntries } from "../utils/week-plan";
 
 /**
  * Heute on another day, reached with ‹ › in its head. The day comes from
@@ -75,8 +64,8 @@ const {
   isLoading,
   errorMessage,
   reload,
-} = session.resource<WeekPlanResponse | null>(
-  (signal) => getPlan(props.date, 1, signal),
+} = session.resource<PlanRead | null>(
+  (signal) => getPlan(props.date, 1, signal).then(planRead),
   {
     initial: null,
     fallbackError: "Der Tag konnte nicht geladen werden.",
@@ -134,13 +123,12 @@ const rowActions = useRowActions({
   said: (line) => (status.value = line),
   busy: () => busy.value,
 });
-function callOf(entry: WeekPlanEntry): RowCall {
-  return { key: entryKey(entry, props.date), row: planRow(entry, props.date) };
+function callOf(entry: DayEntry): RowCall {
+  return { key: entryKey(entry), row: entryRow(entry) };
 }
 /* Sorting within the day, by every kind of card: the Plan's move. */
 const moves = usePlanMove({ plan }, session, {
   key: "day",
-  words: "day",
   said: (line) => (status.value = line),
   refused: (line) => emit("notice", line),
 });
@@ -153,75 +141,20 @@ useSortable(list, {
     void moves.move(drop);
   },
   // A card dropped on "Heute" in the head moves to today.
-  dropTarget: {
-    selector: DAY_DROP,
-    accepts: (card, target) =>
-      !busy.value && !!movedTo(card, target.dataset.date ?? ""),
-    onDrop: async (card, target) => {
-      const date = target.dataset.date ?? "";
-      const entry = movedTo(card, date);
-      if (!entry || busy.value) return;
-      // A drop needs no question: an appointment moves with its time.
-      const moved = await ticks.move(
-        targetOf(planRow(entry, props.date)),
-        date,
-        { key: entryKey(entry, props.date), confirmFixed: true },
-      );
-      if (moved)
-        emit(
-          "notice",
-          fullStop(`„${entry.title}“ steht jetzt ${whereLabel(date, props.today)}`),
-        );
-    },
-    // What may not move says why instead of failing in silence.
-    onRefuse: (card) => {
-      const eventId = Number(card.dataset.eventId);
-      const runId = Number(card.dataset.runId);
-      const entry = open.value.find(
-        (item) =>
-          (isEvent(item) && item.eventId === eventId) ||
-          (isMovableRun(item) && item.occurrenceId === runId),
-      );
-      const forecastId = Number(card.dataset.forecastId);
-      if (forecastId) {
-        emit("notice", forecastStaysLine(card.dataset.title ?? ""));
-        return;
-      }
-      if (!entry) return;
-      if (isEvent(entry)) emit("notice", eventStaysLine(entry.title));
-      else if (isMovableRun(entry))
-        emit("notice", runWindowLine(entry.title, entry.moveUntil, props.today));
-    },
-  },
+  dropTarget: useDayDrop({
+    entryOf: (drag) => open.value.find((entry) => isDragged(entry, drag)) ?? null,
+    today: () => props.today,
+    busy: () => busy.value,
+    ticks,
+    notice: (line) => emit("notice", line),
+  }),
 });
 
-/** The open quest or run on `card` when it may move to `date`. */
-function movedTo(card: HTMLElement, date: string) {
-  if (!date || date === props.date) return null;
-  const todoId = Number(card.dataset.todoId);
-  const runId = Number(card.dataset.runId);
-  const entry = open.value.find(
-    (item) =>
-      (isMovable(item) && item.todoId === todoId) ||
-      (isMovableRun(item) && item.occurrenceId === runId),
-  );
-  if (!entry) return null;
-  if (isMovable(entry)) return entry;
-  return isMovableRun(entry) && runMayMoveTo(entry, date, props.today)
-    ? entry
-    : null;
-}
-
 /* A Google event ticked off here: the rule Heute has. */
-const tickEvent = useEventTick(
-  plan,
-  session,
-  withEventDone,
-  (line) => (status.value = line),
-);
+const tickEvent = useEventTick(plan, session, (line) => (status.value = line));
 
 /** A tap on a card opens Heute's editor; a run with the notes of its own run. */
-function edit(entry: WeekPlanEntry): void {
+function edit(entry: DayEntry): void {
   if (!busy.value) rowActions.edit(callOf(entry));
 }
 
@@ -230,12 +163,12 @@ function edit(entry: WeekPlanEntry): void {
  * offers its undo and asks first for a campaign with open quests, as on
  * today; done, it opens again without a toast.
  */
-function toggle(entry: WeekPlanEntry): void {
-  if (entry.type === "todo") void rowActions.tick(callOf(entry));
+function toggle(entry: DayEntry): void {
+  if (entry.kind === "quest") void rowActions.tick(callOf(entry));
 }
 
 /** A card's menu; a Google event changes in Google only and has none. */
-function menu(entry: WeekPlanEntry): MenuEntry[] {
+function menu(entry: DayEntry): MenuEntry[] {
   return rowActions.menu(callOf(entry));
 }
 
@@ -298,11 +231,11 @@ function menu(entry: WeekPlanEntry): MenuEntry[] {
         class="other-day__list"
         :data-date="date"
       >
-        <template v-for="entry in open" :key="entryKey(entry, date)">
+        <template v-for="entry in open" :key="entryKey(entry)">
           <CalendarEventRow
-            v-if="isEvent(entry)"
-            :data-event-id="ahead ? entry.eventId : undefined"
-            :draggable="ahead"
+            v-if="entry.kind === 'event'"
+            v-bind="dragData(entry, today)"
+            :draggable="drags(entry, today)"
             checkable
             :time="entry.timeOfDay ?? ''"
             :title="entry.title"
@@ -312,19 +245,15 @@ function menu(entry: WeekPlanEntry): MenuEntry[] {
           />
           <PlannerItem
             v-else
-            :data-focus-key="entryKey(entry, date)"
-            :data-todo-id="isMovable(entry) ? entry.todoId : undefined"
-            :data-run-id="isMovableRun(entry) ? entry.occurrenceId : undefined"
-            :data-forecast-id="ahead && isForecast(entry) && entry.type === 'habit' ? entry.habitId : undefined"
-            :data-forecast-date="ahead && isForecast(entry) ? date : undefined"
-            :data-title="ahead && isForecast(entry) ? entry.title : undefined"
-            :item="asPlannerItem(entry, date)"
+            :data-focus-key="entryKey(entry)"
+            v-bind="dragData(entry, today)"
+            :item="entry"
             :is-updating="busy"
-            :checkable="entry.type === 'todo'"
+            :checkable="entry.kind === 'quest'"
             :measurable="false"
             :menu="menu(entry)"
-            :sortable="isMovable(entry) || isMovableRun(entry) || (ahead && isForecast(entry))"
-            :forecast="isForecast(entry)"
+            :sortable="drags(entry, today)"
+            :forecast="entry.kind === 'forecast'"
             :time="entry.timeOfDay"
             @toggle="toggle(entry)"
             @edit="edit(entry)"
@@ -334,9 +263,9 @@ function menu(entry: WeekPlanEntry): MenuEntry[] {
 
       <section v-if="done.length" class="other-day__done" aria-label="Abgeschlossen">
         <h2 class="other-day__heading">Abgeschlossen</h2>
-        <template v-for="entry in done" :key="entryKey(entry, date)">
+        <template v-for="entry in done" :key="entryKey(entry)">
           <CalendarEventRow
-            v-if="isEvent(entry)"
+            v-if="entry.kind === 'event'"
             checkable
             done
             :time="entry.timeOfDay ?? ''"
@@ -346,10 +275,10 @@ function menu(entry: WeekPlanEntry): MenuEntry[] {
           />
           <PlannerItem
             v-else
-            :data-focus-key="entryKey(entry, date)"
-            :item="asPlannerItem(entry, date)"
+            :data-focus-key="entryKey(entry)"
+            :item="entry"
             :is-updating="busy"
-            :checkable="entry.type === 'todo'"
+            :checkable="entry.kind === 'quest'"
             :measurable="false"
             @toggle="toggle(entry)"
             @edit="edit(entry)"

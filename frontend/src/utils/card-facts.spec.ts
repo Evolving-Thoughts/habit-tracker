@@ -29,6 +29,15 @@ import {
   upcomingSchedule,
   type CardFacts,
 } from "./card-facts";
+import { planEntry, plannerEntry } from "./day-entry";
+
+/* The cards read day entries; the tests start from the server's shapes. */
+const plannerFactsOf = (
+  item: DayPlannerItem,
+  options?: Parameters<typeof plannerFacts>[1],
+) => plannerFacts(plannerEntry(item), options);
+const planFactsOf = (entry: WeekPlanEntry) =>
+  planFacts(planEntry(entry, "2026-11-17"));
 
 const CAMPAIGN = { id: 4, title: "Halbmarathon", color: "plum", icon: null };
 const SPORT = { name: "Sport", mark: "var(--color-mark-pine)" };
@@ -147,7 +156,7 @@ describe("plannerFacts (Heute)", () => {
       ["Daily", "Challenge"],
     ],
   ])("%s", (_, item, options, expected) => {
-    expect(said(plannerFacts(item, options))).toEqual(expected);
+    expect(said(plannerFactsOf(item, options))).toEqual(expected);
   });
 
   it.each<[string, number | null, number, string[]]>([
@@ -156,14 +165,14 @@ describe("plannerFacts (Heute)", () => {
     ["worked minutes without a Soll", null, 20, ["20 Min. gearbeitet"]],
     ["neither", null, 0, []],
   ])("minutes: %s", (_, planned, worked, expected) => {
-    const facts = plannerFacts(
+    const facts = plannerFactsOf(
       quest({ plannedDurationMinutes: planned, workedMinutes: worked }),
     );
     expect(said(facts)).toEqual(expected);
   });
 
   it("says where today's challenge run stands in words", () => {
-    const facts = plannerFacts(run(), {
+    const facts = plannerFactsOf(run(), {
       challengeLine: "Monats-Challenge · Tag 2 · noch 4",
     });
     expect(said(facts)).toEqual([
@@ -173,7 +182,7 @@ describe("plannerFacts (Heute)", () => {
   });
 
   it("gives the category its mark and the campaign its colour", () => {
-    const facts = plannerFacts(
+    const facts = plannerFactsOf(
       quest({ categoryName: "Sport", categoryColor: "pine", campaign: CAMPAIGN }),
     );
     expect(facts.line[0]).toEqual({
@@ -183,7 +192,7 @@ describe("plannerFacts (Heute)", () => {
     });
     expect(facts.mark).toBe("var(--color-mark-plum)");
     // Its own quest still wears the stripe.
-    expect(plannerFacts(quest({ todoId: 4, campaign: CAMPAIGN })).mark).toBe(
+    expect(plannerFactsOf(quest({ todoId: 4, campaign: CAMPAIGN })).mark).toBe(
       "var(--color-mark-plum)",
     );
   });
@@ -193,7 +202,7 @@ describe("plannerFacts (Heute)", () => {
     ["a done quest", quest({ why: "Ruhe", status: "completed" }), null],
     ["a skipped run", run({ why: "Kraft", status: "skipped" }), null],
   ])("Warum: %s", (_, item, why) => {
-    expect(plannerFacts(item).why).toBe(why);
+    expect(plannerFactsOf(item).why).toBe(why);
   });
 });
 
@@ -329,15 +338,15 @@ describe("planFacts (Plan)", () => {
       ["Google Kalender"],
     ],
   ])("%s", (_, entry, expected) => {
-    expect(said(planFacts(entry))).toEqual(expected);
+    expect(said(planFactsOf(entry))).toEqual(expected);
   });
 
   it("keeps the chip off the line, and off a campaign's own quest", () => {
-    const facts = planFacts(todo({ campaign: CAMPAIGN }));
+    const facts = planFactsOf(todo({ campaign: CAMPAIGN }));
     expect(said(facts)).toEqual([]);
     expect(facts.campaign).toEqual(CAMPAIGN);
     expect(facts.mark).toBe("var(--color-mark-plum)");
-    expect(planFacts(todo({ todoId: 4, campaign: CAMPAIGN })).campaign).toBe(
+    expect(planFactsOf(todo({ todoId: 4, campaign: CAMPAIGN })).campaign).toBe(
       null,
     );
   });

@@ -1,17 +1,7 @@
-import { anchoredOrder, type OrderRef } from "./day-order";
 import type { TodoResponse } from "../types/todo";
-import type {
-  WeekPlanDay,
-  WeekPlanEntry,
-  WeekPlanEventEntry,
-  WeekPlanHabitEntry,
-  WeekPlanResponse,
-  WeekPlanTodoEntry,
-} from "../types/week-plan";
 import { addDays, isValidIsoDate, weekStart } from "./date";
+import type { DayEntry, EntryDay, QuestEntry } from "./day-entry";
 import { formatDuration } from "./today-agenda";
-
-export type { OrderRef };
 
 /** What the Questlog column shows of a quest. */
 export type QuestlogQuest = Pick<
@@ -62,128 +52,14 @@ export function shiftedStart(
   return next < today ? today : next;
 }
 
-/** What drags: open quests, open stored runs and Google events. */
-export const DRAGGABLE =
-  "[data-todo-id], [data-run-id], [data-event-id], [data-forecast-id]";
-
-/** A key unique on the board; quests keep the key Heute uses. */
-export function entryKey(entry: WeekPlanEntry, date: string): string {
-  if (entry.type === "todo") return `todo-${entry.todoId}`;
-  if (entry.type === "event") return `event-${entry.eventId}-${date}`;
-  return entry.occurrenceId === null
-    ? `forecast-${entry.habitId}-${date}`
-    : `habit-${entry.occurrenceId}`;
-}
-
-/** An open quest: it drags, moves and sorts. */
-export function isMovable(entry: WeekPlanEntry): entry is WeekPlanTodoEntry {
-  return entry.type === "todo" && entry.status === "pending";
-}
-
-/** A daily's run that is stored and open, so it is sorted and moved like Heute's. */
-export type OpenRun = WeekPlanHabitEntry & { occurrenceId: number };
-
-/**
- * An open stored run: it drags within its day, onto another day of its
- * window and takes the arrow keys. A run the schedule only forecasts has
- * nothing stored to sort or move yet.
- */
-export function isMovableRun(entry: WeekPlanEntry): entry is OpenRun {
-  return (
-    entry.type === "habit" &&
-    entry.status === "pending" &&
-    entry.occurrenceId !== null
-  );
-}
-
-/**
- * A run the schedule only forecasts on a later day: nothing is stored yet,
- * so it neither ticks, sorts nor moves; it shows as planned, not there.
- */
-export function isForecast(entry: WeekPlanEntry): boolean {
-  return (
-    entry.type === "habit" &&
-    entry.status === "pending" &&
-    entry.occurrenceId === null
-  );
-}
-
-/** Whether a run may lie on `date`: from today to the end of its window. */
-export function runMayMoveTo(
-  entry: OpenRun,
-  date: string,
-  today: string,
-): boolean {
-  return date >= today && entry.moveUntil !== null && date <= entry.moveUntil;
-}
-
-/** A Google event: it sorts among the cards of its day, its time stays. */
-export function isEvent(entry: WeekPlanEntry): entry is WeekPlanEventEntry {
-  return entry.type === "event";
-}
-
-export function openEntries(day: WeekPlanDay): WeekPlanEntry[] {
+/** A day's open entries, in the order of the day. */
+export function openEntries(day: EntryDay): DayEntry[] {
   return day.entries.filter((entry) => entry.status === "pending");
 }
 
 /** What is done or skipped, a Google event ticked off among them. */
-export function doneEntries(day: WeekPlanDay): WeekPlanEntry[] {
+export function doneEntries(day: EntryDay): DayEntry[] {
   return day.entries.filter((entry) => entry.status !== "pending");
-}
-
-/**
- * The plan with the Google event `eventId` ticked off or open again on
- * every day it stands, shown before the server answers.
- */
-export function withEventDone(
-  plan: WeekPlanResponse,
-  eventId: number,
-  done: boolean,
-): WeekPlanResponse {
-  const status = done ? "completed" : "pending";
-  return {
-    ...plan,
-    days: plan.days.map((day) => ({
-      ...day,
-      entries: day.entries.map((entry) =>
-        entry.type === "event" && entry.eventId === eventId
-          ? { ...entry, status }
-          : entry,
-      ),
-    })),
-  };
-}
-
-/**
- * Whether an entry takes part in the day's stored order: open and stored on
- * the server. Appointments take part as anchors, held on the clock.
- */
-export function isSequenced(entry: WeekPlanEntry): boolean {
-  // A forecast run takes part too: its place waits for its day.
-  return entry.status === "pending";
-}
-
-/** The order of the day `date` as the server stores it. */
-export function dayOrder(
-  open: readonly WeekPlanEntry[],
-  date: string,
-): OrderRef[] {
-  return open.filter(isSequenced).map((entry): OrderRef => {
-    if (entry.type === "todo") return { type: "todo", id: entry.todoId };
-    if (entry.type === "event") return { type: "event", id: entry.eventId };
-    return entry.occurrenceId === null
-      ? { type: "forecast", id: entry.habitId, date }
-      : { type: "habit", id: entry.occurrenceId };
-  });
-}
-
-/**
- * The open rows of a day the way the server sorts them (day-order.ts), with
- * the sequenced ones in the order given and the appointments among them
- * held on the clock. An untimed forecast follows the stored entries.
- */
-export function arrangeOpen(open: readonly WeekPlanEntry[]): WeekPlanEntry[] {
-  return anchoredOrder(open, isSequenced);
 }
 
 /**
@@ -192,25 +68,31 @@ export function arrangeOpen(open: readonly WeekPlanEntry[]): WeekPlanEntry[] {
  */
 export function questlogEntry(
   todo: QuestlogQuest,
-  date: string,
-): WeekPlanTodoEntry {
+  date: string | null,
+): QuestEntry {
   return {
-    type: "todo",
+    kind: "quest",
     todoId: todo.id,
     status: "pending",
-    scheduledDate: date,
+    date,
     title: todo.title,
     timeOfDay: null,
     plannedDurationMinutes: todo.plannedDurationMinutes,
     campaign: todo.campaign,
     isOverdue: false,
+    // On a day of the board an open quest can be measured (`planEntry`).
+    timerEligible: true,
+    categoryName: null,
+    categoryColor: null,
+    why: null,
+    workedMinutes: 0,
   };
 }
 
 /** "3 offen · 1 Std. 30 Min.": what is still open on a day; empty when nothing is. */
-export function openSummary(day: WeekPlanDay): string {
+export function openSummary(day: EntryDay): string {
   // Google events are not the person's to do: they do not count.
-  const open = openEntries(day).filter((entry) => !isEvent(entry));
+  const open = openEntries(day).filter((entry) => entry.kind !== "event");
   if (!open.length) return "";
   const minutes = open.reduce(
     (sum, entry) => sum + (entry.plannedDurationMinutes ?? 0),

@@ -2,12 +2,11 @@ import type { Ref } from "vue";
 import { planQuest } from "../api/questlog.api";
 import type { DeleteTarget } from "../components/DeleteItemDialog.vue";
 import type { MoveTarget } from "../components/MoveItemDialog.vue";
-import { fullStop } from "../utils/history";
 import {
+  movedLine,
   rowMenu,
   rowShortcuts,
   targetOf,
-  whereLabel,
   type ActionRow,
   type MenuEntry,
   type QuestRow,
@@ -175,10 +174,7 @@ export function useRowActions(means: {
               },
             )
           : await ticks.move(targetOf(row), date, { key: keyOf(key) });
-      if (moved)
-        means.said?.(
-          fullStop(`„${row.title}“ steht jetzt ${whereLabel(date, means.today())}`),
-        );
+      if (moved) means.said?.(movedLine(row.title, date, means.today()));
     });
     return true;
   }

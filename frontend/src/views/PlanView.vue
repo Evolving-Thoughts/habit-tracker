@@ -31,13 +31,16 @@ import {
 import { useTimer } from "../composables/useTimer";
 import { useTicks } from "../composables/useTicks";
 import { usePlanMove } from "../composables/usePlanMove";
-import type {
-  WeekPlanEntry,
-  WeekPlanResponse,
-  WeekPlanTodoEntry,
-} from "../types/week-plan";
 import {
-  planRow,
+  entryKey,
+  isOpenItem,
+  planRead,
+  type DayEntry,
+  type ItemEntry,
+  type PlanRead,
+} from "../utils/day-entry";
+import {
+  entryRow,
   questRow,
   rowControl,
   type MenuEntry,
@@ -49,15 +52,12 @@ import {
   stepDrop,
   type BoardDrop,
   type ShelfDrop,
-} from "../utils/plan-move";
+} from "../utils/day-move";
 import {
   BOARD,
   boardColumns,
-  entryKey,
   firstDayFromQuery,
   fittingDays,
-  isMovable,
-  isMovableRun,
   MAX_PLAN_DAYS,
   openEntries,
   PHONE_PLAN_DAYS,
@@ -67,7 +67,6 @@ import {
   shiftedStart,
   startColumn,
   todayScroll,
-  type OpenRun,
   type QuestlogChoice,
   type QuestlogQuest,
 } from "../utils/week-plan";
@@ -205,8 +204,8 @@ const {
   isLoading,
   errorMessage: loadError,
   reload,
-} = session.resource<WeekPlanResponse | null>(
-  (signal) => getPlan(first.value, loadedDays.value, signal),
+} = session.resource<PlanRead | null>(
+  (signal) => getPlan(first.value, loadedDays.value, signal).then(planRead),
   {
     initial: null,
     fallbackError: "Der Plan konnte nicht geladen werden.",
@@ -228,7 +227,7 @@ const shownDays = computed(() =>
   (plan.value?.days ?? []).slice(0, shownCount.value),
 );
 /** The board as shown: the arrow keys never move a card out of view. */
-const shownPlan = computed<WeekPlanResponse | null>(() =>
+const shownPlan = computed<PlanRead | null>(() =>
   plan.value ? { ...plan.value, days: shownDays.value } : null,
 );
 const columns = computed(() =>
@@ -283,7 +282,6 @@ const notice = ref("");
  */
 const moves = usePlanMove({ plan, backlog }, session, {
   key: "plan",
-  words: "plan",
   said: (line) => {
     notice.value = "";
     status.value = line;
@@ -297,14 +295,14 @@ const moves = usePlanMove({ plan, backlog }, session, {
  * stays with the moved card: on its menu button, or on the card itself.
  */
 async function stepEntry(
-  entry: WeekPlanEntry,
+  entry: DayEntry,
   direction: "up" | "down" | "left" | "right",
   focusOn: "menu" | "card" = "menu",
 ): Promise<void> {
   if (!shownPlan.value || session.busy.value || rows.busy.value) return;
   if (!(await moves.step(entry, direction, shownPlan.value))) return;
   await nextTick();
-  focusCard(entryKey(entry, ""), focusOn);
+  focusCard(entryKey(entry), focusOn);
 }
 
 function focusCard(key: string, on: "menu" | "card"): void {
@@ -313,12 +311,11 @@ function focusCard(key: string, on: "menu" | "card"): void {
 
 /**
  * Opens the card's editor: a quest's, or a daily's with the notes of this
- * run (a run the schedule only forecasts has none yet). `date` is the
- * column the card stands in (null: left behind); a Google event has no
- * editor here, it is changed in Google.
+ * run (a run the schedule only forecasts has none yet); a Google event has
+ * no editor here, it is changed in Google.
  */
-function openEditing(entry: WeekPlanEntry, date: string | null): void {
-  rowActions.edit({ key: entryKey(entry, date ?? "overdue"), row: planRow(entry, date) });
+function openEditing(entry: DayEntry): void {
+  rowActions.edit({ key: entryKey(entry), row: entryRow(entry) });
 }
 
 /**
@@ -387,28 +384,23 @@ function questlogQuest(key: string | null): QuestlogQuest | null {
   return backlog.value.find((todo) => `todo-${todo.id}` === key) ?? null;
 }
 
-/** An open quest or stored run: what moves, ticks and takes the row keys. */
-function isOwnOpen(entry: WeekPlanEntry): entry is WeekPlanTodoEntry | OpenRun {
-  return isMovable(entry) || isMovableRun(entry);
-}
-
 /**
- * An open quest or stored run of the board by its row key, with the column
- * it stands in (null: left behind); events, forecasts and done rows give none.
+ * An open quest or stored run of the board by its row key (what moves,
+ * ticks and takes the row keys); events, forecasts and done rows give none.
  */
-function openEntry(
-  key: string | null,
-): { entry: WeekPlanTodoEntry | OpenRun; date: string | null } | null {
+function openEntry(key: string | null): ItemEntry | null {
   const current = plan.value;
   if (!current) return null;
-  for (const entry of current.overdue)
-    if (isOwnOpen(entry) && entryKey(entry, "") === key)
-      return { entry, date: null };
-  for (const day of shownDays.value)
-    for (const entry of day.entries)
-      if (isOwnOpen(entry) && entryKey(entry, day.date) === key)
-        return { entry, date: day.date };
-  return null;
+  const shown = [
+    ...current.overdue,
+    ...shownDays.value.flatMap((day) => day.entries),
+  ];
+  return (
+    shown.find(
+      (entry): entry is ItemEntry =>
+        isOpenItem(entry) && entryKey(entry) === key,
+    ) ?? null
+  );
 }
 
 /** The first column's quick add: today's, unless the board starts later. */
@@ -453,17 +445,13 @@ const rowActions = useRowActions({
 
 /**
  * A card of the board with what only the board has: its place in the
- * day's order (none for what was left behind, `date` null) and, since
- * compact cards have no ▶, the stopwatch in its menu.
+ * day's order (none for what was left behind) and, since compact cards
+ * have no ▶, the stopwatch in its menu.
  */
-function entryCall(
-  entry: WeekPlanEntry,
-  date: string | null,
-  current: WeekPlanResponse,
-): RowCall {
+function entryCall(entry: DayEntry, current: PlanRead): RowCall {
   return {
-    key: entryKey(entry, date ?? "overdue"),
-    row: planRow(entry, date),
+    key: entryKey(entry),
+    row: entryRow(entry),
     menuTimer: true,
     step: (direction) =>
       stepDrop(current, entry, direction)
@@ -472,10 +460,10 @@ function entryCall(
   };
 }
 
-/** A card's menu, in the column of `date` (null: left behind). */
-function entryMenu(entry: WeekPlanEntry, date: string | null): MenuEntry[] {
+/** A card's menu, on a day or left behind. */
+function entryMenu(entry: DayEntry): MenuEntry[] {
   const current = shownPlan.value;
-  return current ? rowActions.menu(entryCall(entry, date, current)) : [];
+  return current ? rowActions.menu(entryCall(entry, current)) : [];
 }
 
 /**
@@ -504,7 +492,7 @@ function rowByKey(key: string | null): RowCall | null {
   if (queued) return questlogCall(queued);
   const current = plan.value;
   const found = openEntry(key);
-  return current && found ? entryCall(found.entry, found.date, current) : null;
+  return current && found ? entryCall(found, current) : null;
 }
 
 useShortcutHandlers({
@@ -627,6 +615,7 @@ useShortcutHandlers({
       >
         <PlanQuestlog
           :todos="backlog"
+          :today="plan.today"
           :open="questlogOpen"
           :busy="session.busy.value || rows.busy.value"
           :menu="(todo) => rowActions.menu(questlogCall(todo))"
@@ -638,11 +627,12 @@ useShortcutHandlers({
         <PlanOverdue
           v-if="hasOverdue"
           :entries="plan.overdue"
+          :today="plan.today"
           :open="overdueShown"
           @toggle="toggleOverdue"
           :busy="session.busy.value || rows.busy.value"
-          :menu="(entry) => entryMenu(entry, null)"
-          @edit="(entry) => openEditing(entry, null)"
+          :menu="entryMenu"
+          @edit="openEditing"
           @move="onMove"
         />
         <PlanDay
@@ -651,8 +641,8 @@ useShortcutHandlers({
           :day="day"
           :today="plan.today"
           :busy="session.busy.value || rows.busy.value"
-          :menu="(entry) => entryMenu(entry, day.date)"
-          @edit="(entry) => openEditing(entry, day.date)"
+          :menu="entryMenu"
+          @edit="openEditing"
           @arrow="(entry, key) => void stepEntry(entry, key, 'card')"
           @move="onMove"
           @created="session.applied()"

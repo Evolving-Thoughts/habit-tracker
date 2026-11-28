@@ -10,7 +10,8 @@ import { whileActive } from "../composables/useActive";
 import { useListFocus } from "../composables/useListFocus";
 import { useRowDialogs } from "../composables/useRowDialogs";
 import { useRowActions, type RowCall } from "../composables/useRowActions";
-import { DAY_DROP, useSortable } from "../composables/useSortable";
+import { useSortable } from "../composables/useSortable";
+import { useDayDrop } from "../composables/useDayDrop";
 import { useViewSession } from "../composables/useViewSession";
 import { useTicks } from "../composables/useTicks";
 import { useLogRemoval } from "../composables/useLogRemoval";
@@ -51,26 +52,28 @@ import {
   addDays,
   getCurrentDateInTimeZone,
 } from "../utils/date";
-import { fullStop } from "../utils/history";
 import {
   arrangeToday,
   eventTime,
   formatDayHeading,
   formatDuration,
   formatWindow,
-  itemKey,
   nextChangeAt,
-  withEventDone,
+  rowEntry,
 } from "../utils/today-agenda";
 import { useEventTick } from "../composables/useEventTick";
-import { eventStaysLine, runWindowLine } from "../utils/day-drop";
-import { movingLine, postponePlan, stayingLines } from "../utils/postpone";
 import {
-  dropInDay,
+  dragData,
+  DRAGGABLE,
+  entryKey,
+  isDragged,
   orderRef,
-  sortableRows,
-  stepInDay,
-} from "../utils/today-order";
+  plannerEntry,
+  withinWindow,
+  type ItemEntry,
+} from "../utils/day-entry";
+import { movingLine, postponePlan, stayingLines } from "../utils/postpone";
+import { dropInDay, sortableRows, stepInDay } from "../utils/day-move";
 import { tallyLine } from "../utils/day-tally";
 import { useDayClock } from "../composables/useDayClock";
 import { workLine } from "../utils/quest-hours";
@@ -78,10 +81,9 @@ import { CHALLENGE_HREF, runLine } from "../utils/month-challenge";
 import { useRoute, useRouter } from "vue-router";
 import { DAY_QUERY } from "../routes";
 import {
-  plannerRow,
+  entryRow,
   rowControl,
   targetOf,
-  whereLabel,
   type MenuEntry,
 } from "../utils/row-actions";
 
@@ -314,7 +316,17 @@ const { hiddenLogs, removeLog, restoreLog } = useLogRemoval(
   session.write,
 );
 
-const getItemKey = itemKey;
+/* Every item of today's read as a day entry: what the cards, keys and drags read. */
+const entries = computed(
+  () =>
+    new Map(
+      (planner.value?.items ?? []).map((item) => [item, plannerEntry(item)]),
+    ),
+);
+function entryOf(item: DayPlannerItem): ItemEntry {
+  return entries.value.get(item) ?? plannerEntry(item);
+}
+const getItemKey = (item: DayPlannerItem): string => entryKey(entryOf(item));
 
 /*
  * A card's steps, its ring, menu and keys: `useRowActions` performs them
@@ -370,7 +382,7 @@ function challengeLine(item: DayPlannerItem): string | null {
 /** Movable to `date` without a dialog; appointments and habit limits ask. */
 function quickMovable(item: DayPlannerItem, date: string): boolean {
   if (item.type === "todo") return item.timeOfDay === null;
-  return item.moveUntil !== null && date <= item.moveUntil;
+  return withinWindow(item, date, today.value);
 }
 
 /** A card's steps, for the chips of what was carried over. */
@@ -391,7 +403,7 @@ async function catchUpAll(): Promise<void> {
   const today = planner.value?.date;
   if (!today) return;
   for (const item of quickToday.value) {
-    const moved = await ticks.move(targetOf(plannerRow(item)), today, {
+    const moved = await ticks.move(targetOf(entryRow(entryOf(item))), today, {
       key: getItemKey(item),
     });
     if (!moved) return;
@@ -409,7 +421,9 @@ const orderMessage = ref("");
 const sortables = computed(() =>
   agenda.value ? sortableRows(agenda.value) : [],
 );
-const orderRefs = computed(() => (agenda.value?.dayOrder ?? []).map(orderRef));
+const orderRefs = computed(() =>
+  (agenda.value?.dayOrder ?? []).map((row) => orderRef(rowEntry(row))),
+);
 
 async function moveInOrder(from: number, to: number): Promise<void> {
   if (!planner.value || !agenda.value || session.isWriting("order")) return;
@@ -458,51 +472,20 @@ async function shiftInOrder(
 
 /* The whole card drags: the focus card and every row of the order. */
 useSortable(order, {
-  item: "[data-sort-key]",
+  item: DRAGGABLE,
   onMove: (from, to) => void moveInOrder(from, to),
-  // A card dropped on "Morgen" in the head moves there (DAY_DROP).
   // A card dropped on "Auf morgen" in the head moves there, at once, an
-  // appointment with its time; what may not move says why (DAY_DROP).
-  dropTarget: {
-    selector: DAY_DROP,
-    accepts: (card, target) => !!droppable(card, target.dataset.date ?? ""),
-    onDrop: (card, target) => {
-      const item = droppable(card, target.dataset.date ?? "");
-      if (item) void dropOnDay(item, target.dataset.date!);
-    },
-    onRefuse: (card) => {
-      const key = card.dataset.sortKey ?? "";
-      const event = planner.value?.externalEvents.find(
-        (entry) => `event-${entry.id}` === key,
-      );
-      if (event) return notice(eventStaysLine(event.title));
-      const item = pendingItem(key);
-      if (item?.type === "habit" && planner.value)
-        notice(runWindowLine(item.title, item.moveUntil, planner.value.date));
-    },
-  },
+  // appointment with its time; what may not move says why.
+  dropTarget: useDayDrop({
+    entryOf: (drag) =>
+      sortables.value.map(rowEntry).find((entry) => isDragged(entry, drag)) ??
+      null,
+    today: () => today.value,
+    busy: (entry) => session.busy.value || rowActions.busy(entryKey(entry)),
+    ticks,
+    notice: (line) => notice(line),
+  }),
 });
-
-/** The open quest or run on `card` when it may move to `date`. */
-function droppable(card: HTMLElement, date: string): DayPlannerItem | null {
-  const item = pendingItem(card.dataset.sortKey ?? null);
-  if (!item || !date || item.scheduledDate === date) return null;
-  if (item.type === "todo") return item;
-  return item.moveUntil !== null && date <= item.moveUntil ? item : null;
-}
-
-/** A drop needs no question: the day it lands on is the answer. */
-async function dropOnDay(item: DayPlannerItem, date: string): Promise<void> {
-  if (session.busy.value) return;
-  const moved = await ticks.move(targetOf(plannerRow(item)), date, {
-    key: getItemKey(item),
-    confirmFixed: true,
-  });
-  if (moved)
-    notice(
-      fullStop(`„${item.title}“ steht jetzt ${whereLabel(date, today.value)}`),
-    );
-}
 
 /** A short line above the list: what a drop did or why it did not. */
 function notice(line: string): void {
@@ -515,7 +498,6 @@ watch(shownDate, () => (creationMessage.value = null));
 const tickEvent = useEventTick(
   planner,
   session,
-  withEventDone,
   (line) => (orderMessage.value = line),
 );
 
@@ -536,7 +518,8 @@ const postponing = computed(() =>
     ? postponePlan(
         [...agenda.value.sequence, ...agenda.value.carriedOver],
         tomorrow.value,
-        (item) => timerStateOf(timer, targetOf(plannerRow(item))) !== null,
+        (item) =>
+          timerStateOf(timer, targetOf(entryRow(entryOf(item)))) !== null,
       )
     : { moving: [], staying: [] },
 );
@@ -545,7 +528,7 @@ async function postponeAll(): Promise<void> {
   const items = postponable.value;
   postponeOpen.value = false;
   for (const item of items) {
-    const moved = await ticks.move(targetOf(plannerRow(item)), tomorrow.value, {
+    const moved = await ticks.move(targetOf(entryRow(entryOf(item))), tomorrow.value, {
       key: getItemKey(item),
       confirmFixed: true,
     });
@@ -598,11 +581,6 @@ async function onCreated(kind: "todo" | "habit"): Promise<void> {
   creationOpen.value = false;
 }
 
-/** An open card by its key, unless it is busy: what a drop may move. */
-function pendingItem(key: string | null): DayPlannerItem | null {
-  const item = planner.value?.items.find((entry) => getItemKey(entry) === key);
-  return item && item.status === "pending" && !isUpdating(item) ? item : null;
-}
 const router = useRouter();
 /**
  * A card with what only Heute has: the order of the day, the focus card's
@@ -612,7 +590,7 @@ function callOf(item: DayPlannerItem): RowCall {
   const isFocus = item === agenda.value?.focus;
   return {
     key: getItemKey(item),
-    row: plannerRow(item),
+    row: entryRow(entryOf(item)),
     // The Fokus-Modus has no Später or Überspringen for an appointment.
     focusMode:
       isFocus && !focusSlot.value
@@ -911,7 +889,7 @@ useShortcutHandlers(
             <FocusCard
               v-if="agenda.focus"
               :data-focus-key="getItemKey(agenda.focus)"
-              :data-sort-key="getItemKey(agenda.focus)"
+              v-bind="dragData(entryOf(agenda.focus), today)"
               :item="agenda.focus"
               :time-range="focusSlot"
               :busy="isUpdating(agenda.focus)"
@@ -952,7 +930,7 @@ useShortcutHandlers(
               v-for="(entry, index) in agenda.list"
               :key="
                 entry.kind === 'event'
-                  ? `event-${entry.event.id}`
+                  ? entryKey(entry.slot)
                   : getItemKey(entry.item)
               "
             >
@@ -961,24 +939,24 @@ useShortcutHandlers(
                 class="today-view__appointment"
                 :class="{ 'today-view__appointment--past': entry.past }"
                 :data-focus-key="getItemKey(entry.item)"
-                :data-sort-key="getItemKey(entry.item)"
+                v-bind="dragData(entryOf(entry.item), today)"
                 sortable
-                :item="entry.item"
+                :item="entryOf(entry.item)"
                 :time="entry.time"
                 :is-updating="isUpdating(entry.item)"
                 :menu="menuOf(entry.item, entry.past)"
                 :past="entry.past"
                 :challenge="challengeLine(entry.item)"
                 why-wide-only
-                @toggle="toggleItem"
-                @edit="openEditing"
+                @toggle="toggleItem(entry.item)"
+                @edit="openEditing(entry.item)"
               />
               <CalendarEventRow
                 v-else-if="entry.kind === 'event'"
                 draggable
                 checkable
                 class="today-view__event"
-                :data-sort-key="`event-${entry.event.id}`"
+                v-bind="dragData(entry.slot, today)"
                 :time="entry.time"
                 :title="entry.event.title"
                 :past="entry.past"
@@ -988,15 +966,15 @@ useShortcutHandlers(
               <PlannerItem
                 v-else
                 :data-focus-key="getItemKey(entry.item)"
-                :data-sort-key="getItemKey(entry.item)"
-                :item="entry.item"
+                v-bind="dragData(entryOf(entry.item), today)"
+                :item="entryOf(entry.item)"
                 :is-updating="isUpdating(entry.item)"
                 :menu="menuOf(entry.item)"
                 :challenge="challengeLine(entry.item)"
                 :why-wide-only="index >= 2"
                 sortable
-                @toggle="toggleItem"
-                @edit="openEditing"
+                @toggle="toggleItem(entry.item)"
+                @edit="openEditing(entry.item)"
               />
             </template>
           </div>
@@ -1038,14 +1016,14 @@ useShortcutHandlers(
                 :key="getItemKey(item)"
                 class="catch-up__row"
                 :data-focus-key="getItemKey(item)"
-                :item="item"
+                :item="entryOf(item)"
                 :is-updating="isUpdating(item)"
                 :challenge="challengeLine(item)"
                 show-date
                 compact
                 why-wide-only
-                @toggle="toggleItem"
-                @edit="openEditing"
+                @toggle="toggleItem(item)"
+                @edit="openEditing(item)"
               >
                 <button
                   v-if="planner && quickMovable(item, planner.date)"
@@ -1110,11 +1088,11 @@ useShortcutHandlers(
                 v-for="item in agenda.resolved"
                 :key="getItemKey(item)"
                 :data-focus-key="getItemKey(item)"
-                :item="item"
+                :item="entryOf(item)"
                 :is-updating="isUpdating(item)"
                 :challenge="challengeLine(item)"
-                @toggle="toggleItem"
-                @edit="openEditing"
+                @toggle="toggleItem(item)"
+                @edit="openEditing(item)"
               />
               <CalendarEventRow
                 v-for="event in agenda.resolvedEvents"

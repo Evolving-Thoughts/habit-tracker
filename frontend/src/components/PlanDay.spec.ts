@@ -2,11 +2,10 @@ import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WEEK_ENTRY_FIELDS, WEEK_HABIT_FIELDS } from "../types/fixtures";
 import type {
-  WeekPlanDay,
-  WeekPlanEntry,
   WeekPlanHabitEntry,
   WeekPlanTodoEntry,
 } from "../types/week-plan";
+import { planEntry, type DayEntry, type EntryDay } from "../utils/day-entry";
 import PlanDay from "./PlanDay.vue";
 
 vi.mock("../api/day-planner.api", () => ({
@@ -16,20 +15,21 @@ vi.mock("../api/day-planner.api", () => ({
 
 enableAutoUnmount(afterEach);
 
-const quest = (
-  todoId: number,
-  overrides: Partial<WeekPlanTodoEntry> = {},
-): WeekPlanTodoEntry => ({
-  ...WEEK_ENTRY_FIELDS,
-  type: "todo",
-  todoId,
-  title: `Quest ${todoId}`,
-  status: "pending",
-  scheduledDate: "2026-11-18",
-  ...overrides,
-});
+const quest = (todoId: number, overrides: Partial<WeekPlanTodoEntry> = {}) =>
+  planEntry(
+    {
+      ...WEEK_ENTRY_FIELDS,
+      type: "todo",
+      todoId,
+      title: `Quest ${todoId}`,
+      status: "pending",
+      scheduledDate: "2026-11-18",
+      ...overrides,
+    },
+    "2026-11-18",
+  );
 
-const menu = vi.fn((entry: WeekPlanEntry) => [
+const menu = vi.fn((entry: DayEntry) => [
   {
     id: "edit",
     label: "Bearbeiten",
@@ -39,7 +39,7 @@ const menu = vi.fn((entry: WeekPlanEntry) => [
   },
 ]);
 
-const mountDay = (day: WeekPlanDay, today = "2026-11-17") =>
+const mountDay = (day: EntryDay, today = "2026-11-17") =>
   mount(PlanDay, { props: { day, today, busy: false, menu } });
 
 describe("PlanDay", () => {
@@ -80,15 +80,18 @@ describe("PlanDay", () => {
   });
 
   it("lets a stored run drag like a quest; a forecast run stays put", () => {
-    const run = (occurrenceId: number | null): WeekPlanHabitEntry => ({
-      ...WEEK_ENTRY_FIELDS,
-      ...WEEK_HABIT_FIELDS,
-      type: "habit",
-      habitId: 4,
-      occurrenceId,
-      title: occurrenceId ? "Laufen" : "Lesen",
-      status: "pending",
-    });
+    const run = (occurrenceId: number | null) => {
+      const entry: WeekPlanHabitEntry = {
+        ...WEEK_ENTRY_FIELDS,
+        ...WEEK_HABIT_FIELDS,
+        type: "habit",
+        habitId: 4,
+        occurrenceId,
+        title: occurrenceId ? "Laufen" : "Lesen",
+        status: "pending",
+      };
+      return planEntry(entry, "2026-11-18");
+    };
     const wrapper = mountDay({
       date: "2026-11-18",
       entries: [run(12), run(null)],

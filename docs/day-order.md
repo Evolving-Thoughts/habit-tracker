@@ -147,6 +147,24 @@ and its tick live on the row; a sync never writes them.
   the optional fixed time behind the disclosure "Termin (feste Uhrzeit)", open
   when the quest has one, cleared when the day goes. Every quest form uses
   both; `utils/todo-input.ts` validates them.
+- `utils/day-entry.ts`: one entry on a day (a quest, a stored run, a
+  forecast run or a Google event) with one key (`entryKey`) and one name
+  in a day's order (`orderRef`), whichever read it came from: three
+  adapters turn Heute's (`plannerEntry`, `plannerEventEntry`), the Plan's
+  (`planRead`, `planEntry`) and the Kalender's planned rows
+  (`historyEntry`) into it, filling only what the read carries. It also
+  holds the window rule of a run (`withinWindow`), the drag data every
+  dragged card carries (`dragData`, read back by `dragOf`) and a Google
+  event's tick shown at once (`withEventDone`). The row rules read an
+  entry through `entryRow`.
+- `utils/day-move.ts` moves entries on a day, one engine for Heute, its
+  other days and the Plan: a place in the day held on the clock
+  (`placedAt`), a step (`stepNeighbour`), the status line (`placeLine`,
+  `movedLine`), a drop on a day pill (`pillDrop`) and the board's moves
+  (`planMove`, below in `week-plan.md`). Heute's own rules come as input:
+  the focus card and the evening's challenge run sort by what is on
+  screen (`dropInDay`), a step passes over events and that run
+  (`stepInDay`).
 - `utils/today-agenda.ts` arranges Heute. `currentItem` is the one rule for
   what is up now, shared by Heute's focus card and the Fokus-Modus. Once the
   day has a saved order (an open item carries a `dayPosition`), its first
@@ -260,13 +278,15 @@ pushed), so the tab bar always opens today. Another day
 (`TodayOtherDay.vue`) reads the Plan's endpoint for that one day
 (`GET /day-planner/plan?from=…&days=1`), so it follows the Plan's rules: a
 past day lists what was done and skipped, a later day what is planned,
-with the runs the schedule forecasts. Its entries wear Heute's cards
-(`utils/other-day.ts` `asPlannerItem`), above them the relation
+with the runs the schedule forecasts. Its entries are the Plan's read as
+day entries (`utils/day-entry.ts` `planRead`) on Heute's cards
+(`PlannerItem`), above them the relation
 ("Gestern", "Morgen", "in 3 Tagen") and the day counted as every view
 counts one.
 
 - A later day takes quests in its quick add, sorts its open quests and
-  stored runs by dragging (the Plan's `planMove`, sent by `usePlanMove`)
+  stored runs by dragging (the Plan's `planMove` in `utils/day-move.ts`,
+  sent by `usePlanMove`)
   and moves them with the quick moves of their menu.
 - A card's menu is Heute's where it means something on another day
   (`rowMenu`, performed by `useRowActions` the same way, status line
@@ -279,8 +299,8 @@ counts one.
   runs only tick on their own day.
 - Its Google events are entries of the Plan's day, at their places; on a
   later day they drag like on today (the Plan's `planMove`).
-- A run the schedule only forecasts (`isForecast`: no occurrence stored
-  yet) shows as planned, not there: no ring, no fill, a dashed edge, here
+- A run the schedule only forecasts (an entry of kind `forecast`: no
+  occurrence stored yet) shows as planned, not there: no ring, no fill, a dashed edge, here
   and in the Plan. See "Vorhergesagte Läufe" below.
 - A past day shows its reflection and its best below the list.
 - No focus card, no stopwatch, no "Nachholen", no "Alles Offene auf morgen" there:
@@ -295,8 +315,8 @@ A habit has one open run at a time (`UQ_habit_occurrences_pending`), so a
 daily's run on a later day is not stored before its day; the Plan forecasts
 it from the schedule. It still takes a place in that day's order:
 
-- It drags within its day like a card (`data-forecast-id`, `boardDrop`
-  kind `forecast`, `planMove`) and is written as
+- It drags within its day like a card (`data-forecast-id` from
+  `dragData`, `boardDrop` kind `forecast`, `planMove`) and is written as
   `{ type: "forecast", id: habitId, date }` among the day's items
   (`PUT /day-planner/order`).
 - `habit_forecast_places` (habit, day, position) keeps the place; the Plan
@@ -316,15 +336,18 @@ moves to that day, without a question. The rule is `useSortable`'s `dropTarget`,
 that sorts by dragging: while a card is dragged the pointer is followed
 (the drag layer lets it through), the target under it is marked
 (`drop-target--over`), and on release the card goes back to its place in
-the list and `onDrop` runs instead of `onMove`.
+the list and `onDrop` runs instead of `onMove`. Today and its other days
+take the drop the same way: `composables/useDayDrop.ts` reads the card
+(`dragOf`), asks `pillDrop` (`utils/day-move.ts`) and moves it.
 
 - A quest moves at once, an appointment with its time (`confirmFixed`;
   the menu's "Termin verschieben …" still asks); a run takes only a day
-  of its window (`runMayMoveTo` on other days). A line above the list
-  says where it went.
+  of its window (`withinWindow` in `utils/day-entry.ts`, the one rule of a
+  run's window). A line above the list says where it went.
 - What a target does not take does not light up but fades
-  (`drop-target--refused`), and on release it says why (`onRefuse`, words in `utils/day-drop.ts`): a Google event stays on
-  its day, a run outside its window names where its window ends.
+  (`drop-target--refused`), and on release it says why (`onRefuse`,
+  words in `utils/day-drop.ts`): a Google event and a forecast stay on
+  their day, a run outside its window names where its window ends.
 
 ### Google-Termine abhaken
 
@@ -369,9 +392,10 @@ around them. Their time and day never change.
 - An event counts as a row: a card dropped right after it stays after it,
   and the event itself drags among the untimed cards, stopping at the
   appointments and events before and after it on the clock
-  (`clockBoundIndex`, in `dropInDay` on Heute and `planMove` on the
-  Plan's days). It opens no editor and counts in no tally. The keyboard's
-  "Nach oben" / "Nach unten" step over events; they have no menu.
+  (`clockBoundIndex` in `placedAt`, `utils/day-move.ts`, which Heute's
+  `dropInDay` and the Plan's `planMove` share). It opens no editor and
+  counts in no tally. On Heute the keyboard's "Nach oben" / "Nach unten"
+  step over events (`stepInDay`); they have no menu.
 
 ## Migration
 

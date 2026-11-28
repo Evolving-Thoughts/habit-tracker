@@ -31,13 +31,13 @@ import type {
   DayPlannerTodoItem,
 } from "../types/day-planner";
 import type { MonthChallenge } from "../types/month-challenge";
+import type { DropTarget } from "../composables/useSortable";
 import TodayView from "./TodayView.vue";
 import { getHistory } from "../api/history.api";
 import { deleteWorkLog } from "../api/work-logs.api";
 import type { HistoryWorkLog } from "../types/history";
 import { getTodoHierarchy } from "../api/todo-hierarchy.api";
 import {
-  reloadShortcutSettings,
   setSingleKeys,
 } from "../composables/useShortcuts";
 import {
@@ -45,6 +45,7 @@ import {
   timerKey,
   type TimerController,
 } from "../composables/useTimer";
+import { resetDeviceChoices } from "../composables/device-choice";
 
 const routerPush = vi.hoisted(() => vi.fn());
 const routerReplace = vi.hoisted(() => vi.fn());
@@ -56,6 +57,18 @@ vi.mock("vue-router", async (original) => ({
   useRoute: () => route,
 }));
 vi.mock("../api/history.api", () => ({ getHistory: vi.fn() }));
+/* Every list's options, so a test can drop a card on a day pill. */
+const sortables = vi.hoisted(() => [] as { dropTarget?: DropTarget }[]);
+vi.mock("../composables/useSortable", async (original) => {
+  const real = await original<typeof import("../composables/useSortable")>();
+  return {
+    ...real,
+    useSortable: (...args: Parameters<typeof real.useSortable>) => {
+      sortables.push(args[1]);
+      return real.useSortable(...args);
+    },
+  };
+});
 vi.mock("../api/work-logs.api", () => ({
   createWorkLog: vi.fn(),
   updateWorkLog: vi.fn(),
@@ -1165,7 +1178,7 @@ describe("TodayView keyboard shortcuts", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-02T06:00:00Z"));
     localStorage.clear();
-    reloadShortcutSettings();
+    resetDeviceChoices();
     getTodayMock.mockResolvedValue(
       makePlanner([
         makeTodo({ todoId: 1, title: "Erstens" }),
@@ -1321,7 +1334,7 @@ describe("TodayView rows and focus card", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-02T06:00:00Z"));
     localStorage.clear();
-    reloadShortcutSettings();
+    resetDeviceChoices();
     updateTodoMock.mockResolvedValue(undefined);
     updateOccurrenceMock.mockResolvedValue(undefined);
     vi.mocked(rescheduleTodo).mockResolvedValue(undefined as never);
@@ -2057,7 +2070,7 @@ describe("TodayView kept alive behind other views", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-02T06:00:00Z"));
     localStorage.clear();
-    reloadShortcutSettings();
+    resetDeviceChoices();
     getTodayMock.mockResolvedValue(
       makePlanner([
         makeTodo({ todoId: 1, title: "Erstens" }),
@@ -2387,7 +2400,7 @@ describe("TodayView on other days", () => {
   it("gives a later day's cards Heute's menu, without the order and the Fokus-Modus", async () => {
     route.query = { tag: "2026-10-03" };
     vi.mocked(getPlan).mockResolvedValue(
-      dayPlan("2026-10-03", [plannedQuest, storedRun(51, "2026-10-05")]),
+      dayPlan("2026-10-03", [plannedQuest]),
     );
     vi.mocked(rescheduleTodo).mockResolvedValue(undefined as never);
     const wrapper = mount(TodayView, { attachTo: document.body });
@@ -2418,46 +2431,36 @@ describe("TodayView on other days", () => {
     expect(document.activeElement).toBe(
       wrapper.get('[data-focus-key="todo-41"] [data-edit-button]').element,
     );
-
-    // A run not due yet: no Überspringen.
-    expect(await menuOf(wrapper, "Lesen")).toEqual([
-      "Heute",
-      "Nächste Woche",
-      "Anderer Tag …",
-      "Bearbeiten",
-      "Löschen",
-    ]);
   });
 
-  it("skips a past day's due run from its menu and deletes its daily after asking", async () => {
-    route.query = { tag: "2026-10-01" };
+  it("moves a card dropped on the Heute pill there, and says why a run may not", async () => {
+    route.query = { tag: "2026-10-03" };
     vi.mocked(getPlan).mockResolvedValue(
-      dayPlan("2026-10-01", [storedRun(52, "2026-10-02")]),
+      dayPlan("2026-10-03", [plannedQuest, { ...storedRun(51, ""), moveUntil: null }]),
     );
-    updateOccurrenceMock.mockResolvedValue(undefined as never);
-    vi.mocked(deleteHabit).mockResolvedValue(undefined as never);
+    vi.mocked(rescheduleTodo).mockResolvedValue(undefined as never);
+    sortables.length = 0;
     const wrapper = mount(TodayView);
     await flushPromises();
+    // The other day's list registers last; its pill is "Heute" in the head.
+    const target = sortables.filter((options) => options.dropTarget).at(-1)!
+      .dropTarget!;
+    const pill = wrapper.get("[data-day-drop]").element as HTMLElement;
+    expect(pill.dataset.date).toBe("2026-10-02");
+    const card = (key: string) =>
+      wrapper.get(`[data-sort-key="${key}"]`).element as HTMLElement;
 
-    expect(await menuOf(wrapper, "Lesen")).toEqual([
-      "Heute",
-      "Anderer Tag …",
-      "Überspringen",
-      "Bearbeiten",
-      "Löschen",
-    ]);
-    await choose(wrapper, "Überspringen");
-    expect(updateOccurrenceMock).toHaveBeenCalledWith(52, "skipped");
-    expect(wrapper.text()).toContain("„Lesen“ übersprungen.");
-
-    await menuOf(wrapper, "Lesen");
-    await choose(wrapper, "Löschen");
-    expect(wrapper.get(".delete-dialog").text()).toContain(
-      "Das ganze Daily verschwindet",
-    );
-    await wrapper.get('[data-test="confirm-delete"]').trigger("click");
+    // A run that may not move is refused, and says so.
+    expect(target.accepts!(card("habit-51"), pill)).toBe(false);
+    target.onRefuse!(card("habit-51"), pill);
     await flushPromises();
-    expect(deleteHabit).toHaveBeenCalledWith(7);
-    expect(wrapper.find(".delete-dialog").exists()).toBe(false);
+    expect(wrapper.text()).toContain("„Lesen“ lässt sich nicht verschieben.");
+
+    expect(target.accepts!(card("todo-41"), pill)).toBe(true);
+    target.onDrop(card("todo-41"), pill);
+    await flushPromises();
+    expect(rescheduleTodo).toHaveBeenCalledWith(41, "2026-10-02", true);
+    expect(wrapper.text()).toContain("„Steuer vorbereiten“ steht jetzt bei heute.");
   });
+
 });

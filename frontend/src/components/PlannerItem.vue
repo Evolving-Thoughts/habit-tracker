@@ -4,11 +4,12 @@ import CardMeta from "./CardMeta.vue";
 import ItemRow from "./ItemRow.vue";
 import { plannerFacts } from "../utils/card-facts";
 import { dayMonth } from "../utils/date";
-import { measureOf, plannerRow, type MenuEntry } from "../utils/row-actions";
-import type { DayPlannerItem } from "../types/day-planner";
+import type { DayEntry } from "../utils/day-entry";
+import { entryRow, measureOf, type MenuEntry } from "../utils/row-actions";
 
 /**
- * A row of Heute on the shared row (ItemRow): ring, title with its meta
+ * A row of Heute, and of its other days, on the shared row (ItemRow): a
+ * day entry (`day-entry.ts`) with its ring, title with its meta
  * line, ▶ and the menu the view builds. Carried-over rows are compact and
  * show the view's chips instead of ▶ and the menu. In the order of the day
  * the whole card drags; its menu moves it a place up or down. The meta line
@@ -16,7 +17,7 @@ import type { DayPlannerItem } from "../types/day-planner";
  * the campaign chip moves on to the next line whole instead of shrinking.
  */
 const props = withDefaults(defineProps<{
-  item: DayPlannerItem;
+  item: DayEntry;
   isUpdating: boolean;
   /** Shows the ring; a forecast run on another day has none. */
   checkable?: boolean;
@@ -52,8 +53,8 @@ const props = withDefaults(defineProps<{
 }>(), { checkable: true, measurable: true, forecast: false });
 
 const emit = defineEmits<{
-  toggle: [item: DayPlannerItem];
-  edit: [item: DayPlannerItem];
+  toggle: [item: DayEntry];
+  edit: [item: DayEntry];
 }>();
 
 const state = computed(() =>
@@ -74,15 +75,19 @@ const facts = computed(() =>
   }),
 );
 
-const leading = computed(() =>
-  props.showDate ? dayMonth(props.item.scheduledDate) : (props.time ?? ""),
-);
+const leading = computed(() => {
+  if (!props.showDate) return props.time ?? "";
+  return props.item.date ? dayMonth(props.item.date) : "";
+});
 
-const measure = computed(() =>
-  props.compact || !props.measurable
+const measure = computed(() => {
+  const row = entryRow(props.item);
+  return props.compact ||
+    !props.measurable ||
+    (row.type !== "quest" && row.type !== "run")
     ? null
-    : measureOf(plannerRow(props.item)),
-);
+    : measureOf(row);
+});
 </script>
 
 <template>

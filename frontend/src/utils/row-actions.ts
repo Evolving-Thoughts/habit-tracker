@@ -4,17 +4,11 @@ import {
   type TimerController,
 } from "../composables/useTimer";
 import type { ShortcutHandler } from "../composables/useShortcuts";
-import type { DayPlannerItem } from "../types/day-planner";
-import type { HistoryPlannedItem } from "../types/history";
 import type { ItemTarget } from "../types/item-target";
-import type {
-  WeekPlanEntry,
-  WeekPlanHabitEntry,
-  WeekPlanTodoEntry,
-} from "../types/week-plan";
 import type { BoardColumn } from "./campaign-board";
 import { addDays, weekStart } from "./date";
-import { dayLabel } from "./history";
+import { withinWindow, type DayEntry, type ItemEntry } from "./day-entry";
+import { dayLabel, fullStop } from "./history";
 import type { ShortcutId } from "./shortcuts";
 
 /**
@@ -23,7 +17,7 @@ import type { ShortcutId } from "./shortcuts";
  * else in one menu "Aktionen für …". This file answers, for any row of any
  * view, what can be done with it: what its steps act on (`targetOf`), its
  * menu (`rowMenu`) and its keys (`rowShortcuts`). A view describes the row
- * (`plannerRow`, `planRow`, `questRow`, `historyRow`, `dailyRow`);
+ * (`entryRow` for an entry of a day, `questRow`, `dailyRow`);
  * `useRowActions` performs the steps and hands them over (`RowActions`).
  * When an entry or a key applies is decided here, never in the view.
  */
@@ -120,79 +114,45 @@ export type ActionRow =
   | { type: "event"; title: string; open: boolean }
   | { type: "daily"; title: string; open: boolean };
 
-/** A row of Heute and of the Fokus-Modus; the server says what can be measured. */
-export function plannerRow(item: DayPlannerItem): QuestRow | RunRow {
-  const open = item.status === "pending";
-  if (item.type === "todo")
-    return {
-      type: "quest",
-      todoId: item.todoId,
-      title: item.title,
-      open,
-      date: item.scheduledDate,
-      timeOfDay: item.timeOfDay,
-      plannedDurationMinutes: item.plannedDurationMinutes,
-      timerEligible: item.timerEligible,
-      campaign: item.campaign?.id === item.todoId,
-    };
-  return {
-    type: "run",
-    occurrenceId: item.occurrenceId,
-    habitId: item.habitId,
-    title: item.title,
-    open,
-    date: item.scheduledDate,
-    moveUntil: item.moveUntil,
-    timerEligible: item.timerEligible,
-    monthChallenge: !!item.monthChallenge,
-  };
-}
-
 /**
- * An entry of the Plan's read (the Plan, Heute on another day) in the
- * column of `date`; null for what was left behind. A quest keeps its own
- * day and can be measured while open (the server's rule; the read carries
- * no flag for quests); a run carries the server's flag.
+ * An entry of any day (`day-entry.ts`: Heute, the Plan, Heute's other days,
+ * the Kalender) as the rules read it; the adapters already set what can be
+ * measured.
  */
-export function planRow(
-  entry: WeekPlanTodoEntry | (WeekPlanHabitEntry & { occurrenceId: number }),
-  date: string | null,
-): QuestRow | RunRow;
-export function planRow(entry: WeekPlanEntry, date: string | null): ActionRow;
-export function planRow(entry: WeekPlanEntry, date: string | null): ActionRow {
+export function entryRow(entry: ItemEntry): QuestRow | RunRow;
+export function entryRow(entry: DayEntry): ActionRow;
+export function entryRow(entry: DayEntry): ActionRow {
   const open = entry.status === "pending";
-  if (entry.type === "event")
-    return { type: "event", title: entry.title, open };
-  if (entry.type === "todo")
-    return {
-      type: "quest",
-      todoId: entry.todoId,
-      title: entry.title,
-      open,
-      date: entry.scheduledDate,
-      timeOfDay: entry.timeOfDay,
-      plannedDurationMinutes: entry.plannedDurationMinutes,
-      timerEligible: open,
-      campaign: entry.campaign?.id === entry.todoId,
-    };
-  if (entry.occurrenceId === null)
-    return {
-      type: "forecast",
-      habitId: entry.habitId,
-      title: entry.title,
-      open,
-    };
-  return {
-    type: "run",
-    occurrenceId: entry.occurrenceId,
-    habitId: entry.habitId,
-    title: entry.title,
-    open,
-    date,
-    moveUntil: entry.moveUntil,
-    timerEligible: entry.timerEligible,
-    monthChallenge: !!entry.monthChallenge,
-  };
+  switch (entry.kind) {
+    case "event":
+      return { type: "event", title: entry.title, open };
+    case "forecast":
+      return { type: "forecast", habitId: entry.habitId, title: entry.title, open };
+    case "quest":
+      return {
+        type: "quest",
+        todoId: entry.todoId,
+        title: entry.title,
+        open,
+        date: entry.date,
+        timeOfDay: entry.timeOfDay,
+        plannedDurationMinutes: entry.plannedDurationMinutes,
+        timerEligible: entry.timerEligible,
+        campaign: entry.campaign?.id === entry.todoId,
+      };
+    case "run":
+      return {
+        type: "run",
+        occurrenceId: entry.occurrenceId,
+        habitId: entry.habitId,
+        title: entry.title,
+        open,
+        date: entry.date,
+        moveUntil: entry.moveUntil,
+        timerEligible: entry.timerEligible,
+        monthChallenge: entry.monthChallenge,
+      };
+  }
 }
 
 /**
@@ -223,46 +183,6 @@ export function questRow(
     timerEligible: todo.timerEligible,
     campaign: todo.campaign?.id === todo.id,
     ...place,
-  };
-}
-
-/**
- * A planned row of the Kalender: it stands on the day it was scheduled
- * for. Its read carries no stopwatch flag, so the server's rule for the
- * Plan applies: an open quest, a stored run due by today. A run the
- * schedule only forecasts is a forecast; a row without its quest or daily
- * has no steps (null).
- */
-export function historyRow(
-  item: HistoryPlannedItem,
-  today: string,
-): ActionRow | null {
-  const shared = { title: item.title, open: true };
-  if (item.type === "todo")
-    return item.id === null
-      ? null
-      : {
-          ...shared,
-          type: "quest",
-          todoId: item.id,
-          date: item.scheduledDate,
-          timeOfDay: item.timeOfDay,
-          plannedDurationMinutes: item.plannedDurationMinutes,
-          timerEligible: true,
-          campaign: item.campaign?.id === item.id,
-        };
-  if (item.habitId === null) return null;
-  if (item.id === null)
-    return { ...shared, type: "forecast", habitId: item.habitId };
-  return {
-    ...shared,
-    type: "run",
-    occurrenceId: item.id,
-    habitId: item.habitId,
-    date: item.scheduledDate,
-    moveUntil: item.moveUntil,
-    timerEligible: item.date <= today,
-    monthChallenge: false,
   };
 }
 
@@ -363,8 +283,7 @@ function movesOf(today: string, row: QuestRow | RunRow): QuickMove[] {
     (move) =>
       move.date !== row.date &&
       move.date >= today &&
-      (row.type === "quest" ||
-        (row.moveUntil !== null && move.date <= row.moveUntil)),
+      (row.type === "quest" || withinWindow(row, move.date, today)),
   );
 }
 
@@ -401,6 +320,11 @@ export function whereLabel(date: string, today: string): string {
   if (date === today) return "bei heute";
   if (date === addDays(today, 1)) return "bei morgen";
   return `am ${dayLabel(date)}`;
+}
+
+/** The status line of every move onto another day: "„X“ steht jetzt bei morgen." */
+export function movedLine(title: string, date: string, today: string): string {
+  return fullStop(`„${title}“ steht jetzt ${whereLabel(date, today)}`);
 }
 
 /* What a view can do */

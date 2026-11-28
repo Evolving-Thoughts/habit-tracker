@@ -1,0 +1,737 @@
+import type { DayPlannerItem, DayPlannerResponse } from "../types/day-planner";
+import type { ItemTarget } from "../types/item-target";
+import {
+  dragOf,
+  isOpenItem,
+  orderRef,
+  withinWindow,
+  type DayEntry,
+  type EntryDay,
+  type ItemEntry,
+  type PlanRead,
+  type QuestEntry,
+  type RunEntry,
+} from "./day-entry";
+import { anchoredOrder, clockBoundIndex, type OrderRef } from "./day-order";
+import { eventStaysLine, forecastStaysLine, runWindowLine } from "./day-drop";
+import { dayLabel, fullStop } from "./history";
+import {
+  entryRow,
+  movedLine,
+  targetOf,
+  type QuestRow,
+  type RunRow,
+} from "./row-actions";
+import {
+  isEventRow,
+  rowEntry,
+  withDayOrder,
+  type OrderRow,
+  type TodayAgenda,
+} from "./today-agenda";
+import {
+  doneEntries,
+  openEntries,
+  questlogEntry,
+  type QuestlogQuest,
+} from "./week-plan";
+
+/*
+ * Moving entries on a day, one engine for Heute, its other days and the
+ * Plan: the order within a day (`placedAt`, the step `stepNeighbour`), a
+ * drop onto another day and the window of a daily's run (`withinWindow`),
+ * a drop on a day pill (`pillDrop`) and the status lines. Heute adds its
+ * own product rules as input: the focus card and the evening's challenge
+ * run stand apart from their stored place, carried-over items have none,
+ * and a step passes over Google events. See docs/day-order.md.
+ */
+
+/* The order within a day */
+
+/**
+ * `item` put at `index` of the day's other rows, held on the clock between
+ * the appointments before and after it (`clockBoundIndex`), then read the
+ * way the server sorts the day (`anchoredOrder`).
+ */
+export function placedAt<T extends { timeOfDay: string | null }>(
+  others: readonly T[],
+  item: T,
+  index: number,
+): T[] {
+  const rows = [...others];
+  rows.splice(
+    clockBoundIndex(rows, item, Math.max(0, Math.min(index, rows.length))),
+    0,
+    item,
+  );
+  return anchoredOrder(rows);
+}
+
+/**
+ * Where one step up (-1) or down (1) from `item` lands among `rows`: the
+ * rows `passes` names are stepped over, and a timed row never passes
+ * another one on the clock. Null at the end or at such an appointment.
+ */
+export function stepNeighbour<T extends { timeOfDay: string | null }>(
+  rows: readonly T[],
+  item: T,
+  direction: -1 | 1,
+  passes: (row: T) => boolean = () => false,
+): number | null {
+  const from = rows.indexOf(item);
+  if (from === -1) return null;
+  for (let to = from + direction; to >= 0 && to < rows.length; to += direction) {
+    const row = rows[to]!;
+    if (passes(row)) continue;
+    const time = row.timeOfDay;
+    if (
+      item.timeOfDay &&
+      time &&
+      (direction < 0 ? time < item.timeOfDay : time > item.timeOfDay)
+    )
+      return null;
+    return to;
+  }
+  return null;
+}
+
+/**
+ * "„Lesen“ steht jetzt an Stelle 2 von 3.": the entry at `at` of the day's
+ * open `sequence`. A card counts among the own entries, an event among all.
+ */
+export function placeLine(sequence: readonly DayEntry[], at: number): string {
+  const entry = sequence[at]!;
+  const counts = (row: DayEntry) =>
+    entry.kind === "event" || row.kind !== "event";
+  const place = sequence.slice(0, at + 1).filter(counts).length;
+  return `„${entry.title}“ steht jetzt an Stelle ${place} von ${
+    sequence.filter(counts).length
+  }.`;
+}
+
+/* Heute */
+
+/**
+ * The rows Heute lets you sort, top to bottom: the focus card first, then
+ * the list below it. A Google event holds its row: it never lifts on its
+ * own day's clock, but a card dropped next to it keeps that place.
+ */
+export function sortableRows(agenda: TodayAgenda): OrderRow[] {
+  return [
+    ...(agenda.focus ? [agenda.focus] : []),
+    ...agenda.list.map((entry) =>
+      entry.kind === "event" ? entry.slot : entry.item,
+    ),
+  ];
+}
+
+/** A move within today: shown at once, then written. */
+export type TodayMove = {
+  /** The planner as it reads after the move, for showing it right away. */
+  planner: DayPlannerResponse;
+  /** The whole order of the day for the server. */
+  order: OrderRef[];
+  /** What a screen reader hears. */
+  message: string;
+};
+
+/**
+ * Drags the row at `from` onto `to` (indices into `sortableRows`). The
+ * rows crossed on screen count, Google events too: a card dropped right
+ * after one stays after it. A Google event drags as well, among the cards
+ * without a time; like an appointment it stays on the clock among the
+ * other appointments and events. The focus card stands apart from its
+ * stored place. The Monats-Challenge's run in the evening
+ * (`eveningChallenge`) also stands apart from its stored place: a drag of
+ * it, or onto it, sorts by what is on screen, and while it is open it keeps
+ * showing right below the focus card wherever it was stored. One carried
+ * over from an earlier day has no place in today's order and does not move.
+ * Null when nothing would change.
+ */
+export function dropInDay(
+  planner: DayPlannerResponse,
+  agenda: TodayAgenda,
+  from: number,
+  to: number,
+): TodayMove | null {
+  if (from === to) return null;
+  const rows = sortableRows(agenda);
+  const item = rows[from];
+  if (!item || (!isEventRow(item) && item.isOverdue)) return null;
+  const down = from < to;
+  const crossed = down
+    ? rows.slice(from + 1, to + 1).reverse()
+    : rows.slice(to, from);
+  // Today's items and events have a place; a carried-over run is crossed.
+  const placed = (entry: OrderRow | undefined): entry is OrderRow =>
+    !!entry && (isEventRow(entry) || !entry.isOverdue);
+  const neighbour = crossed.find(placed);
+  if (!neighbour) return null;
+  // Moving the focus card or the evening's challenge run, or past one or
+  // a Google event, sorts by what is on screen: the focus card heads the
+  // screen wherever it is stored, and an event never sorted heads the day.
+  const apart = (entry: OrderRow) =>
+    entry === agenda.focus ||
+    entry === agenda.eveningChallenge ||
+    isEventRow(entry);
+  const base =
+    apart(item) || apart(neighbour) ? rows.filter(placed) : agenda.dayOrder;
+  const others = anchoredOrder(base.filter((entry) => entry !== item));
+  const sequence = placedAt(
+    others,
+    item,
+    others.indexOf(neighbour) + Number(down),
+  );
+  const entries = sequence.map(rowEntry);
+  return {
+    planner: withDayOrder(planner, sequence),
+    order: entries.map(orderRef),
+    message: placeLine(entries, sequence.indexOf(item)),
+  };
+}
+
+/**
+ * Where one step up (-1) or down (1) from `item` lands among the sortable
+ * rows: events are stepped over, and an appointment never passes another
+ * one on the clock. The evening's challenge run keeps its place below the
+ * focus card: it only steps up (onto the focus card's place; not when it
+ * was carried over from an earlier day), and the other rows step over it.
+ * Null when it cannot move that way.
+ */
+export function stepInDay(
+  agenda: TodayAgenda,
+  item: OrderRow,
+  direction: -1 | 1,
+): number | null {
+  // A card carried over from an earlier day has no place in today's order.
+  if (isEventRow(item) || item.isOverdue) return null;
+  const pinned = agenda.eveningChallenge;
+  if (item === pinned && direction === 1) return null;
+  return stepNeighbour(
+    sortableRows(agenda),
+    item,
+    direction,
+    (row) => isEventRow(row) || row === pinned,
+  );
+}
+
+/** "Nicht jetzt": `item` goes to the end of the day; appointments keep their place. */
+export function postponedToEnd(
+  sequence: readonly DayPlannerItem[],
+  item: DayPlannerItem,
+): OrderRef[] {
+  return [...sequence.filter((entry) => entry !== item), item].map((entry) =>
+    orderRef(rowEntry(entry)),
+  );
+}
+
+/* A day pill */
+
+/** A card dropped on a day pill: it moves, it stays and says why, or nothing. */
+export type PillOutcome = { move: ItemEntry } | { refused: string } | null;
+
+/**
+ * A card dropped on a day pill in Heute's head ("Auf morgen", "Heute"),
+ * on today and on its other days alike: an open quest moves there without
+ * a question (an appointment with its time), a run only to a day of its
+ * window; a Google event and a forecast stay on their day and say why.
+ * Null when there is nothing to move (done, or already on that day).
+ */
+export function pillDrop(
+  entry: DayEntry,
+  date: string,
+  today: string,
+): PillOutcome {
+  if (entry.kind === "event") return { refused: eventStaysLine(entry.title) };
+  if (entry.kind === "forecast")
+    return { refused: forecastStaysLine(entry.title) };
+  if (entry.status !== "pending" || !date || entry.date === date) return null;
+  if (entry.kind === "quest" || withinWindow(entry, date, today))
+    return { move: entry };
+  return { refused: runWindowLine(entry.title, entry.moveUntil, today) };
+}
+
+/* The board: the Plan and Heute's other days */
+
+/** A quest dropped on a day: `index` is its place among the day's open rows. */
+export type Drop = { todoId: number; toDate: string; index: number };
+
+/** A daily's stored run dropped on a day, at `index` among its open rows. */
+export type RunDrop = { occurrenceId: number; toDate: string; index: number };
+
+/**
+ * A Google event dropped on a day, at `index` among its open rows. It keeps
+ * its time, so it only sorts within its own day.
+ */
+export type EventDrop = { eventId: number; toDate: string; index: number };
+
+/** A forecast run sorted within its day (it never moves to another). */
+export type ForecastDrop = { habitId: number; toDate: string; index: number };
+
+/** A quest dropped into the Questlog column, at `index` of its list. */
+export type ShelfDrop = { todoId: number; index: number };
+
+/**
+ * A move by the kind of entry: a quest onto a day (from a day, from what was
+ * left behind or from the Questlog column), a run, an event or a forecast
+ * within the rules of its kind, a quest into the Questlog column, or a card
+ * dropped where it may not go (the view says why).
+ */
+export type BoardDrop =
+  | { kind: "day"; drop: Drop }
+  | { kind: "run"; drop: RunDrop }
+  | { kind: "event"; drop: EventDrop }
+  | { kind: "forecast"; drop: ForecastDrop }
+  | { kind: "refused"; reason: "forecast"; title: string }
+  | { kind: "questlog"; drop: ShelfDrop };
+
+/** A move onto a day. */
+type OnDay = Extract<BoardDrop, { kind: "day" | "run" | "event" | "forecast" }>;
+
+/** What a move works on: the plan and the Questlog column (empty without one). */
+export type Board = {
+  plan: PlanRead;
+  backlog: readonly QuestlogQuest[];
+};
+
+/** One write of a move; `usePlanMove` sends them in the order given. */
+export type MoveWrite =
+  /** Reschedules a quest or run (`writeMove`); `confirmFixed` keeps an appointment's time. */
+  | { type: "move"; target: ItemTarget; date: string; confirmFixed: boolean }
+  /** Gives a quest of the Questlog its day, with the Questlog's own save. */
+  | { type: "plan"; quest: QuestlogQuest; date: string }
+  /** Takes a quest's day away: it goes back into the Questlog. */
+  | { type: "unplan"; todoId: number }
+  | { type: "order-day"; order: OrderRef[] }
+  | { type: "order-questlog"; order: number[] };
+
+/** A move that lands: shown at once, then written; a failure takes it back. */
+export type Landing = {
+  plan: PlanRead;
+  /** The Questlog column as shown; null when the move leaves it as it is. */
+  backlog: QuestlogQuest[] | null;
+  writes: MoveWrite[];
+  /** The status line, read out since the card itself moved. */
+  line: string;
+  fallbackError: string;
+};
+
+/** A landing, a move that may not land and why, or null when nothing changes. */
+export type MoveOutcome = Landing | { refused: string } | null;
+
+/** The move that puts a quest or stored run at `index` of the day `toDate`. */
+export function dropAt(
+  row: QuestRow | RunRow,
+  toDate: string,
+  index: number,
+): Extract<BoardDrop, { kind: "day" | "run" }> {
+  return row.type === "quest"
+    ? { kind: "day", drop: { todoId: row.todoId, toDate, index } }
+    : {
+        kind: "run",
+        drop: { occurrenceId: row.occurrenceId, toDate, index },
+      };
+}
+
+/**
+ * Why a run stays where it is when a move on the board leaves its window:
+ * how long it may wait.
+ */
+export function windowLine(run: RunEntry): string {
+  return run.moveUntil
+    ? fullStop(
+        `„${run.title}“ kann höchstens bis ${dayLabel(run.moveUntil)} warten`,
+      )
+    : `„${run.title}“ bleibt an seinem Tag.`;
+}
+
+/** Whether `entry` is the entry the move names (an event even when ticked). */
+function names(move: OnDay, entry: DayEntry): boolean {
+  switch (move.kind) {
+    case "day":
+      return (
+        entry.kind === "quest" &&
+        entry.status === "pending" &&
+        entry.todoId === move.drop.todoId
+      );
+    case "run":
+      return (
+        entry.kind === "run" &&
+        entry.status === "pending" &&
+        entry.occurrenceId === move.drop.occurrenceId
+      );
+    case "event":
+      return entry.kind === "event" && entry.eventId === move.drop.eventId;
+    case "forecast":
+      return entry.kind === "forecast" && entry.habitId === move.drop.habitId;
+  }
+}
+
+/** Where the entry a move names stands now: on a day or left behind. */
+type Found = { entry: DayEntry; source?: EntryDay; overdue: boolean };
+
+/**
+ * The entry a move names. A quest or run is looked for in what was left
+ * behind first, then on every day; an event or a forecast only on the day
+ * it is dropped on, the one day it may stand on.
+ */
+function locate(plan: PlanRead, move: OnDay): Found | null {
+  const matches = (entry: DayEntry) => names(move, entry);
+  if (move.kind === "event" || move.kind === "forecast") {
+    const day = plan.days.find((item) => item.date === move.drop.toDate);
+    const entry = day?.entries.find(matches);
+    return day && entry ? { entry, source: day, overdue: false } : null;
+  }
+  const left = plan.overdue.find(matches);
+  if (left) return { entry: left, overdue: true };
+  for (const day of plan.days) {
+    const entry = day.entries.find(matches);
+    if (entry) return { entry, source: day, overdue: false };
+  }
+  return null;
+}
+
+const withOpen = (day: EntryDay, open: DayEntry[]): EntryDay => ({
+  ...day,
+  entries: [...open, ...doneEntries(day)],
+});
+
+/** An open entry put on a day: the plan as shown, and the day's new order. */
+type Placed = { plan: PlanRead; order: OrderRef[] | null };
+
+/**
+ * Puts the open `entry` at `index` of the day `toDate`, as `placed` (the
+ * entry as it will stand there), held on the clock (`placedAt`). It comes
+ * from the day `from.source`, from what was left behind (`from.overdue`),
+ * or from nowhere (a quest of the Questlog). Returns null when nothing
+ * changes or the day is past or not on the board.
+ */
+function place(
+  plan: PlanRead,
+  entry: DayEntry,
+  placed: DayEntry,
+  from: { source?: EntryDay; overdue: boolean; moves: boolean },
+  toDate: string,
+  index: number,
+): Placed | null {
+  const target = plan.days.find((day) => day.date === toDate);
+  if (!target || toDate < plan.today) return null;
+  const open = openEntries(target);
+  const arranged = placedAt(
+    open.filter((item) => item !== entry),
+    placed,
+    index,
+  );
+
+  const before = open.map(orderRef);
+  const after = arranged.map(orderRef);
+  const sorted =
+    from.moves || JSON.stringify(before) !== JSON.stringify(after);
+  if (!from.moves && !sorted) return null;
+
+  return {
+    plan: {
+      ...plan,
+      overdue: from.overdue
+        ? plan.overdue.filter((item) => item !== entry)
+        : plan.overdue,
+      days: plan.days.map((day) => {
+        if (day === target) return withOpen(day, arranged);
+        if (day === from.source)
+          return withOpen(
+            day,
+            openEntries(day).filter((item) => item !== entry),
+          );
+        return day;
+      }),
+    },
+    order: sorted ? after : null,
+  };
+}
+
+/**
+ * A move onto a day, by kind:
+ * - a quest moves when dropped on a day it is not planned for (another day,
+ *   any day for one left behind); an appointment keeps its time, its place
+ *   bounded by the clock. A quest of the Questlog column always moves, with
+ *   the Questlog's own save, and leaves the column;
+ * - a run moves only within its window (`withinWindow`, the rule of
+ *   Heute's "Morgen"); beyond it the move is refused with `windowLine`;
+ * - an event or a forecast only sorts within its own day.
+ * Then the target day takes its new order, if it changed. Never into the
+ * past; null when nothing changes.
+ */
+function onDay(board: Board, move: OnDay): MoveOutcome {
+  const { plan } = board;
+  const { toDate, index } = move.drop;
+  const queued =
+    move.kind === "day"
+      ? board.backlog.find((quest) => quest.id === move.drop.todoId)
+      : undefined;
+  const found: Found | null = queued
+    ? { entry: questlogEntry(queued, toDate), overdue: false }
+    : locate(plan, move);
+  if (!found) return null;
+  const { entry, source, overdue } = found;
+
+  let moves = false;
+  let placed = entry;
+  if (entry.kind === "quest" && move.kind === "day") {
+    moves = !!queued || entry.date !== toDate;
+    if (moves) placed = { ...entry, date: toDate, isOverdue: false };
+  } else if (entry.kind === "run" && move.kind === "run") {
+    moves = !source || source.date !== toDate;
+    if (moves && !withinWindow(entry, toDate, plan.today))
+      return { refused: windowLine(entry) };
+    if (moves) placed = { ...entry, date: toDate, isOverdue: false };
+  }
+
+  const result = place(
+    plan,
+    entry,
+    placed,
+    { source, overdue, moves },
+    toDate,
+    index,
+  );
+  if (!result) {
+    // A run that cannot go where it was moved says how far it may.
+    return moves && entry.kind === "run"
+      ? { refused: windowLine(entry) }
+      : null;
+  }
+
+  const writes: MoveWrite[] = [];
+  if (queued) writes.push({ type: "plan", quest: queued, date: toDate });
+  else if (moves && isOpenItem(entry))
+    writes.push({
+      type: "move",
+      target: targetOf(entryRow(entry)),
+      date: toDate,
+      confirmFixed: entry.kind === "quest" && entry.timeOfDay !== null,
+    });
+  if (result.order) writes.push({ type: "order-day", order: result.order });
+
+  return {
+    plan: result.plan,
+    backlog: queued
+      ? board.backlog.filter((quest) => quest !== queued)
+      : null,
+    writes,
+    ...wordsOf(move, {
+      queued: !!queued,
+      moved: moves,
+      title: entry.title,
+      plan: result.plan,
+    }),
+  };
+}
+
+/**
+ * The status line and the error text of a move onto a day: where the entry
+ * now stands, on another day or at its place in the day; an event and a
+ * forecast only sort.
+ */
+function wordsOf(
+  move: OnDay,
+  landed: { queued: boolean; moved: boolean; title: string; plan: PlanRead },
+): { line: string; fallbackError: string } {
+  if (move.kind === "event")
+    return {
+      line: "Termin einsortiert, seine Uhrzeit bleibt.",
+      fallbackError: "Der Termin konnte nicht einsortiert werden.",
+    };
+  if (move.kind === "forecast")
+    return {
+      line: "Daily einsortiert.",
+      fallbackError: "Die Reihenfolge konnte nicht gespeichert werden.",
+    };
+  const { toDate } = move.drop;
+  if (!landed.moved) {
+    const day = landed.plan.days.find(({ date }) => date === toDate)!;
+    const open = openEntries(day);
+    return {
+      line: placeLine(open, open.findIndex((item) => names(move, item))),
+      fallbackError: "Die Reihenfolge konnte nicht gespeichert werden.",
+    };
+  }
+  return {
+    line: movedLine(landed.title, toDate, landed.plan.today),
+    fallbackError: landed.queued
+      ? "Die Quest konnte nicht eingeplant werden."
+      : move.kind === "day"
+        ? "Die Quest konnte nicht verschoben werden."
+        : "Das Daily konnte nicht verschoben werden.",
+  };
+}
+
+/** The board without the open quest `todoId`. */
+function withoutQuest(plan: PlanRead, todoId: number): PlanRead {
+  const keep = (entry: DayEntry) =>
+    !(
+      entry.kind === "quest" &&
+      entry.status === "pending" &&
+      entry.todoId === todoId
+    );
+  return {
+    ...plan,
+    overdue: plan.overdue.filter(keep),
+    days: plan.days.map((day) => ({
+      ...day,
+      entries: day.entries.filter(keep),
+    })),
+  };
+}
+
+/**
+ * A quest dropped into the Questlog column: a quest of the column takes its
+ * new place; a quest from a day (or one left behind) loses its day and lands
+ * where it was dropped. Then the column's whole new order is stored. Dailies
+ * and done quests stay; null when nothing changes.
+ */
+function shelve(board: Board, drop: ShelfDrop): MoveOutcome {
+  const { plan, backlog } = board;
+  const queued = backlog.find((quest) => quest.id === drop.todoId);
+  const entry = queued
+    ? undefined
+    : [...plan.overdue, ...plan.days.flatMap((day) => day.entries)].find(
+        (item): item is QuestEntry =>
+          item.kind === "quest" &&
+          item.status === "pending" &&
+          item.todoId === drop.todoId,
+      );
+  const quest: QuestlogQuest | undefined =
+    queued ??
+    (entry && {
+      id: entry.todoId,
+      title: entry.title,
+      plannedDurationMinutes: entry.plannedDurationMinutes,
+      campaign: entry.campaign,
+      timerEligible: true,
+    });
+  if (!quest) return null;
+  const rows = backlog.filter((item) => item !== quest);
+  rows.splice(Math.max(0, Math.min(drop.index, rows.length)), 0, quest);
+  const order = rows.map(({ id }) => id);
+  if (queued && order.every((id, index) => backlog[index]?.id === id))
+    return null;
+  const at = order.indexOf(quest.id);
+  return {
+    plan: queued ? plan : withoutQuest(plan, quest.id),
+    backlog: rows,
+    writes: [
+      ...(queued ? [] : [{ type: "unplan" as const, todoId: quest.id }]),
+      { type: "order-questlog", order },
+    ],
+    line: `„${quest.title}“ steht jetzt im Questlog an Stelle ${at + 1} von ${
+      order.length
+    }.`,
+    fallbackError: queued
+      ? "Die Reihenfolge konnte nicht gespeichert werden."
+      : "Die Quest konnte nicht zurück in den Questlog.",
+  };
+}
+
+/**
+ * What a move does on the board: the plan data shown at once, the writes in
+ * their order, the status line and the error text (`Landing`); a refusal
+ * with the words the view says in sight (a forecast dropped on another day,
+ * a run beyond its window); or null when nothing changes.
+ */
+export function planMove(board: Board, move: BoardDrop): MoveOutcome {
+  if (move.kind === "refused") return { refused: forecastStaysLine(move.title) };
+  if (move.kind === "questlog") return shelve(board, move.drop);
+  return onDay(board, move);
+}
+
+/**
+ * Where the open entry that `matches` goes in a step: up and down to the
+ * next place in its day's order (`stepNeighbour`), left and right to the
+ * end of the shown day before or after (never into the past). Null where
+ * there is no such place.
+ */
+function stepPlace(
+  plan: PlanRead,
+  matches: (entry: DayEntry) => boolean,
+  direction: "up" | "down" | "left" | "right",
+): { toDate: string; index: number } | null {
+  const dayIndex = plan.days.findIndex((day) =>
+    openEntries(day).some(matches),
+  );
+  const day = plan.days[dayIndex];
+  if (!day) return null;
+  if (direction === "left" || direction === "right") {
+    const next = plan.days[dayIndex + (direction === "left" ? -1 : 1)];
+    if (!next || next.date < plan.today) return null;
+    return { toDate: next.date, index: openEntries(next).length };
+  }
+  const open = openEntries(day);
+  const index = stepNeighbour(
+    open,
+    open.find(matches)!,
+    direction === "up" ? -1 : 1,
+  );
+  return index === null ? null : { toDate: day.date, index };
+}
+
+/**
+ * Where a step takes an open quest or run of the shown days: up and down
+ * ("Nach oben", "Nach unten", the arrow keys) to the next place in the
+ * day's order, left and right (the arrow keys) to the end of the day before
+ * or after; a run only within its window, so it never goes where Heute
+ * could not move it. Null where there is no such place (the edge of the
+ * board, the past, a fixed time) and for any other entry.
+ */
+export function stepDrop(
+  plan: PlanRead,
+  entry: DayEntry,
+  direction: "up" | "down" | "left" | "right",
+): BoardDrop | null {
+  if (!isOpenItem(entry)) return null;
+  const row = entryRow(entry);
+  const probe = dropAt(row, "", 0);
+  const step = stepPlace(plan, (item) => names(probe, item), direction);
+  if (!step) return null;
+  if (
+    entry.kind === "run" &&
+    (direction === "left" || direction === "right") &&
+    !withinWindow(entry, step.toDate, plan.today)
+  )
+    return null;
+  return dropAt(row, step.toDate, step.index);
+}
+
+/**
+ * What a drag means, read from the card (`dragOf`) and the list it landed
+ * in: a day's list names its date (`data-date`), the Questlog column's list
+ * says so (`data-questlog`). The column of what was left behind takes no
+ * drops, a run never goes into the Questlog, and a forecast only sorts
+ * within its own day.
+ */
+export function boardDrop(
+  item: HTMLElement,
+  list: HTMLElement,
+  index: number,
+): BoardDrop | null {
+  const drag = dragOf(item);
+  if (!drag) return null;
+  if (drag.kind === "quest" && list.dataset.questlog !== undefined)
+    return { kind: "questlog", drop: { todoId: drag.todoId, index } };
+  const toDate = list.dataset.date;
+  if (!toDate) return null;
+  switch (drag.kind) {
+    case "forecast":
+      return toDate === drag.date
+        ? { kind: "forecast", drop: { habitId: drag.habitId, toDate, index } }
+        : { kind: "refused", reason: "forecast", title: drag.title };
+    case "event":
+      return { kind: "event", drop: { eventId: drag.eventId, toDate, index } };
+    case "run":
+      return {
+        kind: "run",
+        drop: { occurrenceId: drag.occurrenceId, toDate, index },
+      };
+    case "quest":
+      return { kind: "day", drop: { todoId: drag.todoId, toDate, index } };
+  }
+}

@@ -14,18 +14,17 @@ import {
   CHALLENGE_EVENING_MINUTES,
   DEFAULT_APPOINTMENT_MINUTES,
   arrangeToday,
-  withEventDone,
   challengeEveningAt,
   currentItem,
   formatDayHeading,
   formatDuration,
   formatWindow,
-  itemKey,
   moved,
   nextChangeAt,
   soonAppointment,
   withQueueOrder,
 } from "./today-agenda";
+import { withEventDone } from "./day-entry";
 
 const todo = (
   overrides: Partial<DayPlannerTodoItem> = {},
@@ -574,11 +573,6 @@ describe("sorting the order of the day", () => {
     expect(moved(["a", "b", "c"], 0, 1)).toEqual(["b", "a", "c"]);
     expect(moved(["a", "b", "c"], 0, 3)).toEqual(["a", "b", "c"]);
     expect(moved(["a", "b", "c"], -1, 1)).toEqual(["a", "b", "c"]);
-  });
-
-  it("keys todos and habit occurrences apart", () => {
-    expect(itemKey(todo({ todoId: 4 }))).toBe("todo-4");
-    expect(itemKey(habit({ occurrenceId: 4 }))).toBe("habit-4");
   });
 
   it("reorders only the queue and keeps everything else in place", () => {

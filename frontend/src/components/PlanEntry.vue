@@ -3,11 +3,10 @@ import { computed } from "vue";
 import ActionMenu from "./ActionMenu.vue";
 import CampaignChip from "./CampaignChip.vue";
 import CardMeta from "./CardMeta.vue";
-import type { WeekPlanEntry } from "../types/week-plan";
 import { onCardClick } from "../utils/card-click";
 import { planFacts } from "../utils/card-facts";
+import type { DayEntry } from "../utils/day-entry";
 import type { MenuEntry } from "../utils/row-actions";
-import { isForecast, isMovable, isMovableRun } from "../utils/week-plan";
 
 /**
  * One card of the Plan, compact enough for its narrowest columns. A quest
@@ -19,9 +18,11 @@ import { isForecast, isMovable, isMovableRun } from "../utils/week-plan";
  * (`arrows`).
  */
 const props = defineProps<{
-  entry: WeekPlanEntry;
+  entry: DayEntry;
   /** A write is running: nothing starts until it is done. */
   busy: boolean;
+  /** The whole card drags (`drags` in day-entry.ts). */
+  draggable?: boolean;
   /** "Aktionen für …" of an open entry. */
   menu?: MenuEntry[];
   /** The focused card moves with the arrow keys (an entry on a day). */
@@ -40,20 +41,13 @@ function onArrow(event: KeyboardEvent, key: "up" | "down" | "left" | "right") {
 }
 
 /** A Google event: read-only, it drags within its day but opens no editor. */
-const event = computed(() => props.entry.type === "event");
-const movable = computed(
-  () =>
-    isMovable(props.entry) ||
-    isMovableRun(props.entry) ||
-    event.value ||
-    forecast.value,
-);
+const event = computed(() => props.entry.kind === "event");
 function openFromCard(click: MouseEvent): void {
   if (!props.busy && !event.value) onCardClick(click, () => emit("edit"));
 }
 const done = computed(() => props.entry.status !== "pending");
 /** A run the schedule only forecasts: planned, not there yet. */
-const forecast = computed(() => isForecast(props.entry));
+const forecast = computed(() => props.entry.kind === "forecast");
 
 /* What the card says about itself; its chip stands on a line of its own. */
 const facts = computed(() => planFacts(props.entry));
@@ -68,7 +62,7 @@ const facts = computed(() => planFacts(props.entry));
       'plan-entry--event': event,
       'plan-entry--forecast': forecast,
       'card-target': true,
-      'card-drag': movable,
+      'card-drag': draggable,
     }"
     :style="facts.mark ? { '--campaign-mark': facts.mark } : undefined"
     @click="openFromCard"

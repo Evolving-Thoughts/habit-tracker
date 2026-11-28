@@ -4,9 +4,9 @@ import type { HabitResponse } from "../types/habit";
 import type { HistoryItem, HistoryPlannedItem } from "../types/history";
 import type { TodoResponse } from "../types/todo";
 import type { HierarchyTodo } from "../types/todo-hierarchy";
-import type { WeekPlanEntry } from "../types/week-plan";
 import { campaignMark, categoryMark } from "./category-mark";
 import { dayMonth, formatDateForGermanDisplay } from "./date";
+import { plannerEntry, type DayEntry } from "./day-entry";
 import { formatHabitSchedule } from "./habit";
 import { shortDate } from "./history";
 import { streakLine, streakSummary } from "./streak";
@@ -20,9 +20,10 @@ import { shownWhy } from "./why";
 /**
  * What a card says about itself (DESIGN.md › Karten): the parts of its meta
  * line in order, the campaign chip, the campaign's mark and the Warum below.
- * One function per row shape, beside the shapes of `row-actions.ts`
- * (`plannerFacts`, `planFacts`, `historyFacts`, `questFacts`, `dailyFacts`;
- * the focus card and the Fokus-Modus say more or less of a planner item,
+ * One function per card: Heute's row and the Plan's card show a day entry
+ * (`plannerFacts`, `planFacts`), the others their own shape (`historyFacts`,
+ * `questFacts`, `dailyFacts`; the focus card and the Fokus-Modus say more
+ * or less of Heute's item,
  * `recordFacts` what the Kalender keeps of a done one).
  * `CardMeta` draws the line; the card keeps its own layout.
  */
@@ -85,22 +86,22 @@ function line(...facts: (CardFact | null | false)[]): CardFact[] {
 }
 
 /**
- * A row of Heute: "Daily", the challenge (in words on today's run,
- * `challengeLine`), the category, "Übersprungen", the series, the minutes,
- * "Termin" unless the time column already says it (`timeShown`), the chip.
- * Done and skipped rows need their Warum no more.
+ * A row of Heute (and of its other days): "Daily", the challenge (in words
+ * on today's run, `challengeLine`), the category, "Übersprungen", the
+ * series, the minutes, "Termin" unless the time column already says it
+ * (`timeShown`), the chip. Done and skipped rows need their Warum no more.
  */
 export function plannerFacts(
-  item: DayPlannerItem,
+  item: DayEntry,
   {
     timeShown = false,
     challengeLine = null,
   }: { timeShown?: boolean; challengeLine?: string | null } = {},
 ): CardFacts {
-  const daily = item.type === "habit" ? item : null;
+  const daily = item.kind === "run" || item.kind === "forecast" ? item : null;
   const campaign = chipOf(
     item.campaign,
-    item.type === "todo" ? item.todoId : null,
+    item.kind === "quest" ? item.todoId : null,
   );
   const series = daily ? streakLine(daily.streak) : null;
   const minutes = minutesOf(item.plannedDurationMinutes, item.workedMinutes);
@@ -120,7 +121,7 @@ export function plannerFacts(
       item.status === "skipped" && text("Übersprungen"),
       !!series && text(series),
       !!minutes && text(minutes),
-      item.type === "todo" && !!item.timeOfDay && !timeShown && text("Termin"),
+      item.kind === "quest" && !!item.timeOfDay && !timeShown && text("Termin"),
       !!campaign && { kind: "campaign", campaign },
     ),
     campaign,
@@ -139,7 +140,7 @@ export function focusCardFacts(
   item: DayPlannerItem,
   challengeLine: string | null,
 ): CardFacts {
-  const facts = plannerFacts(item, { challengeLine });
+  const facts = plannerFacts(plannerEntry(item), { challengeLine });
   const goal = item.goal;
   if (!goal || goal.target === null) return facts;
   const until = goal.periodEnd
@@ -183,8 +184,8 @@ export function stageFacts(item: DayPlannerItem): CardFacts {
  * behind, "Google Kalender" for an event. The chip stands on a line of its
  * own there, so it is not part of the line; the Plan shows no Warum.
  */
-export function planFacts(entry: WeekPlanEntry): CardFacts {
-  const daily = entry.type === "habit" ? entry : null;
+export function planFacts(entry: DayEntry): CardFacts {
+  const daily = entry.kind === "run" || entry.kind === "forecast" ? entry : null;
   const series = daily ? streakLine(daily.streak) : null;
   return {
     line: line(
@@ -195,14 +196,15 @@ export function planFacts(entry: WeekPlanEntry): CardFacts {
       entry.plannedDurationMinutes != null &&
         text(`${entry.plannedDurationMinutes} Min.`),
       daily?.status === "skipped" && text("Übersprungen"),
-      entry.type === "todo" &&
+      entry.kind === "quest" &&
         entry.isOverdue &&
-        text(`seit ${shortDate(entry.scheduledDate)}`),
-      entry.type === "event" && text("Google Kalender"),
+        !!entry.date &&
+        text(`seit ${shortDate(entry.date)}`),
+      entry.kind === "event" && text("Google Kalender"),
     ),
     campaign: chipOf(
       entry.campaign,
-      entry.type === "todo" ? entry.todoId : null,
+      entry.kind === "quest" ? entry.todoId : null,
     ),
     mark: campaignMark(entry.campaign),
     why: null,

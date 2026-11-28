@@ -9,7 +9,8 @@ import { hrefOf } from "../routes";
 import type { DayPlannerItem } from "../types/day-planner";
 import { onCardClick } from "../utils/card-click";
 import { focusCardFacts } from "../utils/card-facts";
-import { measureOf, plannerRow, type MenuEntry } from "../utils/row-actions";
+import { plannerEntry } from "../utils/day-entry";
+import { entryRow, measureOf, type MenuEntry } from "../utils/row-actions";
 
 /**
  * The focus card (DESIGN.md › Fokuskarte): the one large, raised card at the
@@ -18,7 +19,7 @@ import { measureOf, plannerRow, type MenuEntry } from "../utils/row-actions";
  * time range; then the Warum and the meta line, and the steps led by the
  * stopwatch: Starten as the primary button, Erledigt, the Fokus-Modus
  * (not for an appointment) and the row's menu. The view gives the order:
- * the card drags as a whole in it (`data-sort-key` on the root).
+ * the card drags as a whole in it (`dragData` on the root).
  */
 const props = defineProps<{
   item: DayPlannerItem;
@@ -35,7 +36,7 @@ const props = defineProps<{
 const emit = defineEmits<{ edit: []; toggle: [] }>();
 
 const facts = computed(() => focusCardFacts(props.item, props.challengeLine));
-const measure = computed(() => measureOf(plannerRow(props.item)));
+const measure = computed(() => measureOf(entryRow(plannerEntry(props.item))));
 
 /** The card says in words when its stopwatch runs. */
 const controller = useTimer();

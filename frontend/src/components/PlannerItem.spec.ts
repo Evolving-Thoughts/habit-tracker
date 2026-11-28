@@ -5,15 +5,15 @@ import type {
   DayPlannerHabitItem,
   DayPlannerTodoItem,
 } from "../types/day-planner";
+import { plannerEntry } from "../utils/day-entry";
 import type { MenuEntry } from "../utils/row-actions";
 import PlannerItem from "./PlannerItem.vue";
 
 enableAutoUnmount(afterEach);
 
-function makeTodo(
-  overrides: Partial<DayPlannerTodoItem> = {},
-): DayPlannerTodoItem {
-  return {
+/* Heute's items as the card takes them: day entries (`plannerEntry`). */
+function makeTodo(overrides: Partial<DayPlannerTodoItem> = {}) {
+  return plannerEntry({
     ...PLANNER_TODO_FIELDS,
     type: "todo",
     todoId: 1,
@@ -26,13 +26,11 @@ function makeTodo(
     isOverdue: false,
     timerEligible: true,
     ...overrides,
-  };
+  });
 }
 
-function makeHabit(
-  overrides: Partial<DayPlannerHabitItem> = {},
-): DayPlannerHabitItem {
-  return {
+function makeHabit(overrides: Partial<DayPlannerHabitItem> = {}) {
+  return plannerEntry({
     ...PLANNER_HABIT_FIELDS,
     type: "habit",
     plannedDurationMinutes: null,
@@ -46,7 +44,7 @@ function makeHabit(
     isOverdue: false,
     timerEligible: true,
     ...overrides,
-  };
+  });
 }
 
 describe("PlannerItem", () => {

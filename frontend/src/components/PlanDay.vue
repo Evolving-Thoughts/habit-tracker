@@ -3,22 +3,20 @@ import { computed, ref } from "vue";
 import PlanEntry from "./PlanEntry.vue";
 import QuickAddQuest from "./QuickAddQuest.vue";
 import { useSortable } from "../composables/useSortable";
-import type { WeekPlanDay, WeekPlanEntry } from "../types/week-plan";
-import { dayLabel, shortDate, weekdayName } from "../utils/history";
-import type { MenuEntry } from "../utils/row-actions";
-import { boardDrop, type BoardDrop } from "../utils/plan-move";
 import {
-  dayOrder,
-  doneEntries,
+  dragData,
+  drags,
   DRAGGABLE,
   entryKey,
-  isEvent,
-  isMovable,
-  isForecast,
-  isMovableRun,
-  openEntries,
-  openSummary,
-} from "../utils/week-plan";
+  isOpenItem,
+  orderRef,
+  type DayEntry,
+  type EntryDay,
+} from "../utils/day-entry";
+import { boardDrop, type BoardDrop } from "../utils/day-move";
+import { dayLabel, shortDate, weekdayName } from "../utils/history";
+import type { MenuEntry } from "../utils/row-actions";
+import { doneEntries, openEntries, openSummary } from "../utils/week-plan";
 
 /**
  * One day of the Plan: a quick add on top, its open rows in the order of
@@ -29,16 +27,16 @@ import {
  * which the view builds, do the same.
  */
 const props = defineProps<{
-  day: WeekPlanDay;
+  day: EntryDay;
   today: string;
   busy: boolean;
   /** "Aktionen für …" of an open entry (empty for none). */
-  menu: (entry: WeekPlanEntry) => MenuEntry[];
+  menu: (entry: DayEntry) => MenuEntry[];
 }>();
 
 const emit = defineEmits<{
-  edit: [entry: WeekPlanEntry];
-  arrow: [entry: WeekPlanEntry, key: "up" | "down" | "left" | "right"];
+  edit: [entry: DayEntry];
+  arrow: [entry: DayEntry, key: "up" | "down" | "left" | "right"];
   /** A card of this day was dropped on a day or into the Questlog column. */
   move: [drop: BoardDrop];
   created: [];
@@ -89,7 +87,7 @@ useSortable(list, {
     <QuickAddQuest
       column
       :date="day.date"
-      :order="dayOrder(open, day.date)"
+      :order="open.map(orderRef)"
       :label="`Quest für ${dayLabel(day.date)} hinzufügen`"
       :place-toggle="false"
       @created="emit('created')"
@@ -103,30 +101,16 @@ useSortable(list, {
     >
       <li
         v-for="entry in open"
-        :key="entryKey(entry, day.date)"
-        :data-focus-key="entryKey(entry, day.date)"
-        :data-todo-id="isMovable(entry) ? entry.todoId : undefined"
-        :data-run-id="isMovableRun(entry) ? entry.occurrenceId : undefined"
-        :data-event-id="
-          isEvent(entry) && day.date >= today ? entry.eventId : undefined
-        "
-        :data-forecast-id="
-          isForecast(entry) && entry.type === 'habit' && day.date > today
-            ? entry.habitId
-            : undefined
-        "
-        :data-forecast-date="
-          isForecast(entry) && day.date > today ? day.date : undefined
-        "
-        :data-title="
-          isForecast(entry) && day.date > today ? entry.title : undefined
-        "
+        :key="entryKey(entry)"
+        :data-focus-key="entryKey(entry)"
+        v-bind="dragData(entry, today)"
       >
         <PlanEntry
           :entry="entry"
           :busy="busy"
           :menu="menu(entry)"
-          :arrows="isMovable(entry) || isMovableRun(entry)"
+          :draggable="drags(entry, today)"
+          :arrows="isOpenItem(entry)"
           @edit="emit('edit', entry)"
           @arrow="(key) => emit('arrow', entry, key)"
         />
@@ -141,8 +125,8 @@ useSortable(list, {
     >
       <li
         v-for="entry in done"
-        :key="entryKey(entry, day.date)"
-        :data-focus-key="entryKey(entry, day.date)"
+        :key="entryKey(entry)"
+        :data-focus-key="entryKey(entry)"
       >
         <PlanEntry :entry="entry" :busy="busy" @edit="emit('edit', entry)" />
       </li>

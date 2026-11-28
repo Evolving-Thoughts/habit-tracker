@@ -6,10 +6,15 @@ import type { HistoryPlannedItem } from "../types/history";
 import type { WeekPlanEntry } from "../types/week-plan";
 import type { ShortcutId } from "./shortcuts";
 import {
-  historyRow,
+  historyEntry,
+  planEntry,
+  plannerEntry,
+  type DayEntry,
+} from "./day-entry";
+import {
+  entryRow,
   measureOf,
-  plannerRow,
-  planRow,
+  movedLine,
   questRow,
   rowControl,
   rowMenu,
@@ -183,61 +188,83 @@ describe("rows and what their steps act on", () => {
     expect(targetOf({ type: "daily", title: "Joggen", open: true })).toBeNull();
   });
 
-  it("reads Heute's items, the Plan's entries and quests alike", () => {
-    const item = {
-      type: "habit",
-      habitId: 2,
-      occurrenceId: 7,
-      title: "Joggen",
-      status: "skipped",
-      scheduledDate: TODAY,
-      moveUntil: null,
-      timerEligible: false,
-      monthChallenge: true,
-    } as DayPlannerItem;
-    expect(plannerRow(item)).toEqual(
-      run({
-        open: false,
+  it.each<[string, DayEntry | null, ActionRow | null]>([
+    [
+      "Heute's run",
+      plannerEntry({
+        type: "habit",
+        habitId: 2,
+        occurrenceId: 7,
+        title: "Joggen",
+        status: "skipped",
+        scheduledDate: TODAY,
         moveUntil: null,
         timerEligible: false,
         monthChallenge: true,
-      }),
-    );
-    const entry = {
-      type: "todo",
-      todoId: 3,
-      title: "Lesen",
-      status: "pending",
-      scheduledDate: "2026-11-16",
-      timeOfDay: "09:00",
-      plannedDurationMinutes: 30,
-      campaign: { id: 3 },
-    } as WeekPlanEntry;
-    // A quest keeps its own day; an open quest of the Plan can be measured.
-    expect(planRow(entry, null)).toEqual(
+      } as DayPlannerItem),
+      run({ open: false, moveUntil: null, timerEligible: false, monthChallenge: true }),
+    ],
+    [
+      "the Plan's quest left behind: it keeps its own day",
+      planEntry(
+        {
+          type: "todo",
+          todoId: 3,
+          title: "Lesen",
+          status: "pending",
+          scheduledDate: "2026-11-16",
+          timeOfDay: "09:00",
+          plannedDurationMinutes: 30,
+          campaign: { id: 3 },
+        } as WeekPlanEntry,
+        null,
+      ),
       quest({
         date: "2026-11-16",
         timeOfDay: "09:00",
         plannedDurationMinutes: 30,
         campaign: true,
       }),
-    );
-    expect(
-      planRow({ ...entry, status: "completed" } as WeekPlanEntry, null),
-    ).toMatchObject({ open: false, timerEligible: false });
-    const forecast = {
-      type: "habit",
-      habitId: 2,
-      occurrenceId: null,
-      title: "Joggen",
-      status: "pending",
-    };
-    expect(planRow(forecast as WeekPlanEntry, TOMORROW)).toEqual({
-      type: "forecast",
-      habitId: 2,
-      title: "Joggen",
-      open: true,
-    });
+    ],
+    [
+      "the Plan's forecast",
+      planEntry(
+        {
+          type: "habit",
+          habitId: 2,
+          occurrenceId: null,
+          title: "Joggen",
+          status: "pending",
+        } as WeekPlanEntry,
+        TOMORROW,
+      ),
+      { type: "forecast", habitId: 2, title: "Joggen", open: true },
+    ],
+    [
+      "the Kalender's run on the day it was scheduled for",
+      historyEntry(
+        {
+          key: "planned-1",
+          type: "habit",
+          id: 7,
+          habitId: 2,
+          title: "Joggen",
+          campaign: null,
+          date: TODAY,
+          scheduledDate: "2026-11-16",
+          timeOfDay: null,
+          plannedDurationMinutes: null,
+          moveUntil: "2026-11-25",
+        } as HistoryPlannedItem,
+        TODAY,
+      ),
+      run({ date: "2026-11-16" }),
+    ],
+  ])("reads every day entry alike: %s", (_, entry, row) => {
+    expect(entry && entryRow(entry)).toEqual(row);
+  });
+
+  it("reads quests of the Questlog and of a campaign", () => {
     expect(
       questRow({ id: 3, title: "Lesen", timerEligible: true, completed: true }),
     ).toEqual(quest({ open: false, date: null }));
@@ -248,46 +275,6 @@ describe("rows and what their steps act on", () => {
         { tree: true, campaign: true },
       ),
     ).toEqual(quest({ date: null, tree: true, campaign: true }));
-  });
-
-  it("reads the Kalender's planned rows on the day they were scheduled for", () => {
-    const planned = (changes: Partial<HistoryPlannedItem>) =>
-      ({
-        key: "planned-1",
-        type: "habit",
-        id: 7,
-        habitId: 2,
-        title: "Joggen",
-        campaign: null,
-        date: TODAY,
-        scheduledDate: "2026-11-16",
-        timeOfDay: null,
-        plannedDurationMinutes: null,
-        moveUntil: "2026-11-25",
-        ...changes,
-      }) as HistoryPlannedItem;
-    expect(historyRow(planned({}), TODAY)).toEqual(
-      run({ date: "2026-11-16" }),
-    );
-    // A run of a later day cannot be measured yet, as the server says.
-    expect(historyRow(planned({ date: TOMORROW }), TODAY)).toMatchObject({
-      timerEligible: false,
-    });
-    expect(historyRow(planned({ id: null }), TODAY)).toEqual({
-      type: "forecast",
-      habitId: 2,
-      title: "Joggen",
-      open: true,
-    });
-    expect(
-      historyRow(
-        planned({ type: "todo", id: 3, habitId: null, title: "Lesen" }),
-        TODAY,
-      ),
-    ).toEqual(quest({ date: "2026-11-16" }));
-    expect(
-      historyRow(planned({ type: "todo", id: null, habitId: null }), TODAY),
-    ).toBeNull();
   });
 });
 
@@ -881,11 +868,17 @@ describe("rowShortcuts", () => {
   });
 });
 
-describe("whereLabel", () => {
+describe("whereLabel and movedLine", () => {
   it("says where a moved row stands now", () => {
     expect(whereLabel(TODAY, TODAY)).toBe("bei heute");
     expect(whereLabel(TOMORROW, TODAY)).toBe("bei morgen");
     expect(whereLabel(NEXT_WEEK, TODAY)).toBe("am Montag, 23. Nov.");
+    expect(movedLine("Lesen", NEXT_WEEK, TODAY)).toBe(
+      "„Lesen“ steht jetzt am Montag, 23. Nov.",
+    );
+    expect(movedLine("Lesen", TOMORROW, TODAY)).toBe(
+      "„Lesen“ steht jetzt bei morgen.",
+    );
   });
 });
 

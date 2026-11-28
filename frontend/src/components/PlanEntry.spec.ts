@@ -2,6 +2,7 @@ import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import { WEEK_ENTRY_FIELDS, WEEK_HABIT_FIELDS } from "../types/fixtures";
 import type { WeekPlanEntry } from "../types/week-plan";
+import { drags, planEntry } from "../utils/day-entry";
 import type { MenuEntry } from "../utils/row-actions";
 import PlanEntry from "./PlanEntry.vue";
 
@@ -22,10 +23,15 @@ const quest: WeekPlanEntry = {
 const MENU: MenuEntry[] = [
   { id: "edit", label: "Bearbeiten", icon: "edit", run: () => undefined },
 ];
+/* The card as a day of the board shows it, the day after today. */
+function cardProps(entry: WeekPlanEntry) {
+  const shown = planEntry(entry, "2026-11-18");
+  return { entry: shown, draggable: drags(shown, "2026-11-17") };
+}
 const mountEntry = (entry: WeekPlanEntry, busy = false) =>
   mount(PlanEntry, {
     props: {
-      entry,
+      ...cardProps(entry),
       busy,
       menu:
         entry.type === "todo" && entry.status === "pending" ? MENU : undefined,
@@ -51,7 +57,7 @@ describe("PlanEntry", () => {
 
   it("moves with the arrow keys while its card has the focus, not while busy", async () => {
     const moving = mount(PlanEntry, {
-      props: { entry: quest, busy: false, menu: MENU, arrows: true },
+      props: { ...cardProps(quest), busy: false, menu: MENU, arrows: true },
     });
     const card = moving.get("[data-edit-button]");
     for (const key of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"])
@@ -145,7 +151,7 @@ describe("PlanEntry", () => {
       streak: { current: 5, best: 9, unit: "runs" },
     };
     const wrapper = mount(PlanEntry, {
-      props: { entry: run, busy: false, menu: MENU, arrows: true },
+      props: { ...cardProps(run), busy: false, menu: MENU, arrows: true },
     });
     expect(parts(wrapper)).toEqual(["Daily", "5 in Folge", "30 Min."]);
     expect(wrapper.classes()).toContain("card-target");

@@ -7,7 +7,7 @@ import {
   updateOccurrenceStatus,
 } from "../api/day-planner.api";
 import { writeDone } from "../composables/useTicks";
-import { postponedToEnd } from "../utils/today-order";
+import { postponedToEnd } from "../utils/day-move";
 import AppIcon from "../components/AppIcon.vue";
 import FocusSoundMenu from "../components/FocusSoundMenu.vue";
 import { useFocusSound } from "../composables/useFocusSound";
@@ -31,13 +31,13 @@ import type { DayPlannerItem, DayPlannerResponse } from "../types/day-planner";
 import CampaignChip from "../components/CampaignChip.vue";
 import CardMeta from "../components/CardMeta.vue";
 import { stageFacts } from "../utils/card-facts";
-import { plannerRow, targetOf } from "../utils/row-actions";
+import { entryKey, plannerEntry } from "../utils/day-entry";
+import { entryRow, targetOf } from "../utils/row-actions";
 import { formatStopwatch } from "../utils/stopwatch";
 import {
   APPOINTMENT_LEAD_MINUTES,
   arrangeToday,
   formatDuration,
-  itemKey,
   nextChangeAt,
   plannedClock,
   soonAppointment,
@@ -76,7 +76,7 @@ const agenda = computed(() =>
 );
 
 function isTimed(item: DayPlannerItem): boolean {
-  return timerStateOf(timer, targetOf(plannerRow(item))) !== null;
+  return timerStateOf(timer, targetOf(entryRow(plannerEntry(item)))) !== null;
 }
 
 /**
@@ -238,7 +238,7 @@ function toggleStopwatch(): boolean {
   // Starting or resuming here lets the chosen sound start with it. When no
   // other stopwatch has to end first (that asks), the sound follows the
   // press at once instead of waiting for the server's answer.
-  const target = targetOf(plannerRow(item));
+  const target = targetOf(entryRow(plannerEntry(item)));
   if (!timerFreeFor(timer, target)) sound.gesture();
   else if (running.value) sound.gesture("pause");
   else if (timer?.timer.value || item.timerEligible) sound.gesture("start");
@@ -258,7 +258,7 @@ async function complete(): Promise<void> {
   if (!item) return;
   await write(
     () =>
-      writeDone(targetOf(plannerRow(item)), true),
+      writeDone(targetOf(entryRow(plannerEntry(item))), true),
     {
       fallbackError: "Das Erledigen hat nicht geklappt.",
       alongside: () => timer?.refresh(),
@@ -341,7 +341,7 @@ useShortcutHandlers({
 
     <section
       v-else-if="current"
-      :key="itemKey(current)"
+      :key="entryKey(plannerEntry(current))"
       class="focus-view__stage"
       aria-labelledby="focus-view-title"
     >

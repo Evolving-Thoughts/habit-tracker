@@ -11,9 +11,9 @@ import { WEEK_ENTRY_FIELDS, WEEK_HABIT_FIELDS } from "../types/fixtures";
 import type {
   WeekPlanDay,
   WeekPlanEntry,
-  WeekPlanResponse,
   WeekPlanTodoEntry,
 } from "../types/week-plan";
+import { planEntry, planRead, type PlanRead } from "../utils/day-entry";
 import type { QuestlogQuest } from "../utils/week-plan";
 import { usePlanMove } from "./usePlanMove";
 import { useWrites } from "./useWrites";
@@ -60,15 +60,15 @@ const run = (): WeekPlanEntry => ({
   moveUntil: TODAY,
 });
 
-function board(days: Record<string, WeekPlanDay["entries"]>): WeekPlanResponse {
+function board(days: Record<string, WeekPlanDay["entries"]>): PlanRead {
   const dates = [TODAY, WEDNESDAY];
-  return {
+  return planRead({
     startDate: TODAY,
     endDate: WEDNESDAY,
     today: TODAY,
     days: dates.map((date) => ({ date, entries: days[date] ?? [] })),
     overdue: [],
-  };
+  });
 }
 
 const queued = (id: number): QuestlogQuest => ({
@@ -79,8 +79,8 @@ const queued = (id: number): QuestlogQuest => ({
   timerEligible: true,
 });
 
-function harness(plan: WeekPlanResponse, backlog: QuestlogQuest[] = []) {
-  const state = { plan: ref<WeekPlanResponse | null>(plan), backlog: ref(backlog) };
+function harness(plan: PlanRead, backlog: QuestlogQuest[] = []) {
+  const state = { plan: ref<PlanRead | null>(plan), backlog: ref(backlog) };
   const errorMessage = ref<string | null>(null);
   const reload = vi.fn(async () => {});
   const writes = useWrites(reload, errorMessage);
@@ -88,14 +88,13 @@ function harness(plan: WeekPlanResponse, backlog: QuestlogQuest[] = []) {
   const refused: string[] = [];
   const moves = usePlanMove(state, writes, {
     key: "plan",
-    words: "plan",
     said: (line) => lines.push(line),
     refused: (line) => refused.push(line),
   });
   return { ...state, errorMessage, reload, lines, refused, ...moves };
 }
 
-const titles = (plan: WeekPlanResponse | null, date: string) =>
+const titles = (plan: PlanRead | null, date: string) =>
   plan!.days.find((day) => day.date === date)!.entries.map(({ title }) => title);
 
 describe("usePlanMove", () => {
@@ -179,12 +178,12 @@ describe("usePlanMove", () => {
   });
 
   it("starts nothing while another write runs", async () => {
-    const plan = ref<WeekPlanResponse | null>(board({ [TODAY]: [quest(1), quest(2)] }));
+    const plan = ref<PlanRead | null>(board({ [TODAY]: [quest(1), quest(2)] }));
     const writeShown = vi.fn();
     const { move } = usePlanMove(
       { plan },
       { busy: computed(() => true), writeShown },
-      { key: "day", words: "day", said: () => {}, refused: () => {} },
+      { key: "day", said: () => {}, refused: () => {} },
     );
     expect(
       await move({ kind: "day", drop: { todoId: 2, toDate: TODAY, index: 0 } }),
@@ -203,6 +202,8 @@ describe("usePlanMove", () => {
       { type: "todo", id: 1 },
     ]);
     // An event or a done entry takes no steps.
-    expect(await step(quest(4, { status: "completed" }), "up", shown)).toBe(false);
+    expect(
+      await step(planEntry(quest(4, { status: "completed" }), TODAY), "up", shown),
+    ).toBe(false);
   });
 });

@@ -1,22 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { WEEK_ENTRY_FIELDS, WEEK_HABIT_FIELDS } from "../types/fixtures";
 import type {
-  WeekPlanDay,
   WeekPlanEntry,
   WeekPlanEventEntry,
   WeekPlanHabitEntry,
-  WeekPlanResponse,
   WeekPlanTodoEntry,
 } from "../types/week-plan";
+import { planEntry } from "./day-entry";
 import {
-  arrangeOpen,
   boardColumns,
-  dayOrder,
-  doneEntries,
-  isForecast,
-  openEntries,
-  withEventDone,
-  entryKey,
   firstDayFromQuery,
   fittingDays,
   openSummary,
@@ -62,23 +54,6 @@ const daily = (
   ...overrides,
 });
 
-function week(
-  days: Record<string, WeekPlanDay["entries"]>,
-  overdue: WeekPlanResponse["overdue"] = [],
-): WeekPlanResponse {
-  const dates = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(`${MONDAY}T12:00:00Z`);
-    date.setUTCDate(date.getUTCDate() + index);
-    return date.toISOString().slice(0, 10);
-  });
-  return {
-    startDate: MONDAY,
-    endDate: dates[6]!,
-    today: TODAY,
-    days: dates.map((date) => ({ date, entries: days[date] ?? [] })),
-    overdue,
-  };
-}
 
 describe("firstDayFromQuery", () => {
   it("takes a day after today from the address", () => {
@@ -118,56 +93,6 @@ describe("shiftedStart", () => {
   });
 });
 
-describe("entryKey", () => {
-  it("keeps the key Heute uses for quests and stored runs", () => {
-    expect(entryKey(quest(3), TODAY)).toBe("todo-3");
-    expect(entryKey(daily(8), TODAY)).toBe("habit-8");
-  });
-
-  it("tells forecast runs of the same daily apart by day", () => {
-    expect(entryKey(daily(null), TODAY)).not.toBe(
-      entryKey(daily(null), WEDNESDAY),
-    );
-  });
-});
-
-describe("dayOrder", () => {
-  it("names what the day's order holds: appointments, stored runs and forecasts with their day", () => {
-    expect(
-      dayOrder(
-        [quest(2, { timeOfDay: "09:00" }), quest(3), daily(7), daily(null)],
-        "2026-11-27",
-      ),
-    ).toEqual([
-      { type: "todo", id: 2 },
-      { type: "todo", id: 3 },
-      { type: "habit", id: 7 },
-      { type: "forecast", id: 5, date: "2026-11-27" },
-    ]);
-  });
-});
-
-describe("arrangeOpen", () => {
-  it("keeps the server's order and holds appointments on the clock, forecasts among them", () => {
-    const early = daily(null, { timeOfDay: "09:00" });
-    const late = daily(null, { timeOfDay: "16:00" });
-    const noon = quest(2, { timeOfDay: "12:00" });
-    const first = quest(1);
-    const last = quest(3);
-    // The server's order: as sent, it stays.
-    expect(arrangeOpen([early, first, noon, late, last])).toEqual([
-      early,
-      first,
-      noon,
-      late,
-      last,
-    ]);
-    // A forecast without a time sorted between two quests stays there.
-    const read = daily(null, { title: "Lesen" });
-    expect(arrangeOpen([first, read, last])).toEqual([first, read, last]);
-  });
-});
-
 describe("openSummary", () => {
   it("counts what is open and adds up its planned time", () => {
     expect(
@@ -178,7 +103,7 @@ describe("openSummary", () => {
           daily(2, { plannedDurationMinutes: 30 }),
           quest(3),
           quest(4, { status: "completed", plannedDurationMinutes: 90 }),
-        ],
+        ].map((entry: WeekPlanEntry) => planEntry(entry, TODAY)),
       }),
     ).toBe("3 offen · 1 Std. 30 Min.");
   });
@@ -306,16 +231,6 @@ describe("the phone's board: chips, start column and the column in view", () => 
   });
 });
 
-describe("isForecast", () => {
-  it("is a run the schedule only forecasts: open and not stored", () => {
-    const run = (occurrenceId: number | null, status: "pending" | "completed" = "pending") =>
-      ({ ...WEEK_ENTRY_FIELDS, ...WEEK_HABIT_FIELDS, type: "habit", occurrenceId, status }) as WeekPlanEntry;
-    expect(isForecast(run(null))).toBe(true);
-    expect(isForecast(run(92))).toBe(false);
-    expect(isForecast(run(null, "completed"))).toBe(false);
-  });
-});
-
 describe("a Google event on the Plan", () => {
   const event = (
     eventId: number,
@@ -331,22 +246,12 @@ describe("a Google event on the Plan", () => {
     timeOfDay,
   });
 
-  it("ticked off, it stands among the day's done entries, and opens again", () => {
-    const plan = week({
-      [WEDNESDAY]: [event(9, "11:00"), quest(1, { scheduledDate: WEDNESDAY })],
-    });
-    const day = (shown: WeekPlanResponse) =>
-      shown.days.find((entry) => entry.date === WEDNESDAY)!;
-    const ticked = withEventDone(plan, 9, true);
-    expect(openEntries(day(ticked)).map(({ title }) => title)).toEqual(["Quest 1"]);
-    expect(doneEntries(day(ticked)).map(({ title }) => title)).toEqual(["Termin 9"]);
-    const opened = withEventDone(ticked, 9, false);
-    expect(doneEntries(day(opened))).toEqual([]);
-    // Another event keeps its state.
-    expect(withEventDone(plan, 4, true)).toEqual(plan);
-  });
-
   it("is not counted as open work", () => {
-    expect(openSummary({ date: WEDNESDAY, entries: [event(9, "11:00")] })).toBe("");
+    expect(
+      openSummary({
+        date: WEDNESDAY,
+        entries: [planEntry(event(9, "11:00"), WEDNESDAY)],
+      }),
+    ).toBe("");
   });
 });

@@ -28,8 +28,8 @@ import type {
   WeekPlanTodoEntry,
 } from "../types/week-plan";
 import PlanView from "./PlanView.vue";
-import { reloadShortcutSettings } from "../composables/useShortcuts";
 import { createAppRouter } from "../router";
+import { resetDeviceChoices } from "../composables/device-choice";
 
 vi.mock("../api/day-planner.api", () => ({
   getPlan: vi.fn(),
@@ -606,7 +606,7 @@ describe("PlanView", () => {
 });
 
 describe("PlanView keyboard shortcuts", () => {
-  beforeEach(() => reloadShortcutSettings());
+  beforeEach(() => resetDeviceChoices());
 
   const row = (key: string) =>
     document.querySelector<HTMLElement>(`[data-focus-key="${key}"]`)!;
@@ -923,7 +923,7 @@ describe("PlanView Questlog column", () => {
   });
 
   it("plans a column row with T like its menu", async () => {
-    reloadShortcutSettings();
+    resetDeviceChoices();
     await mountPlan();
     document
       .querySelector('[data-focus-key="todo-7"]')!
@@ -957,7 +957,7 @@ describe("PlanView Questlog column", () => {
 });
 
 describe("PlanView dailies", () => {
-  beforeEach(() => reloadShortcutSettings());
+  beforeEach(() => resetDeviceChoices());
   const TOMORROW = "2026-11-18";
   /** A stored run of today that may wait until tomorrow. */
   const run = (overrides: Partial<WeekPlanHabitEntry> = {}) =>

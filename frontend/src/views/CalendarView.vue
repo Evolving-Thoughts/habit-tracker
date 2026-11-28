@@ -40,7 +40,8 @@ import {
   supportedHistoryDate,
   weekLabel,
 } from "../utils/history";
-import { historyRow, measureOf } from "../utils/row-actions";
+import { historyEntry } from "../utils/day-entry";
+import { entryRow, measureOf } from "../utils/row-actions";
 
 type Mode = "month" | "week" | "day";
 
@@ -266,7 +267,7 @@ watch(
  * The planned rows follow the row contract: open quests get the ring (with
  * undo, as on Heute), the title opens the editor, and moving sits in the
  * menu "Aktionen für …", Heute's menu for the day the row was scheduled
- * for (`historyRow`, performed by `useRowActions`).
+ * for (`historyEntry`, `entryRow`, performed by `useRowActions`).
  *
  * Deleting a Logbuch stretch shares the toast; its DELETE waits until the
  * offer ends (`useLogRemoval`).
@@ -291,10 +292,13 @@ const rowActions = useRowActions({
   dialogs: rows,
   busy: () => session.busy.value,
 });
-/** A planned row under its key; null for one without its quest or daily. */
+/**
+ * A planned row as a day entry, under the read's own key: a row without its
+ * quest or daily still shows and keeps that key; it has no steps (null).
+ */
 function callOf(item: HistoryPlannedItem): RowCall | null {
-  const row = historyRow(item, today());
-  return row && { key: item.key, row };
+  const entry = historyEntry(item, today());
+  return entry && { key: item.key, row: entryRow(entry) };
 }
 /*
  * A Daily run can be ticked where it is due: today (the server refuses

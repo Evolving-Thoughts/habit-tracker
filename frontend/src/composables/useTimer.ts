@@ -342,7 +342,7 @@ export function timerFreeFor(
   return !controller?.timer.value || timerStateOf(controller, target) !== null;
 }
 
-/** The `itemKey` (today-agenda) of what the stopwatch is on; null without one. */
+/** The `entryKey` (day-entry) of what the stopwatch is on; null without one. */
 export function timedItemKey(controller: TimerController | null): string | null {
   const current = controller?.timer.value;
   if (!current) return null;

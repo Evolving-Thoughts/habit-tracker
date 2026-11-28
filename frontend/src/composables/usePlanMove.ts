@@ -1,23 +1,21 @@
 import type { Ref } from "vue";
 import { reorderBacklog, reorderDay } from "../api/day-planner.api";
 import { planQuest, unplanQuest } from "../api/questlog.api";
-import type { WeekPlanEntry, WeekPlanResponse } from "../types/week-plan";
+import type { DayEntry, PlanRead } from "../utils/day-entry";
 import {
   planMove,
   stepDrop,
   windowLine,
   type BoardDrop,
-  type MoveWords,
   type MoveWrite,
-} from "../utils/plan-move";
-import { isMovableRun, type QuestlogQuest } from "../utils/week-plan";
+} from "../utils/day-move";
+import type { QuestlogQuest } from "../utils/week-plan";
 import { writeMove } from "./useTicks";
 import type { useWrites } from "./useWrites";
 
 type Options = {
   /** The view's busy key for its moves. */
   key: string;
-  words: MoveWords;
   /** The status line for the screen reader; "" once a move is taken back. */
   said: (line: string) => void;
   /** Said in sight when a move may not land, and why. */
@@ -46,7 +44,7 @@ async function send(writes: readonly MoveWrite[]): Promise<void> {
  */
 export function usePlanMove(
   board: {
-    plan: Ref<WeekPlanResponse | null>;
+    plan: Ref<PlanRead | null>;
     backlog?: Ref<QuestlogQuest[]>;
   },
   writes: Pick<ReturnType<typeof useWrites>, "busy" | "writeShown">,
@@ -57,7 +55,7 @@ export function usePlanMove(
     const plan = board.plan.value;
     if (!plan || writes.busy.value) return false;
     const backlog = board.backlog?.value ?? [];
-    const outcome = planMove({ plan, backlog }, drop, options.words);
+    const outcome = planMove({ plan, backlog }, drop);
     if (!outcome) return false;
     if ("refused" in outcome) {
       options.refused(outcome.refused);
@@ -86,17 +84,21 @@ export function usePlanMove(
    * window stays and says how far it may go.
    */
   async function step(
-    entry: WeekPlanEntry,
+    entry: DayEntry,
     direction: "up" | "down" | "left" | "right",
-    shown: WeekPlanResponse,
+    shown: PlanRead,
   ): Promise<boolean> {
     const drop = stepDrop(shown, entry, direction);
     if (drop) {
       await move(drop);
       return true;
     }
-    if (isMovableRun(entry) && (direction === "left" || direction === "right"))
-      options.refused(windowLine(entry, shown.today, options.words));
+    if (
+      entry.kind === "run" &&
+      entry.status === "pending" &&
+      (direction === "left" || direction === "right")
+    )
+      options.refused(windowLine(entry));
     return false;
   }
 

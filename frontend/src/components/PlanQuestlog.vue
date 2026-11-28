@@ -4,8 +4,9 @@ import AppIcon from "./AppIcon.vue";
 import PlanEntry from "./PlanEntry.vue";
 import QuickAddQuest from "./QuickAddQuest.vue";
 import { useSortable } from "../composables/useSortable";
+import { dragData, drags, DRAGGABLE, entryKey } from "../utils/day-entry";
+import { boardDrop, type BoardDrop } from "../utils/day-move";
 import type { MenuEntry } from "../utils/row-actions";
-import { boardDrop, type BoardDrop } from "../utils/plan-move";
 import { questlogEntry, type QuestlogQuest } from "../utils/week-plan";
 
 /**
@@ -19,6 +20,7 @@ import { questlogEntry, type QuestlogQuest } from "../utils/week-plan";
  */
 const props = defineProps<{
   todos: QuestlogQuest[];
+  today: string;
   open: boolean;
   busy: boolean;
   /** A card's "Aktionen für …". */
@@ -36,7 +38,7 @@ const emit = defineEmits<{
 
 const list = ref<HTMLElement | null>(null);
 useSortable(list, {
-  item: "[data-todo-id]",
+  item: DRAGGABLE,
   group: "week-plan",
   accepts: () => props.open && !props.busy,
   onMove: (_from, _to, { item, list: target, index }) => {
@@ -47,7 +49,7 @@ useSortable(list, {
 
 /* Shown like the board's rows; the day is only set once it lands. */
 const entries = computed(() =>
-  props.todos.map((todo) => ({ todo, entry: questlogEntry(todo, "") })),
+  props.todos.map((todo) => ({ todo, entry: questlogEntry(todo, null) })),
 );
 </script>
 
@@ -95,12 +97,13 @@ const entries = computed(() =>
         <li
           v-for="{ todo, entry } in entries"
           :key="todo.id"
-          :data-focus-key="`todo-${todo.id}`"
-          :data-todo-id="todo.id"
+          :data-focus-key="entryKey(entry)"
+          v-bind="dragData(entry, today)"
         >
           <PlanEntry
             :entry="entry"
             :busy="busy"
+            :draggable="drags(entry, today)"
             :menu="menu(todo)"
             @edit="emit('edit', todo)"
           />

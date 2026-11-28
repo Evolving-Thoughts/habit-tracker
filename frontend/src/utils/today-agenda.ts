@@ -4,26 +4,32 @@ import type {
   DayPlannerResponse,
 } from "../types/day-planner";
 import type { MonthChallenge } from "../types/month-challenge";
+import {
+  entryKey,
+  plannerEntry,
+  plannerEventEntry,
+  type DayEntry,
+  type EventEntry,
+} from "./day-entry";
 import { anchoredOrder, withAnchors } from "./day-order";
 import { tallyOfPlanner, type DayTally } from "./day-tally";
 
 export type ExternalEvent = DayPlannerResponse["externalEvents"][number];
 
 /**
- * A Google event in the order of the day: it holds a place among the quests
- * and dailies, at its start on the clock, but never moves in time.
+ * A row of the order of the day: an own item or a Google event, which holds
+ * a place among the quests and dailies, at its start on the clock, but
+ * never moves in time.
  */
-export type EventSlot = {
-  event: ExternalEvent;
-  timeOfDay: string;
-  dayPosition: number | null;
-};
+export type OrderRow = DayPlannerItem | EventEntry;
 
-/** A row of the order of the day: an own item or a Google event. */
-export type OrderRow = DayPlannerItem | EventSlot;
+export function isEventRow(row: OrderRow): row is EventEntry {
+  return "kind" in row;
+}
 
-export function isEventSlot(row: OrderRow): row is EventSlot {
-  return "event" in row;
+/** A row of the order as a day entry, for the order and drag rules. */
+export function rowEntry(row: OrderRow): DayEntry {
+  return isEventRow(row) ? row : plannerEntry(row);
 }
 
 /**
@@ -44,14 +50,14 @@ export type AppointmentEntry =
       time: string;
       past: boolean;
       event: ExternalEvent;
-      slot: EventSlot;
+      slot: EventEntry;
     };
 
 /**
  * One entry of Heute's list below the focus card: an item that only has its
  * day, or an appointment anchored by its time (`AppointmentEntry`).
  */
-export type DayEntry = { kind: "row"; item: DayPlannerItem } | AppointmentEntry;
+export type ListEntry = { kind: "row"; item: DayPlannerItem } | AppointmentEntry;
 
 export type TodayAgenda = {
   /**
@@ -74,7 +80,7 @@ export type TodayAgenda = {
    * (`day-order.ts`). In the evening
    * today's open run of the Monats-Challenge leads it (`eveningChallenge`).
    */
-  list: DayEntry[];
+  list: ListEntry[];
   /**
    * Today's open run of the Monats-Challenge while it stands at the head of
    * `list`, right below the focus card, out of its stored place: from the
@@ -181,13 +187,6 @@ export function openChallengeRun(
   );
 }
 
-/** A stable key of an item, also what the order of the day is stored by. */
-export function itemKey(item: DayPlannerItem): string {
-  return item.type === "todo"
-    ? `todo-${item.todoId}`
-    : `habit-${item.occurrenceId}`;
-}
-
 /** When an appointment or timed daily is its turn; null without a time. */
 export function appointmentWindow(
   item: DayPlannerItem,
@@ -286,7 +285,7 @@ function eventEnd(event: ExternalEvent): number {
  * Arranges today around what is up now. `now` is minutes since midnight in
  * Berlin. The focus card always heads the day; in the evening today's open
  * run of the Monats-Challenge follows it right away (`eveningChallenge`).
- * With `timedKey` (the `itemKey` of what the stopwatch is on, running or
+ * With `timedKey` (the `entryKey` of what the stopwatch is on, running or
  * paused) that item is the focus while it is open, wherever it is stored,
  * one carried over from an earlier day too.
  */
@@ -297,7 +296,8 @@ export function arrangeToday(
 ): TodayAgenda {
   const onStopwatch = timedKey
     ? (planner.items.find(
-        (item) => item.status === "pending" && itemKey(item) === timedKey,
+        (item) =>
+          item.status === "pending" && entryKey(plannerEntry(item)) === timedKey,
       ) ?? null)
     : null;
   let carriedOver = planner.items.filter(
@@ -328,7 +328,7 @@ export function arrangeToday(
       ...clock,
       past: eventEnd(event) <= now,
       event,
-      slot: { event, timeOfDay: clock.time, dayPosition: event.dayPosition },
+      slot: plannerEventEntry(event, planner.date, clock.time),
     };
   });
   const items: AppointmentEntry[] = timed
@@ -349,10 +349,10 @@ export function arrangeToday(
     pending,
     events.flatMap((entry) => (entry.kind === "event" ? [entry.slot] : [])),
   );
-  const list: DayEntry[] = dayOrder
+  const list: ListEntry[] = dayOrder
     .filter((row) => row !== focus)
     .map((row) =>
-      isEventSlot(row)
+      isEventRow(row)
         ? events.find((entry) => entry.kind === "event" && entry.slot === row)!
         : (items.find((entry) => entry.kind === "item" && entry.item === row) ?? {
             kind: "row",
@@ -383,7 +383,7 @@ export function arrangeToday(
     appointments,
     list,
     eveningChallenge,
-    sequence: dayOrder.filter((row): row is DayPlannerItem => !isEventSlot(row)),
+    sequence: dayOrder.filter((row): row is DayPlannerItem => !isEventRow(row)),
     dayOrder,
     nextAppointment:
       appointments.find((entry) => entry.minutes >= now) ?? null,
@@ -426,20 +426,6 @@ export function moved<T>(list: readonly T[], from: number, to: number): T[] {
   return result;
 }
 
-/** The planner with the Google event `eventId` ticked off or open again. */
-export function withEventDone(
-  planner: DayPlannerResponse,
-  eventId: number,
-  done: boolean,
-): DayPlannerResponse {
-  return {
-    ...planner,
-    externalEvents: planner.externalEvents.map((event) =>
-      event.id === eventId ? { ...event, done } : event,
-    ),
-  };
-}
-
 /**
  * The planner with today's open items and events in the order `sequence`
  * gives, appointments and events kept on the clock. Everything else keeps
@@ -452,8 +438,8 @@ export function withDayOrder(
   const order = anchoredOrder(sequence);
   const places = new Map<number, number>();
   const items = order.flatMap((row, dayPosition) => {
-    if (!isEventSlot(row)) return [{ ...row, dayPosition }];
-    places.set(row.event.id, dayPosition);
+    if (!isEventRow(row)) return [{ ...row, dayPosition }];
+    places.set(row.eventId, dayPosition);
     return [];
   });
   return {
@@ -473,12 +459,13 @@ export function withQueueOrder(
   planner: DayPlannerResponse,
   queue: readonly DayPlannerItem[],
 ): DayPlannerResponse {
-  const keys = new Set(queue.map(itemKey));
+  const keyOf = (item: DayPlannerItem) => entryKey(plannerEntry(item));
+  const keys = new Set(queue.map(keyOf));
   const next = [...queue];
   return {
     ...planner,
     items: planner.items.map((item) =>
-      keys.has(itemKey(item)) ? next.shift()! : item,
+      keys.has(keyOf(item)) ? next.shift()! : item,
     ),
   };
 }
