@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import {
-  formatDateForGermanDisplay,
+  dayMonth,
   getCurrentDateInTimeZone,
   weekStart,
 } from "../utils/date";
@@ -36,7 +36,7 @@ const label = computed(() =>
   trendText(
     props.weeks,
     props.starts,
-    (date) => formatDateForGermanDisplay(date).slice(0, 6),
+    dayMonth,
     weekStart(getCurrentDateInTimeZone()),
   ),
 );

@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  NO_QUEST_HOURS,
-  PLANNER_HABIT_FIELDS,
-  PLANNER_TODO_FIELDS,
-} from "../types/fixtures";
+import { aDayPlanner, aPlannerHabit, aPlannerTodo } from "../test/builders";
 import type {
-  DayPlannerHabitItem,
   DayPlannerResponse,
   DayPlannerTodoItem,
 } from "../types/day-planner";
@@ -14,68 +9,37 @@ import {
   CHALLENGE_EVENING_MINUTES,
   DEFAULT_APPOINTMENT_MINUTES,
   arrangeToday,
-  withEventDone,
   challengeEveningAt,
   currentItem,
   formatDayHeading,
   formatDuration,
   formatWindow,
-  itemKey,
   moved,
   nextChangeAt,
   soonAppointment,
   withQueueOrder,
 } from "./today-agenda";
+import { withEventDone } from "./day-entry";
 
-const todo = (
-  overrides: Partial<DayPlannerTodoItem> = {},
-): DayPlannerTodoItem => ({
-  ...PLANNER_TODO_FIELDS,
-  type: "todo",
-  todoId: 1,
-  title: "Quest",
-  status: "pending",
-  scheduledDate: "2026-10-02",
-  completedAt: null,
-  plannedDurationMinutes: null,
-  isOverdue: false,
-  timerEligible: true,
-  ...overrides,
-});
-const habit = (
-  overrides: Partial<DayPlannerHabitItem> = {},
-): DayPlannerHabitItem => ({
-  ...PLANNER_HABIT_FIELDS,
-  type: "habit",
-  occurrenceId: 1,
-  habitId: 1,
-  title: "Daily",
-  status: "pending",
-  scheduledDate: "2026-10-02",
-  plannedDurationMinutes: null,
-  moveUntil: null,
-  scheduleType: "interval",
-  isOverdue: false,
-  timerEligible: true,
-  ...overrides,
-});
+/* A quest without a Soll; a case adds what it is about. */
+const todo = (overrides: Partial<DayPlannerTodoItem> = {}) =>
+  aPlannerTodo({ plannedDurationMinutes: null, ...overrides });
+const habit = aPlannerHabit;
 const planner = (
   items: DayPlannerResponse["items"],
   events: (Omit<
     DayPlannerResponse["externalEvents"][number],
     "dayPosition" | "done"
   > & { done?: boolean })[] = [],
-): DayPlannerResponse => ({
-  date: "2026-10-02",
-  items,
-  externalEvents: events.map((event) => ({
-    dayPosition: null,
-    done: false,
-    ...event,
-  })),
-  workedMinutes: 0,
-  questHours: NO_QUEST_HOURS,
-});
+): DayPlannerResponse =>
+  aDayPlanner({
+    items,
+    externalEvents: events.map((event) => ({
+      dayPosition: null,
+      done: false,
+      ...event,
+    })),
+  });
 const at = (hours: number, minutes = 0) => hours * 60 + minutes;
 const monthChallenge = (
   change: Partial<MonthChallenge> = {},
@@ -574,11 +538,6 @@ describe("sorting the order of the day", () => {
     expect(moved(["a", "b", "c"], 0, 1)).toEqual(["b", "a", "c"]);
     expect(moved(["a", "b", "c"], 0, 3)).toEqual(["a", "b", "c"]);
     expect(moved(["a", "b", "c"], -1, 1)).toEqual(["a", "b", "c"]);
-  });
-
-  it("keys todos and habit occurrences apart", () => {
-    expect(itemKey(todo({ todoId: 4 }))).toBe("todo-4");
-    expect(itemKey(habit({ occurrenceId: 4 }))).toBe("habit-4");
   });
 
   it("reorders only the queue and keeps everything else in place", () => {

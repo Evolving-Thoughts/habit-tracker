@@ -7,7 +7,7 @@ import {
   whisperLoaded,
 } from "../composables/dictation/whisper-client";
 import {
-  WHISPER_AGREED_KEY,
+  rememberPlan,
   WHISPER_PLANS,
 } from "../composables/dictation/whisper-model";
 import {
@@ -15,11 +15,11 @@ import {
   forgetDictationEngines,
 } from "../composables/useDictation";
 import {
-  reloadVoiceInputSettings,
   updateVoiceInput,
 } from "../composables/useVoiceInputSettings";
 import { speechNative, type SpeechNative } from "../native/speech-plugin";
 import MicButton from "./MicButton.vue";
+import { resetDeviceChoices } from "../composables/device-choice";
 
 vi.mock("../native/speech-plugin", () => ({ speechNative: vi.fn(() => null) }));
 vi.mock("../composables/dictation/whisper-client", () => ({
@@ -57,7 +57,7 @@ function withBrowserAudio() {
 
 beforeEach(() => {
   localStorage.clear();
-  reloadVoiceInputSettings();
+  resetDeviceChoices();
   forgetDictationEngines();
   recordMock.mockReset();
   vi.mocked(loadWhisper).mockReset().mockResolvedValue(undefined);
@@ -134,7 +134,7 @@ describe("MicButton", () => {
 
   it("listens on a tap, shows it with symbol and word, and hands over the text", async () => {
     withBrowserAudio();
-    localStorage.setItem(WHISPER_AGREED_KEY, WHISPER_PLANS.wasm.id);
+    rememberPlan(WHISPER_PLANS.wasm.id);
     const recording = fakeRecording();
     let answer: (text: string) => void = () => {};
     vi.mocked(transcribeWithWhisper).mockReturnValue(
@@ -210,7 +210,7 @@ describe("MicButton", () => {
 
   it("shows why it failed until dismissed", async () => {
     withBrowserAudio();
-    localStorage.setItem(WHISPER_AGREED_KEY, WHISPER_PLANS.wasm.id);
+    rememberPlan(WHISPER_PLANS.wasm.id);
     recordMock.mockRejectedValueOnce(
       Object.assign(new Error("no"), { name: "NotAllowedError" }),
     );
@@ -225,7 +225,7 @@ describe("MicButton", () => {
 
   it("can be started by its caller", async () => {
     withBrowserAudio();
-    localStorage.setItem(WHISPER_AGREED_KEY, WHISPER_PLANS.wasm.id);
+    rememberPlan(WHISPER_PLANS.wasm.id);
     fakeRecording();
     const wrapper = await mountMic();
     await (wrapper.vm as unknown as { start(): Promise<void> }).start();

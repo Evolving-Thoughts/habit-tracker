@@ -1,35 +1,15 @@
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WEEK_ENTRY_FIELDS, WEEK_HABIT_FIELDS } from "../types/fixtures";
-import type {
-  WeekPlanEntry,
-  WeekPlanHabitEntry,
-  WeekPlanTodoEntry,
-} from "../types/week-plan";
+import { aWeekHabitEntry, aWeekTodoEntry } from "../test/builders";
+import { planEntry, type DayEntry } from "../utils/day-entry";
 import PlanOverdue from "./PlanOverdue.vue";
 
 enableAutoUnmount(afterEach);
 
-const left = (todoId: number): WeekPlanTodoEntry => ({
-  ...WEEK_ENTRY_FIELDS,
-  type: "todo",
-  todoId,
-  title: `Quest ${todoId}`,
-  status: "pending",
-  scheduledDate: "2026-11-14",
-  isOverdue: true,
-});
-const run: WeekPlanHabitEntry = {
-  ...WEEK_ENTRY_FIELDS,
-  ...WEEK_HABIT_FIELDS,
-  type: "habit",
-  habitId: 3,
-  occurrenceId: 9,
-  title: "Laufen",
-  status: "pending",
-  isOverdue: true,
-};
-const menu = vi.fn((entry: WeekPlanEntry) => [
+const left = (todoId: number) =>
+  planEntry(aWeekTodoEntry({ todoId, scheduledDate: "2026-11-14", isOverdue: true }), null);
+const run = planEntry(aWeekHabitEntry({ habitId: 3, isOverdue: true }), null);
+const menu = vi.fn((entry: DayEntry) => [
   {
     id: "edit",
     label: "Bearbeiten",
@@ -42,7 +22,7 @@ const menu = vi.fn((entry: WeekPlanEntry) => [
 describe("PlanOverdue", () => {
   it("names what was left behind and since when; quests and runs move", async () => {
     const wrapper = mount(PlanOverdue, {
-      props: { entries: [left(1), run], busy: false, menu },
+      props: { entries: [left(1), run], today: "2026-11-17", busy: false, menu },
     });
     expect(wrapper.get("h2").text()).toBe("Liegen geblieben 2");
     expect(wrapper.attributes("aria-labelledby")).toBe(

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { aHistoryItem, aPlannedItem } from "../test/builders";
 import {
   addDays,
   appointmentCount,
@@ -51,23 +52,7 @@ describe("history calendar", () => {
 });
 
 it("counts a day and names only the non-zero counts", () => {
-  const todo = {
-    type: "todo" as const,
-    id: 1,
-    habitId: null,
-    title: "Quest",
-    categoryName: null,
-    categoryColor: null,
-    campaign: null,
-    why: null,
-    status: "completed" as const,
-    date: "2026-10-07",
-    scheduledDate: null,
-    resolvedAt: null,
-    plannedDurationMinutes: null,
-    timeOfDay: null,
-    deleted: false,
-  };
+  const todo = aHistoryItem({ scheduledDate: null });
   const work = { minutes: 0 };
   expect(daySummary({ items: [], work }, "past")).toBe("Nichts geplant");
   const day = {
@@ -95,40 +80,15 @@ it("counts a day and names only the non-zero counts", () => {
 });
 
 it("counts today like Heute does, with what waits from earlier named apart", () => {
-  const planned = (key: string, isOverdue = false) => ({
-    key,
-    type: "todo" as const,
-    id: 1,
-    habitId: null,
-    title: key,
-    categoryName: null,
-    categoryColor: null,
-    campaign: null,
-    why: null,
-    date: "2026-10-07",
-    scheduledDate: isOverdue ? "2026-10-05" : "2026-10-07",
-    isOverdue,
-    plannedDurationMinutes: null,
-    timeOfDay: null,
-    moveUntil: null,
-  });
-  const done = {
-    type: "todo" as const,
-    id: 9,
-    habitId: null,
-    title: "Erledigt",
-    categoryName: null,
-    categoryColor: null,
-    campaign: null,
-    why: null,
-    status: "completed" as const,
-    date: "2026-10-07",
-    scheduledDate: "2026-10-07",
-    resolvedAt: null,
-    plannedDurationMinutes: null,
-    timeOfDay: null,
-    deleted: false,
-  };
+  const planned = (key: string, isOverdue = false) =>
+    aPlannedItem({
+      key,
+      title: key,
+      date: "2026-10-07",
+      scheduledDate: isOverdue ? "2026-10-05" : "2026-10-07",
+      isOverdue,
+    });
+  const done = aHistoryItem({ id: 9, title: "Erledigt" });
   const day = {
     items: [done],
     planned: [planned("a"), planned("b"), planned("alt", true)],
@@ -181,23 +141,13 @@ describe("fullStop", () => {
 });
 
 it("counts the app's own appointments and Google's events for the month's marker", () => {
-  const planned = {
-    key: "todo-1",
-    type: "todo" as const,
-    id: 1,
-    habitId: null,
+  const planned = aPlannedItem({
     title: "Zahnarzt",
-    categoryName: null,
-    categoryColor: null,
-    campaign: null,
-    why: null,
     date: "2026-11-19",
     scheduledDate: "2026-11-19",
-    isOverdue: false,
     plannedDurationMinutes: 45,
     timeOfDay: "08:15",
-    moveUntil: null,
-  };
+  });
   expect(appointmentCount({ items: [], planned: [planned] })).toBe(1);
   // A quest without a time is no appointment, nor is a daily with one.
   expect(

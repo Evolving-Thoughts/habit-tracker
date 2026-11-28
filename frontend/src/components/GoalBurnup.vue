@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from "vue";
 import { getBurnup } from "../api/todo-hierarchy.api";
 import type { BurnupPoint } from "../types/todo-hierarchy";
-import { formatDateForGermanDisplay } from "../utils/date";
+import { dayMonth } from "../utils/date";
 import { questWord } from "../utils/todo-hierarchy";
 import AppIcon from "./AppIcon.vue";
 
@@ -51,10 +51,6 @@ function y(value: number): number {
 function line(values: number[]): string {
   return values.map((value, index) => `${x(index)},${y(value)}`).join(" ");
 }
-function shortDate(isoDate: string): string {
-  return formatDateForGermanDisplay(isoDate).slice(0, 6);
-}
-
 // Ink carries the real progress; the dashed, muted line is the scope to reach.
 const lines = computed(() =>
   chart.value === "done"
@@ -116,7 +112,7 @@ onMounted(load);
     <template v-else-if="latest && !hasHistory">
       <p v-if="!besideBar" class="burnup__summary">
         {{ latest.done }} von {{ latest.total }} {{ unitLabel }} erledigt,
-        {{ latest.remaining }} noch offen. Stand {{ shortDate(latest.date) }}
+        {{ latest.remaining }} noch offen. Stand {{ dayMonth(latest.date) }}
       </p>
       <p class="burnup__note">
         Der Verlauf beginnt heute. Ab morgen zeigt hier eine Linie, wie es
@@ -195,13 +191,13 @@ onMounted(load);
       </ul>
       <!-- Beside the bar the count is said already; only the dates remain. -->
       <p v-if="besideBar && unit === 'count'" class="burnup__summary">
-        Stand {{ shortDate(latest.date) }}, seit
-        {{ shortDate(series[0]!.date) }}
+        Stand {{ dayMonth(latest.date) }}, seit
+        {{ dayMonth(series[0]!.date) }}
       </p>
       <p v-else class="burnup__summary">
         {{ latest.done }} von {{ latest.total }} {{ unitLabel }} erledigt,
         {{ latest.remaining }} noch offen. Stand
-        {{ shortDate(latest.date) }}, seit {{ shortDate(series[0]!.date) }}
+        {{ dayMonth(latest.date) }}, seit {{ dayMonth(series[0]!.date) }}
       </p>
       <p v-if="unit === 'minutes'" class="burnup__note">
         Minuten zählen nur Quests mit geplanter Dauer.

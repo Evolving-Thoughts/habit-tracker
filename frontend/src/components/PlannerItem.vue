@@ -1,18 +1,15 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import AppIcon from "./AppIcon.vue";
-import CampaignChip from "./CampaignChip.vue";
-import ChallengeLine from "./ChallengeLine.vue";
-import ChallengeMark from "./ChallengeMark.vue";
+import CardMeta from "./CardMeta.vue";
 import ItemRow from "./ItemRow.vue";
-import { campaignMark as markOf, categoryMark } from "../utils/category-mark";
-import { formatDateForGermanDisplay } from "../utils/date";
-import type { MenuEntry } from "../utils/row-actions";
-import type { DayPlannerItem } from "../types/day-planner";
-import { streakLine } from "../utils/streak";
+import { plannerFacts } from "../utils/card-facts";
+import { dayMonth } from "../utils/date";
+import type { DayEntry } from "../utils/day-entry";
+import { entryRow, measureOf, type MenuEntry } from "../utils/row-actions";
 
 /**
- * A row of Heute on the shared row (ItemRow): ring, title with its meta
+ * A row of Heute, and of its other days, on the shared row (ItemRow): a
+ * day entry (`day-entry.ts`) with its ring, title with its meta
  * line, ▶ and the menu the view builds. Carried-over rows are compact and
  * show the view's chips instead of ▶ and the menu. In the order of the day
  * the whole card drags; its menu moves it a place up or down. The meta line
@@ -20,7 +17,7 @@ import { streakLine } from "../utils/streak";
  * the campaign chip moves on to the next line whole instead of shrinking.
  */
 const props = withDefaults(defineProps<{
-  item: DayPlannerItem;
+  item: DayEntry;
   isUpdating: boolean;
   /** Shows the ring; a forecast run on another day has none. */
   checkable?: boolean;
@@ -56,8 +53,8 @@ const props = withDefaults(defineProps<{
 }>(), { checkable: true, measurable: true, forecast: false });
 
 const emit = defineEmits<{
-  toggle: [item: DayPlannerItem];
-  edit: [item: DayPlannerItem];
+  toggle: [item: DayEntry];
+  edit: [item: DayEntry];
 }>();
 
 const state = computed(() =>
@@ -71,59 +68,26 @@ const state = computed(() =>
 /** The clock time in the leading column, where the row shows one. */
 const shownTime = computed(() => (props.showDate ? null : props.time || null));
 
-const details = computed(() => {
-  const parts: string[] = [];
-  if (state.value === "skipped") parts.push("Übersprungen");
-  // A daily's running series, calm and only while there is one.
-  const series =
-    props.item.type === "habit" ? streakLine(props.item.streak) : null;
-  if (series) parts.push(series);
-  if (props.item.plannedDurationMinutes != null) {
-    parts.push(
-      props.item.workedMinutes > 0
-        ? `${props.item.workedMinutes}/${props.item.plannedDurationMinutes} Min.`
-        : `${props.item.plannedDurationMinutes} Min.`,
-    );
-  } else if (props.item.workedMinutes > 0) {
-    parts.push(`${props.item.workedMinutes} Min. gearbeitet`);
-  }
-  // The time column already says it is an appointment.
-  if (props.item.type === "todo" && props.item.timeOfDay && !shownTime.value)
-    parts.push("Termin");
-  return parts;
-});
-
-/** Every campaign has its own colour, like categories do. */
-const campaignMark = computed(() => markOf(props.item.campaign));
-/** A campaign's own quest wears its stripe but does not repeat its name. */
-const campaignChip = computed(() => {
-  const { item } = props;
-  return item.type === "todo" && item.campaign?.id === item.todoId
-    ? null
-    : item.campaign;
-});
-
-const leading = computed(() =>
-  props.showDate
-    ? formatDateForGermanDisplay(props.item.scheduledDate).slice(0, 6)
-    : (props.time ?? ""),
+const facts = computed(() =>
+  plannerFacts(props.item, {
+    timeShown: !!shownTime.value,
+    challengeLine: props.challenge,
+  }),
 );
 
-const measure = computed(() =>
-  props.compact || !props.measurable
+const leading = computed(() => {
+  if (!props.showDate) return props.time ?? "";
+  return props.item.date ? dayMonth(props.item.date) : "";
+});
+
+const measure = computed(() => {
+  const row = entryRow(props.item);
+  return props.compact ||
+    !props.measurable ||
+    (row.type !== "quest" && row.type !== "run")
     ? null
-    : {
-        kind:
-          props.item.type === "todo"
-            ? ("todo" as const)
-            : ("occurrence" as const),
-        targetId:
-          props.item.type === "todo"
-            ? props.item.todoId
-            : props.item.occurrenceId,
-        eligible: props.item.timerEligible,
-      },
-);
+    : measureOf(row);
+});
 </script>
 
 <template>
@@ -137,7 +101,7 @@ const measure = computed(() =>
     :forecast="forecast"
     :busy="isUpdating"
     :draggable="sortable"
-    :campaign-mark="campaignMark"
+    :campaign-mark="facts.mark"
     :measure="measure"
     :menu="compact || state !== 'open' ? [] : (menu ?? [])"
     wrap-meta
@@ -147,52 +111,21 @@ const measure = computed(() =>
     <template v-if="leading" #leading>
       <span class="planner-item__time">{{ leading }}</span>
     </template>
-    <template
-      v-if="
-        item.type === 'habit' ||
-        item.categoryName ||
-        details.length ||
-        campaignChip
-      "
-      #meta
-    >
-      <!-- A Daily says so first, as in the Plan. -->
-      <span v-if="item.type === 'habit'" class="planner-item__daily">
-        <AppIcon name="dailies" />Daily
-      </span>
-      <!-- Today's run names the challenge and where it stands; other runs wear the mark. -->
-      <ChallengeLine
-        v-if="challenge"
-        class="planner-item__challenge"
-        :line="challenge"
-      />
-      <ChallengeMark
-        v-else-if="item.type === 'habit' && item.monthChallenge"
-      />
-      <span v-if="item.categoryName" class="planner-item__category">
-        <i
-          class="category-mark"
-          :style="{
-            background: categoryMark(item.categoryName, item.categoryColor),
-          }"
-          aria-hidden="true"
-        />{{ item.categoryName }}
-      </span>
-      <span v-for="part in details" :key="part">{{ part }}</span>
-      <CampaignChip v-if="campaignChip" :campaign="campaignChip" />
+    <template v-if="facts.line.length" #meta>
+      <CardMeta :line="facts.line" />
     </template>
     <!-- Over but open: asked, never warned; the ring answers it, "…" moves it. -->
     <template v-if="past && state === 'open'" #below>
       <p class="planner-item__nudge">Vorbei – erledigt?</p>
     </template>
     <!-- What it is for, quietly and on one line; done rows need it no more. -->
-    <template v-else-if="item.why && state === 'open'" #below>
+    <template v-else-if="facts.why" #below>
       <p
-        class="planner-item__why"
-        :class="{ 'planner-item__why--wide': whyWideOnly }"
-        :title="item.why"
+        class="card-why card-why--line"
+        :class="{ 'card-why--wide': whyWideOnly }"
+        :title="facts.why"
       >
-        {{ item.why }}
+        {{ facts.why }}
       </p>
     </template>
     <template v-if="compact && $slots.default" #default>
@@ -202,37 +135,6 @@ const measure = computed(() =>
 </template>
 
 <style scoped>
-.planner-item__daily {
-  display: inline-flex;
-  gap: 0.25rem;
-  align-items: center;
-  font-weight: 700;
-}
-
-.planner-item__daily :deep(svg) {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-
-
-/* One quiet line; its unbroken text must not widen the list it sits in. */
-.planner-item__why {
-  margin: 0.1rem 0 0;
-  overflow: hidden;
-  color: var(--color-ink-muted);
-  font-size: 0.9375rem;
-  line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  contain: inline-size;
-}
-
-@media (max-width: 39.99rem) {
-  .planner-item__why--wide {
-    display: none;
-  }
-}
-
 /* The question of a past appointment: one quiet line in muted ink. */
 .planner-item__nudge {
   margin: 0.1rem 0 0;
@@ -249,17 +151,5 @@ const measure = computed(() =>
   font-size: 0.875rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-}
-
-.planner-item__category {
-  display: inline-flex;
-  gap: 0.375rem;
-  align-items: center;
-}
-
-.category-mark {
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: 0.2rem;
 }
 </style>

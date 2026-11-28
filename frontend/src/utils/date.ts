@@ -14,6 +14,11 @@ export function formatDateForGermanDisplay(isoDate: string): string {
   return `${day}.${month}.${year}`;
 }
 
+/** "07.10.": day and month in digits, where the year goes without saying. */
+export function dayMonth(isoDate: string): string {
+  return formatDateForGermanDisplay(isoDate).slice(0, 6);
+}
+
 export function formatTimeForGermanDisplay(isoDateTime: string): string {
   return new Intl.DateTimeFormat("de-DE", {
     timeZone: APP_TIME_ZONE,

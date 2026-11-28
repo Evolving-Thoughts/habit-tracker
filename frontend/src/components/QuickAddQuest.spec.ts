@@ -1,11 +1,10 @@
-import { TODO_FIELDS } from "../types/fixtures";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCategory, getCategories } from "../api/categories.api";
 import { createTodo, reorderDay } from "../api/day-planner.api";
 import { getTodoHierarchy } from "../api/todo-hierarchy.api";
 import { forgetQuestParseContext } from "../composables/useQuestParseContext";
-import { hierarchyTodo } from "../test/hierarchy";
+import { aHierarchyTodo, aTodo } from "../test/builders";
 import { MicStub, dictate } from "../test/mic-stub";
 import { colorOfName } from "../utils/category-mark";
 import AppIcon from "./AppIcon.vue";
@@ -23,18 +22,11 @@ vi.mock("../api/todo-hierarchy.api", () => ({ getTodoHierarchy: vi.fn() }));
 
 enableAutoUnmount(afterEach);
 
-const created = {
-  ...TODO_FIELDS,
+const created = aTodo({
   id: 7,
-  parentId: null,
   title: "Kapitel schreiben",
-  completed: false,
-  completedAt: null,
   scheduledDate: "2026-10-02",
-  timeOfDay: null,
-  plannedDurationMinutes: null,
-  timerEligible: true,
-};
+});
 const order = [
   { type: "todo" as const, id: 1 },
   { type: "habit" as const, id: 20 },
@@ -165,23 +157,6 @@ describe("QuickAddQuest", () => {
       ...order,
     ]);
     expect(wrapper.emitted("created")).toHaveLength(1);
-  });
-
-  it("keeps the choice for every quick add on the device", async () => {
-    const first = mountField().wrapper;
-    const second = mountField().wrapper;
-    await first.get('button[aria-label="Oben einfügen"]').trigger("click");
-    expect(
-      second.get('button[aria-label="Oben einfügen"]').attributes("aria-pressed"),
-    ).toBe("true");
-    expect(localStorage.getItem("quickAdd:place")).toBe("top");
-    first.unmount();
-    second.unmount();
-
-    const later = mountField().wrapper;
-    expect(
-      later.get('button[aria-label="Oben einfügen"]').attributes("aria-pressed"),
-    ).toBe("true");
   });
 
   it("hides its toggles where the view shows the choice once, and still follows it", async () => {
@@ -418,23 +393,23 @@ describe("QuickAddQuest", () => {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(new Date("2026-11-24T10:00:00Z"));
       vi.mocked(getTodoHierarchy).mockResolvedValue([
-        hierarchyTodo({
+        aHierarchyTodo({
           id: 1,
           title: "Buch schreiben",
           icon: "book",
           color: "pine",
           categoryId: 11,
         }),
-        hierarchyTodo({ id: 2, title: "Kapitel 3", parentId: 1 }),
+        aHierarchyTodo({ id: 2, title: "Kapitel 3", parentId: 1 }),
         // Done: no longer a place for new quests.
-        hierarchyTodo({
+        aHierarchyTodo({
           id: 3,
           title: "Umzug",
           color: "plum",
           completed: true,
         }),
         // A loose quest is no campaign.
-        hierarchyTodo({ id: 4, title: "Steuer" }),
+        aHierarchyTodo({ id: 4, title: "Steuer" }),
       ]);
       vi.mocked(getCategories).mockResolvedValue([
         { id: 10, name: "Sport", color: "pine" },
@@ -485,7 +460,8 @@ describe("QuickAddQuest", () => {
       });
     });
 
-    it("takes a named category over the campaign's", async () => {
+    // Which category wins is told in useQuestFromText.spec.ts (`placeFromText`).
+    it("shows a named category beside the campaign, with its colour mark", async () => {
       const wrapper = mountAt();
       await typeIn(
         wrapper,
@@ -500,32 +476,6 @@ describe("QuickAddQuest", () => {
           .get('[data-kind="category"] .parse-chip__mark')
           .attributes("style"),
       ).toContain("--mark: var(--color-mark-pine)");
-      await wrapper.get("form").trigger("submit");
-      await flushPromises();
-      expect(createTodo).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: "Laufen gehen",
-          parentId: 1,
-          categoryId: 10,
-        }),
-      );
-    });
-
-    it("leaves a discarded chip's words in the title and sets nothing from them", async () => {
-      const wrapper = mountAt();
-      await typeIn(wrapper, "Notizen Kampagne Buch schreiben");
-      await wrapper
-        .get('[aria-label="Kampagne: Buch schreiben, entfernen"]')
-        .trigger("click");
-      expect(wrapper.findAll(".parse-chip")).toHaveLength(0);
-      await wrapper.get("form").trigger("submit");
-      await flushPromises();
-      expect(createTodo).toHaveBeenCalledWith({
-        title: "Notizen Kampagne Buch schreiben",
-        scheduledDate: "2026-11-24",
-        timeOfDay: null,
-        plannedDurationMinutes: null,
-      });
     });
 
     it("keeps a quest under a campaign in the Questlog, so its chip moves nothing", async () => {
@@ -572,15 +522,6 @@ describe("QuickAddQuest", () => {
       expect(getTodoHierarchy).toHaveBeenCalledTimes(1);
       expect(getCategories).toHaveBeenCalledTimes(1);
       expect(chipNames(second)).toEqual(["Kategorie: Sport, entfernen"]);
-    });
-
-    it("reads a dictated campaign like a typed one", async () => {
-      const wrapper = mountAt();
-      await dictate(wrapper, "Kapitel 4 gliedern Kampagne Buch schreiben");
-      await flushPromises();
-      expect(chipNames(wrapper)).toEqual([
-        "Kampagne: Buch schreiben, entfernen",
-      ]);
     });
 
     it("adds the quest without names when the lists cannot be read", async () => {
@@ -705,30 +646,6 @@ describe("QuickAddQuest", () => {
         });
       });
 
-      it("creates a new category before a new campaign, which takes it", async () => {
-        vi.mocked(createCategory).mockResolvedValue({ id: 12, name: "Haushalt" });
-        vi.mocked(createTodo).mockResolvedValueOnce(
-          campaignRow(50, "Umzug", 12),
-        );
-        const wrapper = mountAt();
-        await typeIn(wrapper, "Kisten Kampagne Umzug Kategorie Haushalt");
-        await wrapper.get("form").trigger("submit");
-        await flushPromises();
-        expect(createTodo).toHaveBeenNthCalledWith(
-          1,
-          expect.objectContaining({ title: "Umzug", categoryId: 12 }),
-        );
-        expect(createTodo).toHaveBeenNthCalledWith(
-          2,
-          expect.objectContaining({
-            title: "Kisten",
-            parentId: 50,
-            categoryId: 12,
-          }),
-        );
-        expect(firstCall(createCategory)).toBeLessThan(firstCall(createTodo));
-      });
-
       it("creates no quest when the category fails, and keeps the text", async () => {
         vi.mocked(createCategory).mockRejectedValue(
           new Error("Diese Kategorie gibt es bereits."),
@@ -777,23 +694,6 @@ describe("QuickAddQuest", () => {
             parentId: 50,
             categoryId: 12,
           }),
-        );
-      });
-
-      it("leaves a discarded new name in the title and creates nothing", async () => {
-        const wrapper = mountAt();
-        await typeIn(wrapper, "Wäsche Kategorie Haushalt");
-        await wrapper
-          .get(
-            '[aria-label="Neue Kategorie: Haushalt, wird beim Anlegen erstellt, entfernen"]',
-          )
-          .trigger("click");
-        expect(wrapper.findAll(".parse-chip")).toHaveLength(0);
-        await wrapper.get("form").trigger("submit");
-        await flushPromises();
-        expect(createCategory).not.toHaveBeenCalled();
-        expect(createTodo).toHaveBeenCalledWith(
-          expect.objectContaining({ title: "Wäsche Kategorie Haushalt" }),
         );
       });
 

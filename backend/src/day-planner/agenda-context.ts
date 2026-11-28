@@ -60,9 +60,10 @@ export async function loadAgendaContext(
   userId: string,
   today: string,
 ): Promise<AgendaContext> {
-  const [categories, ancestry] = await Promise.all([
-    manager.getRepository(CategoryEntity).findBy({ userId }),
-    loadTodoAncestry(manager, userId, today),
-  ]);
+  // `manager` may be a transaction's: one connection, so in order.
+  const categories = await manager
+    .getRepository(CategoryEntity)
+    .findBy({ userId });
+  const ancestry = await loadTodoAncestry(manager, userId, today);
   return new AgendaContext(categoryLabels(categories), ancestry);
 }

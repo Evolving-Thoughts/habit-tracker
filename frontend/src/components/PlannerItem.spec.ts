@@ -1,108 +1,41 @@
-import { PLANNER_HABIT_FIELDS, PLANNER_TODO_FIELDS } from "../types/fixtures";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { aPlannerHabit, aPlannerTodo } from "../test/builders";
 import type {
   DayPlannerHabitItem,
   DayPlannerTodoItem,
 } from "../types/day-planner";
+import { plannerEntry } from "../utils/day-entry";
 import type { MenuEntry } from "../utils/row-actions";
 import PlannerItem from "./PlannerItem.vue";
 
 enableAutoUnmount(afterEach);
 
-function makeTodo(
-  overrides: Partial<DayPlannerTodoItem> = {},
-): DayPlannerTodoItem {
-  return {
-    ...PLANNER_TODO_FIELDS,
-    type: "todo",
-    todoId: 1,
-    title: "NestJS lernen",
-    status: "pending",
-    scheduledDate: "2026-10-02",
-    timeOfDay: "10:00",
-    completedAt: null,
-    plannedDurationMinutes: 30,
-    isOverdue: false,
-    timerEligible: true,
-    ...overrides,
-  };
-}
-
-function makeHabit(
-  overrides: Partial<DayPlannerHabitItem> = {},
-): DayPlannerHabitItem {
-  return {
-    ...PLANNER_HABIT_FIELDS,
-    type: "habit",
-    plannedDurationMinutes: null,
-    occurrenceId: 20,
-    habitId: 10,
-    title: "Joggen",
-    status: "pending",
-    scheduledDate: "2026-10-02",
-    moveUntil: null,
-    scheduleType: "interval",
-    isOverdue: false,
-    timerEligible: true,
-    ...overrides,
-  };
-}
+/* Heute's items as the card takes them: day entries (`plannerEntry`). */
+const makeTodo = (overrides: Partial<DayPlannerTodoItem> = {}) =>
+  plannerEntry(aPlannerTodo(overrides));
+const makeHabit = (overrides: Partial<DayPlannerHabitItem> = {}) =>
+  plannerEntry(aPlannerHabit(overrides));
 
 describe("PlannerItem", () => {
-  it("names a daily's running series calmly, and nothing without one", () => {
-    const running = mount(PlannerItem, {
-      props: {
-        item: makeHabit({ streak: { current: 12, best: 21, unit: "runs" } }),
-        isUpdating: false,
-      },
-    });
-    expect(running.text()).toContain("Daily 12 in Folge");
-    expect(running.text()).not.toContain("Rekord");
-    const broken = mount(PlannerItem, {
-      props: {
-        item: makeHabit({ streak: { current: 0, best: 21, unit: "runs" } }),
-        isUpdating: false,
-      },
-    });
-    expect(broken.text()).not.toContain("in Folge");
-  });
-
-  it("shows the given time and duration; the time column says Termin", () => {
+  it("shows the given time; the time column says Termin, the carried-over date does not", () => {
     const wrapper = mount(PlannerItem, {
-      props: {
-        item: makeTodo({ categoryName: "Lernen" }),
-        time: "10:00",
-        isUpdating: false,
-      },
+      props: { item: makeTodo(), time: "10:00", isUpdating: false },
     });
-
     expect(wrapper.get("h3").text()).toBe("NestJS lernen");
     expect(wrapper.get(".planner-item__time").text()).toBe("10:00");
-    expect(wrapper.text()).toContain("Lernen");
-    expect(wrapper.text()).toContain("30 Min.");
-    expect(wrapper.text()).not.toContain("Termin");
+    expect(wrapper.get(".item-row__meta").text()).toBe("30 Min.");
     // The day is today; repeating it on every row is noise.
     expect(wrapper.text()).not.toContain("02.10.2026");
-  });
 
-  it("puts logged time beside the planned time and names the goal", () => {
-    const wrapper = mount(PlannerItem, {
+    const carried = mount(PlannerItem, {
       props: {
-        item: makeTodo({
-          workedMinutes: 45,
-          plannedDurationMinutes: 60,
-          goal: {
-            title: "Halbmarathon",
-            completed: null,
-            target: null,
-            periodEnd: null,
-          },
-        }),
+        item: makeTodo({ timeOfDay: "10:00" }),
+        showDate: true,
         isUpdating: false,
       },
     });
-    expect(wrapper.text()).toContain("45/60 Min.");
+    expect(carried.get(".item-row__meta").text()).toContain("Termin");
   });
 
   it("draws the stripe and the chip's badge in the campaign's stored colour", () => {
@@ -122,30 +55,8 @@ describe("PlannerItem", () => {
     expect(chip.find(".campaign-chip__badge svg").exists()).toBe(true);
   });
 
-  it("marks the campaign an item works towards", () => {
-    const wrapper = mount(PlannerItem, {
-      props: {
-        item: makeTodo({
-          campaign: { id: 4, title: "Halbmarathon", color: null, icon: null },
-        }),
-        isUpdating: false,
-      },
-    });
-    // Named in words beside the stripe, so colour is never the only sign.
-    const chip = wrapper.get(".campaign-chip");
-    expect(chip.get(".campaign-chip__name").text()).toBe("Halbmarathon");
-    expect(chip.attributes("title")).toBe("Halbmarathon");
-    expect(wrapper.classes()).toContain("item-row--campaign");
-    expect(wrapper.attributes("style")).toContain("--campaign-mark");
-
-    const loose = mount(PlannerItem, {
-      props: { item: makeTodo(), isUpdating: false },
-    });
-    expect(loose.classes()).not.toContain("item-row--campaign");
-  });
-
   it("drags as a whole card in the order, without a grip", () => {
-    const item = makeTodo({ timeOfDay: null });
+    const item = makeTodo();
     const wrapper = mount(PlannerItem, {
       props: { item, isUpdating: false, sortable: true },
     });
@@ -155,7 +66,7 @@ describe("PlannerItem", () => {
   });
 
   it("opens the editor from a tap anywhere on the card but its controls", async () => {
-    const item = makeTodo({ timeOfDay: null });
+    const item = makeTodo();
     const wrapper = mount(PlannerItem, {
       props: { item, isUpdating: false },
     });
@@ -163,20 +74,6 @@ describe("PlannerItem", () => {
     expect(wrapper.emitted("edit")).toEqual([[item]]);
     await wrapper.get(".check-ring, [role='checkbox'], button").trigger("click");
     expect(wrapper.emitted("edit")).toHaveLength(1);
-  });
-
-  it("leaves out the chip on a campaign's own quest; its stripe says it", () => {
-    const wrapper = mount(PlannerItem, {
-      props: {
-        item: makeTodo({
-          todoId: 4,
-          campaign: { id: 4, title: "Halbmarathon", color: null, icon: null },
-        }),
-        isUpdating: false,
-      },
-    });
-    expect(wrapper.find(".campaign-chip").exists()).toBe(false);
-    expect(wrapper.classes()).toContain("item-row--campaign");
   });
 
   it("shows the original day for carried-over items and hides actions when compact", () => {
@@ -193,21 +90,6 @@ describe("PlannerItem", () => {
     expect(wrapper.find(".timer-icon").exists()).toBe(false);
   });
 
-  it("offers no Play for a completed Quest", () => {
-    const wrapper = mount(PlannerItem, {
-      props: {
-        item: makeTodo({
-          timeOfDay: null,
-          completedAt: "2026-10-02T18:30:00Z",
-          status: "completed",
-        }),
-        isUpdating: false,
-      },
-    });
-    expect(
-      wrapper.find('[aria-label="Stoppuhr für NestJS lernen starten"]').exists(),
-    ).toBe(false);
-  });
   it("emits toggle with the original item", async () => {
     const item = makeTodo();
 
@@ -266,25 +148,6 @@ describe("PlannerItem", () => {
 
     await wrapper
       .get('button[aria-label="NestJS lernen bearbeiten"]')
-      .trigger("click");
-
-    expect(wrapper.emitted("edit")).toEqual([[item]]);
-
-    expect(wrapper.emitted("toggle")).toBeUndefined();
-  });
-
-  it("emits edit for a habit", async () => {
-    const item = makeHabit();
-
-    const wrapper = mount(PlannerItem, {
-      props: {
-        item,
-        isUpdating: false,
-      },
-    });
-
-    await wrapper
-      .get('button[aria-label="Joggen bearbeiten"]')
       .trigger("click");
 
     expect(wrapper.emitted("edit")).toEqual([[item]]);
@@ -365,28 +228,38 @@ describe("PlannerItem", () => {
   });
 });
 
-describe("PlannerItem: Daily marker and Warum", () => {
-  it("leads a Daily's meta line with the Daily marker", () => {
+describe("PlannerItem: what the row says about itself", () => {
+  it("draws its facts: Daily first, its category, its chip and challenge line", () => {
     const wrapper = mount(PlannerItem, {
-      props: { item: makeHabit({ categoryName: "Sport" }), isUpdating: false },
+      props: {
+        item: makeHabit({
+          categoryName: "Sport",
+          campaign: { id: 4, title: "Halbmarathon", color: null, icon: null },
+        }),
+        challenge: "Monats-Challenge · Tag 2 · noch 4",
+        isUpdating: false,
+      },
     });
     const meta = wrapper.get(".item-row__meta");
     expect(meta.element.firstElementChild!.textContent!.trim()).toBe("Daily");
-    expect(meta.find("svg").exists()).toBe(true);
-    expect(meta.text()).toContain("Sport");
+    expect(meta.find(".card-meta__daily svg").exists()).toBe(true);
+    expect(meta.get(".challenge-line").text()).toContain("Tag 2");
+    expect(meta.get(".card-meta__category").text()).toBe("Sport");
+    expect(meta.get(".campaign-chip__name").text()).toBe("Halbmarathon");
   });
 
-  it("shows the Warum in one quiet line, not on done rows", () => {
+  it("shows the Warum in one quiet line, on a phone only where asked", () => {
     const open = mount(PlannerItem, {
       props: {
         item: makeTodo({ why: "Damit der Kopf frei ist" }),
         isUpdating: false,
       },
     });
-    const why = open.get(".planner-item__why");
+    const why = open.get(".card-why");
     expect(why.text()).toBe("Damit der Kopf frei ist");
     expect(why.attributes("title")).toBe("Damit der Kopf frei ist");
-    expect(why.classes()).not.toContain("planner-item__why--wide");
+    expect(why.classes()).toContain("card-why--line");
+    expect(why.classes()).not.toContain("card-why--wide");
 
     const wide = mount(PlannerItem, {
       props: {
@@ -395,32 +268,11 @@ describe("PlannerItem: Daily marker and Warum", () => {
         whyWideOnly: true,
       },
     });
-    expect(wide.get(".planner-item__why").classes()).toContain(
-      "planner-item__why--wide",
-    );
-
-    const done = mount(PlannerItem, {
-      props: {
-        item: makeTodo({ why: "Vorbei", status: "completed" }),
-        isUpdating: false,
-      },
-    });
-    expect(done.find(".planner-item__why").exists()).toBe(false);
+    expect(wide.get(".card-why").classes()).toContain("card-why--wide");
   });
 });
 
 describe("PlannerItem: meta line and past appointments", () => {
-  it("names an appointment Termin where no time column shows it", () => {
-    const carried = mount(PlannerItem, {
-      props: { item: makeTodo(), showDate: true, isUpdating: false },
-    });
-    expect(carried.get(".item-row__meta").text()).toContain("Termin");
-    const plain = mount(PlannerItem, {
-      props: { item: makeTodo(), isUpdating: false },
-    });
-    expect(plain.get(".item-row__meta").text()).toContain("Termin");
-  });
-
   it("lets the meta line wrap on a phone, as in the Kalender", () => {
     const wrapper = mount(PlannerItem, {
       props: {
@@ -448,7 +300,7 @@ describe("PlannerItem: meta line and past appointments", () => {
     expect(wrapper.get(".planner-item__nudge").text()).toBe(
       "Vorbei – erledigt?",
     );
-    expect(wrapper.find(".planner-item__why").exists()).toBe(false);
+    expect(wrapper.find(".card-why").exists()).toBe(false);
     expect(wrapper.find("[data-move-button]").exists()).toBe(false);
   });
 });

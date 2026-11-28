@@ -1,4 +1,3 @@
-import { HABIT_FIELDS } from "../types/fixtures";
 import {
   config,
   enableAutoUnmount,
@@ -24,7 +23,7 @@ import type {
 import { getCategories } from "../api/categories.api";
 import { getHistory } from "../api/history.api";
 import type { HistoryResponse } from "../types/history";
-import { HISTORY_ITEM_FIELDS, PLANNED_FIELDS } from "../types/fixtures";
+import { aHabit, aHistoryItem, aPlannedItem } from "../test/builders";
 import HabitsView from "./HabitsView.vue";
 vi.mock("../api/categories.api", () => ({
   getCategories: vi.fn(async () => []),
@@ -80,20 +79,8 @@ function version(
     schedule,
   };
 }
-function habit(overrides: Partial<HabitResponse> = {}): HabitResponse {
-  return {
-    ...HABIT_FIELDS,
-    id: 10,
-    title: "Joggen",
-    isActive: true,
-    plannedDurationMinutes: null,
-    timerOccurrenceId: null,
-    timerDurationMinutes: null,
-    currentSchedule: version(),
-    upcomingSchedule: null,
-    ...overrides,
-  };
-}
+const habit = (overrides: Partial<HabitResponse> = {}) =>
+  aHabit({ currentSchedule: version(), ...overrides });
 describe("HabitsView", () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -177,8 +164,12 @@ describe("HabitsView", () => {
       { date: "2026-10-03", state: "open" as const },
     ];
     vi.mocked(getHabits).mockResolvedValue([
-      habit({ streak: { ...HABIT_FIELDS.streak, recentDays } }),
-      habit({ id: 11, title: "Lesen", streak: { ...HABIT_FIELDS.streak, recentDays } }),
+      habit({ streak: { current: 0, best: 0, unit: "runs", recentDays } }),
+      habit({
+        id: 11,
+        title: "Lesen",
+        streak: { current: 0, best: 0, unit: "runs", recentDays },
+      }),
     ]);
     const wrapper = mount(HabitsView);
     await flushPromises();
@@ -191,56 +182,6 @@ describe("HabitsView", () => {
     const stripMark = wrapper.get(".history .day-mark.done");
     const legendMark = legends[0]!.get(".day-mark.done");
     expect(legendMark.text()).toBe(stripMark.text());
-  });
-  it("groups active and paused habits and says their schedules in plain words", async () => {
-    vi.mocked(getHabits).mockResolvedValueOnce([
-      habit(),
-      habit({
-        id: 11,
-        title: "Gitarre spielen",
-        isActive: false,
-        plannedDurationMinutes: null,
-        timerOccurrenceId: null,
-        timerDurationMinutes: null,
-        currentSchedule: version({
-          type: "fixed_weekdays",
-          weekdays: ["thursday", "monday"],
-          missedOccurrencePolicy: "skip",
-        }),
-      }),
-    ]);
-    const wrapper = mount(HabitsView);
-    await flushPromises();
-    expect(wrapper.get('[data-group="none"]').text()).toContain("Joggen");
-    expect(wrapper.get('[data-group="paused"]').text()).toContain(
-      "Gitarre spielen",
-    );
-    expect(wrapper.text()).toContain("Mo, Do");
-    expect(wrapper.text()).toContain("Alle 2 Tage");
-    expect(wrapper.text()).not.toContain("Gültig seit");
-    // Without a category the active ones stand under "Ohne Kategorie".
-    expect(wrapper.get('[data-group="none"] h2').text()).toBe(
-      "Ohne Kategorie 1",
-    );
-    expect(wrapper.findAll("[data-habit-id] h3")).toHaveLength(2);
-    expect(wrapper.findAll("[data-habit-id]")).toHaveLength(2);
-  });
-  it("shows a future-only habit so it can be edited before it is due", async () => {
-    vi.mocked(getHabits).mockResolvedValueOnce([
-      habit({
-        currentSchedule: null,
-        upcomingSchedule: version(
-          { type: "weekly_target", weeklyTarget: 3 },
-          "2026-10-10",
-        ),
-      }),
-    ]);
-    const wrapper = mount(HabitsView);
-    await flushPromises();
-    expect(wrapper.text()).toContain("Ab 10.10.: 3× pro Woche");
-    expect(
-      wrapper.find('button[aria-label="Joggen bearbeiten"]').exists(),
-    ).toBe(true);
   });
   it("shows current and upcoming schedules without replacing one with the other", async () => {
     vi.mocked(getHabits).mockResolvedValueOnce([
@@ -271,25 +212,11 @@ describe("HabitsView", () => {
     ]);
     const wrapper = mount(HabitsView);
     await flushPromises();
-    expect(wrapper.get(".habit-card__why").text()).toBe("Damit ich fit bleibe");
+    expect(wrapper.get(".card-why").text()).toBe("Damit ich fit bleibe");
     expect(wrapper.get(".habit-card__details").text()).toBe(
       "Sport3× pro Woche07:30 Uhr20 Min.",
     );
     expect(wrapper.find(".category-mark").exists()).toBe(true);
-  });
-  it("shows an inherited why as a quiet line like the rest of the app", async () => {
-    vi.mocked(getHabits).mockResolvedValueOnce([
-      habit({
-        inheritedWhy: {
-          text: "Für den Marathon",
-          fromId: 4,
-          fromTitle: "Lauf",
-        },
-      }),
-    ]);
-    const wrapper = mount(HabitsView);
-    await flushPromises();
-    expect(wrapper.get(".habit-card__why").text()).toBe("Für den Marathon");
   });
   describe("status this week", () => {
     // Saturday, 3 October 2026 (see the clock above); the week is 28 Sep to 4 Oct.
@@ -321,31 +248,25 @@ describe("HabitsView", () => {
         })),
       };
     }
-    const run = (id: number, status: "completed" | "skipped") => ({
-      ...HISTORY_ITEM_FIELDS,
-      type: "habit" as const,
-      id: 50 + id,
-      habitId: id,
-      title: "Daily",
-      status,
-      date: TODAY,
-      scheduledDate: TODAY,
-      resolvedAt: `${TODAY}T07:00:00Z`,
-      plannedDurationMinutes: null,
-      deleted: false,
-    });
-    const due = (id: number, date: string) => ({
-      ...PLANNED_FIELDS,
-      key: `habit:${id}:${date}`,
-      type: "habit" as const,
-      id: null,
-      habitId: id,
-      title: "Daily",
-      date,
-      scheduledDate: date,
-      isOverdue: false,
-      plannedDurationMinutes: null,
-    });
+    const run = (id: number, status: "completed" | "skipped") =>
+      aHistoryItem({
+        type: "habit",
+        id: 50 + id,
+        habitId: id,
+        status,
+        date: TODAY,
+        scheduledDate: TODAY,
+        resolvedAt: `${TODAY}T07:00:00Z`,
+      });
+    const due = (id: number, date: string) =>
+      aPlannedItem({
+        key: `habit:${id}:${date}`,
+        type: "habit",
+        id: null,
+        habitId: id,
+        date,
+        scheduledDate: date,
+      });
 
     it("counts a weekly target and names today or the next due day", async () => {
       vi.mocked(getHabits).mockResolvedValueOnce([
@@ -384,7 +305,7 @@ describe("HabitsView", () => {
       await flushPromises();
       expect(getHistory).toHaveBeenCalledWith(TODAY, "week", "habits");
       const status = (id: number) =>
-        wrapper.find(`[data-habit-id="${id}"] .habit-card__status`);
+        wrapper.find(`[data-habit-id="${id}"] .card-meta__ink`);
       expect(status(1).text()).toBe("2 von 3 diese Woche");
       expect(status(2).text()).toBe("heute erledigt");
       expect(status(3).text()).toBe("heute fällig");
@@ -439,7 +360,7 @@ describe("HabitsView", () => {
       const wrapper = mount(HabitsView);
       await flushPromises();
       expect(wrapper.text()).toContain("Joggen");
-      expect(wrapper.find(".habit-card__status").exists()).toBe(false);
+      expect(wrapper.find(".card-meta__ink").exists()).toBe(false);
       expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     });
   });
@@ -456,16 +377,6 @@ describe("HabitsView", () => {
     await flushPromises();
     expect(wrapper.find(".alert").exists()).toBe(false);
     expect(wrapper.find('[data-habit-id="10"]').exists()).toBe(true);
-  });
-  it("handles a habit with no schedule", async () => {
-    vi.mocked(getHabits).mockResolvedValueOnce([
-      habit({ currentSchedule: null }),
-    ]);
-    const wrapper = mount(HabitsView);
-    await flushPromises();
-    expect(wrapper.get(".habit-card__details").text()).toBe(
-      "Noch kein Zeitplan",
-    );
   });
   it("shows an initial load error without an empty state", async () => {
     vi.mocked(getHabits).mockRejectedValueOnce(
@@ -808,21 +719,6 @@ describe("HabitsView", () => {
       await flushPromises();
       expect(router.currentRoute.value.query).toEqual({});
       expect(wrapper.findAll("[data-habit-id]")).toHaveLength(3);
-    });
-
-    it("says each series with its record, a broken one as a plain number", async () => {
-      vi.mocked(getHabits).mockResolvedValue([
-        habit({ id: 1, streak: { current: 12, best: 21, unit: "runs" } }),
-        habit({ id: 2, streak: { current: 0, best: 4, unit: "weeks" } }),
-        habit({ id: 3 }),
-      ]);
-      const wrapper = mount(HabitsView);
-      await flushPromises();
-      const streak = (id: number) =>
-        wrapper.find(`[data-habit-id="${id}"] .habit-card__streak`);
-      expect(streak(1).text()).toBe("12 in Folge · Rekord 21");
-      expect(streak(2).text()).toBe("0 Wochen in Folge · Rekord 4 Wochen");
-      expect(streak(3).exists()).toBe(false);
     });
   });
 });

@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import AppIcon from "./AppIcon.vue";
-import CampaignChip from "./CampaignChip.vue";
+import CardMeta from "./CardMeta.vue";
 import type { HistoryItem } from "../types/history";
-import { campaignMark, categoryMark } from "../utils/category-mark";
+import { recordFacts } from "../utils/card-facts";
 import { formatTimeForGermanDisplay } from "../utils/date";
-import { shortDate } from "../utils/history";
 
 const props = defineProps<{ item: HistoryItem }>();
 
@@ -15,21 +14,7 @@ const time = computed(() =>
     ? formatTimeForGermanDisplay(props.item.resolvedAt)
     : "",
 );
-const details = computed(() => {
-  const { item } = props;
-  const parts: string[] = [];
-  if (item.type === "todo" && !item.scheduledDate)
-    parts.push("Aus dem Questlog");
-  if (time.value) parts.push(`Erledigt um ${time.value}`);
-  if (!completed.value) parts.push("Übersprungen");
-  if (item.plannedDurationMinutes !== null)
-    parts.push(`${item.plannedDurationMinutes} Min. geplant`);
-  // Only when it landed on another day than planned.
-  if (item.scheduledDate && item.scheduledDate !== item.date)
-    parts.push(`Geplant für ${shortDate(item.scheduledDate)}`);
-  if (item.deleted) parts.push("Gelöscht");
-  return parts;
-});
+const facts = computed(() => recordFacts(props.item, time.value || null));
 </script>
 
 <template>
@@ -38,15 +23,11 @@ const details = computed(() => {
     :class="{
       'history-item--skipped': !completed,
       'history-item--untimed': !time,
-      'history-item--campaign': item.campaign,
+      'history-item--campaign': facts.mark,
     }"
     :data-history-key="`${item.type}-${item.id}`"
     :data-status="item.status"
-    :style="
-      item.campaign
-        ? { '--campaign-mark': campaignMark(item.campaign)! }
-        : undefined
-    "
+    :style="facts.mark ? { '--campaign-mark': facts.mark } : undefined"
   >
     <span v-if="time" class="history-item__time">{{ time }}</span>
     <!-- Read-only state: history is a record, not something to tick. -->
@@ -55,22 +36,9 @@ const details = computed(() => {
     </span>
     <div class="history-item__content">
       <h3>{{ item.title }}</h3>
-      <p v-if="item.why" class="history-item__why">{{ item.why }}</p>
-      <p
-        v-if="item.categoryName || details.length || item.campaign"
-        class="history-item__details"
-      >
-        <span v-if="item.categoryName" class="history-item__category">
-          <i
-            class="history-item__mark"
-            :style="{
-              background: categoryMark(item.categoryName, item.categoryColor),
-            }"
-            aria-hidden="true"
-          />{{ item.categoryName }}
-        </span>
-        <span v-for="part in details" :key="part">{{ part }}</span>
-        <CampaignChip v-if="item.campaign" :campaign="item.campaign" />
+      <p v-if="facts.why" class="history-item__why">{{ facts.why }}</p>
+      <p v-if="facts.line.length" class="history-item__details">
+        <CardMeta :line="facts.line" />
       </p>
     </div>
   </li>
@@ -160,17 +128,5 @@ const details = computed(() => {
   color: var(--color-ink-muted);
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
-}
-
-.history-item__category {
-  display: inline-flex;
-  gap: 0.375rem;
-  align-items: center;
-}
-
-.history-item__mark {
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: 0.2rem;
 }
 </style>

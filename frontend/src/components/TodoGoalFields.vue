@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { request } from "../api/http";
-import { formatDateForGermanDisplay } from "../utils/date";
+import { dayMonth } from "../utils/date";
 import FormDisclosure from "./FormDisclosure.vue";
 
 /**
@@ -28,7 +28,6 @@ const hasPeriod = computed(() => !!periodStart.value || !!periodEnd.value);
 // An old period without a daily stays visible, so it can be cleared.
 const showsPeriod = computed(() => habitId.value !== null || hasPeriod.value);
 
-const shortDate = (date: string) => formatDateForGermanDisplay(date).slice(0, 6);
 /** "Joggen, 20-mal · 01.11.–30.11.": what is set, for the closed button. */
 const summary = computed(() => {
   const parts: string[] = [];
@@ -40,7 +39,7 @@ const summary = computed(() => {
   }
   if (hasPeriod.value)
     parts.push(
-      `${periodStart.value ? shortDate(periodStart.value) : "…"}–${periodEnd.value ? shortDate(periodEnd.value) : "…"}`,
+      `${periodStart.value ? dayMonth(periodStart.value) : "…"}–${periodEnd.value ? dayMonth(periodEnd.value) : "…"}`,
     );
   return parts.join(" · ");
 });

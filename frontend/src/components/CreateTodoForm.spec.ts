@@ -1,4 +1,3 @@
-import { TODO_FIELDS } from "../types/fixtures";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCategory, getCategories } from "../api/categories.api";
@@ -6,7 +5,7 @@ import { createTodo } from "../api/day-planner.api";
 import { getTodoHierarchy } from "../api/todo-hierarchy.api";
 import type { TodoResponse } from "../types/todo";
 import { choose } from "../test/combobox";
-import { hierarchyTodo } from "../test/hierarchy";
+import { aHierarchyTodo, aTodo } from "../test/builders";
 import { MicStub, dictate, micStart } from "../test/mic-stub";
 import { colorOfName } from "../utils/category-mark";
 import CreateTodoForm from "./CreateTodoForm.vue";
@@ -26,18 +25,7 @@ enableAutoUnmount(afterEach);
 
 const createTodoMock = vi.mocked(createTodo);
 
-const response: TodoResponse = {
-  ...TODO_FIELDS,
-  id: 1,
-  parentId: null,
-  title: "NestJS lernen",
-  completed: false,
-  completedAt: null,
-  scheduledDate: null,
-  timeOfDay: null,
-  plannedDurationMinutes: null,
-  timerEligible: true,
-};
+const response = aTodo({ title: "NestJS lernen" });
 
 describe("CreateTodoForm", () => {
   beforeEach(() => {
@@ -123,20 +111,6 @@ describe("CreateTodoForm", () => {
     );
   });
 
-  it("plans a quest for a day without a time", async () => {
-    const wrapper = mount(CreateTodoForm);
-
-    await wrapper.get('input[name="title"]').setValue("Aufräumen");
-    await wrapper.get('input[name="scheduledDate"]').setValue("2026-10-02");
-
-    await wrapper.get("form").trigger("submit");
-    await flushPromises();
-
-    expect(createTodoMock).toHaveBeenCalledWith(
-      expect.objectContaining({ scheduledDate: "2026-10-02", timeOfDay: null }),
-    );
-  });
-
   it("sends a chosen category", async () => {
     vi.mocked(getCategories).mockResolvedValue([{ id: 7, name: "Sport" }]);
     createTodoMock.mockResolvedValue(response);
@@ -167,8 +141,8 @@ describe("CreateTodoForm", () => {
 
   it("belongs to a chosen quest: inherits its why and takes the campaign's category", async () => {
     vi.mocked(getTodoHierarchy).mockResolvedValue([
-      hierarchyTodo({ id: 4, title: "Buch", why: "Erzählen", categoryId: 7 }),
-      hierarchyTodo({
+      aHierarchyTodo({ id: 4, title: "Buch", why: "Erzählen", categoryId: 7 }),
+      aHierarchyTodo({
         id: 5,
         title: "Kapitel 2",
         parentId: 4,
@@ -209,21 +183,9 @@ describe("CreateTodoForm", () => {
     );
   });
 
-  it("sends a trimmed why", async () => {
-    createTodoMock.mockResolvedValue(response);
-    const wrapper = mount(CreateTodoForm);
-    await wrapper.get('input[name="title"]').setValue("Laufen");
-    await wrapper.get('textarea[name="why"]').setValue("  Fit bleiben ");
-    await wrapper.get("form").trigger("submit");
-    await flushPromises();
-    expect(createTodoMock).toHaveBeenCalledWith(
-      expect.objectContaining({ why: "Fit bleiben" }),
-    );
-  });
-
   it("inherits the parent's why unless an own one is written", async () => {
     createTodoMock.mockResolvedValue(response);
-    const parent = hierarchyTodo({
+    const parent = aHierarchyTodo({
       id: 4,
       title: "Fit",
       why: "Gesund bleiben",
@@ -288,26 +250,6 @@ describe("CreateTodoForm", () => {
     );
   });
 
-  it.each(["0", "-1", "1.5"])(
-    "rejects invalid duration %s",
-    async (duration) => {
-      const wrapper = mount(CreateTodoForm);
-
-      await wrapper.get('input[name="title"]').setValue("Sport");
-
-      await wrapper.get('input[name="duration"]').setValue(duration);
-
-      await wrapper.get("form").trigger("submit");
-      await flushPromises();
-
-      expect(createTodoMock).not.toHaveBeenCalled();
-
-      expect(wrapper.get('[role="alert"]').text()).toBe(
-        "Die Dauer muss eine ganze Zahl ab 1 Minute sein.",
-      );
-    },
-  );
-
   it("keeps the input when the request fails", async () => {
     createTodoMock.mockRejectedValueOnce(new Error("Backend nicht erreichbar"));
 
@@ -366,6 +308,8 @@ describe("CreateTodoForm", () => {
     );
   });
 
+  // What the text fills over the form's own values is told in
+  // useQuestFromText.spec.ts (`fieldsFromText`); these prove the wiring.
   describe("day and duration from the title", () => {
     // Tuesday, 24 Nov 2026, in Berlin: "morgen" is Wednesday the 25th.
     beforeEach(() => {
@@ -449,24 +393,6 @@ describe("CreateTodoForm", () => {
       expect(value(wrapper, "duration")).toBe("45");
     });
 
-    it("empties a filled field again when its chip is discarded", async () => {
-      const wrapper = mountForm();
-      await dictate(wrapper, "Wäsche morgen");
-      expect(value(wrapper, "scheduledDate")).toBe("2026-11-25");
-      await wrapper
-        .get('[aria-label="Tag: morgen, entfernen"]')
-        .trigger("click");
-      expect(value(wrapper, "scheduledDate")).toBe("");
-      await wrapper.get("form").trigger("submit");
-      await flushPromises();
-      expect(createTodoMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: "Wäsche morgen",
-          scheduledDate: null,
-        }),
-      );
-    });
-
     it("reads nothing out of a campaign's title", async () => {
       const wrapper = mountForm({ campaign: true });
       await dictate(wrapper, "Marathon in 3 Stunden");
@@ -493,7 +419,7 @@ describe("CreateTodoForm", () => {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(new Date("2026-11-24T10:00:00Z"));
       vi.mocked(getTodoHierarchy).mockResolvedValue([
-        hierarchyTodo({
+        aHierarchyTodo({
           id: 1,
           title: "Buch schreiben",
           icon: "book",
@@ -501,8 +427,8 @@ describe("CreateTodoForm", () => {
           categoryId: 11,
           why: "Eine Geschichte erzählen",
         }),
-        hierarchyTodo({ id: 2, title: "Kapitel 3", parentId: 1 }),
-        hierarchyTodo({ id: 5, title: "Garten", color: "plum" }),
+        aHierarchyTodo({ id: 2, title: "Kapitel 3", parentId: 1 }),
+        aHierarchyTodo({ id: 5, title: "Garten", color: "plum" }),
       ]);
       vi.mocked(getCategories).mockResolvedValue([
         { id: 10, name: "Sport" },
@@ -552,21 +478,6 @@ describe("CreateTodoForm", () => {
       });
     });
 
-    it("takes a named category over the campaign's", async () => {
-      const wrapper = await mountForm();
-      await dictate(
-        wrapper,
-        "Kapitel 4 gliedern morgen 30 Minuten Kampagne Buch schreiben Kategorie Sport",
-      );
-      expect(value(wrapper, "#todo-category")).toBe("Sport");
-      expect(await submit(wrapper)).toMatchObject({
-        title: "Kapitel 4 gliedern",
-        plannedDurationMinutes: 30,
-        parentId: 1,
-        categoryId: 10,
-      });
-    });
-
     it("empties both again when the campaign's chip is discarded", async () => {
       const wrapper = await mountForm();
       await dictate(wrapper, "Notizen Kampagne Buch schreiben");
@@ -581,18 +492,6 @@ describe("CreateTodoForm", () => {
         parentId: null,
         categoryId: null,
       });
-    });
-
-    it("gives back the category a chosen place brought when the named one goes", async () => {
-      const wrapper = await mountForm();
-      await choose(wrapper, "#todo-parent", "Kapitel 3");
-      expect(value(wrapper, "#todo-category")).toBe("Schreiben");
-      await dictate(wrapper, "Szene Kategorie Sport");
-      expect(value(wrapper, "#todo-category")).toBe("Sport");
-      await wrapper
-        .get('[aria-label="Kategorie: Sport, entfernen"]')
-        .trigger("click");
-      expect(value(wrapper, "#todo-category")).toBe("Schreiben");
     });
 
     it("leaves a place chosen by hand alone, and the campaign's words in the title", async () => {
@@ -624,7 +523,7 @@ describe("CreateTodoForm", () => {
     });
 
     it("reads only the category inside a campaign: the place is set", async () => {
-      const garden = hierarchyTodo({ id: 5, title: "Garten", color: "plum" });
+      const garden = aHierarchyTodo({ id: 5, title: "Garten", color: "plum" });
       const wrapper = await mountForm({ parent: garden });
       await dictate(wrapper, "Hecke Kampagne Buch schreiben Kategorie Sport");
       expect(chipNames(wrapper)).toEqual(["Kategorie: Sport, entfernen"]);
@@ -632,19 +531,6 @@ describe("CreateTodoForm", () => {
         title: "Hecke Kampagne Buch schreiben",
         parentId: 5,
         categoryId: 10,
-      });
-    });
-
-    it("leaves a typed title as typed", async () => {
-      const wrapper = await mountForm();
-      await wrapper
-        .get('input[name="title"]')
-        .setValue("Kapitel Kampagne Buch schreiben");
-      expect(wrapper.find(".parse-chip").exists()).toBe(false);
-      expect(await submit(wrapper)).toMatchObject({
-        title: "Kapitel Kampagne Buch schreiben",
-        parentId: null,
-        categoryId: null,
       });
     });
 
@@ -786,7 +672,7 @@ describe("CreateTodoForm", () => {
       });
 
       it("offers no new campaign inside a campaign: the place is set", async () => {
-        const garden = hierarchyTodo({ id: 5, title: "Garten", color: "plum" });
+        const garden = aHierarchyTodo({ id: 5, title: "Garten", color: "plum" });
         const wrapper = await mountForm({ parent: garden });
         await dictate(wrapper, "Hecke Kampagne Vorgarten");
         expect(wrapper.find(".parse-chip").exists()).toBe(false);

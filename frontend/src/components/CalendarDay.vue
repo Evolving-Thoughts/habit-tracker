@@ -27,7 +27,6 @@ const props = defineProps<{
   filter: HistoryFilter;
   filterLabel: string;
   actions: PlannedActions;
-  reload: (showPageLoading?: boolean) => Promise<void>;
   /** Stretches whose delete waits behind the undo toast: already out of view. */
   hiddenLogs?: ReadonlySet<number>;
 }>();
@@ -143,7 +142,6 @@ const wide = useMediaQuery("(min-width: 56rem)");
       class="calendar-day__calendar"
       :day="day"
       :today="today"
-      :reload="reload"
       :hidden-logs="hiddenLogs"
       @remove-log="emit('removeLog', $event)"
     />

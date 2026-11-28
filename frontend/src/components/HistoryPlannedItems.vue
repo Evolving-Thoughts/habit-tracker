@@ -24,11 +24,9 @@ export type PlannedActions = {
 
 <script setup lang="ts">
 import { computed } from "vue";
-import AppIcon from "./AppIcon.vue";
-import CampaignChip from "./CampaignChip.vue";
+import CardMeta from "./CardMeta.vue";
 import ItemRow from "./ItemRow.vue";
-import { campaignMark, categoryMark } from "../utils/category-mark";
-import { shortDate } from "../utils/history";
+import { historyFacts } from "../utils/card-facts";
 
 const props = defineProps<{
   items: HistoryPlannedItem[];
@@ -36,17 +34,10 @@ const props = defineProps<{
   actions?: PlannedActions;
 }>();
 
-function details(item: HistoryPlannedItem): string[] {
-  const parts: string[] = [];
-  if (item.id === null) parts.push("voraussichtlich");
-  if (item.isOverdue)
-    parts.push(`noch offen seit ${shortDate(item.scheduledDate)}`);
-  if (item.type === "todo" && item.timeOfDay)
-    parts.push(`Termin um ${item.timeOfDay} Uhr`);
-  if (item.plannedDurationMinutes !== null)
-    parts.push(`${item.plannedDurationMinutes} Min. geplant`);
-  return parts;
-}
+/* Each row with what it says about itself. */
+const rows = computed(() =>
+  props.items.map((item) => ({ item, facts: historyFacts(item) })),
+);
 
 const can = <K extends "checkable" | "editable">(
   kind: K,
@@ -61,7 +52,7 @@ const anyCheckable = computed(() =>
 <template>
   <ul class="planned-items">
     <li
-      v-for="item in items"
+      v-for="{ item, facts } in rows"
       :key="item.key"
       class="planned-item"
       :data-focus-key="item.key"
@@ -72,40 +63,18 @@ const anyCheckable = computed(() =>
         :keep-ring-column="anyCheckable"
         :editable="can('editable', item)"
         :busy="actions?.busy(item) ?? false"
-        :campaign-mark="campaignMark(item.campaign)"
+        :campaign-mark="facts.mark"
         :measure="actions?.measure(item) ?? null"
         :menu="actions?.menu(item) ?? []"
         wrap-meta
         @toggle="actions?.complete(item)"
         @edit="actions?.edit(item)"
       >
-        <template
-          v-if="
-            item.type === 'habit' ||
-            item.categoryName ||
-            details(item).length ||
-            item.campaign
-          "
-          #meta
-        >
-          <!-- A Daily says so first, as on Heute and in the Plan. -->
-          <span v-if="item.type === 'habit'" class="planned-item__daily">
-            <AppIcon name="dailies" />Daily
-          </span>
-          <span v-if="item.categoryName" class="planned-item__category">
-            <i
-              class="planned-item__mark"
-              :style="{
-                background: categoryMark(item.categoryName, item.categoryColor),
-              }"
-              aria-hidden="true"
-            />{{ item.categoryName }}
-          </span>
-          <span v-for="part in details(item)" :key="part">{{ part }}</span>
-          <CampaignChip v-if="item.campaign" :campaign="item.campaign" />
+        <template v-if="facts.line.length" #meta>
+          <CardMeta :line="facts.line" />
         </template>
-        <template v-if="item.why" #below>
-          <p class="planned-item__why">{{ item.why }}</p>
+        <template v-if="facts.why" #below>
+          <p class="card-why">{{ facts.why }}</p>
         </template>
       </ItemRow>
     </li>
@@ -123,37 +92,5 @@ const anyCheckable = computed(() =>
 
 .planned-item {
   min-width: 0;
-}
-
-.planned-item__why {
-  margin: 0.1rem 0 0;
-  color: var(--color-ink-muted);
-  font-size: 0.9375rem;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.planned-item__daily {
-  display: inline-flex;
-  gap: 0.25rem;
-  align-items: center;
-  font-weight: 700;
-}
-
-.planned-item__daily :deep(svg) {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-
-.planned-item__category {
-  display: inline-flex;
-  gap: 0.375rem;
-  align-items: center;
-}
-
-.planned-item__mark {
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: 0.2rem;
 }
 </style>

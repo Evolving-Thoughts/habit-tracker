@@ -176,15 +176,15 @@ test("Heute at 375 px: Daily marker and Warum on the next rows, and the plus but
 
   // The next two rows carry their Warum on one line; later rows leave it out.
   const rows = page.locator(".order .planner-item");
-  await expect(rows.nth(0).locator(".planner-item__why")).toHaveText(
+  await expect(rows.nth(0).locator(".card-why")).toHaveText(
     "Warum Fahrrad putzen",
   );
-  await expect(rows.nth(1).locator(".planner-item__why")).toBeVisible();
-  await expect(rows.nth(2).locator(".planner-item__why")).toBeHidden();
+  await expect(rows.nth(1).locator(".card-why")).toBeVisible();
+  await expect(rows.nth(2).locator(".card-why")).toBeHidden();
   const rowWithWhy = (await rows.nth(0).boundingBox())!;
   expect(rowWithWhy.height).toBeLessThanOrEqual(92);
   const daily = rows.filter({ hasText: "Dehnen" });
-  await expect(daily.locator(".planner-item__daily")).toHaveText("Daily");
+  await expect(daily.locator(".card-meta__daily")).toHaveText("Daily");
 
   const plus = page.locator(".create-button");
   async function lastRowClear(label: string): Promise<void> {

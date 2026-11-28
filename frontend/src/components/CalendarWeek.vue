@@ -42,7 +42,6 @@ const props = defineProps<{
   result: HistoryResponse;
   filter: HistoryFilter;
   filterLabel: string;
-  reload: (showPageLoading?: boolean) => Promise<void>;
   hiddenLogs?: ReadonlySet<number>;
 }>();
 const emit = defineEmits<{
@@ -219,7 +218,6 @@ watch(() => props.result.startDate, scrollToStart);
           :day="day"
           :today="today"
           :hours="hours"
-          :reload="reload"
           :hidden-logs="hiddenLogs"
           @remove-log="emit('removeLog', $event)"
         />

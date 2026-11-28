@@ -58,9 +58,6 @@ export type WeekPlanEntry =
   | WeekPlanHabitEntry
   | WeekPlanEventEntry;
 
-/** An entry that is the person's own: a quest or a daily's run. */
-export type WeekPlanOwnEntry = WeekPlanTodoEntry | WeekPlanHabitEntry;
-
 export type WeekPlanDay = {
   date: string;
   /** Open entries in the order of the day, then resolved ones in that order. */

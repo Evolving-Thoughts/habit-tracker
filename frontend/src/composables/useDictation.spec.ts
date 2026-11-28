@@ -9,7 +9,11 @@ import {
   transcribeWithWhisper,
   unloadWhisper,
 } from "./dictation/whisper-client";
-import { WHISPER_AGREED_KEY, WHISPER_PLANS } from "./dictation/whisper-model";
+import {
+  WHISPER_AGREED_KEY,
+  WHISPER_PLANS,
+  rememberPlan,
+} from "./dictation/whisper-model";
 import {
   MAX_RECORDING_MS,
   MICROPHONE_DENIED,
@@ -21,10 +25,7 @@ import {
   useDictation,
   useDictationAvailable,
 } from "./useDictation";
-import {
-  reloadVoiceInputSettings,
-  updateVoiceInput,
-} from "./useVoiceInputSettings";
+import { updateVoiceInput } from "./useVoiceInputSettings";
 
 vi.mock("../native/speech-plugin", () => ({ speechNative: vi.fn(() => null) }));
 vi.mock("./dictation/whisper-client", () => ({
@@ -121,8 +122,6 @@ function withNative(
 }
 
 beforeEach(() => {
-  localStorage.clear();
-  reloadVoiceInputSettings();
   forgetDictationEngines();
   native.mockReturnValue(null);
   load.mockReset().mockResolvedValue(undefined);
@@ -193,7 +192,7 @@ describe("what this device uses (Einstellungen)", () => {
       stored: true,
     });
 
-    localStorage.setItem(WHISPER_AGREED_KEY, WHISPER_PLANS.wasm.id);
+    rememberPlan(WHISPER_PLANS.wasm.id);
     await removeWhisperModel();
     expect(unloadWhisper).toHaveBeenCalled();
     expect(deleteCache).toHaveBeenCalledWith("transformers-cache");
@@ -435,7 +434,7 @@ describe("Whisper in the browser", () => {
   });
 
   it("records long texts until stopped, and reports silence as nothing heard", async () => {
-    localStorage.setItem(WHISPER_AGREED_KEY, WHISPER_PLANS.wasm.id);
+    rememberPlan(WHISPER_PLANS.wasm.id);
     const recording = fakeRecording();
     const dictation = useDictation({ mode: "long" });
     await dictation.start();
@@ -451,7 +450,7 @@ describe("Whisper in the browser", () => {
   });
 
   it("treats Whisper's known silence phrases as nothing heard", async () => {
-    localStorage.setItem(WHISPER_AGREED_KEY, WHISPER_PLANS.wasm.id);
+    rememberPlan(WHISPER_PLANS.wasm.id);
     transcribe.mockResolvedValue("Untertitel der Amara.org-Community");
     const recording = fakeRecording();
     const onResult = vi.fn();
@@ -466,7 +465,7 @@ describe("Whisper in the browser", () => {
   });
 
   it("shows that it works on the text after the recording", async () => {
-    localStorage.setItem(WHISPER_AGREED_KEY, WHISPER_PLANS.wasm.id);
+    rememberPlan(WHISPER_PLANS.wasm.id);
     let answer: (text: string) => void = () => {};
     transcribe.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     const recording = fakeRecording();
@@ -485,7 +484,7 @@ describe("Whisper in the browser", () => {
   });
 
   it("says so when the microphone is refused", async () => {
-    localStorage.setItem(WHISPER_AGREED_KEY, WHISPER_PLANS.wasm.id);
+    rememberPlan(WHISPER_PLANS.wasm.id);
     recordMock.mockRejectedValueOnce(
       Object.assign(new Error("no"), { name: "NotAllowedError" }),
     );
@@ -496,7 +495,7 @@ describe("Whisper in the browser", () => {
   });
 
   it("discards on Escape, before a dialog sees the key", async () => {
-    localStorage.setItem(WHISPER_AGREED_KEY, WHISPER_PLANS.wasm.id);
+    rememberPlan(WHISPER_PLANS.wasm.id);
     const recording = fakeRecording();
     const onResult = vi.fn();
     const dictation = useDictation({ onResult });
@@ -527,7 +526,7 @@ describe("Whisper in the browser", () => {
   });
 
   it("cancels when the component goes away, and one dictation cancels another", async () => {
-    localStorage.setItem(WHISPER_AGREED_KEY, WHISPER_PLANS.wasm.id);
+    rememberPlan(WHISPER_PLANS.wasm.id);
     const first = fakeRecording();
     const scope = effectScope();
     const one = scope.run(() => useDictation())!;

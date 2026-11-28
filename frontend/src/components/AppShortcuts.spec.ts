@@ -7,11 +7,11 @@ import CommandMenu from "./CommandMenu.vue";
 import { search } from "../api/search.api";
 import { overlay } from "../composables/useShortcuts";
 import {
-  reloadThemeChoice,
   startTheme,
   themeChoice,
 } from "../composables/useTheme";
 import { VIEWS } from "../router";
+import { resetDeviceChoices } from "../composables/device-choice";
 
 vi.mock("../api/search.api", () => ({ search: vi.fn() }));
 vi.mock("../api/day-planner.api", () => ({
@@ -36,7 +36,7 @@ window.matchMedia = ((query: string) => ({
 
 beforeEach(() => {
   localStorage.clear();
-  reloadThemeChoice();
+  resetDeviceChoices();
   startTheme();
 });
 

@@ -1,0 +1,48 @@
+<script setup lang="ts">
+import AppIcon from "./AppIcon.vue";
+import CampaignChip from "./CampaignChip.vue";
+import ChallengeLine from "./ChallengeLine.vue";
+import ChallengeMark from "./ChallengeMark.vue";
+import type { CardFact } from "../utils/card-facts";
+
+/**
+ * The parts of a card's meta line, as `utils/card-facts.ts` says them:
+ * "Daily" with its icon, the Monats-Challenge, the category's mark beside
+ * its name, the texts and the campaign chip. It draws no element of its
+ * own: each part is an item of the line the card draws (its size, gap,
+ * wrapping and ellipsis stay the card's). Shared styles: `.card-meta__*`
+ * in style.css.
+ */
+defineProps<{ line: CardFact[] }>();
+</script>
+
+<template>
+  <template v-for="(fact, index) in line" :key="index">
+    <span v-if="fact.kind === 'daily'" class="card-meta__daily">
+      <AppIcon name="dailies" />Daily
+    </span>
+    <template v-else-if="fact.kind === 'challenge'">
+      <ChallengeLine v-if="fact.line" :line="fact.line" />
+      <ChallengeMark v-else />
+    </template>
+    <span v-else-if="fact.kind === 'category'" class="card-meta__category">
+      <i
+        class="category-mark"
+        :style="{ background: fact.mark }"
+        aria-hidden="true"
+      />{{ fact.name }}
+    </span>
+    <CampaignChip
+      v-else-if="fact.kind === 'campaign'"
+      :campaign="fact.campaign"
+    />
+    <span
+      v-else
+      :class="{
+        'card-meta__ink': fact.ink,
+        'card-meta__whole': fact.whole,
+      }"
+      >{{ fact.text }}</span
+    >
+  </template>
+</template>

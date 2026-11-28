@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { deviceChoice, oneOf } from "../composables/device-choice";
 import { computed, nextTick, onDeactivated, ref, watch } from "vue";
 import {
   getHabits,
@@ -8,31 +9,28 @@ import {
 } from "../api/day-planner.api";
 import { whileActive } from "../composables/useActive";
 import { useListFocus } from "../composables/useListFocus";
-import { DAY_DROP, useSortable } from "../composables/useSortable";
-import { useLoader } from "../composables/useLoader";
-import { useWrites } from "../composables/useWrites";
-import { useTicks, type TickTarget } from "../composables/useTicks";
+import { useRowDialogs } from "../composables/useRowDialogs";
+import { useRowActions, type RowCall } from "../composables/useRowActions";
+import { useSortable } from "../composables/useSortable";
+import { useDayDrop } from "../composables/useDayDrop";
+import { useViewSession } from "../composables/useViewSession";
+import { useTicks } from "../composables/useTicks";
 import { useLogRemoval } from "../composables/useLogRemoval";
 import { useMediaQuery } from "../composables/useMediaQuery";
 import {
   timedItemKey,
   timerStateOf,
-  toggleTimer,
   useTimer,
 } from "../composables/useTimer";
 import {
   focusWhenReady,
   useShortcutHandlers,
 } from "../composables/useShortcuts";
-import ActionMenu from "../components/ActionMenu.vue";
 import AppIcon from "../components/AppIcon.vue";
-import CampaignChip from "../components/CampaignChip.vue";
-import ChallengeLine from "../components/ChallengeLine.vue";
-import ChallengeMark from "../components/ChallengeMark.vue";
 import CreateButton from "../components/CreateButton.vue";
 import CreateItemDialog from "../components/CreateItemDialog.vue";
 import DayBestCard from "../components/DayBestCard.vue";
-import ItemPlayButton from "../components/ItemPlayButton.vue";
+import FocusCard from "../components/FocusCard.vue";
 import CalendarEventRow from "../components/CalendarEventRow.vue";
 import PlannerItem from "../components/PlannerItem.vue";
 import QuickAddQuest from "../components/QuickAddQuest.vue";
@@ -42,12 +40,7 @@ import TodayWelcome, {
   type TodayStarter,
 } from "../components/TodayWelcome.vue";
 import { relationLabel } from "../utils/other-day";
-import EditItemDialog from "../components/EditItemDialog.vue";
-import MoveItemDialog from "../components/MoveItemDialog.vue";
-import CampaignMoveDialog from "../components/CampaignMoveDialog.vue";
-import DeleteItemDialog, {
-  type DeleteTarget,
-} from "../components/DeleteItemDialog.vue";
+import RowDialogs from "../components/RowDialogs.vue";
 import ModalDialog from "../components/ModalDialog.vue";
 import UndoToast from "../components/UndoToast.vue";
 import CampaignCompletionDialog from "../components/CampaignCompletionDialog.vue";
@@ -58,43 +51,40 @@ import type {
 } from "../types/day-planner";
 import {
   addDays,
-  formatDateForGermanDisplay,
   getCurrentDateInTimeZone,
-  weekStart,
 } from "../utils/date";
-import { dayLabel, fullStop } from "../utils/history";
 import {
   arrangeToday,
   eventTime,
   formatDayHeading,
   formatDuration,
   formatWindow,
-  itemKey,
   nextChangeAt,
-  withEventDone,
+  rowEntry,
 } from "../utils/today-agenda";
 import { useEventTick } from "../composables/useEventTick";
-import { eventStaysLine, runWindowLine } from "../utils/day-drop";
-import { movingLine, postponePlan, stayingLines } from "../utils/postpone";
 import {
-  dropInDay,
+  dragData,
+  DRAGGABLE,
+  entryKey,
+  isDragged,
   orderRef,
-  sortableRows,
-  stepInDay,
-} from "../utils/today-order";
+  plannerEntry,
+  withinWindow,
+  type ItemEntry,
+} from "../utils/day-entry";
+import { movingLine, postponePlan, stayingLines } from "../utils/postpone";
+import { dropInDay, sortableRows, stepInDay } from "../utils/day-move";
 import { tallyLine } from "../utils/day-tally";
 import { useDayClock } from "../composables/useDayClock";
-import { campaignMark, categoryMark } from "../utils/category-mark";
 import { workLine } from "../utils/quest-hours";
 import { CHALLENGE_HREF, runLine } from "../utils/month-challenge";
-import { streakLine } from "../utils/streak";
 import { useRoute, useRouter } from "vue-router";
-import { DAY_QUERY, hrefOf } from "../routes";
-import { onCardClick } from "../utils/card-click";
+import { DAY_QUERY } from "../routes";
 import {
-  quickMoveEntries,
-  quickMoves,
-  rowMenu as cardMenu,
+  entryRow,
+  rowControl,
+  targetOf,
   type MenuEntry,
 } from "../utils/row-actions";
 
@@ -107,22 +97,9 @@ import {
  */
 defineOptions({ name: "TodayView" });
 
-type EditingTarget = {
-  kind: "todo" | "habit";
-  entityId: number;
-  /** The run a daily was opened from, for its notes. */
-  occurrenceId?: number;
-};
-
 const page = ref<HTMLElement | null>(null);
 const listFocus = useListFocus(page);
 
-const editingTarget = ref<EditingTarget | null>(null);
-const editorBusy = ref(false);
-const movingItem = ref<DayPlannerItem | null>(null);
-/** "In Kampagne verschieben …" and "Löschen" from a card's menu. */
-const campaignMoving = ref<{ todoId: number; title: string } | null>(null);
-const deleting = ref<DeleteTarget | null>(null);
 const postponeOpen = ref(false);
 const creationOpen = ref(false);
 /** Opened by a long press on Plus: the title is dictated at once. */
@@ -133,26 +110,25 @@ const creationMessage = ref<string | null>(null);
 const catchUpOpen = ref(false);
 const resolvedOpen = ref(false);
 
+// A dialog or the campaign question holds the refresh until it is answered.
+const session = useViewSession({
+  holding: () =>
+    rows.holding() ||
+    postponeOpen.value ||
+    creationOpen.value ||
+    !!ticks.campaignQuestion.value,
+});
+/* A card's editor, "Anderer Tag …", campaign move and delete; another day's too. */
+const rows = useRowDialogs({ root: page, session, today: () => today.value });
 const {
   data: planner,
   isLoading,
   errorMessage,
   reload: loadToday,
-} = useLoader<DayPlannerResponse | null>(getToday, {
+} = session.resource<DayPlannerResponse | null>(getToday, {
   initial: null,
   fallbackError: "Heute konnte nicht geladen werden.",
-  refreshOnChange: () =>
-    !editorBusy.value &&
-    !editingTarget.value &&
-    !movingItem.value &&
-    !campaignMoving.value &&
-    !deleting.value &&
-    !postponeOpen.value &&
-    !creationOpen.value &&
-    !ticks.campaignQuestion.value &&
-    !writes.busy.value,
 });
-const writes = useWrites(loadToday, errorMessage);
 
 /*
  * The clock moves the focus and the "now" line along through the day: it
@@ -202,11 +178,6 @@ function showDay(date: string): void {
 function stepDay(by: -1 | 1): void {
   showDay(addDays(shownDate.value, by));
 }
-function editOtherDay(target: EditingTarget): void {
-  if (editorBusy.value || writes.busy.value) return;
-  editingTarget.value = target;
-}
-
 const heading = computed(() =>
   otherDay.value || planner.value
     ? formatDayHeading(shownDate.value)
@@ -263,21 +234,9 @@ const PANES = computed<{ value: Pane; label: string }[]>(() => [
     label: shownDate.value > today.value ? "Termine" : "Logbuch",
   },
 ]);
-function storedPane(): Pane {
-  try {
-    return localStorage.getItem(PANE_KEY) === "logbook" ? "logbook" : "list";
-  } catch {
-    return "list";
-  }
-}
-const pane = ref<Pane>(storedPane());
+const pane = deviceChoice<Pane>(PANE_KEY, "list", oneOf(["list", "logbook"]));
 function choosePane(next: Pane): void {
   pane.value = next;
-  try {
-    localStorage.setItem(PANE_KEY, next);
-  } catch {
-    // Without storage the choice lasts until the page is left.
-  }
 }
 const showsList = computed(() => wide.value || pane.value === "list");
 const showsCalendar = computed(() => wide.value || pane.value === "logbook");
@@ -311,32 +270,6 @@ watch(
     freshAccount.value = !accountUsed && planner.value === emptyDay;
   },
 );
-/* Which campaign the focus serves; a campaign's own quest needs no chip. */
-const focusCampaign = computed(() => {
-  const focus = agenda.value?.focus;
-  if (!focus?.campaign) return null;
-  return focus.type === "todo" && focus.campaign.id === focus.todoId
-    ? null
-    : focus.campaign;
-});
-/*
- * A daily's goal and its count, after the campaign chip. When the goal is
- * the campaign the chip already names, the count stands alone:
- * "[Halbmarathon schaffen] 9 von 24 bis 20.01.2027", never the name twice.
- */
-const focusGoal = computed(() => {
-  const goal = agenda.value?.focus?.goal;
-  if (!goal || goal.target === null) return null;
-  const until = goal.periodEnd
-    ? ` bis ${formatDateForGermanDisplay(goal.periodEnd)}`
-    : "";
-  const count = `${goal.completed} von ${goal.target}${until}`;
-  return focusCampaign.value?.title === goal.title
-    ? count
-    : `${goal.title}: ${count}`;
-});
-/* The campaign's colour frames the focus card, as the stripe marks a row. */
-const focusMark = computed(() => campaignMark(agenda.value?.focus?.campaign ?? null));
 /* An appointment on the focus card names its time range above everything else. */
 const focusSlot = computed(() =>
   agenda.value?.focusWindow ? formatWindow(agenda.value.focusWindow) : null,
@@ -353,27 +286,12 @@ const openAppointments = computed(() =>
     (entry) => entry.kind === "item" && entry.item.status === "pending",
   ),
 );
-const focusMeta = computed(() => {
-  const focus = agenda.value?.focus;
-  if (!focus) return [];
-  const parts: string[] = [];
-  const series = focus.type === "habit" ? streakLine(focus.streak) : null;
-  if (series) parts.push(series);
-  if (focus.plannedDurationMinutes != null)
-    parts.push(
-      focus.workedMinutes > 0
-        ? `${focus.workedMinutes}/${focus.plannedDurationMinutes} Min.`
-        : `${focus.plannedDurationMinutes} Min.`,
-    );
-  if (focus.type === "todo" && focus.timeOfDay) parts.push("Termin");
-  return parts;
-});
 
 /*
  * Ticks, skips and quick moves go through `useTicks`; its toast also holds
  * back a Logbuch delete (`useLogRemoval`).
  */
-const ticks = useTicks(writes.write, {
+const ticks = useTicks(session.write, {
   onOtherUndo: (held) => restoreLog(held.id),
 });
 const { undo, undoLast, flushUndo } = ticks;
@@ -384,39 +302,43 @@ whileActive(
 );
 const { hiddenLogs, removeLog, restoreLog } = useLogRemoval(
   ticks.offerUndo,
-  writes.write,
+  session.write,
 );
 
-const getItemKey = itemKey;
+/* Every item of today's read as a day entry: what the cards, keys and drags read. */
+const entries = computed(
+  () =>
+    new Map(
+      (planner.value?.items ?? []).map((item) => [item, plannerEntry(item)]),
+    ),
+);
+function entryOf(item: DayPlannerItem): ItemEntry {
+  return entries.value.get(item) ?? plannerEntry(item);
+}
+const getItemKey = (item: DayPlannerItem): string => entryKey(entryOf(item));
+
+/*
+ * A card's steps, its ring, menu and keys: `useRowActions` performs them
+ * (the campaign question, the focus wrap, the status line). What only
+ * Heute has goes with each card (`callOf`).
+ */
+const rowActions = useRowActions({
+  today: () => today.value,
+  session,
+  ticks,
+  focus: listFocus,
+  dialogs: rows,
+  timer,
+  said: (line) => (orderMessage.value = line),
+});
 
 function isUpdating(item: DayPlannerItem): boolean {
-  return editorBusy.value || writes.isWriting(getItemKey(item));
+  return rowActions.busy(getItemKey(item));
 }
 
-function tickTarget(item: DayPlannerItem): TickTarget {
-  return item.type === "todo"
-    ? { kind: "todo", id: item.todoId, title: item.title }
-    : { kind: "occurrence", id: item.occurrenceId, title: item.title };
-}
-
-async function toggleItem(item: DayPlannerItem): Promise<void> {
-  if (isUpdating(item)) {
-    return;
-  }
-  const options = {
-    key: getItemKey(item),
-    fallbackError: "Der Eintrag konnte nicht aktualisiert werden.",
-  };
-  if (item.status !== "pending") {
-    await ticks.reopen(tickTarget(item), options);
-    return;
-  }
-  // A campaign planned for today with open quests asks first.
-  const campaign =
-    item.type === "todo" && item.campaign?.id === item.todoId
-      ? ("lookup" as const)
-      : undefined;
-  await ticks.complete(tickTarget(item), { ...options, campaign });
+/** The ring: done (a campaign with open quests asks first), or open again. */
+function toggleItem(item: DayPlannerItem): void {
+  void rowActions.tick(callOf(item));
 }
 
 /**
@@ -446,24 +368,15 @@ function challengeLine(item: DayPlannerItem): string | null {
   return challenge && item === challengeRun.value ? runLine(challenge) : null;
 }
 
-async function skipHabit(item: DayPlannerHabitItem): Promise<void> {
-  if (isUpdating(item)) {
-    return;
-  }
-  await ticks.skip(tickTarget(item), getItemKey(item));
-}
-
 /** Movable to `date` without a dialog; appointments and habit limits ask. */
 function quickMovable(item: DayPlannerItem, date: string): boolean {
   if (item.type === "todo") return item.timeOfDay === null;
-  return item.moveUntil !== null && date <= item.moveUntil;
+  return withinWindow(item, date, today.value);
 }
 
-function moveTo(item: DayPlannerItem, date: string): Promise<boolean> {
-  return ticks.move(tickTarget(item), date, {
-    key: getItemKey(item),
-    fallbackError: "Der Eintrag konnte nicht verschoben werden.",
-  });
+/** A card's steps, for the chips of what was carried over. */
+function stepsOf(item: DayPlannerItem) {
+  return rowActions.of(callOf(item));
 }
 
 const quickToday = computed(() => {
@@ -479,77 +392,16 @@ async function catchUpAll(): Promise<void> {
   const today = planner.value?.date;
   if (!today) return;
   for (const item of quickToday.value) {
-    if (!(await moveTo(item, today))) return;
+    const moved = await ticks.move(targetOf(entryRow(entryOf(item))), today, {
+      key: getItemKey(item),
+    });
+    if (!moved) return;
   }
 }
 
+/** A card asked for its editor; a daily opens with the notes of this run. */
 function openEditing(item: DayPlannerItem): void {
-  if (editorBusy.value || writes.busy.value) {
-    return;
-  }
-
-  listFocus.remember(getItemKey(item));
-  editingTarget.value =
-    item.type === "todo"
-      ? {
-          kind: "todo",
-          entityId: item.todoId,
-        }
-      : {
-          kind: "habit",
-          entityId: item.habitId,
-          occurrenceId: item.occurrenceId,
-        };
-}
-
-function openMenuDialog(item: DayPlannerItem, kind: "move" | "delete"): void {
-  if (editorBusy.value || writes.busy.value) return;
-  listFocus.remember(getItemKey(item));
-  if (kind === "move" && item.type === "todo")
-    campaignMoving.value = { todoId: item.todoId, title: item.title };
-  else if (kind === "delete")
-    deleting.value =
-      item.type === "todo"
-        ? { kind: "todo", id: item.todoId, title: item.title }
-        : { kind: "habit", id: item.habitId, title: item.title };
-}
-function closeMenuDialog(): void {
-  campaignMoving.value = null;
-  deleting.value = null;
-  editorBusy.value = false;
-}
-async function onMenuDialogDone(): Promise<void> {
-  await writes.applied();
-  closeMenuDialog();
-}
-
-function closeEditing(): void {
-  editingTarget.value = null;
-  editorBusy.value = false;
-}
-
-async function onEditorChanged(): Promise<void> {
-  await writes.applied();
-  closeEditing();
-}
-
-function openMoving(item: DayPlannerItem): void {
-  if (editorBusy.value || writes.busy.value) {
-    return;
-  }
-
-  listFocus.remember(getItemKey(item));
-  movingItem.value = item;
-}
-
-function closeMoving(): void {
-  movingItem.value = null;
-  editorBusy.value = false;
-}
-
-async function onMoved(): Promise<void> {
-  await writes.applied();
-  closeMoving();
+  rowActions.edit(callOf(item));
 }
 
 /* The order of the day: the focus card is its head, the rows follow. */
@@ -558,15 +410,17 @@ const orderMessage = ref("");
 const sortables = computed(() =>
   agenda.value ? sortableRows(agenda.value) : [],
 );
-const orderRefs = computed(() => (agenda.value?.dayOrder ?? []).map(orderRef));
+const orderRefs = computed(() =>
+  (agenda.value?.dayOrder ?? []).map((row) => orderRef(rowEntry(row))),
+);
 
 async function moveInOrder(from: number, to: number): Promise<void> {
-  if (!planner.value || !agenda.value || writes.isWriting("order")) return;
+  if (!planner.value || !agenda.value || session.isWriting("order")) return;
   const move = dropInDay(planner.value, agenda.value, from, to);
   if (!move) return;
   // Shown at once; a failure takes it back to the stored order.
   const before = planner.value;
-  await writes.writeShown(
+  await session.writeShown(
     () => {
       planner.value = move.planner;
       orderMessage.value = move.message;
@@ -602,58 +456,25 @@ async function shiftInOrder(
   if (to === null) return;
   await moveInOrder(sortables.value.indexOf(item), to);
   await nextTick();
-  page.value
-    ?.querySelector<HTMLElement>(
-      `[data-focus-key="${getItemKey(item)}"] [aria-haspopup="menu"]`,
-    )
-    ?.focus();
+  rowControl(page.value, getItemKey(item))?.focus();
 }
 
 /* The whole card drags: the focus card and every row of the order. */
 useSortable(order, {
-  item: "[data-sort-key]",
+  item: DRAGGABLE,
   onMove: (from, to) => void moveInOrder(from, to),
-  // A card dropped on "Morgen" in the head moves there (DAY_DROP).
   // A card dropped on "Auf morgen" in the head moves there, at once, an
-  // appointment with its time; what may not move says why (DAY_DROP).
-  dropTarget: {
-    selector: DAY_DROP,
-    accepts: (card, target) => !!droppable(card, target.dataset.date ?? ""),
-    onDrop: (card, target) => {
-      const item = droppable(card, target.dataset.date ?? "");
-      if (item) void dropOnDay(item, target.dataset.date!);
-    },
-    onRefuse: (card) => {
-      const key = card.dataset.sortKey ?? "";
-      const event = planner.value?.externalEvents.find(
-        (entry) => `event-${entry.id}` === key,
-      );
-      if (event) return notice(eventStaysLine(event.title));
-      const item = pendingItem(key);
-      if (item?.type === "habit" && planner.value)
-        notice(runWindowLine(item.title, item.moveUntil, planner.value.date));
-    },
-  },
+  // appointment with its time; what may not move says why.
+  dropTarget: useDayDrop({
+    entryOf: (drag) =>
+      sortables.value.map(rowEntry).find((entry) => isDragged(entry, drag)) ??
+      null,
+    today: () => today.value,
+    busy: (entry) => session.busy.value || rowActions.busy(entryKey(entry)),
+    ticks,
+    notice: (line) => notice(line),
+  }),
 });
-
-/** The open quest or run on `card` when it may move to `date`. */
-function droppable(card: HTMLElement, date: string): DayPlannerItem | null {
-  const item = pendingItem(card.dataset.sortKey ?? null);
-  if (!item || !date || item.scheduledDate === date) return null;
-  if (item.type === "todo") return item;
-  return item.moveUntil !== null && date <= item.moveUntil ? item : null;
-}
-
-/** A drop needs no question: the day it lands on is the answer. */
-async function dropOnDay(item: DayPlannerItem, date: string): Promise<void> {
-  if (writes.busy.value) return;
-  const moved = await ticks.move(tickTarget(item), date, {
-    key: getItemKey(item),
-    fallbackError: "Der Eintrag konnte nicht verschoben werden.",
-    confirmFixed: true,
-  });
-  if (moved) notice(fullStop(`„${item.title}“ steht jetzt ${whereLabel(date)}`));
-}
 
 /** A short line above the list: what a drop did or why it did not. */
 function notice(line: string): void {
@@ -665,8 +486,7 @@ watch(shownDate, () => (creationMessage.value = null));
 /* A Google event ticked off in the list: only the app keeps the tick. */
 const tickEvent = useEventTick(
   planner,
-  writes,
-  withEventDone,
+  session,
   (line) => (orderMessage.value = line),
 );
 
@@ -688,11 +508,7 @@ const postponing = computed(() =>
         [...agenda.value.sequence, ...agenda.value.carriedOver],
         tomorrow.value,
         (item) =>
-          timerStateOf(
-            timer,
-            item.type === "todo" ? "todo" : "occurrence",
-            item.type === "todo" ? item.todoId : item.occurrenceId,
-          ) !== null,
+          timerStateOf(timer, targetOf(entryRow(entryOf(item)))) !== null,
       )
     : { moving: [], staying: [] },
 );
@@ -701,9 +517,8 @@ async function postponeAll(): Promise<void> {
   const items = postponable.value;
   postponeOpen.value = false;
   for (const item of items) {
-    const moved = await ticks.move(tickTarget(item), tomorrow.value, {
+    const moved = await ticks.move(targetOf(entryRow(entryOf(item))), tomorrow.value, {
       key: getItemKey(item),
-      fallbackError: "Der Eintrag konnte nicht verschoben werden.",
       confirmFixed: true,
     });
     if (!moved) return;
@@ -717,9 +532,8 @@ async function postponeAll(): Promise<void> {
 const creationBlocked = computed(
   () =>
     isLoading.value ||
-    editorBusy.value ||
-    writes.busy.value ||
-    editingTarget.value !== null,
+    session.busy.value ||
+    rows.holding(),
 );
 function openCreation(
   dictate = false,
@@ -752,126 +566,39 @@ async function onCreated(kind: "todo" | "habit"): Promise<void> {
     kind === "todo"
       ? "Quest erstellt. Ohne Tag findest du sie im Questlog."
       : "Daily erstellt. Es erscheint ab seinem Startdatum an fälligen Tagen.";
-  await writes.applied();
+  await session.applied();
   creationOpen.value = false;
 }
 
-/*
- * Keyboard shortcuts on a row run what its buttons run. Done rows and items
- * whose buttons would not offer the step ignore the key; an appointment opens
- * "Verschieben", where its move is confirmed.
- */
-function pendingItem(key: string | null): DayPlannerItem | null {
-  const item = planner.value?.items.find((entry) => getItemKey(entry) === key);
-  return item && item.status === "pending" && !isUpdating(item) ? item : null;
-}
-function whereLabel(date: string): string {
-  if (date === planner.value?.date) return "bei heute";
-  if (date === tomorrow.value) return "bei morgen";
-  return `am ${dayLabel(date)}`;
-}
-function moveByKey(key: string | null, date: string): boolean {
-  const item = pendingItem(key);
-  if (!item || !date || item.scheduledDate === date) return false;
-  if (item.type === "todo" && item.timeOfDay !== null) {
-    openMoving(item);
-    return true;
-  }
-  if (!quickMovable(item, date)) return false;
-  void listFocus.around(getItemKey(item), async () => {
-    if (await moveTo(item, date))
-      orderMessage.value = fullStop(
-        `„${item.title}“ steht jetzt ${whereLabel(date)}`,
-      );
-  });
-  return true;
-}
-/*
- * "Aktionen für …" of a row and of the focus card. The quick moves run the
- * same step as T, D and W; "Verschieben" opens the dialog the row had.
- */
-function canMoveByDialog(item: DayPlannerItem): boolean {
-  if (item.status !== "pending") return false;
-  if (item.type === "todo") return true;
-  return (item.moveUntil ?? "") > item.scheduledDate;
-}
 const router = useRouter();
-/** `past`: an appointment that is over but open leads with "Anderer Tag …". */
-function rowMenu(item: DayPlannerItem, past = false): MenuEntry[] {
-  const today = planner.value?.date;
-  if (!today || item.status !== "pending") return [];
-  const busy = isUpdating(item);
-  const moves = quickMoves(today, {
-    date: item.scheduledDate,
-    timeOfDay: item.type === "todo" ? item.timeOfDay : null,
-    moveUntil: item.type === "habit" ? item.moveUntil : undefined,
-  });
+/**
+ * A card with what only Heute has: the order of the day, the focus card's
+ * way into the Fokus-Modus and the challenge's page.
+ */
+function callOf(item: DayPlannerItem): RowCall {
   const isFocus = item === agenda.value?.focus;
-  return cardMenu(
-    item.title,
-    {
-      quickMoves: quickMoveEntries(
-        item.title,
-        moves,
-        (move) => void moveByKey(getItemKey(item), move.date),
-        { disabled: busy },
-      ),
-      otherDay: canMoveByDialog(item)
-        ? {
-            run: () => openMoving(item),
-            appointment: item.type === "todo" && !!item.timeOfDay,
-            lead: past,
-          }
+  return {
+    key: getItemKey(item),
+    row: entryRow(entryOf(item)),
+    // The Fokus-Modus has no Später or Überspringen for an appointment.
+    focusMode:
+      isFocus && !focusSlot.value
+        ? () => void router.push({ name: "focus" })
         : undefined,
-      skip: item.type === "habit" ? () => void skipHabit(item) : undefined,
-      edit: () => openEditing(item),
-      // The Fokus-Modus has no Später or Überspringen for an appointment.
-      focusMode:
-        isFocus && !focusSlot.value
-          ? () => void router.push({ name: "focus" })
-          : undefined,
-      reparent:
-        item.type === "todo"
-          ? () => openMenuDialog(item, "move")
-          : undefined,
-      // The challenge's own place is in the Dailies.
-      challenge:
-        item.type === "habit" && item.monthChallenge
-          ? () => void router.push(CHALLENGE_HREF.slice(1))
-          : undefined,
-      up:
-        stepFrom(item, -1) !== null
-          ? () => void shiftInOrder(item, -1)
-          : undefined,
-      down:
-        stepFrom(item, 1) !== null
-          ? () => void shiftInOrder(item, 1)
-          : undefined,
-      remove: {
-        run: () => openMenuDialog(item, "delete"),
-        ariaLabel:
-          item.type === "habit"
-            ? `Daily ${item.title} ganz löschen`
-            : undefined,
-      },
+    // The challenge's own place is in the Dailies.
+    openChallenge: () => void router.push(CHALLENGE_HREF.slice(1)),
+    step: (direction) => {
+      const by = direction === "up" ? -1 : 1;
+      return stepFrom(item, by) !== null
+        ? () => void shiftInOrder(item, by)
+        : undefined;
     },
-    busy,
-  );
+  };
 }
-/** A tap anywhere on the focus card but its controls opens the editor. */
-function openFocusFromCard(event: MouseEvent, item: DayPlannerItem): void {
-  if (!isUpdating(item)) onCardClick(event, () => openEditing(item));
+/** `past`: an appointment that is over but open leads with "Anderer Tag …". */
+function menuOf(item: DayPlannerItem, past = false): MenuEntry[] {
+  return planner.value ? rowActions.menu(callOf(item), { past }) : [];
 }
-/** The focus card says in words when its stopwatch runs. */
-const focusTimer = computed(() => {
-  const focus = agenda.value?.focus;
-  if (!focus) return null;
-  return timerStateOf(
-    timer,
-    focus.type === "todo" ? "todo" : "occurrence",
-    focus.type === "todo" ? focus.todoId : focus.occurrenceId,
-  );
-});
 
 /*
  * Leaving for another view ends what belongs to this one, as unmounting
@@ -879,9 +606,7 @@ const focusTimer = computed(() => {
  * question says no, a held undo goes through and old notices go.
  */
 onDeactivated(() => {
-  closeEditing();
-  closeMoving();
-  closeMenuDialog();
+  rows.close();
   postponeOpen.value = false;
   creationOpen.value = false;
   creationMessage.value = null;
@@ -898,38 +623,17 @@ useShortcutHandlers(
         page.value?.querySelector<HTMLElement>('input[name="quickTitle"]'),
       );
     },
-    "row.timer": ({ key }) => {
-      const item = pendingItem(key);
-      if (!item) return false;
-      return toggleTimer(
-        timer,
-        item.type === "todo"
-          ? { kind: "todo", targetId: item.todoId, title: item.title }
-          : {
-              kind: "occurrence",
-              targetId: item.occurrenceId,
-              title: item.title,
-            },
-        item.timerEligible,
+    ...rowActions.shortcuts((key) => {
+      const item = planner.value?.items.find(
+        (entry) => getItemKey(entry) === key,
       );
-    },
-    "row.done": ({ key }) => {
-      const item = pendingItem(key);
-      if (!item) return false;
-      void listFocus.around(getItemKey(item), () => toggleItem(item));
-    },
-    "row.today": ({ key }) => moveByKey(key, planner.value?.date ?? ""),
-    "row.tomorrow": ({ key }) => moveByKey(key, tomorrow.value),
-    "row.nextWeek": ({ key }) =>
-      moveByKey(
-        key,
-        planner.value ? addDays(weekStart(planner.value.date), 7) : "",
-      ),
+      return item ? callOf(item) : null;
+    }),
   },
   {
     // The same offer as "Alles Offene auf morgen" in the head's "…".
     commands: () =>
-      postponable.value.length && !writes.busy.value && !editorBusy.value
+      postponable.value.length && !session.busy.value && !rows.busy.value
         ? [
             {
               id: "today.postpone",
@@ -1023,7 +727,7 @@ useShortcutHandlers(
               data-day-drop
               :data-date="tomorrow"
               aria-label="Offenes auf morgen verschieben"
-              :disabled="isLoading || editorBusy || writes.busy.value"
+              :disabled="isLoading || rows.busy.value || session.busy.value"
               @click="postponeOpen = true"
             >
               Auf morgen
@@ -1079,17 +783,7 @@ useShortcutHandlers(
         {{ creationMessage }}
       </p>
 
-      <EditItemDialog
-        v-if="editingTarget"
-        :key="`${editingTarget.kind}-${editingTarget.entityId}`"
-        :kind="editingTarget.kind"
-        :entity-id="editingTarget.entityId"
-        :occurrence-id="editingTarget.occurrenceId"
-        :return-focus="listFocus.returnFocus"
-        @busy="editorBusy = $event"
-        @changed="onEditorChanged"
-        @close="closeEditing"
-      />
+      <RowDialogs :dialogs="rows" />
 
       <ModalDialog
         v-if="postponeOpen"
@@ -1124,42 +818,13 @@ useShortcutHandlers(
         </div>
       </ModalDialog>
 
-      <CampaignMoveDialog
-        v-if="campaignMoving"
-        :todo-id="campaignMoving.todoId"
-        :title="campaignMoving.title"
-        :return-focus="listFocus.returnFocus"
-        @busy="editorBusy = $event"
-        @moved="onMenuDialogDone"
-        @close="closeMenuDialog"
-      />
-      <DeleteItemDialog
-        v-if="deleting"
-        :target="deleting"
-        :return-focus="listFocus.returnFocus"
-        @busy="editorBusy = $event"
-        @deleted="onMenuDialogDone"
-        @close="closeMenuDialog"
-      />
-
-      <MoveItemDialog
-        v-if="movingItem && planner"
-        :item="movingItem"
-        :today="planner.date"
-        :offer-today="movingItem.isOverdue"
-        :return-focus="listFocus.returnFocus"
-        @busy="editorBusy = $event"
-        @moved="onMoved"
-        @close="closeMoving"
-      />
-
       <TodayOtherDay
         v-if="otherDay"
         v-show="showsList"
         :date="otherDay"
         :today="today"
-        :held="editingTarget !== null || editorBusy || creationOpen"
-        @edit="editOtherDay"
+        :dialogs="rows"
+        :held="rows.holding() || creationOpen"
         @notice="notice"
       />
 
@@ -1168,7 +833,7 @@ useShortcutHandlers(
         <button
           class="btn btn--ground"
           type="button"
-          :disabled="isLoading || writes.busy.value"
+          :disabled="isLoading || session.busy.value"
           @click="loadToday()"
         >
           <AppIcon name="refresh" />Erneut versuchen
@@ -1181,7 +846,7 @@ useShortcutHandlers(
           ref="quickAdd"
           :date="planner.date"
           :order="orderRefs"
-          @created="writes.applied()"
+          @created="session.applied()"
         />
 
         <div
@@ -1210,130 +875,18 @@ useShortcutHandlers(
 
         <template v-else-if="agenda && hasItems">
           <div ref="order" class="order">
-            <section
+            <FocusCard
               v-if="agenda.focus"
-              class="focus card-target card-drag"
-              :class="{ 'focus--campaign': focusMark }"
-              :style="focusMark ? { '--campaign-mark': focusMark } : undefined"
               :data-focus-key="getItemKey(agenda.focus)"
-              :data-sort-key="getItemKey(agenda.focus)"
-              aria-labelledby="focus-title"
-              @click="openFocusFromCard($event, agenda.focus)"
-            >
-              <div class="focus__head">
-                <!-- The heading keeps the plain title; the button inside says "bearbeiten". -->
-                <h2
-                  id="focus-title"
-                  class="focus__title"
-                  :aria-label="agenda.focus.title"
-                >
-                  <button
-                    class="focus__title-button"
-                    data-edit-button
-                    type="button"
-                    :disabled="isUpdating(agenda.focus)"
-                    :aria-label="`${agenda.focus.title} bearbeiten`"
-                    @click="openEditing(agenda.focus)"
-                  >
-                    {{ agenda.focus.title }}
-                  </button>
-                </h2>
-              </div>
-              <p v-if="focusSlot" class="focus__slot">
-                <AppIcon name="calendar" />
-                <span>{{ focusSlot }}</span>
-              </p>
-              <p v-if="agenda.focus.why" class="focus__why">
-                {{ agenda.focus.why }}
-              </p>
-              <p
-                v-if="
-                  focusMeta.length ||
-                  focusGoal ||
-                  focusTimer ||
-                  agenda.focus.type === 'habit' ||
-                  focusCampaign
-                "
-                class="focus__meta"
-              >
-                <span v-if="focusTimer" class="focus__running">
-                  <i aria-hidden="true" />{{
-                    focusTimer === "running" ? "läuft" : "pausiert"
-                  }}
-                </span>
-                <span v-if="agenda.focus.type === 'habit'" class="focus__daily">
-                  <AppIcon name="dailies" />Daily
-                </span>
-                <!-- The challenge's run as the focus says where the month stands. -->
-                <ChallengeLine
-                  v-if="challengeLine(agenda.focus)"
-                  class="focus__challenge"
-                  :line="challengeLine(agenda.focus)!"
-                />
-                <ChallengeMark
-                  v-else-if="
-                    agenda.focus.type === 'habit' && agenda.focus.monthChallenge
-                  "
-                />
-                <span v-if="agenda.focus.categoryName" class="focus__category">
-                  <i
-                    class="category-mark"
-                    :style="{
-                      background: categoryMark(
-                        agenda.focus.categoryName,
-                        agenda.focus.categoryColor,
-                      ),
-                    }"
-                    aria-hidden="true"
-                  />{{ agenda.focus.categoryName }}
-                </span>
-                <span v-for="part in focusMeta" :key="part">{{ part }}</span>
-                <CampaignChip v-if="focusCampaign" :campaign="focusCampaign" />
-                <span v-if="focusGoal">{{ focusGoal }}</span>
-              </p>
-              <!-- The stopwatch is the primary step, Erledigt the secondary one. -->
-              <div class="focus__actions">
-                <ItemPlayButton
-                  class="focus__play"
-                  labelled
-                  :kind="agenda.focus.type === 'todo' ? 'todo' : 'occurrence'"
-                  :target-id="
-                    agenda.focus.type === 'todo'
-                      ? agenda.focus.todoId
-                      : agenda.focus.occurrenceId
-                  "
-                  :title="agenda.focus.title"
-                  :eligible="agenda.focus.timerEligible"
-                  :disabled="isUpdating(agenda.focus)"
-                />
-                <button
-                  class="btn focus__done"
-                  type="button"
-                  :disabled="isUpdating(agenda.focus)"
-                  :aria-label="`${agenda.focus.title} erledigen`"
-                  @click="toggleItem(agenda.focus)"
-                >
-                  <AppIcon name="check" />
-                  <span>Erledigt</span>
-                </button>
-                <!-- The Fokus-Modus has no Später or Überspringen for an appointment. -->
-                <a
-                  v-if="!focusSlot"
-                  class="focus__mode"
-                  :href="hrefOf('focus')"
-                  aria-label="Fokus-Modus"
-                  title="Fokus-Modus"
-                >
-                  <AppIcon name="focus" />
-                </a>
-                <ActionMenu
-                  v-if="rowMenu(agenda.focus).length"
-                  :title="agenda.focus.title"
-                  :entries="rowMenu(agenda.focus)"
-                  :disabled="isUpdating(agenda.focus)"
-                />
-              </div>
-            </section>
+              v-bind="dragData(entryOf(agenda.focus), today)"
+              :item="agenda.focus"
+              :time-range="focusSlot"
+              :busy="isUpdating(agenda.focus)"
+              :menu="menuOf(agenda.focus)"
+              :challenge-line="challengeLine(agenda.focus)"
+              @edit="openEditing(agenda.focus)"
+              @toggle="toggleItem(agenda.focus)"
+            />
             <!-- Nothing is up: only appointments are left, none running, and the day was never sorted. They wait in the list below. -->
             <section v-else-if="openAppointments" class="today-view__empty">
               <h2>In der Reihenfolge ist nichts mehr offen.</h2>
@@ -1366,7 +919,7 @@ useShortcutHandlers(
               v-for="(entry, index) in agenda.list"
               :key="
                 entry.kind === 'event'
-                  ? `event-${entry.event.id}`
+                  ? entryKey(entry.slot)
                   : getItemKey(entry.item)
               "
             >
@@ -1375,42 +928,42 @@ useShortcutHandlers(
                 class="today-view__appointment"
                 :class="{ 'today-view__appointment--past': entry.past }"
                 :data-focus-key="getItemKey(entry.item)"
-                :data-sort-key="getItemKey(entry.item)"
+                v-bind="dragData(entryOf(entry.item), today)"
                 sortable
-                :item="entry.item"
+                :item="entryOf(entry.item)"
                 :time="entry.time"
                 :is-updating="isUpdating(entry.item)"
-                :menu="rowMenu(entry.item, entry.past)"
+                :menu="menuOf(entry.item, entry.past)"
                 :past="entry.past"
                 :challenge="challengeLine(entry.item)"
                 why-wide-only
-                @toggle="toggleItem"
-                @edit="openEditing"
+                @toggle="toggleItem(entry.item)"
+                @edit="openEditing(entry.item)"
               />
               <CalendarEventRow
                 v-else-if="entry.kind === 'event'"
                 draggable
                 checkable
                 class="today-view__event"
-                :data-sort-key="`event-${entry.event.id}`"
+                v-bind="dragData(entry.slot, today)"
                 :time="entry.time"
                 :title="entry.event.title"
                 :past="entry.past"
-                :busy="writes.isWriting(`event-${entry.event.id}`)"
+                :busy="session.isWriting(`event-${entry.event.id}`)"
                 @toggle="tickEvent(entry.event, true)"
               />
               <PlannerItem
                 v-else
                 :data-focus-key="getItemKey(entry.item)"
-                :data-sort-key="getItemKey(entry.item)"
-                :item="entry.item"
+                v-bind="dragData(entryOf(entry.item), today)"
+                :item="entryOf(entry.item)"
                 :is-updating="isUpdating(entry.item)"
-                :menu="rowMenu(entry.item)"
+                :menu="menuOf(entry.item)"
                 :challenge="challengeLine(entry.item)"
                 :why-wide-only="index >= 2"
                 sortable
-                @toggle="toggleItem"
-                @edit="openEditing"
+                @toggle="toggleItem(entry.item)"
+                @edit="openEditing(entry.item)"
               />
             </template>
           </div>
@@ -1442,7 +995,7 @@ useShortcutHandlers(
                 v-if="quickToday.length > 1"
                 class="catch-up__all"
                 type="button"
-                :disabled="writes.busy.value"
+                :disabled="session.busy.value"
                 @click="catchUpAll"
               >
                 Alle {{ quickToday.length }} heute einplanen
@@ -1452,14 +1005,14 @@ useShortcutHandlers(
                 :key="getItemKey(item)"
                 class="catch-up__row"
                 :data-focus-key="getItemKey(item)"
-                :item="item"
+                :item="entryOf(item)"
                 :is-updating="isUpdating(item)"
                 :challenge="challengeLine(item)"
                 show-date
                 compact
                 why-wide-only
-                @toggle="toggleItem"
-                @edit="openEditing"
+                @toggle="toggleItem(item)"
+                @edit="openEditing(item)"
               >
                 <button
                   v-if="planner && quickMovable(item, planner.date)"
@@ -1467,7 +1020,7 @@ useShortcutHandlers(
                   type="button"
                   :disabled="isUpdating(item)"
                   :aria-label="`${item.title} heute einplanen`"
-                  @click="moveTo(item, planner.date)"
+                  @click="stepsOf(item).move?.(planner.date)"
                 >
                   Heute
                 </button>
@@ -1477,7 +1030,7 @@ useShortcutHandlers(
                   type="button"
                   :disabled="isUpdating(item)"
                   :aria-label="`${item.title} auf morgen`"
-                  @click="moveTo(item, tomorrow)"
+                  @click="stepsOf(item).move?.(tomorrow)"
                 >
                   Morgen
                 </button>
@@ -1490,7 +1043,7 @@ useShortcutHandlers(
                   data-move-button
                   :disabled="isUpdating(item)"
                   :aria-label="`${item.title} auf einen anderen Tag`"
-                  @click="openMoving(item)"
+                  @click="stepsOf(item).pickDay?.()"
                 >
                   Anderer Tag
                 </button>
@@ -1500,7 +1053,7 @@ useShortcutHandlers(
                   type="button"
                   :disabled="isUpdating(item)"
                   :aria-label="`${item.title} überspringen`"
-                  @click="skipHabit(item)"
+                  @click="stepsOf(item).skip?.()"
                 >
                   Überspringen
                 </button>
@@ -1524,11 +1077,11 @@ useShortcutHandlers(
                 v-for="item in agenda.resolved"
                 :key="getItemKey(item)"
                 :data-focus-key="getItemKey(item)"
-                :item="item"
+                :item="entryOf(item)"
                 :is-updating="isUpdating(item)"
                 :challenge="challengeLine(item)"
-                @toggle="toggleItem"
-                @edit="openEditing"
+                @toggle="toggleItem(item)"
+                @edit="openEditing(item)"
               />
               <CalendarEventRow
                 v-for="event in agenda.resolvedEvents"
@@ -1537,7 +1090,7 @@ useShortcutHandlers(
                 done
                 :time="eventTime(event)"
                 :title="event.title"
-                :busy="writes.isWriting(`event-${event.id}`)"
+                :busy="session.isWriting(`event-${event.id}`)"
                 @toggle="tickEvent(event, false)"
               />
             </div>
@@ -1782,218 +1335,6 @@ useShortcutHandlers(
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-control);
   background: var(--color-surface);
-}
-
-/* Focus: the one large card on the page. */
-.focus {
-  padding: var(--space-5) var(--space-5) var(--space-4);
-  border-radius: var(--radius-card);
-  background: var(--color-surface-raised);
-  box-shadow: var(--shadow-card);
-}
-
-/*
- * The campaign's colour all around, where a row has its stripe on the left.
- * Drawn inside the card, so nothing moves when it comes or goes.
- */
-.focus--campaign {
-  box-shadow:
-    inset 0 0 0 0.1875rem var(--campaign-mark),
-    var(--shadow-card);
-}
-
-.focus__category {
-  display: inline-flex;
-  gap: 0.375rem;
-  align-items: center;
-}
-
-.category-mark {
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: 0.2rem;
-}
-
-.focus__meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-3);
-  margin: var(--space-3) 0 0;
-  color: var(--color-ink-muted);
-  font-size: 0.9375rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.focus__head {
-  display: flex;
-  gap: var(--space-2);
-  align-items: flex-start;
-}
-
-.focus__title {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  font-size: clamp(1.5rem, 6vw, 1.875rem);
-  font-weight: 800;
-  line-height: 1.15;
-  letter-spacing: -0.015em;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-}
-
-/* The title opens the editor, like a row's title. */
-.focus__title-button {
-  display: inline;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-  text-align: left;
-  text-decoration: underline;
-  text-decoration-color: transparent;
-  text-underline-offset: 0.15em;
-  cursor: pointer;
-  transition: text-decoration-color 160ms var(--ease-out);
-}
-
-.focus__title-button:hover:not(:disabled) {
-  text-decoration-color: var(--color-line);
-}
-
-.focus__title-button:disabled {
-  cursor: progress;
-}
-
-/* "läuft" is a state: ink, never orange. */
-.focus__running {
-  display: inline-flex;
-  gap: 0.375rem;
-  align-items: center;
-  color: var(--color-ink);
-  font-weight: 800;
-}
-
-.focus__running i {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: var(--color-ink);
-  animation: today-pulse 1.6s var(--ease-out) infinite alternate;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .focus__running i {
-    animation: none;
-  }
-}
-
-.focus__why {
-  max-width: 60ch;
-  margin: var(--space-2) 0 0;
-  font-size: 1.0625rem;
-}
-
-/* An appointment's turn: its time range, in ink and large enough to read at a glance. */
-.focus__slot {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  margin: var(--space-2) 0 0;
-  color: var(--color-ink);
-  font-size: 1.125rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-
-.focus__slot :deep(svg) {
-  flex: none;
-  width: 1.25rem;
-  height: 1.25rem;
-  color: var(--color-ink-muted);
-}
-
-.focus__daily {
-  display: inline-flex;
-  gap: 0.25rem;
-  align-items: center;
-}
-
-.focus__daily :deep(svg) {
-  width: 1rem;
-  height: 1rem;
-}
-
-
-/*
- * The stopwatch leads: Starten (Pausieren, Fortsetzen) is the primary button,
- * Erledigt a tinted pill with its word. On a phone the primary button takes
- * its own line, and Erledigt, Fokus-Modus and "…" follow on the left, clear
- * of the plus button resting on the right. From 40rem all share one line.
- */
-.focus__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-  margin-top: var(--space-4);
-}
-
-.focus__play {
-  flex: 1 1 100%;
-}
-
-.focus__done {
-  flex: none;
-  padding-inline: var(--space-4) var(--space-5);
-}
-
-.focus__done :deep(svg) {
-  stroke-width: 2.6;
-}
-
-.focus__done:hover:not(:disabled) {
-  background: var(--color-action-tint-hover);
-}
-
-@media (min-width: 40rem) {
-  .focus__actions {
-    flex-wrap: nowrap;
-  }
-
-  /* Wide screens keep the primary a button, not a bar across the card. */
-  .focus__play {
-    flex: 0 1 18rem;
-  }
-}
-
-/* The Fokus-Modus is a round icon button beside the stopwatch; its name is the tooltip. */
-.focus__mode {
-  display: grid;
-  flex: none;
-  width: var(--tap);
-  height: var(--tap);
-  place-items: center;
-  border-radius: 50%;
-  background: var(--color-action-tint);
-  color: var(--color-action-strong);
-  transition: transform 420ms var(--spring);
-}
-
-.focus__mode:hover {
-  background: var(--color-action-tint-hover);
-}
-
-.focus__mode:active {
-  transform: scale(0.92);
-}
-
-.focus__mode :deep(svg) {
-  width: 1.375rem;
-  height: 1.375rem;
 }
 
 /* The focus card and the rows after it are one sortable order. */
@@ -2256,10 +1597,6 @@ useShortcutHandlers(
 @media (max-width: 32rem) {
   .today-view {
     padding-top: var(--space-4);
-  }
-
-  .focus {
-    padding: var(--space-4);
   }
 }
 </style>

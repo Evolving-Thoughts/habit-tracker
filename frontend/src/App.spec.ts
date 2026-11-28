@@ -19,9 +19,9 @@ import { createAppRouter } from "./router";
 import { getMe, logout } from "./api/auth.api";
 import { getCurrentTimer } from "./api/timers.api";
 import {
-  reloadShortcutSettings,
   setSingleKeys,
 } from "./composables/useShortcuts";
+import { resetDeviceChoices } from "./composables/device-choice";
 beforeEach(() => {
   vi.mocked(getMe).mockResolvedValue({ id: "user-a", email: "a@example.test" });
   vi.mocked(logout).mockResolvedValue();
@@ -300,7 +300,7 @@ describe("App shortcuts", () => {
   };
   beforeEach(() => {
     localStorage.clear();
-    reloadShortcutSettings();
+    resetDeviceChoices();
     vi.mocked(getCurrentTimer).mockResolvedValue({
       serverNow: "",
       timer: null,

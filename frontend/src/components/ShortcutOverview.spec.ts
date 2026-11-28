@@ -3,15 +3,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { nextTick } from "vue";
 import ShortcutOverview from "./ShortcutOverview.vue";
 import {
-  reloadShortcutSettings,
   setSingleKeys,
 } from "../composables/useShortcuts";
 import { SHORTCUTS } from "../utils/shortcuts";
+import { resetDeviceChoices } from "../composables/device-choice";
 
 enableAutoUnmount(afterEach);
 beforeEach(() => {
   localStorage.clear();
-  reloadShortcutSettings();
+  resetDeviceChoices();
 });
 
 describe("ShortcutOverview", () => {

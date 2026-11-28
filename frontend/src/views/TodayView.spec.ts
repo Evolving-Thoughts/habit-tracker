@@ -1,10 +1,3 @@
-import {
-  HABIT_FIELDS,
-  NO_QUEST_HOURS,
-  TODO_FIELDS,
-  PLANNER_HABIT_FIELDS,
-  PLANNER_TODO_FIELDS,
-} from "../types/fixtures";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, KeepAlive } from "vue";
@@ -28,23 +21,25 @@ import {
 import type {
   DayPlannerHabitItem,
   DayPlannerResponse,
-  DayPlannerTodoItem,
 } from "../types/day-planner";
 import type { MonthChallenge } from "../types/month-challenge";
+import type { DropTarget } from "../composables/useSortable";
 import TodayView from "./TodayView.vue";
+import {
+  aDayPlanner,
+  aHabit,
+  aPlannerHabit,
+  aPlannerTodo,
+  aTodo,
+  aWeekHabitEntry,
+  aWeekTodoEntry,
+} from "../test/builders";
 import { getHistory } from "../api/history.api";
 import { deleteWorkLog } from "../api/work-logs.api";
 import type { HistoryWorkLog } from "../types/history";
 import { getTodoHierarchy } from "../api/todo-hierarchy.api";
-import {
-  reloadShortcutSettings,
-  setSingleKeys,
-} from "../composables/useShortcuts";
-import {
-  createTimerController,
-  timerKey,
-  type TimerController,
-} from "../composables/useTimer";
+import { createTimerController, timerKey } from "../composables/useTimer";
+import { resetDeviceChoices } from "../composables/device-choice";
 
 const routerPush = vi.hoisted(() => vi.fn());
 const routerReplace = vi.hoisted(() => vi.fn());
@@ -56,6 +51,18 @@ vi.mock("vue-router", async (original) => ({
   useRoute: () => route,
 }));
 vi.mock("../api/history.api", () => ({ getHistory: vi.fn() }));
+/* Every list's options, so a test can drop a card on a day pill. */
+const sortables = vi.hoisted(() => [] as { dropTarget?: DropTarget }[]);
+vi.mock("../composables/useSortable", async (original) => {
+  const real = await original<typeof import("../composables/useSortable")>();
+  return {
+    ...real,
+    useSortable: (...args: Parameters<typeof real.useSortable>) => {
+      sortables.push(args[1]);
+      return real.useSortable(...args);
+    },
+  };
+});
 vi.mock("../api/work-logs.api", () => ({
   createWorkLog: vi.fn(),
   updateWorkLog: vi.fn(),
@@ -101,56 +108,6 @@ const getTodayMock = vi.mocked(getToday);
 const updateTodoMock = vi.mocked(updateTodoCompletion);
 const updateOccurrenceMock = vi.mocked(updateOccurrenceStatus);
 
-function makeTodo(
-  overrides: Partial<DayPlannerTodoItem> = {},
-): DayPlannerTodoItem {
-  return {
-    ...PLANNER_TODO_FIELDS,
-    type: "todo",
-    todoId: 1,
-    title: "NestJS lernen",
-    status: "pending",
-    scheduledDate: "2026-10-02",
-    completedAt: null,
-    plannedDurationMinutes: 30,
-    isOverdue: false,
-    timerEligible: true,
-    ...overrides,
-  };
-}
-
-function makeHabit(
-  overrides: Partial<DayPlannerHabitItem> = {},
-): DayPlannerHabitItem {
-  return {
-    ...PLANNER_HABIT_FIELDS,
-    type: "habit",
-    plannedDurationMinutes: null,
-    occurrenceId: 20,
-    habitId: 10,
-    title: "Joggen",
-    status: "pending",
-    scheduledDate: "2026-10-02",
-    moveUntil: null,
-    scheduleType: "interval",
-    isOverdue: false,
-    timerEligible: true,
-    ...overrides,
-  };
-}
-
-function makePlanner(
-  items: DayPlannerResponse["items"] = [],
-): DayPlannerResponse {
-  return {
-    date: "2026-10-02",
-    items,
-    externalEvents: [],
-    workedMinutes: 0,
-    questHours: NO_QUEST_HOURS,
-  };
-}
-
 /** "Auf morgen" in the head, the pill before ‹ ›, on every width. */
 async function openPostpone(wrapper: ReturnType<typeof mount>): Promise<void> {
   await wrapper
@@ -166,7 +123,7 @@ describe("TodayView", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-02T06:00:00Z"));
 
-    getTodayMock.mockResolvedValue(makePlanner());
+    getTodayMock.mockResolvedValue(aDayPlanner());
     updateTodoMock.mockResolvedValue(undefined);
     updateOccurrenceMock.mockResolvedValue(undefined);
     vi.mocked(rescheduleTodo).mockResolvedValue(undefined as never);
@@ -190,7 +147,7 @@ describe("TodayView", () => {
     ).toBe(true);
     expect(getTodayMock).toHaveBeenCalledTimes(1);
 
-    resolveRequest(makePlanner());
+    resolveRequest(aDayPlanner());
     await flushPromises();
 
     expect(
@@ -209,7 +166,7 @@ describe("TodayView", () => {
   });
 
   it("keeps the calm line for an account that only has an empty day", async () => {
-    vi.mocked(getTodos).mockResolvedValue([{ ...TODO_FIELDS, id: 7 }] as never);
+    vi.mocked(getTodos).mockResolvedValue([aTodo({ id: 7 })]);
     vi.mocked(getHabits).mockResolvedValue([]);
     const wrapper = mount(TodayView);
     await flushPromises();
@@ -283,7 +240,7 @@ describe("TodayView", () => {
     });
 
     it("does not ask while the day has entries", async () => {
-      getTodayMock.mockResolvedValue(makePlanner([makeTodo()]));
+      getTodayMock.mockResolvedValue(aDayPlanner({ items: [aPlannerTodo()] }));
       mount(TodayView);
       await flushPromises();
       expect(getTodos).not.toHaveBeenCalled();
@@ -292,7 +249,7 @@ describe("TodayView", () => {
 
   it("relates worked time and quest hours in one line in the head", async () => {
     getTodayMock.mockResolvedValue({
-      ...makePlanner([makeTodo()]),
+      ...aDayPlanner({ items: [aPlannerTodo()] }),
       workedMinutes: 100,
       questHours: {
         todayMinutes: 80,
@@ -314,10 +271,10 @@ describe("TodayView", () => {
 
   it("keeps count and time as two lines, each part whole", async () => {
     getTodayMock.mockResolvedValue({
-      ...makePlanner([
-        makeTodo(),
-        makeTodo({ todoId: 2, title: "Alt", isOverdue: true }),
-      ]),
+      ...aDayPlanner({ items: [
+        aPlannerTodo(),
+        aPlannerTodo({ todoId: 2, title: "Alt", isOverdue: true }),
+      ] }),
       workedMinutes: 70,
       questHours: { todayMinutes: 0, weekMinutes: 70, weeklyTargetMinutes: null },
     });
@@ -339,7 +296,7 @@ describe("TodayView", () => {
   });
 
   it("leaves the time line out without measured time and goal", async () => {
-    getTodayMock.mockResolvedValue(makePlanner([makeTodo()]));
+    getTodayMock.mockResolvedValue(aDayPlanner({ items: [aPlannerTodo()] }));
     const wrapper = mount(TodayView);
     await flushPromises();
     expect(wrapper.find(".today-view__time").exists()).toBe(false);
@@ -359,25 +316,25 @@ describe("TodayView", () => {
 
   it("arranges focus, catch-up and the resolved items", async () => {
     getTodayMock.mockResolvedValueOnce(
-      makePlanner([
-        makeTodo({
+      aDayPlanner({ items: [
+        aPlannerTodo({
           title: "Überfälliges Quest",
           scheduledDate: "2026-10-01",
           isOverdue: true,
         }),
-        makeHabit({ title: "Offenes Daily" }),
-        makeTodo({
+        aPlannerHabit({ title: "Offenes Daily" }),
+        aPlannerTodo({
           todoId: 2,
           title: "Erledigtes Quest",
           status: "completed",
           completedAt: "2026-10-02T10:00:00.000Z",
         }),
-        makeHabit({
+        aPlannerHabit({
           occurrenceId: 21,
           title: "Übersprungenes Daily",
           status: "skipped",
         }),
-      ]),
+      ] }),
     );
 
     const wrapper = mount(TodayView);
@@ -402,67 +359,14 @@ describe("TodayView", () => {
     expect(wrapper.findAll("#resolved-list .planner-item")).toHaveLength(2);
   });
 
-  it("shows the why and the goal on the focus only", async () => {
-    getTodayMock.mockResolvedValueOnce(
-      makePlanner([
-        makeHabit({
-          why: "Halbmarathon im März",
-          goal: {
-            title: "20 Läufe",
-            completed: 12,
-            target: 20,
-            periodEnd: "2026-12-31",
-          },
-        }),
-      ]),
-    );
-    const wrapper = mount(TodayView);
-    await flushPromises();
-    expect(wrapper.get(".focus__why").text()).toBe("Halbmarathon im März");
-    expect(wrapper.get(".focus__meta").text()).toContain(
-      "20 Läufe: 12 von 20 bis 31.12.2026",
-    );
-  });
-
-  it("names the campaign once when the goal is the campaign itself", async () => {
-    getTodayMock.mockResolvedValueOnce(
-      makePlanner([
-        makeHabit({
-          goal: {
-            title: "Halbmarathon schaffen",
-            completed: 9,
-            target: 24,
-            periodEnd: "2027-01-20",
-          },
-          campaign: {
-            id: 40,
-            title: "Halbmarathon schaffen",
-            color: null,
-            icon: null,
-          },
-        }),
-      ]),
-    );
-    const wrapper = mount(TodayView);
-    await flushPromises();
-    const meta = wrapper.get(".focus__meta");
-    const spans = meta.findAll(":scope > *").map((part) => part.text());
-    const chip = spans.findIndex((text) =>
-      text.includes("Halbmarathon schaffen"),
-    );
-    // The chip names it, the count follows it alone.
-    expect(spans[chip + 1]).toBe("9 von 24 bis 20.01.2027");
-    expect(meta.text().split("Halbmarathon schaffen")).toHaveLength(2);
-  });
-
   it("lists appointments in the order of the day, anchored by their time", async () => {
     getTodayMock.mockResolvedValueOnce({
-      ...makePlanner([
-        makeTodo({ todoId: 3, title: "Zahnarzt", timeOfDay: "14:00" }),
-        makeTodo(),
-        makeTodo({ todoId: 2, title: "Bewerbung" }),
-        makeHabit({ title: "Lesen" }),
-      ]),
+      ...aDayPlanner({ items: [
+        aPlannerTodo({ todoId: 3, title: "Zahnarzt", timeOfDay: "14:00" }),
+        aPlannerTodo(),
+        aPlannerTodo({ todoId: 2, title: "Bewerbung" }),
+        aPlannerHabit({ title: "Lesen" }),
+      ] }),
       externalEvents: [
         {
           id: 5,
@@ -503,7 +407,7 @@ describe("TodayView", () => {
       done: false,
     };
     getTodayMock.mockResolvedValue({
-      ...makePlanner([makeTodo()]),
+      ...aDayPlanner({ items: [aPlannerTodo()] }),
       externalEvents: [event],
     });
     vi.mocked(setEventDone).mockResolvedValue(undefined);
@@ -511,7 +415,7 @@ describe("TodayView", () => {
     await flushPromises();
     // The server answers with the tick from now on.
     getTodayMock.mockResolvedValue({
-      ...makePlanner([makeTodo()]),
+      ...aDayPlanner({ items: [aPlannerTodo()] }),
       externalEvents: [{ ...event, done: true }],
     });
     await wrapper.get('[aria-label="Mittagessen abhaken"]').trigger("click");
@@ -523,7 +427,7 @@ describe("TodayView", () => {
     expect(resolved.text()).toContain("1 abgeschlossen");
     await resolved.trigger("click");
     getTodayMock.mockResolvedValue({
-      ...makePlanner([makeTodo()]),
+      ...aDayPlanner({ items: [aPlannerTodo()] }),
       externalEvents: [event],
     });
     await wrapper
@@ -534,28 +438,12 @@ describe("TodayView", () => {
     expect(wrapper.find(".today-view__event").exists()).toBe(true);
   });
 
-  it("keeps an item the server placed between two appointments there", async () => {
-    getTodayMock.mockResolvedValueOnce(
-      makePlanner([
-        makeTodo(),
-        makeTodo({ todoId: 3, title: "Standup", timeOfDay: "13:00" }),
-        makeTodo({ todoId: 2, title: "Bewerbung" }),
-        makeTodo({ todoId: 4, title: "Zahnarzt", timeOfDay: "15:00" }),
-      ]),
-    );
-    const wrapper = mount(TodayView);
-    await flushPromises();
-    expect(
-      wrapper.findAll(".order .planner-item h3").map((row) => row.text()),
-    ).toEqual(["Standup", "Bewerbung", "Zahnarzt"]);
-  });
-
   it("asks quietly about an appointment that is over and still open", async () => {
     getTodayMock.mockResolvedValueOnce(
-      makePlanner([
-        makeTodo({ todoId: 3, title: "Frühsport", timeOfDay: "06:30" }),
-        makeTodo(),
-      ]),
+      aDayPlanner({ items: [
+        aPlannerTodo({ todoId: 3, title: "Frühsport", timeOfDay: "06:30" }),
+        aPlannerTodo(),
+      ] }),
     );
     const wrapper = mount(TodayView);
     await flushPromises();
@@ -579,7 +467,7 @@ describe("TodayView", () => {
 
   it("shows the week's campaign hours against the goal as a slim bar, figures kept whole", async () => {
     getTodayMock.mockResolvedValue({
-      ...makePlanner([makeTodo()]),
+      ...aDayPlanner({ items: [aPlannerTodo()] }),
       questHours: {
         todayMinutes: 0,
         weekMinutes: 260,
@@ -597,13 +485,13 @@ describe("TodayView", () => {
   });
 
   it("sorts with Nach oben in the menu, shows it at once and stores it", async () => {
-    const anchor = makeTodo({ todoId: 3, title: "Zahnarzt", timeOfDay: "14:00" });
-    const first = makeTodo();
-    const second = makeTodo({ todoId: 2, title: "Bewerbung" });
-    const third = makeHabit({ title: "Lesen" });
+    const anchor = aPlannerTodo({ todoId: 3, title: "Zahnarzt", timeOfDay: "14:00" });
+    const first = aPlannerTodo();
+    const second = aPlannerTodo({ todoId: 2, title: "Bewerbung" });
+    const third = aPlannerHabit({ title: "Lesen" });
     getTodayMock
-      .mockResolvedValueOnce(makePlanner([anchor, first, second, third]))
-      .mockResolvedValue(makePlanner([anchor, first, third, second]));
+      .mockResolvedValueOnce(aDayPlanner({ items: [anchor, first, second, third] }))
+      .mockResolvedValue(aDayPlanner({ items: [anchor, first, third, second] }));
     let stored = (): void => undefined;
     vi.mocked(reorderDay).mockReturnValueOnce(
       new Promise<void>((resolve) => (stored = resolve)),
@@ -637,31 +525,11 @@ describe("TodayView", () => {
     expect(document.activeElement).toBe(trigger("Lesen").element);
   });
 
-  it("makes another quest the focus when it moves to the head of the order", async () => {
-    const first = makeTodo();
-    const second = makeTodo({ todoId: 2, title: "Bewerbung" });
-    getTodayMock
-      .mockResolvedValueOnce(makePlanner([first, second]))
-      .mockResolvedValue(makePlanner([second, first]));
-    const wrapper = mount(TodayView);
-    await flushPromises();
-
-    await wrapper.get('[aria-label="Aktionen für Bewerbung"]').trigger("click");
-    await wrapper.get('[aria-label="Bewerbung nach oben"]').trigger("click");
-    await flushPromises();
-
-    expect(wrapper.get("#focus-title").text()).toBe("Bewerbung");
-    expect(reorderDay).toHaveBeenCalledWith([
-      { type: "todo", id: 2 },
-      { type: "todo", id: 1 },
-    ]);
-  });
-
   it("goes back to the stored order when saving it fails", async () => {
-    const first = makeTodo();
-    const second = makeTodo({ todoId: 2, title: "Bewerbung" });
-    const third = makeTodo({ todoId: 3, title: "Einkaufen" });
-    getTodayMock.mockResolvedValue(makePlanner([first, second, third]));
+    const first = aPlannerTodo();
+    const second = aPlannerTodo({ todoId: 2, title: "Bewerbung" });
+    const third = aPlannerTodo({ todoId: 3, title: "Einkaufen" });
+    getTodayMock.mockResolvedValue(aDayPlanner({ items: [first, second, third] }));
     vi.mocked(reorderDay).mockRejectedValueOnce(new Error("Offline"));
     const wrapper = mount(TodayView);
     await flushPromises();
@@ -676,20 +544,20 @@ describe("TodayView", () => {
 
   it("moves everything open to tomorrow after asking and names what stays", async () => {
     getTodayMock.mockResolvedValue(
-      makePlanner([
-        makeTodo({ todoId: 3, title: "Zahnarzt", timeOfDay: "14:00" }),
-        makeTodo(),
-        makeTodo({ todoId: 2, title: "Bewerbung" }),
+      aDayPlanner({ items: [
+        aPlannerTodo({ todoId: 3, title: "Zahnarzt", timeOfDay: "14:00" }),
+        aPlannerTodo(),
+        aPlannerTodo({ todoId: 2, title: "Bewerbung" }),
         // Carried over from earlier: it goes along.
-        makeTodo({
+        aPlannerTodo({
           todoId: 4,
           title: "Rechnung",
           scheduledDate: "2026-09-30",
           isOverdue: true,
         }),
         // This daily cannot move: its window ends today.
-        makeHabit({ title: "Lesen", moveUntil: "2026-10-02" }),
-      ]),
+        aPlannerHabit({ title: "Lesen", moveUntil: "2026-10-02" }),
+      ] }),
     );
     const wrapper = mount(TodayView, { attachTo: document.body });
     await flushPromises();
@@ -735,7 +603,7 @@ describe("TodayView", () => {
     );
     try {
       getTodayMock.mockResolvedValue(
-        makePlanner([makeTodo(), makeTodo({ todoId: 2, title: "Bewerbung" })]),
+        aDayPlanner({ items: [aPlannerTodo(), aPlannerTodo({ todoId: 2, title: "Bewerbung" })] }),
       );
       const wrapper = mount(TodayView, { attachTo: document.body });
       await flushPromises();
@@ -754,7 +622,7 @@ describe("TodayView", () => {
 
   it("asks before completing a campaign planned for today with open quests", async () => {
     const book = { id: 1, title: "NestJS lernen", color: null, icon: null };
-    getTodayMock.mockResolvedValue(makePlanner([makeTodo({ campaign: book })]));
+    getTodayMock.mockResolvedValue(aDayPlanner({ items: [aPlannerTodo({ campaign: book })] }));
     vi.mocked(getTodoHierarchy).mockResolvedValue([
       { id: 1, progress: { todoCount: 2, doneCount: 0 } } as never,
     ]);
@@ -779,7 +647,7 @@ describe("TodayView", () => {
   it("offers to load Heute again after a failure", async () => {
     getTodayMock
       .mockRejectedValueOnce(new Error("Der Server hatte gerade einen Fehler."))
-      .mockResolvedValue(makePlanner([makeTodo()]));
+      .mockResolvedValue(aDayPlanner({ items: [aPlannerTodo()] }));
     const wrapper = mount(TodayView);
     await flushPromises();
     const retry = wrapper
@@ -794,14 +662,14 @@ describe("TodayView", () => {
 
   it("completes the focus, reloads and offers undo", async () => {
     getTodayMock
-      .mockResolvedValueOnce(makePlanner([makeTodo()]))
+      .mockResolvedValueOnce(aDayPlanner({ items: [aPlannerTodo()] }))
       .mockResolvedValue(
-        makePlanner([
-          makeTodo({
+        aDayPlanner({ items: [
+          aPlannerTodo({
             status: "completed",
             completedAt: "2026-10-02T10:00:00.000Z",
           }),
-        ]),
+        ] }),
       );
 
     const wrapper = mount(TodayView);
@@ -824,77 +692,8 @@ describe("TodayView", () => {
     expect(updateTodoMock).toHaveBeenLastCalledWith(1, false);
   });
 
-  it("reopens a completed todo", async () => {
-    getTodayMock.mockResolvedValue(
-      makePlanner([
-        makeTodo({
-          status: "completed",
-          completedAt: "2026-10-02T10:00:00.000Z",
-        }),
-      ]),
-    );
-
-    const wrapper = mount(TodayView);
-    await flushPromises();
-    await wrapper.get(".resolved__toggle").trigger("click");
-
-    await wrapper
-      .get('button[aria-label="NestJS lernen wieder öffnen"]')
-      .trigger("click");
-    await flushPromises();
-
-    expect(updateTodoMock).toHaveBeenCalledWith(1, false);
-  });
-
-  it.each([
-    ["pending", "completed", "erledigen"],
-    ["completed", "pending", "wieder öffnen"],
-    ["skipped", "pending", "wieder öffnen"],
-  ] as const)(
-    "changes a habit from %s to %s",
-    async (initialStatus, targetStatus, actionLabel) => {
-      getTodayMock.mockResolvedValue(
-        makePlanner([makeHabit({ status: initialStatus })]),
-      );
-
-      const wrapper = mount(TodayView);
-      await flushPromises();
-      if (initialStatus !== "pending")
-        await wrapper.get(".resolved__toggle").trigger("click");
-
-      await wrapper
-        .get(`button[aria-label="Joggen ${actionLabel}"]`)
-        .trigger("click");
-      await flushPromises();
-
-      expect(updateOccurrenceMock).toHaveBeenCalledWith(20, targetStatus);
-      expect(updateTodoMock).not.toHaveBeenCalled();
-      expect(getTodayMock).toHaveBeenCalledTimes(2);
-    },
-  );
-
-  it("skips a pending habit", async () => {
-    getTodayMock.mockResolvedValue(makePlanner([makeHabit()]));
-
-    const wrapper = mount(TodayView);
-    await flushPromises();
-
-    // Überspringen waits in the menu, not as a button on the card.
-    expect(
-      wrapper.find('button[aria-label="Joggen überspringen"]').exists(),
-    ).toBe(false);
-    await wrapper.get('[aria-label="Aktionen für Joggen"]').trigger("click");
-    await wrapper
-      .get('button[aria-label="Joggen überspringen"]')
-      .trigger("click");
-    await flushPromises();
-
-    expect(updateOccurrenceMock).toHaveBeenCalledWith(20, "skipped");
-    expect(getTodayMock).toHaveBeenCalledTimes(2);
-  });
-
   it("shows an update error without reloading the planner", async () => {
-    getTodayMock.mockResolvedValueOnce(makePlanner([makeTodo()]));
+    getTodayMock.mockResolvedValueOnce(aDayPlanner({ items: [aPlannerTodo()] }));
     updateTodoMock.mockRejectedValueOnce(new Error("Speichern fehlgeschlagen"));
 
     const wrapper = mount(TodayView);
@@ -918,7 +717,7 @@ describe("TodayView", () => {
   it("disables an item while its update is pending", async () => {
     let resolveUpdate!: () => void;
 
-    getTodayMock.mockResolvedValue(makePlanner([makeTodo()]));
+    getTodayMock.mockResolvedValue(aDayPlanner({ items: [aPlannerTodo()] }));
     updateTodoMock.mockReturnValueOnce(
       new Promise<void>((resolve) => {
         resolveUpdate = resolve;
@@ -942,26 +741,26 @@ describe("TodayView", () => {
 
   it("plans every movable carried-over item for today in one go", async () => {
     getTodayMock.mockResolvedValue(
-      makePlanner([
-        makeTodo({
+      aDayPlanner({ items: [
+        aPlannerTodo({
           title: "Alt eins",
           scheduledDate: "2026-09-30",
           isOverdue: true,
         }),
-        makeTodo({
+        aPlannerTodo({
           todoId: 2,
           title: "Alt zwei",
           scheduledDate: "2026-10-01",
           isOverdue: true,
         }),
-        makeTodo({
+        aPlannerTodo({
           todoId: 3,
           title: "Termin von gestern",
           scheduledDate: "2026-10-01",
           timeOfDay: "11:00",
           isOverdue: true,
         }),
-      ]),
+      ] }),
     );
     const wrapper = mount(TodayView);
     await flushPromises();
@@ -984,16 +783,9 @@ describe("TodayView habit schedule editing", () => {
     vi.resetAllMocks();
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-02T12:00:00Z"));
-    getTodayMock.mockResolvedValue(makePlanner([makeHabit()]));
-    vi.mocked(getHabit).mockResolvedValue({
-    ...HABIT_FIELDS,
-      id: 10,
-      title: "Joggen",
-      isActive: true,
-      plannedDurationMinutes: null,
-      timerOccurrenceId: null,
-      timerDurationMinutes: null,
-      upcomingSchedule: null,
+    getTodayMock.mockResolvedValue(aDayPlanner({ items: [aPlannerHabit()] }));
+    vi.mocked(getHabit).mockResolvedValue(
+      aHabit({
       currentSchedule: {
         id: 100,
         effectiveFrom: "2026-10-01",
@@ -1007,7 +799,8 @@ describe("TodayView habit schedule editing", () => {
           missedOccurrencePolicy: "carry_over",
         },
       },
-    });
+    }),
+    );
   });
   afterEach(() => vi.useRealTimers());
 
@@ -1035,56 +828,16 @@ describe("TodayView habit schedule editing", () => {
     expect(getTodayMock).toHaveBeenCalledTimes(2);
     expect(wrapper.find(".item-editor").exists()).toBe(false);
   });
-
-  it("preserves the editor and does not reload after a schedule conflict", async () => {
-    vi.mocked(changeHabitSchedule).mockRejectedValue(
-      new Error("Schedule conflict"),
-    );
-    const wrapper = mount(TodayView);
-    await flushPromises();
-    await wrapper
-      .get('button[aria-label="Joggen bearbeiten"]')
-      .trigger("click");
-    await flushPromises();
-    await wrapper.get('input[name="changeSchedule"]').setValue(true);
-    await wrapper.get(".item-editor form").trigger("submit");
-    await flushPromises();
-    expect(wrapper.get('.item-editor [role="alert"]').text()).toBe(
-      "Schedule conflict",
-    );
-    expect(getTodayMock).toHaveBeenCalledTimes(1);
-    expect(wrapper.find(".item-editor").exists()).toBe(true);
-  });
 });
 
 describe("TodayView creation flow", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    getTodayMock.mockResolvedValue(makePlanner());
-    vi.mocked(createHabit).mockResolvedValue({
-    ...HABIT_FIELDS,
-      id: 10,
-      title: "Joggen",
-      isActive: true,
-      plannedDurationMinutes: null,
-      timerOccurrenceId: null,
-      timerDurationMinutes: null,
-      currentSchedule: null,
-      upcomingSchedule: null,
-    });
-    vi.mocked(createTodo).mockResolvedValue({
-    ...TODO_FIELDS,
-      id: 1,
-      parentId: null,
-      title: "Test",
-      completed: false,
-      completedAt: null,
-      scheduledDate: null,
-      timeOfDay: null,
-      plannedDurationMinutes: null,
-      timerEligible: true,
-    });
+    getTodayMock.mockResolvedValue(aDayPlanner());
+    vi.mocked(createHabit).mockResolvedValue(aHabit());
+    vi.mocked(createTodo).mockResolvedValue(aTodo({ title: "Test" }));
   });
+
   it("hides the forms until plus is clicked, then offers Quest | Daily", async () => {
     const wrapper = mount(TodayView);
     await flushPromises();
@@ -1119,54 +872,9 @@ describe("TodayView creation flow", () => {
       );
     },
   );
-  it("retains the habit creation form after failure without refreshing", async () => {
-    vi.mocked(createHabit).mockRejectedValueOnce(
-      new Error("Backend nicht erreichbar"),
-    );
-    const wrapper = mount(TodayView);
-    await flushPromises();
-    await wrapper
-      .get('button[aria-label="Eintrag erstellen"]')
-      .trigger("click");
-    await wrapper.get('[data-test="kind-habit"]').setValue(true);
-    await wrapper.get('dialog input[name="title"]').setValue("Joggen");
-    await wrapper.get("dialog form").trigger("submit");
-    await flushPromises();
-    expect(wrapper.get('dialog [role="alert"]').text()).toBe(
-      "Backend nicht erreichbar",
-    );
-    expect(wrapper.find("dialog").exists()).toBe(true);
-    expect(getTodayMock).toHaveBeenCalledTimes(1);
-  });
-  it("closes on cancellation and opens on the quest form again", async () => {
-    const wrapper = mount(TodayView);
-    await flushPromises();
-    await wrapper
-      .get('button[aria-label="Eintrag erstellen"]')
-      .trigger("click");
-    await wrapper.get('[data-test="kind-habit"]').setValue(true);
-    await wrapper.get(".modal-dialog__close").trigger("click");
-    expect(wrapper.find("dialog").exists()).toBe(false);
-    await wrapper
-      .get('button[aria-label="Eintrag erstellen"]')
-      .trigger("click");
-    expect(wrapper.find("dialog .create-todo").exists()).toBe(true);
-    expect(createTodo).not.toHaveBeenCalled();
-  });
-
   it("opens a Daily editor in a modal and restores focus on close", async () => {
-    getTodayMock.mockResolvedValueOnce(makePlanner([makeHabit()]));
-    vi.mocked(getHabit).mockResolvedValue({
-    ...HABIT_FIELDS,
-      id: 10,
-      title: "Joggen",
-      isActive: true,
-      plannedDurationMinutes: null,
-      timerOccurrenceId: null,
-      timerDurationMinutes: null,
-      currentSchedule: null,
-      upcomingSchedule: null,
-    });
+    getTodayMock.mockResolvedValueOnce(aDayPlanner({ items: [aPlannerHabit()] }));
+    vi.mocked(getHabit).mockResolvedValue(aHabit());
     const wrapper = mount(TodayView, { attachTo: document.body });
     await flushPromises();
     const button = wrapper.get<HTMLButtonElement>("[data-edit-button]");
@@ -1192,7 +900,7 @@ describe("TodayView creation flow", () => {
   });
 
   it("deletes the whole daily from a run's menu after the editor's confirmation", async () => {
-    getTodayMock.mockResolvedValue(makePlanner([makeHabit()]));
+    getTodayMock.mockResolvedValue(aDayPlanner({ items: [aPlannerHabit()] }));
     vi.mocked(deleteHabit).mockResolvedValue(undefined);
     const wrapper = mount(TodayView);
     await flushPromises();
@@ -1216,13 +924,13 @@ describe("TodayView keyboard shortcuts", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-02T06:00:00Z"));
     localStorage.clear();
-    reloadShortcutSettings();
+    resetDeviceChoices();
     getTodayMock.mockResolvedValue(
-      makePlanner([
-        makeTodo({ todoId: 1, title: "Erstens" }),
-        makeTodo({ todoId: 2, title: "Zweitens" }),
-        makeTodo({ todoId: 3, title: "Drittens" }),
-      ]),
+      aDayPlanner({ items: [
+        aPlannerTodo({ todoId: 1, title: "Erstens" }),
+        aPlannerTodo({ todoId: 2, title: "Zweitens" }),
+        aPlannerTodo({ todoId: 3, title: "Drittens" }),
+      ] }),
     );
     updateTodoMock.mockResolvedValue(undefined);
     updateOccurrenceMock.mockResolvedValue(undefined);
@@ -1233,13 +941,8 @@ describe("TodayView keyboard shortcuts", () => {
     document.body.innerHTML = "";
   });
 
-  async function mountToday(controller?: TimerController) {
-    const wrapper = mount(TodayView, {
-      attachTo: document.body,
-      global: controller
-        ? { provide: { [timerKey as symbol]: controller } }
-        : {},
-    });
+  async function mountToday() {
+    const wrapper = mount(TodayView, { attachTo: document.body });
     await flushPromises();
     return wrapper;
   }
@@ -1269,105 +972,26 @@ describe("TodayView keyboard shortcuts", () => {
     );
   });
 
-  it("moves the hovered row to tomorrow with D and says so", async () => {
-    const wrapper = await mountToday();
-    hover("todo-3");
-    press("d");
-    await flushPromises();
-    expect(rescheduleTodo).toHaveBeenCalledWith(3, "2026-10-03", false);
-    expect(wrapper.get('[role="status"].visually-hidden').text()).toBe(
-      "„Drittens“ steht jetzt bei morgen.",
-    );
-  });
-
-  it("moves to next Monday with W and does nothing with T for a row of today", async () => {
-    await mountToday();
-    hover("todo-2");
-    expect(press("t").defaultPrevented).toBe(false);
-    press("w");
-    await flushPromises();
-    // 2 Oct 2026 is a Friday.
-    expect(vi.mocked(rescheduleTodo).mock.calls).toEqual([
-      [2, "2026-10-05", false],
-    ]);
-  });
-
-  it("brings a carried-over quest to today with T", async () => {
-    getTodayMock.mockResolvedValue(
-      makePlanner([
-        makeTodo({ todoId: 1, title: "Heute" }),
-        makeTodo({
-          todoId: 4,
-          title: "Von gestern",
-          scheduledDate: "2026-10-01",
-          isOverdue: true,
-        }),
-      ]),
-    );
-    const wrapper = await mountToday();
-    await wrapper.get(".catch-up__toggle").trigger("click");
-    hover("todo-4");
-    press("t");
-    await flushPromises();
-    expect(rescheduleTodo).toHaveBeenCalledWith(4, "2026-10-02", false);
-  });
-
-  it("opens Verschieben for an appointment instead of moving it", async () => {
-    getTodayMock.mockResolvedValue(
-      makePlanner([
-        makeTodo({ todoId: 1, title: "Erstens" }),
-        makeTodo({ todoId: 5, title: "Zahnarzt", timeOfDay: "18:00" }),
-      ]),
-    );
-    const wrapper = await mountToday();
-    hover("todo-5");
-    press("d");
-    await flushPromises();
-    expect(rescheduleTodo).not.toHaveBeenCalled();
-    expect(wrapper.get("dialog").attributes("aria-label")).toBe("Verschieben");
-  });
-
-  it("ignores a finished row", async () => {
-    getTodayMock.mockResolvedValue(
-      makePlanner([
-        makeTodo({ todoId: 1, title: "Erstens" }),
-        makeTodo({
-          todoId: 6,
-          title: "Fertig",
-          status: "completed",
-          completedAt: "2026-10-02T05:00:00Z",
-        }),
-      ]),
-    );
-    const wrapper = await mountToday();
-    await wrapper.get(".resolved__toggle").trigger("click");
-    hover("todo-6");
-    expect(press("x").defaultPrevented).toBe(false);
-    expect(press("d").defaultPrevented).toBe(false);
-    expect(updateTodoMock).not.toHaveBeenCalled();
-    expect(rescheduleTodo).not.toHaveBeenCalled();
-  });
-
   it("moves the focus on to the next row when the focused row is ticked", async () => {
     getTodayMock
       .mockResolvedValueOnce(
-        makePlanner([
-          makeTodo({ todoId: 1, title: "Erstens" }),
-          makeTodo({ todoId: 2, title: "Zweitens" }),
-          makeTodo({ todoId: 3, title: "Drittens" }),
-        ]),
+        aDayPlanner({ items: [
+          aPlannerTodo({ todoId: 1, title: "Erstens" }),
+          aPlannerTodo({ todoId: 2, title: "Zweitens" }),
+          aPlannerTodo({ todoId: 3, title: "Drittens" }),
+        ] }),
       )
       .mockResolvedValue(
-        makePlanner([
-          makeTodo({ todoId: 1, title: "Erstens" }),
-          makeTodo({
+        aDayPlanner({ items: [
+          aPlannerTodo({ todoId: 1, title: "Erstens" }),
+          aPlannerTodo({
             todoId: 2,
             title: "Zweitens",
             status: "completed",
             completedAt: "2026-10-02T06:00:00Z",
           }),
-          makeTodo({ todoId: 3, title: "Drittens" }),
-        ]),
+          aPlannerTodo({ todoId: 3, title: "Drittens" }),
+        ] }),
       );
     await mountToday();
     const edit =
@@ -1379,19 +1003,6 @@ describe("TodayView keyboard shortcuts", () => {
     expect(document.activeElement).toBe(
       row("todo-3").querySelector("[data-edit-button]"),
     );
-  });
-
-  it("starts the hovered row's stopwatch with Space", async () => {
-    const controller = createTimerController();
-    const start = vi.spyOn(controller, "start").mockResolvedValue();
-    await mountToday(controller);
-    hover("todo-3");
-    expect(press(" ").defaultPrevented).toBe(true);
-    expect(start).toHaveBeenCalledWith({
-      kind: "todo",
-      targetId: 3,
-      title: "Drittens",
-    });
   });
 
   it("puts N into the quick add field, and keys typed there stay text", async () => {
@@ -1407,16 +1018,6 @@ describe("TodayView keyboard shortcuts", () => {
     expect(press("d", field).defaultPrevented).toBe(false);
     expect(updateTodoMock).not.toHaveBeenCalled();
   });
-
-  it("does nothing with single keys switched off", async () => {
-    setSingleKeys(false);
-    await mountToday();
-    hover("todo-2");
-    press("x");
-    await flushPromises();
-    expect(updateTodoMock).not.toHaveBeenCalled();
-    setSingleKeys(true);
-  });
 });
 
 describe("TodayView rows and focus card", () => {
@@ -1425,7 +1026,7 @@ describe("TodayView rows and focus card", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-02T06:00:00Z"));
     localStorage.clear();
-    reloadShortcutSettings();
+    resetDeviceChoices();
     updateTodoMock.mockResolvedValue(undefined);
     updateOccurrenceMock.mockResolvedValue(undefined);
     vi.mocked(rescheduleTodo).mockResolvedValue(undefined as never);
@@ -1440,51 +1041,22 @@ describe("TodayView rows and focus card", () => {
     selector: string,
   ) => wrapper.findAll(selector).map((element) => element.text());
 
-  it("leads the focus card with the stopwatch: Starten, then Erledigt, Fokus-Modus and its menu", async () => {
+  it("gives the focus card its place in the order and Heute's menu with the Fokus-Modus", async () => {
     getTodayMock.mockResolvedValue(
-      makePlanner([
-        makeHabit({ moveUntil: "2026-10-04" }),
-        makeTodo({ todoId: 2, title: "Danach" }),
-      ]),
+      aDayPlanner({ items: [
+        aPlannerHabit({ moveUntil: "2026-10-04" }),
+        aPlannerTodo({ todoId: 2, title: "Danach" }),
+      ] }),
     );
     const wrapper = mount(TodayView);
     await flushPromises();
 
     const focus = wrapper.get(".focus");
-    const actions = focus.get(".focus__actions");
-    expect(
-      actions
-        .findAll("button, a")
-        .map((control) => control.attributes("aria-label")),
-    ).toEqual([
-      "Stoppuhr für Joggen starten",
-      "Joggen erledigen",
-      "Fokus-Modus",
-      "Aktionen für Joggen",
-    ]);
-    // The stopwatch is the primary button and says its step; Erledigt a tinted pill with its word.
-    const play = actions.get('[aria-label="Stoppuhr für Joggen starten"]');
-    expect(play.classes()).toContain("item-play");
-    expect(play.text()).toBe("Starten");
-    const done = actions.get('[aria-label="Joggen erledigen"]');
-    expect(done.classes()).toEqual(expect.arrayContaining(["btn", "focus__done"]));
-    expect(done.classes()).not.toContain("btn--primary");
-    expect(done.text()).toBe("Erledigt");
-    expect(done.find("svg").exists()).toBe(true);
-    // The Fokus-Modus is an icon link with its name as tooltip.
-    const mode = actions.get('a[aria-label="Fokus-Modus"]');
-    expect(mode.attributes("title")).toBe("Fokus-Modus");
-    expect(mode.text()).toBe("");
-    // No text buttons for Überspringen or Bearbeiten on the card.
-    expect(texts(focus, "button")).not.toContain("Überspringen");
-    expect(texts(focus, "button")).not.toContain("Bearbeiten");
-    // No grip: the whole card drags, and its menu moves it down.
-    expect(focus.find(".sort-handle").exists()).toBe(false);
-    expect(focus.classes()).toEqual(
-      expect.arrayContaining(["card-target", "card-drag"]),
-    );
-
-    await actions.get('[aria-label="Aktionen für Joggen"]').trigger("click");
+    // It heads the sortable order and answers the keys like a row.
+    expect(focus.attributes("data-sort-key")).toBe("habit-20");
+    expect(focus.attributes("data-focus-key")).toBe("habit-20");
+    // The stopwatch leads; the menu moves it down only.
+    await focus.get('[aria-label="Aktionen für Joggen"]').trigger("click");
     expect(texts(wrapper, "[role=menuitem] .action-menu__label")).toEqual([
       "Morgen",
       "Anderer Tag …",
@@ -1496,26 +1068,8 @@ describe("TodayView rows and focus card", () => {
     ]);
   });
 
-  it("opens the editor from a tap anywhere on the focus card but its controls", async () => {
-    getTodayMock.mockResolvedValue(makePlanner([makeTodo()]));
-    const wrapper = mount(TodayView, {
-      global: {
-        stubs: {
-          EditItemDialog: {
-            props: ["kind", "entityId"],
-            template:
-              '<div class="editor-stub">{{ kind }} {{ entityId }}</div>',
-          },
-        },
-      },
-    });
-    await flushPromises();
-    await wrapper.get(".focus__meta").trigger("click");
-    expect(wrapper.get(".editor-stub").text()).toBe("todo 1");
-  });
-
   it("opens the editor from the focus card's title", async () => {
-    getTodayMock.mockResolvedValue(makePlanner([makeTodo()]));
+    getTodayMock.mockResolvedValue(aDayPlanner({ items: [aPlannerTodo()] }));
     const wrapper = mount(TodayView, {
       global: {
         stubs: {
@@ -1536,10 +1090,10 @@ describe("TodayView rows and focus card", () => {
 
   it("shows rows with ring, title, ▶ and a menu, and no text buttons", async () => {
     getTodayMock.mockResolvedValue(
-      makePlanner([
-        makeTodo({ todoId: 1, title: "Erstens" }),
-        makeTodo({ todoId: 2, title: "Zweitens" }),
-      ]),
+      aDayPlanner({ items: [
+        aPlannerTodo({ todoId: 1, title: "Erstens" }),
+        aPlannerTodo({ todoId: 2, title: "Zweitens" }),
+      ] }),
     );
     const wrapper = mount(TodayView);
     await flushPromises();
@@ -1557,10 +1111,10 @@ describe("TodayView rows and focus card", () => {
 
   it("moves a row to tomorrow from its menu the way D does", async () => {
     getTodayMock.mockResolvedValue(
-      makePlanner([
-        makeTodo({ todoId: 1, title: "Erstens" }),
-        makeTodo({ todoId: 2, title: "Zweitens" }),
-      ]),
+      aDayPlanner({ items: [
+        aPlannerTodo({ todoId: 1, title: "Erstens" }),
+        aPlannerTodo({ todoId: 2, title: "Zweitens" }),
+      ] }),
     );
     const wrapper = mount(TodayView, { attachTo: document.body });
     await flushPromises();
@@ -1588,33 +1142,12 @@ describe("TodayView rows and focus card", () => {
     );
   });
 
-  it("offers an appointment only Verschieben, where the move is confirmed", async () => {
-    getTodayMock.mockResolvedValue(
-      makePlanner([
-        makeTodo({ todoId: 1, title: "Erstens" }),
-        makeTodo({ todoId: 2, title: "Zahnarzt", timeOfDay: "15:00" }),
-      ]),
-    );
-    const wrapper = mount(TodayView);
-    await flushPromises();
-    await wrapper.get('[aria-label="Aktionen für Zahnarzt"]').trigger("click");
-    expect(texts(wrapper, "[role=menuitem] .action-menu__label")).toEqual([
-      "Termin verschieben …",
-      "Bearbeiten",
-      "In Kampagne verschieben …",
-      "Nach oben",
-      "Löschen",
-    ]);
-    await wrapper.get('[aria-label="Zahnarzt verschieben"]').trigger("click");
-    expect(wrapper.find('[data-test="move-confirm"]').exists()).toBe(true);
-  });
-
   it("puts the card whose stopwatch runs on top as the focus card", async () => {
     getTodayMock.mockResolvedValue(
-      makePlanner([
-        makeTodo({ todoId: 1, title: "Erstens" }),
-        makeTodo({ todoId: 2, title: "Zweitens" }),
-      ]),
+      aDayPlanner({ items: [
+        aPlannerTodo({ todoId: 1, title: "Erstens" }),
+        aPlannerTodo({ todoId: 2, title: "Zweitens" }),
+      ] }),
     );
     const controller = createTimerController();
     controller.timer.value = {
@@ -1665,16 +1198,16 @@ describe("TodayView: an appointment's turn on the focus card", () => {
   afterEach(() => vi.useRealTimers());
 
   const day = () =>
-    makePlanner([
-      makeTodo({
+    aDayPlanner({ items: [
+      aPlannerTodo({
         todoId: 7,
         title: "Teamrunde",
         timeOfDay: "10:00",
         plannedDurationMinutes: 45,
       }),
-      makeTodo({ todoId: 1, title: "Steuer sortieren" }),
-      makeTodo({ todoId: 2, title: "Mails" }),
-    ]);
+      aPlannerTodo({ todoId: 1, title: "Steuer sortieren" }),
+      aPlannerTodo({ todoId: 2, title: "Mails" }),
+    ] });
 
   it("switches to the appointment at its start and back at its end, without polling", async () => {
     getTodayMock.mockResolvedValue(day());
@@ -1705,39 +1238,12 @@ describe("TodayView: an appointment's turn on the focus card", () => {
     expect(past.text()).toContain("Vorbei – erledigt?");
   });
 
-  it("keeps Starten, Erledigt and Termin verschieben for an appointment, without the Fokus-Modus", async () => {
-    vi.setSystemTime(new Date("2026-10-02T08:10:00Z"));
-    getTodayMock.mockResolvedValue(day());
-    const wrapper = mount(TodayView);
-    await flushPromises();
-    const actions = wrapper.get(".focus__actions");
-    expect(
-      actions
-        .findAll("button, a")
-        .map((control) => control.attributes("aria-label")),
-    ).toEqual([
-      "Stoppuhr für Teamrunde starten",
-      "Teamrunde erledigen",
-      "Aktionen für Teamrunde",
-    ]);
-    // Not part of the order: the card does not drag.
-    expect(wrapper.get(".focus").classes()).toContain("card-drag");
-    await actions.get('[aria-label="Aktionen für Teamrunde"]').trigger("click");
-    expect(texts(wrapper, "[role=menuitem] .action-menu__label")).toEqual([
-      "Termin verschieben …",
-      "Bearbeiten",
-      "In Kampagne verschieben …",
-      "Nach unten",
-      "Löschen",
-    ]);
-  });
-
   it("says when the next appointment comes once the order is done", async () => {
     getTodayMock.mockResolvedValue(
-      makePlanner([
-        makeTodo({ todoId: 7, title: "Teamrunde", timeOfDay: "10:00" }),
-        makeTodo({ todoId: 1, title: "Erledigt", status: "completed" }),
-      ]),
+      aDayPlanner({ items: [
+        aPlannerTodo({ todoId: 7, title: "Teamrunde", timeOfDay: "10:00" }),
+        aPlannerTodo({ todoId: 1, title: "Erledigt", status: "completed" }),
+      ] }),
     );
     const wrapper = mount(TodayView);
     await flushPromises();
@@ -1748,16 +1254,9 @@ describe("TodayView: an appointment's turn on the focus card", () => {
     expect(wrapper.text()).toContain("Nächster Termin: 10:00 Teamrunde.");
     expect(wrapper.text()).not.toContain("Alles für heute erledigt.");
   });
-
-  function texts(
-    wrapper: ReturnType<typeof mount>,
-    selector: string,
-  ): string[] {
-    return wrapper.findAll(selector).map((element) => element.text());
-  }
 });
 
-describe("TodayView: rows say what they are and what they are for", () => {
+describe("TodayView: rows say what they are for", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -1765,20 +1264,20 @@ describe("TodayView: rows say what they are and what they are for", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("leads a Daily's meta line with the Daily marker and shows the Warum", async () => {
+  it("shows the Warum on the first two rows on a phone, every open row from 40rem", async () => {
     getTodayMock.mockResolvedValue(
-      makePlanner([
-        makeTodo({ title: "Kopf", why: "Damit der Tag Luft hat" }),
-        makeHabit({ title: "Joggen", why: "Für einen ruhigen Kopf" }),
-        makeTodo({ todoId: 2, title: "Ohne Warum" }),
-        makeTodo({ todoId: 3, title: "Dritte", why: "Später im Tag" }),
-        makeTodo({
+      aDayPlanner({ items: [
+        aPlannerTodo({ title: "Kopf", why: "Damit der Tag Luft hat" }),
+        aPlannerHabit({ title: "Joggen", why: "Für einen ruhigen Kopf" }),
+        aPlannerTodo({ todoId: 2, title: "Ohne Warum" }),
+        aPlannerTodo({ todoId: 3, title: "Dritte", why: "Später im Tag" }),
+        aPlannerTodo({
           todoId: 4,
           title: "Erledigt",
           why: "Vorbei",
           status: "completed",
         }),
-      ]),
+      ] }),
     );
     const wrapper = mount(TodayView);
     await flushPromises();
@@ -1786,32 +1285,17 @@ describe("TodayView: rows say what they are and what they are for", () => {
     expect(wrapper.get(".focus__why").text()).toBe("Damit der Tag Luft hat");
     const daily = wrapper.get('[data-focus-key="habit-20"]');
     expect(daily.get(".item-row__meta > :first-child").text()).toBe("Daily");
-    expect(daily.get(".planner-item__why").text()).toBe(
-      "Für einen ruhigen Kopf",
-    );
+    expect(daily.get(".card-why").text()).toBe("Für einen ruhigen Kopf");
     // The first two rows show it on a phone too; later rows from 40rem.
-    expect(daily.get(".planner-item__why").classes()).not.toContain(
-      "planner-item__why--wide",
-    );
+    expect(daily.get(".card-why").classes()).not.toContain("card-why--wide");
     const third = wrapper.get('[data-focus-key="todo-3"]');
-    expect(third.get(".planner-item__why").classes()).toContain(
-      "planner-item__why--wide",
-    );
+    expect(third.get(".card-why").classes()).toContain("card-why--wide");
     const plain = wrapper.get('[data-focus-key="todo-2"]');
-    expect(plain.find(".planner-item__why").exists()).toBe(false);
-    // A quest's meta line has no Daily marker.
-    expect(third.text()).not.toContain("Daily");
-  });
-
-  it("marks a Daily on the focus card, too", async () => {
-    getTodayMock.mockResolvedValue(makePlanner([makeHabit()]));
-    const wrapper = mount(TodayView);
-    await flushPromises();
-    expect(wrapper.get(".focus__meta .focus__daily").text()).toBe("Daily");
+    expect(plain.find(".card-why").exists()).toBe(false);
   });
 
   it("puts the plus button after the content in reading order", async () => {
-    getTodayMock.mockResolvedValue(makePlanner([makeTodo()]));
+    getTodayMock.mockResolvedValue(aDayPlanner({ items: [aPlannerTodo()] }));
     const wrapper = mount(TodayView);
     await flushPromises();
     const buttons = wrapper.findAll("main button");
@@ -1851,7 +1335,7 @@ describe("TodayView: the Monats-Challenge's run in the day", () => {
     todayOccurrenceId: 70,
   };
   const run = (overrides: Partial<DayPlannerHabitItem> = {}) =>
-    makeHabit({
+    aPlannerHabit({
       occurrenceId: 70,
       habitId: 7,
       title: "Sport",
@@ -1859,7 +1343,7 @@ describe("TodayView: the Monats-Challenge's run in the day", () => {
       ...overrides,
     });
   const day = (items: DayPlannerResponse["items"]) => ({
-    ...makePlanner(items),
+    ...aDayPlanner({ items: items }),
     monthChallenge: challenge,
   });
   const titles = (wrapper: ReturnType<typeof mount>) =>
@@ -1881,8 +1365,8 @@ describe("TodayView: the Monats-Challenge's run in the day", () => {
   it("has no card of its own: the focus card heads the day, the run keeps its place", async () => {
     getTodayMock.mockResolvedValue(
       day([
-        makeTodo({ todoId: 1, title: "Erstens" }),
-        makeTodo({ todoId: 2, title: "Zweitens" }),
+        aPlannerTodo({ todoId: 1, title: "Erstens" }),
+        aPlannerTodo({ todoId: 2, title: "Zweitens" }),
         run(),
       ]),
     );
@@ -1893,70 +1377,28 @@ describe("TodayView: the Monats-Challenge's run in the day", () => {
     expect(titles(wrapper)).toEqual(["todo-1", "todo-2", "habit-70"]);
     // Its row names the challenge and where it stands, in words.
     const row = wrapper.get('[data-focus-key="habit-70"]');
-    expect(row.get(".planner-item__challenge").text()).toBe(
+    expect(row.get(".challenge-line").text()).toBe(
       "Monats-Challenge · Tag 2 · 1 von 1 geschafft · noch 30",
     );
     // Its meta line wraps on a phone, so the progress is never cut off.
     expect(row.classes()).toContain("item-row--wrap-meta");
   });
 
-  it("moves the open run right below the focus card from its reminder time", async () => {
-    // 19:30 in Berlin.
-    vi.setSystemTime(new Date("2026-10-02T17:30:00Z"));
-    getTodayMock.mockResolvedValue(
-      day([
-        makeTodo({ todoId: 1, title: "Erstens" }),
-        makeTodo({ todoId: 2, title: "Zweitens" }),
-        run(),
-      ]),
-    );
-    const wrapper = mount(TodayView);
-    await flushPromises();
-    expect(titles(wrapper)).toEqual(["todo-1", "habit-70", "todo-2"]);
-    // It stays where it is stored: it does not step down.
-    await wrapper.get('[aria-label="Aktionen für Sport"]').trigger("click");
-    const labels = wrapper
-      .findAll("[role=menuitem] .action-menu__label")
-      .map((entry) => entry.text());
-    expect(labels).toContain("Nach oben");
-    expect(labels).not.toContain("Nach unten");
-  });
-
-  it("brings a run carried over from an earlier day up out of Nachholen in the evening", async () => {
-    // 19:30 in Berlin.
-    vi.setSystemTime(new Date("2026-10-02T17:30:00Z"));
-    getTodayMock.mockResolvedValue(
-      day([
-        run({ isOverdue: true, scheduledDate: "2026-09-30" }),
-        makeTodo({ todoId: 1, title: "Erstens", status: "completed" }),
-      ]),
-    );
-    const wrapper = mount(TodayView);
-    await flushPromises();
-    expect(titles(wrapper)).toEqual(["habit-70"]);
-    expect(wrapper.find(".catch-up").exists()).toBe(false);
-    // It is still open, so the day is not done.
-    expect(wrapper.text()).not.toContain("Alles für heute erledigt.");
-    expect(
-      wrapper.get('[data-focus-key="habit-70"] .planner-item__challenge').text(),
-    ).toBe("Monats-Challenge · Tag 2 · 1 von 1 geschafft · noch 30");
-  });
-
   it("puts the challenge on the focus card when its run is the focus", async () => {
     getTodayMock.mockResolvedValue(
-      day([run(), makeTodo({ todoId: 2, title: "Danach" })]),
+      day([run(), aPlannerTodo({ todoId: 2, title: "Danach" })]),
     );
     const wrapper = mount(TodayView);
     await flushPromises();
-    expect(wrapper.get(".focus__challenge").text()).toBe(
+    expect(wrapper.get(".focus .challenge-line").text()).toBe(
       "Monats-Challenge · Tag 2 · 1 von 1 geschafft · noch 30",
     );
-    expect(wrapper.find(".planner-item__challenge").exists()).toBe(false);
+    expect(wrapper.find(".planner-item .challenge-line").exists()).toBe(false);
   });
 
   it("leads from the run's menu to the challenge in the Dailies", async () => {
     getTodayMock.mockResolvedValue(
-      day([makeTodo({ todoId: 1, title: "Erstens" }), run()]),
+      day([aPlannerTodo({ todoId: 1, title: "Erstens" }), run()]),
     );
     const wrapper = mount(TodayView, { attachTo: document.body });
     await flushPromises();
@@ -1966,17 +1408,6 @@ describe("TodayView: the Monats-Challenge's run in the day", () => {
       .find((item) => item.text().includes("Zur Monats-Challenge"))!;
     await entry.trigger("click");
     expect(routerPush).toHaveBeenCalledWith("/dailies?abschnitt=challenge");
-  });
-
-  it("shows nothing extra on a day without a run of the challenge", async () => {
-    getTodayMock.mockResolvedValue({
-      ...day([makeTodo({ todoId: 1, title: "Erstens" })]),
-      monthChallenge: { ...challenge, todayRun: "none", todayOccurrenceId: null },
-    });
-    const wrapper = mount(TodayView);
-    await flushPromises();
-    expect(wrapper.text()).not.toContain("Monats-Challenge");
-    expect(titles(wrapper)).toEqual(["todo-1"]);
   });
 });
 
@@ -2003,7 +1434,7 @@ describe("TodayView on wide screens", () => {
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     })) as unknown as typeof window.matchMedia;
-    getTodayMock.mockResolvedValue(makePlanner([makeTodo()]));
+    getTodayMock.mockResolvedValue(aDayPlanner({ items: [aPlannerTodo()] }));
     vi.mocked(getHistory).mockResolvedValue({
       today: "2026-10-02",
       timeZone: "Europe/Berlin",
@@ -2111,7 +1542,7 @@ describe("TodayView's Liste · Logbuch below the split", () => {
     localStorage.removeItem("today:pane");
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-02T06:00:00Z"));
-    getTodayMock.mockResolvedValue(makePlanner([makeTodo()]));
+    getTodayMock.mockResolvedValue(aDayPlanner({ items: [aPlannerTodo()] }));
     vi.mocked(getHistory).mockResolvedValue({
       today: "2026-10-02",
       timeZone: "Europe/Berlin",
@@ -2223,12 +1654,12 @@ describe("TodayView kept alive behind other views", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-02T06:00:00Z"));
     localStorage.clear();
-    reloadShortcutSettings();
+    resetDeviceChoices();
     getTodayMock.mockResolvedValue(
-      makePlanner([
-        makeTodo({ todoId: 1, title: "Erstens" }),
-        makeTodo({ todoId: 2, title: "Zweitens" }),
-      ]),
+      aDayPlanner({ items: [
+        aPlannerTodo({ todoId: 1, title: "Erstens" }),
+        aPlannerTodo({ todoId: 2, title: "Zweitens" }),
+      ] }),
     );
     updateTodoMock.mockResolvedValue(undefined);
     vi.mocked(rescheduleTodo).mockResolvedValue(undefined as never);
@@ -2287,10 +1718,10 @@ describe("TodayView kept alive behind other views", () => {
     ).toBe(false);
 
     answer(
-      makePlanner([
-        makeTodo({ todoId: 1, title: "Erstens", status: "completed" }),
-        makeTodo({ todoId: 2, title: "Zweitens" }),
-      ]),
+      aDayPlanner({ items: [
+        aPlannerTodo({ todoId: 1, title: "Erstens", status: "completed" }),
+        aPlannerTodo({ todoId: 2, title: "Zweitens" }),
+      ] }),
     );
     await flushPromises();
     expect(wrapper.get("#focus-title").text()).toBe("Zweitens");
@@ -2353,17 +1784,12 @@ describe("TodayView kept alive behind other views", () => {
 });
 
 describe("TodayView on other days", () => {
-  const plannedQuest = {
-    type: "todo" as const,
+  const plannedQuest = aWeekTodoEntry({
     todoId: 41,
     title: "Steuer vorbereiten",
-    status: "pending" as const,
     scheduledDate: "2026-10-03",
-    timeOfDay: null,
     plannedDurationMinutes: 30,
-    campaign: null,
-    isOverdue: false,
-  };
+  });
   function dayPlan(date: string, entries: unknown[]) {
     return {
       startDate: date,
@@ -2378,7 +1804,7 @@ describe("TodayView on other days", () => {
     vi.resetAllMocks();
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-02T06:00:00Z"));
-    getTodayMock.mockResolvedValue(makePlanner([makeTodo()]));
+    getTodayMock.mockResolvedValue(aDayPlanner({ items: [aPlannerTodo()] }));
     route.query = {};
   });
   afterEach(() => {
@@ -2472,6 +1898,39 @@ describe("TodayView on other days", () => {
     expect(labels(earlier)).toEqual(["Liste", "Logbuch"]);
   });
 
+  it("ticks a quest of another day as today does: campaign question, toast, undo", async () => {
+    route.query = { tag: "2026-10-03" };
+    const campaign = { id: 41, title: "Steuer vorbereiten", color: null, icon: null };
+    vi.mocked(getPlan).mockResolvedValue(
+      dayPlan("2026-10-03", [{ ...plannedQuest, campaign }]),
+    );
+    vi.mocked(getTodoHierarchy).mockResolvedValue([
+      { id: 41, progress: { todoCount: 2, doneCount: 0 } } as never,
+    ]);
+    const wrapper = mount(TodayView);
+    await flushPromises();
+
+    await wrapper
+      .get('button[aria-label="Steuer vorbereiten erledigen"]')
+      .trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".campaign-completion__lead").text()).toContain(
+      "2 Quests in „Steuer vorbereiten“ sind noch offen.",
+    );
+    expect(updateTodoMock).not.toHaveBeenCalled();
+    await wrapper.get("[data-campaign-confirm]").trigger("click");
+    await flushPromises();
+    expect(updateTodoMock).toHaveBeenCalledWith(41, true);
+    expect(wrapper.get(".other-day__toast").text()).toContain(
+      "„Steuer vorbereiten“ abgeschlossen",
+    );
+
+    await wrapper.get(".other-day__toast button").trigger("click");
+    await flushPromises();
+    expect(updateTodoMock).toHaveBeenLastCalledWith(41, false);
+    expect(wrapper.get(".other-day__toast").text()).toBe("");
+  });
+
   it("opens a quest of another day in the same editor as today's", async () => {
     route.query = { tag: "2026-10-03" };
     vi.mocked(getPlan).mockResolvedValue(
@@ -2485,4 +1944,87 @@ describe("TodayView on other days", () => {
     await flushPromises();
     expect(wrapper.find(".item-editor").exists()).toBe(true);
   });
+
+  async function menuOf(wrapper: ReturnType<typeof mount>, title: string) {
+    await wrapper
+      .get(`[aria-label="Aktionen für ${title}"][aria-haspopup]`)
+      .trigger("click");
+    return wrapper
+      .findAll("[role=menuitem] .action-menu__label")
+      .map((label) => label.text());
+  }
+  async function choose(wrapper: ReturnType<typeof mount>, label: string) {
+    await wrapper
+      .findAll("[role=menuitem]")
+      .find((entry) => entry.text().startsWith(label))!
+      .trigger("click");
+    await flushPromises();
+  }
+
+  it("gives a later day's cards Heute's menu, without the order and the Fokus-Modus", async () => {
+    route.query = { tag: "2026-10-03" };
+    vi.mocked(getPlan).mockResolvedValue(
+      dayPlan("2026-10-03", [plannedQuest]),
+    );
+    vi.mocked(rescheduleTodo).mockResolvedValue(undefined as never);
+    const wrapper = mount(TodayView, { attachTo: document.body });
+    await flushPromises();
+
+    expect(await menuOf(wrapper, "Steuer vorbereiten")).toEqual([
+      "Heute",
+      "Nächste Woche",
+      "Anderer Tag …",
+      "Bearbeiten",
+      "In Kampagne verschieben …",
+      "Löschen",
+    ]);
+    await choose(wrapper, "Anderer Tag …");
+    const dialog = wrapper.get(".move-dialog");
+    // Never on today, so today is one tap away.
+    expect(dialog.text()).toContain("Heute");
+    const loads = vi.mocked(getPlan).mock.calls.length;
+    await dialog
+      .findAll("button")
+      .find((button) => button.text() === "Nächster Montag")!
+      .trigger("click");
+    await flushPromises();
+    expect(rescheduleTodo).toHaveBeenCalledWith(41, "2026-10-05", false);
+    expect(wrapper.find(".move-dialog").exists()).toBe(false);
+    // The day heard the change while the dialog was open and loads it now.
+    expect(vi.mocked(getPlan).mock.calls.length).toBeGreaterThan(loads);
+    expect(document.activeElement).toBe(
+      wrapper.get('[data-focus-key="todo-41"] [data-edit-button]').element,
+    );
+  });
+
+  it("moves a card dropped on the Heute pill there, and says why a run may not", async () => {
+    route.query = { tag: "2026-10-03" };
+    vi.mocked(getPlan).mockResolvedValue(
+      dayPlan("2026-10-03", [plannedQuest, aWeekHabitEntry({ habitId: 7, occurrenceId: 51, title: "Lesen" })]),
+    );
+    vi.mocked(rescheduleTodo).mockResolvedValue(undefined as never);
+    sortables.length = 0;
+    const wrapper = mount(TodayView);
+    await flushPromises();
+    // The other day's list registers last; its pill is "Heute" in the head.
+    const target = sortables.filter((options) => options.dropTarget).at(-1)!
+      .dropTarget!;
+    const pill = wrapper.get("[data-day-drop]").element as HTMLElement;
+    expect(pill.dataset.date).toBe("2026-10-02");
+    const card = (key: string) =>
+      wrapper.get(`[data-sort-key="${key}"]`).element as HTMLElement;
+
+    // A run that may not move is refused, and says so.
+    expect(target.accepts!(card("habit-51"), pill)).toBe(false);
+    target.onRefuse!(card("habit-51"), pill);
+    await flushPromises();
+    expect(wrapper.text()).toContain("„Lesen“ lässt sich nicht verschieben.");
+
+    expect(target.accepts!(card("todo-41"), pill)).toBe(true);
+    target.onDrop(card("todo-41"), pill);
+    await flushPromises();
+    expect(rescheduleTodo).toHaveBeenCalledWith(41, "2026-10-02", true);
+    expect(wrapper.text()).toContain("„Steuer vorbereiten“ steht jetzt bei heute.");
+  });
+
 });

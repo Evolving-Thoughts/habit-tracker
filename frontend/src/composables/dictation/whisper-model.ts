@@ -1,3 +1,5 @@
+import { asText, deviceChoice } from "../device-choice";
+
 /**
  * Which Whisper runs in the browser (docs/voice-input.md). Public ONNX
  * weights from the Hugging Face hub, downloaded once and kept in the
@@ -79,28 +81,21 @@ export function cleanTranscript(text: string): string {
 
 export const WHISPER_AGREED_KEY = "voice:model";
 
+/* Another tab's finished download counts here too. */
+const agreed = deviceChoice(WHISPER_AGREED_KEY, null, asText, {
+  otherTabs: true,
+});
+
 /** The plan whose download was agreed to (and finished) on this device. */
 export function agreedPlan(): string | null {
-  try {
-    return localStorage.getItem(WHISPER_AGREED_KEY);
-  } catch {
-    return null;
-  }
+  return agreed.value;
 }
 
 export function rememberPlan(id: string): void {
-  try {
-    localStorage.setItem(WHISPER_AGREED_KEY, id);
-  } catch {
-    // Without storage the next page load asks again.
-  }
+  agreed.value = id;
 }
 
 /** After the model was removed: the next download asks again. */
 export function forgetPlan(): void {
-  try {
-    localStorage.removeItem(WHISPER_AGREED_KEY);
-  } catch {
-    // Nothing stored, nothing to forget.
-  }
+  agreed.value = null;
 }

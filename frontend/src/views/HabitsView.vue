@@ -4,41 +4,32 @@ import { useRoute, useRouter } from "vue-router";
 import { getHabits } from "../api/day-planner.api";
 import { getMonthChallenges } from "../api/month-challenges.api";
 import { useCategoryLabels } from "../composables/useCategoryLabels";
-import { useListFocus } from "../composables/useListFocus";
+import { useRowDialogs } from "../composables/useRowDialogs";
 import HabitHistoryLegend from "../components/HabitHistoryLegend.vue";
 import HabitHistoryStrip from "../components/HabitHistoryStrip.vue";
 import ActionMenu from "../components/ActionMenu.vue";
 import AppIcon from "../components/AppIcon.vue";
-import CampaignChip from "../components/CampaignChip.vue";
-import ChallengeMark from "../components/ChallengeMark.vue";
+import CardMeta from "../components/CardMeta.vue";
 import MonthChallengeSection from "../components/MonthChallengeSection.vue";
-import DeleteItemDialog, {
-  type DeleteTarget,
-} from "../components/DeleteItemDialog.vue";
 import CheckRing from "../components/CheckRing.vue";
 import ItemPlayButton from "../components/ItemPlayButton.vue";
 import UndoToast from "../components/UndoToast.vue";
-import { useLoader } from "../composables/useLoader";
+import { useViewSession } from "../composables/useViewSession";
 import { useTicks } from "../composables/useTicks";
-import { useWrites } from "../composables/useWrites";
 import CreateButton from "../components/CreateButton.vue";
 import CreateHabitForm from "../components/CreateHabitForm.vue";
 import CreateItemDialog from "../components/CreateItemDialog.vue";
 import ModalDialog from "../components/ModalDialog.vue";
-import EditItemDialog from "../components/EditItemDialog.vue";
+import RowDialogs from "../components/RowDialogs.vue";
 import { getHistory } from "../api/history.api";
-import type { HabitResponse, HabitScheduleRule } from "../types/habit";
+import type { HabitResponse } from "../types/habit";
 import type { HistoryResponse } from "../types/history";
 import type { MonthChallenges } from "../types/month-challenge";
-import { shownWhy } from "../utils/why";
+import { dailyFacts, upcomingSchedule } from "../utils/card-facts";
 import { onCardClick } from "../utils/card-click";
-import { rowMenu, type MenuEntry } from "../utils/row-actions";
-import {
-  formatDateForGermanDisplay,
-  getCurrentDateInTimeZone,
-} from "../utils/date";
-import { WEEKDAY_OPTIONS, dailyWeekStatus } from "../utils/habit";
-import { streakSummary } from "../utils/streak";
+import { dailyRow, rowMenu, type MenuEntry } from "../utils/row-actions";
+import { getCurrentDateInTimeZone } from "../utils/date";
+import { dailyWeekStatus } from "../utils/habit";
 import {
   WITHOUT,
   dailyCampaigns,
@@ -50,14 +41,8 @@ import {
 } from "../utils/daily-groups";
 
 const page = ref<HTMLElement | null>(null);
-const listFocus = useListFocus(page);
 
 const successMessage = ref<string | null>(null);
-const editingId = ref<number | null>(null);
-/** Today's run of the daily being edited, for its notes. */
-const editingRun = ref<number | null>(null);
-const deleting = ref<DeleteTarget | null>(null);
-const editorBusy = ref(false);
 const creationOpen = ref(false);
 /** Opened by a long press on Plus: a quest, its title dictated at once. */
 const creationDictate = ref(false);
@@ -107,25 +92,24 @@ async function loadAll(): Promise<HabitResponse[]> {
   return habits;
 }
 
+const session = useViewSession({
+  holding: () =>
+    rows.holding() ||
+    creationOpen.value ||
+    starterTitle.value !== null ||
+    challengeActive.value,
+});
 const {
   data: habits,
   isLoading,
   hasLoaded,
   errorMessage,
   reload: loadHabits,
-} = useLoader(loadAll, {
+} = session.resource(loadAll, {
   initial: [] as HabitResponse[],
   fallbackError: "Die Dailies konnten nicht geladen werden.",
-  refreshOnChange: () =>
-    editingId.value === null &&
-    !deleting.value &&
-    !creationOpen.value &&
-    starterTitle.value === null &&
-    !challengeActive.value &&
-    !writes.busy.value,
 });
-const writes = useWrites(loadHabits, errorMessage);
-const { applied } = writes;
+const { applied } = session;
 
 /**
  * Today's run of a Daily, where one is due or was done today: the open run
@@ -149,7 +133,7 @@ function runToday(habit: HabitResponse): { id: number; done: boolean } | null {
 const anyRun = computed(() =>
   habits.value.some((habit) => runToday(habit) !== null),
 );
-const ticks = useTicks(writes.write);
+const ticks = useTicks(session.write);
 const { undo, undoLast } = ticks;
 const runKey = (habit: HabitResponse) => `run-${habit.id}`;
 async function toggleRun(habit: HabitResponse): Promise<void> {
@@ -157,7 +141,7 @@ async function toggleRun(habit: HabitResponse): Promise<void> {
   if (!run) return;
   const target = {
     kind: "occurrence",
-    id: run.id,
+    targetId: run.id,
     title: habit.title,
   } as const;
   const options = {
@@ -170,7 +154,7 @@ async function toggleRun(habit: HabitResponse): Promise<void> {
 }
 
 const isBusy = computed(
-  () => isLoading.value || editorBusy.value || challengeActive.value,
+  () => isLoading.value || rows.busy.value || challengeActive.value,
 );
 
 /* The filter lives in the address (#/dailies?kategorie=…&kampagne=…). */
@@ -203,104 +187,72 @@ const groups = computed(() =>
   ),
 );
 
-/** The schedule as a person would say it: "Mo, Mi, Fr", "3× pro Woche". */
-function scheduleInWords(rule: HabitScheduleRule): string {
-  switch (rule.type) {
-    case "interval":
-      return rule.intervalDays === 1
-        ? "Täglich"
-        : `Alle ${rule.intervalDays} Tage`;
-    case "weekly_target":
-      return `${rule.weeklyTarget}× pro Woche`;
-    case "fixed_weekdays":
-      return WEEKDAY_OPTIONS.filter((day) => rule.weekdays.includes(day.value))
-        .map((day) => day.label.slice(0, 2))
-        .join(", ");
-  }
-}
-
-function shortDate(date: string): string {
-  return formatDateForGermanDisplay(date).slice(0, 6);
-}
-
-function scheduleOf(habit: HabitResponse): string {
-  if (habit.currentSchedule)
-    return scheduleInWords(habit.currentSchedule.schedule);
-  if (habit.upcomingSchedule)
-    return `Ab ${shortDate(habit.upcomingSchedule.effectiveFrom)}: ${scheduleInWords(habit.upcomingSchedule.schedule)}`;
-  return "Noch kein Zeitplan";
-}
+/* What each card says about itself: its week, series, schedule, chip, Warum. */
+const facts = computed(
+  () =>
+    new Map(
+      habits.value.map((habit) => [
+        habit.id,
+        dailyFacts(habit, {
+          category: labelOf(habit.categoryId),
+          status: dailyWeekStatus(habit, week.value, today.value),
+        }),
+      ]),
+    ),
+);
+const factsOf = (habit: HabitResponse) => facts.value.get(habit.id)!;
 
 /** A change already planned on top of the current schedule. */
-function nextScheduleOf(habit: HabitResponse): string | null {
-  if (!habit.currentSchedule || !habit.upcomingSchedule) return null;
-  return `Ab ${shortDate(habit.upcomingSchedule.effectiveFrom)}: ${scheduleInWords(habit.upcomingSchedule.schedule)}`;
-}
+const nextScheduleOf = (habit: HabitResponse) =>
+  habit.currentSchedule ? upcomingSchedule(habit) : null;
 
-const categoryOf = (habit: HabitResponse) => labelOf(habit.categoryId);
+/* A Daily's editor (with the notes of today's run) and its deletion. */
+const rows = useRowDialogs({
+  root: page,
+  session,
+  today: () => today.value,
+  blocked: () => isLoading.value || challengeActive.value,
+  opened: () => (successMessage.value = null),
+  saved: (dialog) =>
+    (successMessage.value =
+      dialog.kind === "delete"
+        ? "Daily gelöscht. Das Logbuch bleibt erhalten."
+        : "Änderungen gespeichert."),
+});
 
 /* The card contract: a tap on the card opens the editor, as its title does. */
-const canEdit = () =>
-  !isBusy.value && editingId.value === null && !deleting.value;
+const canEdit = () => !isBusy.value && !rows.holding();
 function openFromCard(event: MouseEvent, habit: HabitResponse): void {
   if (canEdit()) onCardClick(event, () => openEditing(habit));
 }
 const cardMenu = (habit: HabitResponse): MenuEntry[] =>
-  rowMenu(
-    habit.title,
-    {
-      edit: () => openEditing(habit),
-      remove: { run: () => openDeleting(habit) },
-    },
-    !canEdit(),
-  );
+  rowMenu({
+    row: dailyRow(habit),
+    today: today.value,
+    busy: !canEdit(),
+    edit: () => openEditing(habit),
+    remove: () => openDeleting(habit),
+  });
 function openDeleting(habit: HabitResponse): void {
-  if (!canEdit()) return;
-  successMessage.value = null;
-  listFocus.remember(`habit-${habit.id}`);
-  deleting.value = { kind: "habit", id: habit.id, title: habit.title };
-}
-async function onDeleted(): Promise<void> {
-  successMessage.value = "Daily gelöscht. Das Logbuch bleibt erhalten.";
-  await applied();
-  deleting.value = null;
-  editorBusy.value = false;
-}
-
-function statusOf(habit: HabitResponse): string | null {
-  return dailyWeekStatus(habit, week.value, today.value);
-}
-
-function detailsOf(habit: HabitResponse): string[] {
-  const parts = [scheduleOf(habit)];
-  if (habit.timeOfDay) parts.push(`${habit.timeOfDay.slice(0, 5)} Uhr`);
-  if (habit.plannedDurationMinutes)
-    parts.push(`${habit.plannedDurationMinutes} Min.`);
-  return parts;
+  rows.remove(`habit-${habit.id}`, {
+    kind: "habit",
+    id: habit.id,
+    title: habit.title,
+  });
 }
 
 function openCreation(dictate = false): void {
-  if (isBusy.value || editingId.value !== null) return;
+  if (isBusy.value || rows.holding()) return;
   successMessage.value = null;
   creationDictate.value = dictate;
   creationOpen.value = true;
 }
 function openEditing(habit: HabitResponse): void {
-  if (isBusy.value || editingId.value !== null) return;
-  successMessage.value = null;
-  listFocus.remember(`habit-${habit.id}`);
-  editingRun.value = runToday(habit)?.id ?? null;
-  editingId.value = habit.id;
-}
-function closeEditing(): void {
-  editingId.value = null;
-  editingRun.value = null;
-  editorBusy.value = false;
-}
-async function onEditorChanged(): Promise<void> {
-  successMessage.value = "Änderungen gespeichert.";
-  await applied();
-  closeEditing();
+  rows.edit(`habit-${habit.id}`, {
+    kind: "habit",
+    id: habit.id,
+    occurrenceId: runToday(habit)?.id ?? null,
+  });
 }
 async function onChallengeChanged(message: string): Promise<void> {
   successMessage.value = message || null;
@@ -312,7 +264,7 @@ async function onCreated(): Promise<void> {
   creationOpen.value = false;
 }
 function openStarter(title: string): void {
-  if (isBusy.value || editingId.value !== null) return;
+  if (isBusy.value || rows.holding()) return;
   successMessage.value = null;
   starterTitle.value = title;
 }
@@ -355,36 +307,14 @@ async function onStarterCreated(): Promise<void> {
         @cancel="closeStarter"
       />
     </ModalDialog>
-    <EditItemDialog
-      v-if="editingId !== null"
-      :key="editingId"
-      kind="habit"
-      :entity-id="editingId"
-      :occurrence-id="editingRun"
-      :return-focus="listFocus.returnFocus"
-      @busy="editorBusy = $event"
-      @changed="onEditorChanged"
-      @close="closeEditing"
-    />
-
-    <DeleteItemDialog
-      v-if="deleting"
-      :target="deleting"
-      :return-focus="listFocus.returnFocus"
-      @busy="editorBusy = $event"
-      @deleted="onDeleted"
-      @close="
-        deleting = null;
-        editorBusy = false;
-      "
-    />
+    <RowDialogs :dialogs="rows" />
 
     <div v-if="errorMessage" class="alert habits-view__alert">
       <p role="alert">{{ errorMessage }}</p>
       <button
         class="btn btn--ground"
         type="button"
-        :disabled="isLoading || editingId !== null"
+        :disabled="isLoading || rows.holding()"
         @click="loadHabits()"
       >
         Erneut versuchen
@@ -397,7 +327,7 @@ async function onStarterCreated(): Promise<void> {
       v-if="hasLoaded && challenges"
       :overview="challenges"
       :habits="habits"
-      :busy="isBusy || editingId !== null"
+      :busy="isBusy || rows.holding()"
       @changed="onChallengeChanged"
       @active="challengeActive = $event"
     />
@@ -539,8 +469,8 @@ async function onStarterCreated(): Promise<void> {
                       ? `${habit.title} heute wieder öffnen`
                       : `${habit.title} heute erledigen`
                   "
-                  :disabled="isBusy || writes.isWriting(runKey(habit))"
-                  :busy="writes.isWriting(runKey(habit))"
+                  :disabled="isBusy || session.isWriting(runKey(habit))"
+                  :busy="session.isWriting(runKey(habit))"
                   @toggle="toggleRun(habit)"
                 />
                 <span v-else class="habit-card__ring" aria-hidden="true" />
@@ -553,39 +483,17 @@ async function onStarterCreated(): Promise<void> {
                     data-edit-button
                     type="button"
                     :aria-label="`${habit.title} bearbeiten`"
-                    :disabled="isBusy || editingId !== null"
+                    :disabled="isBusy || rows.holding()"
                     @click="openEditing(habit)"
                   >
                     {{ habit.title }}
                   </button>
                 </h3>
-                <p v-if="shownWhy(habit)" class="habit-card__why">
-                  {{ shownWhy(habit) }}
+                <p v-if="factsOf(habit).why" class="card-why card-why--measure">
+                  {{ factsOf(habit).why }}
                 </p>
                 <p class="habit-card__details">
-                  <ChallengeMark v-if="habit.monthChallenge" />
-                  <span v-if="statusOf(habit)" class="habit-card__status">{{
-                    statusOf(habit)
-                  }}</span>
-                  <span
-                    v-if="streakSummary(habit.streak)"
-                    class="habit-card__streak"
-                    >{{ streakSummary(habit.streak) }}</span
-                  >
-                  <span v-if="categoryOf(habit)" class="habit-card__category">
-                    <i
-                      class="category-mark"
-                      :style="{ background: categoryOf(habit)!.mark }"
-                      aria-hidden="true"
-                    />{{ categoryOf(habit)!.name }}
-                  </span>
-                  <span v-for="part in detailsOf(habit)" :key="part">{{
-                    part
-                  }}</span>
-                  <CampaignChip
-                    v-if="habit.campaign"
-                    :campaign="habit.campaign"
-                  />
+                  <CardMeta :line="factsOf(habit).line" />
                 </p>
                 <p v-if="nextScheduleOf(habit)" class="habit-card__next">
                   {{ nextScheduleOf(habit) }}
@@ -618,7 +526,7 @@ async function onStarterCreated(): Promise<void> {
     <!-- After the content in reading order; fixed in place, it looks the same. -->
     <CreateButton
       label="Daily erstellen"
-      :disabled="isBusy || editingId !== null"
+      :disabled="isBusy || rows.holding()"
       @click="openCreation()"
       @dictate="openCreation(true)"
     />
@@ -789,12 +697,6 @@ async function onStarterCreated(): Promise<void> {
   }
 }
 
-.habit-card__why {
-  max-width: 60ch;
-  margin: 0.15rem 0 0;
-  color: var(--color-ink-muted);
-}
-
 .habit-card__details,
 .habit-card__next {
   margin: 0.15rem 0 0;
@@ -812,27 +714,5 @@ async function onStarterCreated(): Promise<void> {
 
 .habit-card__next {
   font-weight: 600;
-}
-
-/* Where the week stands, first and in ink; a number, never a warning colour. */
-.habit-card__status {
-  color: var(--color-ink);
-}
-
-/* The series is a number too, even when it broke. */
-.habit-card__streak {
-  white-space: nowrap;
-}
-
-.habit-card__category {
-  display: inline-flex;
-  gap: 0.375rem;
-  align-items: center;
-}
-
-.category-mark {
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: 0.2rem;
 }
 </style>

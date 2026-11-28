@@ -1,4 +1,5 @@
 import type { DayPlannerItem } from "../types/day-planner";
+import { withinWindow } from "./day-entry";
 
 /**
  * "Auf morgen" in Heute's head: everything open moves to tomorrow, today's
@@ -25,10 +26,8 @@ export function postponePlan(
   for (const item of open) {
     if (item.status !== "pending") continue;
     if (timed(item)) staying.push({ item, reason: "timer" });
-    else if (
-      item.type === "habit" &&
-      (item.moveUntil === null || item.moveUntil < tomorrow)
-    )
+    // Tomorrow is never in the past, so it stands in for today here.
+    else if (item.type === "habit" && !withinWindow(item, tomorrow, tomorrow))
       staying.push({ item, reason: "window" });
     else moving.push(item);
   }

@@ -1,15 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { resetDeviceChoices } from "./device-choice";
 import {
   VOICE_INPUT_STORAGE_KEY,
   parseVoiceInput,
-  reloadVoiceInputSettings,
   useVoiceInputSettings,
 } from "./useVoiceInputSettings";
-
-beforeEach(() => {
-  localStorage.clear();
-  reloadVoiceInputSettings();
-});
 
 describe("voice input settings", () => {
   it("is on by default", () => {
@@ -22,14 +17,14 @@ describe("voice input settings", () => {
     expect(
       JSON.parse(localStorage.getItem(VOICE_INPUT_STORAGE_KEY) ?? "null"),
     ).toEqual({ enabled: false });
-    reloadVoiceInputSettings();
+    resetDeviceChoices();
     expect(useVoiceInputSettings().settings.value.enabled).toBe(false);
   });
 
-  it.each([null, "", "nope", "[]", '{"enabled":"no"}', "{}"])(
-    "reads %s as the default",
-    (raw) => {
-      expect(parseVoiceInput(raw)).toEqual({ enabled: true });
+  it.each([null, "", [], { enabled: "no" }, {}])(
+    "reads %j as nothing stored",
+    (value) => {
+      expect(parseVoiceInput(value)).toBeUndefined();
     },
   );
 });

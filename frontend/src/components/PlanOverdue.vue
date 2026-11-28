@@ -3,16 +3,15 @@ import { ref } from "vue";
 import AppIcon from "./AppIcon.vue";
 import PlanEntry from "./PlanEntry.vue";
 import { useSortable } from "../composables/useSortable";
-import type { WeekPlanEntry } from "../types/week-plan";
-import type { MenuEntry } from "../utils/row-actions";
 import {
-  boardDrop,
+  dragData,
+  drags,
   DRAGGABLE,
   entryKey,
-  isMovable,
-  isMovableRun,
-  type BoardDrop,
-} from "../utils/week-plan";
+  type DayEntry,
+} from "../utils/day-entry";
+import { boardDrop, type BoardDrop } from "../utils/day-move";
+import type { MenuEntry } from "../utils/row-actions";
 
 /**
  * What was left behind (Liegen geblieben): open quests and daily runs from
@@ -23,15 +22,16 @@ import {
  */
 const props = withDefaults(defineProps<{
   open?: boolean;
-  entries: WeekPlanEntry[];
+  entries: DayEntry[];
+  today: string;
   busy: boolean;
   /** "Aktionen für …" of an open entry. */
-  menu: (entry: WeekPlanEntry) => MenuEntry[];
+  menu: (entry: DayEntry) => MenuEntry[];
 }>(), { open: true });
 
 const emit = defineEmits<{
   toggle: [];
-  edit: [entry: WeekPlanEntry];
+  edit: [entry: DayEntry];
   /** An entry was dropped on a day (a quest also into the Questlog column). */
   move: [drop: BoardDrop];
 }>();
@@ -64,14 +64,14 @@ useSortable(list, {
     <ol v-show="open" id="plan-overdue-list" ref="list" class="plan-overdue__list" aria-label="Liegen geblieben">
       <li
         v-for="entry in entries"
-        :key="entryKey(entry, 'overdue')"
-        :data-focus-key="entryKey(entry, 'overdue')"
-        :data-todo-id="isMovable(entry) ? entry.todoId : undefined"
-        :data-run-id="isMovableRun(entry) ? entry.occurrenceId : undefined"
+        :key="entryKey(entry)"
+        :data-focus-key="entryKey(entry)"
+        v-bind="dragData(entry, today)"
       >
         <PlanEntry
           :entry="entry"
           :busy="busy"
+          :draggable="drags(entry, today)"
           :menu="menu(entry)"
           @edit="emit('edit', entry)"
         />

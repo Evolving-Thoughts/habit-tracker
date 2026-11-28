@@ -4,7 +4,7 @@ import type {
 } from "../types/todo-hierarchy";
 import {
   addDays,
-  formatDateForGermanDisplay,
+  dayMonth,
   getCurrentDateInTimeZone,
 } from "./date";
 import { hierarchyChildren, visibleHierarchy } from "./todo-hierarchy";
@@ -99,5 +99,5 @@ export function questDay(
   if (!scheduledDate) return null;
   if (scheduledDate === today) return "heute";
   if (scheduledDate === addDays(today, 1)) return "morgen";
-  return formatDateForGermanDisplay(scheduledDate).slice(0, 6);
+  return dayMonth(scheduledDate);
 }

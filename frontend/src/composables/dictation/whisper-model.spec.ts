@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   WHISPER_AGREED_KEY,
   WHISPER_PLANS,
@@ -7,8 +7,6 @@ import {
   rememberPlan,
   whisperPlan,
 } from "./whisper-model";
-
-beforeEach(() => localStorage.clear());
 
 describe("Whisper in the browser: model", () => {
   it("takes small on a graphics card and base on the processor", () => {

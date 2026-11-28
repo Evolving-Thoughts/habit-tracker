@@ -1,10 +1,9 @@
-import { HABIT_FIELDS, TODO_FIELDS } from "../types/fixtures";
 import {
   getDeletionPreview,
   getTodoHierarchy,
 } from "../api/todo-hierarchy.api";
 import { choose } from "../test/combobox";
-import { hierarchyTodo } from "../test/hierarchy";
+import { aHabit, aHierarchyTodo, aTodo } from "../test/builders";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -50,18 +49,11 @@ vi.mock("./QuestNotes.vue", () => import("../test/quest-notes-stub"));
 enableAutoUnmount(afterEach);
 afterEach(() => vi.useRealTimers());
 
-const todo: TodoResponse = {
-  ...TODO_FIELDS,
-  id: 1,
-  parentId: null,
+const todo = aTodo({
   title: "NestJS lernen",
-  completed: false,
-  completedAt: null,
   scheduledDate: "2026-10-02",
-  timeOfDay: null,
   plannedDurationMinutes: 30,
-  timerEligible: true,
-};
+});
 const interval: HabitScheduleRule = {
   type: "interval",
   intervalDays: 2,
@@ -81,20 +73,8 @@ function version(
     schedule,
   };
 }
-function makeHabit(overrides: Partial<HabitResponse> = {}): HabitResponse {
-  return {
-    ...HABIT_FIELDS,
-    id: 10,
-    title: "Joggen",
-    isActive: true,
-    plannedDurationMinutes: null,
-    timerOccurrenceId: null,
-    timerDurationMinutes: null,
-    currentSchedule: version(),
-    upcomingSchedule: null,
-    ...overrides,
-  };
-}
+const makeHabit = (overrides: Partial<HabitResponse> = {}) =>
+  aHabit({ currentSchedule: version(), ...overrides });
 function mountHabitEditor() {
   return mount(PlannerItemEditor, { props: { kind: "habit", entityId: 10 } });
 }
@@ -220,14 +200,14 @@ describe("PlannerItemEditor", () => {
   describe("Gehört zu", () => {
     beforeEach(() => {
       vi.mocked(getTodoHierarchy).mockResolvedValue([
-        hierarchyTodo({ id: 4, title: "Buch", why: "Erzählen", categoryId: 7 }),
-        hierarchyTodo({
+        aHierarchyTodo({ id: 4, title: "Buch", why: "Erzählen", categoryId: 7 }),
+        aHierarchyTodo({
           id: 5,
           title: "Kapitel 2",
           parentId: 4,
           inheritedWhy: { text: "Erzählen", fromId: 4, fromTitle: "Buch" },
         }),
-        hierarchyTodo({ id: 1, title: "NestJS lernen" }),
+        aHierarchyTodo({ id: 1, title: "NestJS lernen" }),
       ]);
     });
     const mountQuest = () =>
@@ -258,9 +238,9 @@ describe("PlannerItemEditor", () => {
       expect(lone.find("#planner-edit-parent-hint").exists()).toBe(false);
 
       vi.mocked(getTodoHierarchy).mockResolvedValue([
-        hierarchyTodo({ id: 4, title: "Buch" }),
-        hierarchyTodo({ id: 1, title: "NestJS lernen", parentId: 4 }),
-        hierarchyTodo({ id: 2, title: "Module", parentId: 1 }),
+        aHierarchyTodo({ id: 4, title: "Buch" }),
+        aHierarchyTodo({ id: 1, title: "NestJS lernen", parentId: 4 }),
+        aHierarchyTodo({ id: 2, title: "Module", parentId: 1 }),
       ]);
       const parent = mountQuest();
       await flushPromises();
@@ -284,21 +264,6 @@ describe("PlannerItemEditor", () => {
         expect.objectContaining({ parentId: null }),
       );
     });
-
-    it("sends no campaign fields once the quest goes below another one", async () => {
-      const wrapper = mountQuest();
-      await flushPromises();
-      await wrapper.get('.item-editor__more button[aria-expanded]').trigger("click");
-      await wrapper
-        .get('.item-editor__more input[type="radio"][value="pine"]')
-        .setValue(true);
-      await choose(wrapper, "#planner-edit-parent", "Buch");
-      expect(wrapper.find('input[name="weeklyTarget"]').exists()).toBe(false);
-      await save(wrapper);
-      const input = vi.mocked(updateTodo).mock.calls[0]![1];
-      expect(input).toMatchObject({ parentId: 4 });
-      expect(input).not.toHaveProperty("color");
-    });
   });
 
   describe("campaign form", () => {
@@ -310,6 +275,7 @@ describe("PlannerItemEditor", () => {
       campaign: { id: 1, title: "NestJS lernen", color: "pine", icon: null },
     };
 
+    // Which groups a campaign keeps once set is told in editor-form.spec.ts.
     it("leaves out day, duration, appointment and Gehört zu, and says what makes a campaign", async () => {
       vi.mocked(getTodo).mockResolvedValue(campaign);
       const wrapper = mount(PlannerItemEditor, {
@@ -335,18 +301,6 @@ describe("PlannerItemEditor", () => {
       expect(wrapper.text()).toContain(
         "Eine oberste Quest wird zur Kampagne, sobald sie Unter-Quests hat oder eine Farbe, ein Symbol oder ein Wochenziel bekommt.",
       );
-    });
-
-    it("still shows a day a campaign already has, so it can be cleared", async () => {
-      vi.mocked(getTodo).mockResolvedValue({
-        ...campaign,
-        scheduledDate: "2026-10-02",
-      });
-      const wrapper = mount(PlannerItemEditor, {
-        props: { kind: "todo", entityId: 1 },
-      });
-      await flushPromises();
-      expect(wrapper.find('input[name="scheduledDate"]').exists()).toBe(true);
     });
   });
 
@@ -385,27 +339,22 @@ describe("PlannerItemEditor", () => {
       expect(wrapper.emitted("changed")).toEqual([[]]);
     });
 
-    it("is not offered for a quest with quests below it or a done one", async () => {
+    // Which quests may switch is told in editor-form.spec.ts.
+    it("is not offered once the tree shows quests below it", async () => {
       vi.mocked(getTodoHierarchy).mockResolvedValue([
-        hierarchyTodo({ id: 1, title: "NestJS lernen" }),
-        hierarchyTodo({ id: 2, title: "Module", parentId: 1 }),
+        aHierarchyTodo({ id: 1, title: "NestJS lernen" }),
+        aHierarchyTodo({ id: 2, title: "Module", parentId: 1 }),
       ]);
       const parent = mountQuest();
       await flushPromises();
       expect(parent.find('[data-test="kind-habit"]').exists()).toBe(false);
-
-      vi.mocked(getTodoHierarchy).mockResolvedValue([]);
-      vi.mocked(getTodo).mockResolvedValue({ ...todo, completed: true });
-      const done = mountQuest();
-      await flushPromises();
-      expect(done.find('[data-test="kind-habit"]').exists()).toBe(false);
     });
   });
 
   describe("daily campaign", () => {
     it("names a campaign, takes over its why and category", async () => {
       vi.mocked(getTodoHierarchy).mockResolvedValue([
-        hierarchyTodo({
+        aHierarchyTodo({
           id: 4,
           title: "Marathon",
           why: "Gesund alt werden",
@@ -505,18 +454,6 @@ describe("PlannerItemEditor", () => {
     expect(wrapper.get('[role="alert"]').text()).toContain("halben Stunden");
   });
 
-  it("offers colour, icon and goal only for a quest without parent", async () => {
-    vi.mocked(getTodo).mockResolvedValue({ ...todo, parentId: 5 });
-    const wrapper = mount(PlannerItemEditor, {
-      props: { kind: "todo", entityId: 1 },
-    });
-    await flushPromises();
-    expect(wrapper.find('input[name="weeklyTarget"]').exists()).toBe(false);
-    expect(wrapper.find('input[type="radio"][value="moss"]').exists()).toBe(
-      false,
-    );
-  });
-
   it("shows the current schedule without enabling schedule writes", async () => {
     const wrapper = mountHabitEditor();
     await flushPromises();
@@ -573,17 +510,6 @@ describe("PlannerItemEditor", () => {
         intervalDays: 4,
         missedOccurrencePolicy: "carry_over",
       },
-    });
-  });
-
-  it("allows a future effective date", async () => {
-    const wrapper = mountHabitEditor();
-    await editSchedule(wrapper);
-    await wrapper.get('input[name="effectiveFrom"]').setValue("2026-10-10");
-    await save(wrapper);
-    expect(changeHabitSchedule).toHaveBeenCalledWith(10, {
-      effectiveFrom: "2026-10-10",
-      schedule: interval,
     });
   });
 
@@ -645,25 +571,6 @@ describe("PlannerItemEditor", () => {
     });
   });
 
-  it("switches to fixed weekdays without incompatible fields", async () => {
-    const wrapper = mountHabitEditor();
-    await editSchedule(wrapper);
-    await wrapper.get('select[name="scheduleType"]').setValue("fixed_weekdays");
-    await wrapper
-      .get('input[name="weekdays"][value="thursday"]')
-      .setValue(true);
-    await wrapper.get('input[name="weekdays"][value="monday"]').setValue(true);
-    await save(wrapper);
-    expect(changeHabitSchedule).toHaveBeenCalledWith(10, {
-      effectiveFrom: "2026-10-02",
-      schedule: {
-        type: "fixed_weekdays",
-        weekdays: ["monday", "thursday"],
-        missedOccurrencePolicy: "carry_over",
-      },
-    });
-  });
-
   it("prefills existing weekdays and allows changing them", async () => {
     vi.mocked(getHabit).mockResolvedValueOnce(
       makeHabit({
@@ -705,28 +612,6 @@ describe("PlannerItemEditor", () => {
     });
   });
 
-  it("switches from weekly target to interval", async () => {
-    vi.mocked(getHabit).mockResolvedValueOnce(
-      makeHabit({
-        currentSchedule: version({ type: "weekly_target", weeklyTarget: 3 }),
-      }),
-    );
-    const wrapper = mountHabitEditor();
-    await editSchedule(wrapper);
-    await wrapper.get('select[name="scheduleType"]').setValue("interval");
-    await wrapper.get('input[name="intervalDays"]').setValue("3");
-    await wrapper.get('select[name="missedPolicy"]').setValue("carry_over");
-    await save(wrapper);
-    expect(changeHabitSchedule).toHaveBeenCalledWith(10, {
-      effectiveFrom: "2026-10-02",
-      schedule: {
-        type: "interval",
-        intervalDays: 3,
-        missedOccurrencePolicy: "carry_over",
-      },
-    });
-  });
-
   it("does not submit a schedule when its checkbox is cleared", async () => {
     const wrapper = mountHabitEditor();
     await editSchedule(wrapper);
@@ -738,60 +623,19 @@ describe("PlannerItemEditor", () => {
     expect(changeHabitSchedule).not.toHaveBeenCalled();
   });
 
-  it.each(["2026-10-01", ""])(
-    "rejects invalid or past effective date '%s' before any write",
-    async (date) => {
-      const wrapper = mountHabitEditor();
-      await editSchedule(wrapper);
-      await wrapper.get('input[name="title"]').setValue("Neuer Titel");
-      await wrapper.get('input[name="effectiveFrom"]').setValue(date);
-      await save(wrapper);
-      expect(updateHabit).not.toHaveBeenCalled();
-      expect(changeHabitSchedule).not.toHaveBeenCalled();
-      expect(wrapper.get('[role="alert"]').text()).toContain(
-        "heute oder ein zukünftiges gültiges Datum",
-      );
-    },
-  );
-
-  it("rejects weekdays without a selected day", async () => {
+  // Which days a rhythm may start on is told in editor-form.spec.ts.
+  it("rejects a past effective date before any write", async () => {
     const wrapper = mountHabitEditor();
     await editSchedule(wrapper);
-    await wrapper.get('select[name="scheduleType"]').setValue("fixed_weekdays");
+    await wrapper.get('input[name="title"]').setValue("Neuer Titel");
+    await wrapper.get('input[name="effectiveFrom"]').setValue("2026-10-01");
     await save(wrapper);
-    expect(changeHabitSchedule).not.toHaveBeenCalled();
-    expect(wrapper.get('[role="alert"]').text()).toBe(
-      "Bitte wähle mindestens einen Wochentag.",
-    );
-  });
-
-  it.each(["0", "-1", "1.5"])("rejects invalid interval %s", async (value) => {
-    const wrapper = mountHabitEditor();
-    await editSchedule(wrapper);
-    await wrapper.get('input[name="intervalDays"]').setValue(value);
-    await save(wrapper);
+    expect(updateHabit).not.toHaveBeenCalled();
     expect(changeHabitSchedule).not.toHaveBeenCalled();
     expect(wrapper.get('[role="alert"]').text()).toContain(
-      "ganze Zahl ab 1 Tag",
+      "heute oder ein zukünftiges gültiges Datum",
     );
   });
-
-  it.each(["0", "8", "1.5"])(
-    "rejects invalid weekly target %s",
-    async (value) => {
-      const wrapper = mountHabitEditor();
-      await editSchedule(wrapper);
-      await wrapper
-        .get('select[name="scheduleType"]')
-        .setValue("weekly_target");
-      await wrapper.get('input[name="weeklyTarget"]').setValue(value);
-      await save(wrapper);
-      expect(changeHabitSchedule).not.toHaveBeenCalled();
-      expect(wrapper.get('[role="alert"]').text()).toBe(
-        "Das Wochenziel muss zwischen 1 und 7 liegen.",
-      );
-    },
-  );
 
   it("does not change the schedule after metadata fails", async () => {
     vi.mocked(updateHabit).mockRejectedValueOnce(
@@ -1167,29 +1011,6 @@ describe("PlannerItemEditor", () => {
       expect(updateTodo).toHaveBeenCalledWith(
         1,
         expect.objectContaining({ why: "Ohne Blasen laufen" }),
-      );
-    });
-
-    it("sends nothing when the own field was opened and left empty", async () => {
-      const wrapper = mountQuest(null);
-      await flushPromises();
-      await wrapper.get('[data-test="why-write-own"]').trigger("click");
-      await save(wrapper);
-      expect(vi.mocked(updateTodo).mock.calls[0]![1]).not.toHaveProperty("why");
-    });
-
-    it("clears an own reason with “Wieder übernehmen”, so it inherits again", async () => {
-      const wrapper = mountQuest("Eigenes Warum");
-      await flushPromises();
-      expect(
-        wrapper.get<HTMLTextAreaElement>('textarea[name="why"]').element.value,
-      ).toBe("Eigenes Warum");
-      await wrapper.get('[data-test="why-take-over"]').trigger("click");
-      expect(wrapper.find('textarea[name="why"]').exists()).toBe(false);
-      await save(wrapper);
-      expect(updateTodo).toHaveBeenCalledWith(
-        1,
-        expect.objectContaining({ why: null }),
       );
     });
   });

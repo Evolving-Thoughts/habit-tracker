@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HIERARCHY_FIELDS, TODO_FIELDS } from "../types/fixtures";
+import { aHierarchyTodo } from "../test/builders";
 import type { QuestHoursResponse } from "../types/quest-hours";
 import type { HierarchyTodo } from "../types/todo-hierarchy";
 import {
@@ -139,29 +139,7 @@ describe("campaignTiles", () => {
     id: number,
     parentId: number | null,
     changes: Partial<HierarchyTodo> = {},
-  ): HierarchyTodo => ({
-    ...TODO_FIELDS,
-    ...HIERARCHY_FIELDS,
-    id,
-    parentId,
-    title: `Quest ${id}`,
-    completed: false,
-    completedAt: null,
-    scheduledDate: null,
-    timeOfDay: null,
-    plannedDurationMinutes: null,
-    timerEligible: true,
-    progress: {
-      mode: "count",
-      completed: 0,
-      total: 0,
-      percentage: 0,
-      knownDurationMinutes: 0,
-      todoCount: 0,
-      doneCount: 0,
-    },
-    ...changes,
-  });
+  ): HierarchyTodo => aHierarchyTodo({ id, parentId, ...changes });
   const hours = (campaigns: QuestHoursResponse["campaigns"]) =>
     ({
       weeks: Array.from({ length: 8 }, (_, index) => ({

@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HABIT_FIELDS, TODO_FIELDS } from "../types/fixtures";
-import type { HabitResponse } from "../types/habit";
-import type { TodoResponse } from "../types/todo";
+import { aHabit, aTodo } from "../test/builders";
 import {
   habitChanges,
   todoChanges,
@@ -9,18 +7,11 @@ import {
   type TodoFields,
 } from "./editor-changes";
 
-const todo: TodoResponse = {
-  ...TODO_FIELDS,
-  id: 1,
-  parentId: null,
+const todo = aTodo({
   title: "Steuer",
-  completed: false,
-  completedAt: null,
   scheduledDate: "2026-10-02",
-  timeOfDay: null,
   plannedDurationMinutes: 30,
-  timerEligible: true,
-};
+});
 /** The form as `todo` fills it. */
 const asLoaded: TodoFields = {
   title: "Steuer",
@@ -89,17 +80,7 @@ describe("todoChanges", () => {
   });
 });
 
-const habit: HabitResponse = {
-  ...HABIT_FIELDS,
-  id: 10,
-  title: "Joggen",
-  isActive: true,
-  plannedDurationMinutes: null,
-  timerOccurrenceId: null,
-  timerDurationMinutes: null,
-  currentSchedule: null,
-  upcomingSchedule: null,
-};
+const habit = aHabit();
 const habitAsLoaded: HabitFields = {
   title: "Joggen",
   isActive: true,

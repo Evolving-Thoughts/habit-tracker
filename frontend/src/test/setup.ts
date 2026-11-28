@@ -1,14 +1,24 @@
 import { config } from "@vue/test-utils";
+import { beforeEach } from "vitest";
+import { resetDeviceChoices } from "../composables/device-choice";
 
 // Menus teleport to the end of the page; in tests they stay in place, so a
 // wrapper finds them like any other part of the component.
 config.global.stubs = { ...config.global.stubs, teleport: true };
 
-// The short sounds ("Töne") read the milestones around every completion.
-// Specs start with the switch off, so no completion reaches for those
-// requests; the sound specs switch it on themselves.
-if (typeof localStorage !== "undefined")
+// Every test starts on a fresh device: nothing stored, every choice at its
+// default. Except the short sounds ("Töne"), which read the milestones
+// around every completion: specs start with the switch off, so no
+// completion reaches for those requests; the sound specs switch it on.
+function freshDevice(): void {
+  localStorage.clear();
   localStorage.setItem("sounds:effects", JSON.stringify({ enabled: false }));
+  resetDeviceChoices();
+}
+if (typeof localStorage !== "undefined") {
+  freshDevice();
+  beforeEach(freshDevice);
+}
 
 // Browser mocks are not needed by Node-environment IndexedDB tests.
 if (typeof HTMLDialogElement !== "undefined") {

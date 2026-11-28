@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  HISTORY_ITEM_FIELDS,
-  PLANNED_FIELDS,
-  PLANNER_HABIT_FIELDS,
-  PLANNER_TODO_FIELDS,
-} from "../types/fixtures";
-import type {
-  DayPlannerHabitItem,
-  DayPlannerTodoItem,
-} from "../types/day-planner";
+  aHistoryItem,
+  aPlannedItem,
+  aPlannerHabit,
+  aPlannerTodo,
+} from "../test/builders";
 import type { HistoryItem, HistoryPlannedItem } from "../types/history";
 import {
   dayRelation,
@@ -19,64 +15,24 @@ import {
   untimedOfHistoryDay,
 } from "./day-tally";
 
-const todo = (
-  overrides: Partial<DayPlannerTodoItem> = {},
-): DayPlannerTodoItem => ({
-  ...PLANNER_TODO_FIELDS,
-  type: "todo",
-  todoId: 1,
-  title: "Quest",
-  status: "pending",
-  scheduledDate: "2026-10-02",
-  completedAt: null,
-  plannedDurationMinutes: null,
-  isOverdue: false,
-  timerEligible: true,
-  ...overrides,
-});
-const habit = (
-  overrides: Partial<DayPlannerHabitItem> = {},
-): DayPlannerHabitItem => ({
-  ...PLANNER_HABIT_FIELDS,
-  type: "habit",
-  occurrenceId: 1,
-  habitId: 1,
-  title: "Daily",
-  status: "pending",
-  scheduledDate: "2026-10-02",
-  plannedDurationMinutes: null,
-  moveUntil: null,
-  scheduleType: "interval",
-  isOverdue: false,
-  timerEligible: true,
-  ...overrides,
-});
-const resolved = (status: "completed" | "skipped"): HistoryItem => ({
-  ...HISTORY_ITEM_FIELDS,
-  type: status === "completed" ? "todo" : "habit",
-  id: 1,
-  habitId: null,
-  title: "Erledigt",
-  status,
-  date: "2026-10-02",
-  scheduledDate: "2026-10-02",
-  resolvedAt: null,
-  plannedDurationMinutes: null,
-  deleted: false,
-});
+const todo = aPlannerTodo;
+const habit = aPlannerHabit;
+const resolved = (status: "completed" | "skipped"): HistoryItem =>
+  aHistoryItem({
+    type: status === "completed" ? "todo" : "habit",
+    status,
+    date: "2026-10-02",
+    scheduledDate: "2026-10-02",
+  });
 let key = 0;
-const planned = (isOverdue = false): HistoryPlannedItem => ({
-  ...PLANNED_FIELDS,
-  key: `todo:${(key += 1)}`,
-  type: "todo",
-  id: 2,
-  habitId: null,
-  title: "Offen",
-  date: "2026-10-02",
-  scheduledDate: isOverdue ? "2026-09-30" : "2026-10-02",
-  isOverdue,
-  plannedDurationMinutes: null,
-});
+const planned = (isOverdue = false): HistoryPlannedItem =>
+  aPlannedItem({
+    key: `todo:${(key += 1)}`,
+    id: 2,
+    date: "2026-10-02",
+    scheduledDate: isOverdue ? "2026-09-30" : "2026-10-02",
+    isOverdue,
+  });
 
 describe("the day's tally, the same in every view", () => {
   it("counts Heute: done, open for today, from earlier and skipped apart", () => {

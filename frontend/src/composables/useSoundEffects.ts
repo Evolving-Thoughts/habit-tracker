@@ -1,6 +1,7 @@
-import { readonly, ref } from "vue";
+import { readonly } from "vue";
 import { soundUrl } from "../api/sounds.api";
 import { focusSoundNative } from "../native/focus-sound-plugin";
+import { asJson, deviceChoice } from "./device-choice";
 import { chimeEntry, loadSoundCatalog } from "./sound-catalog";
 import { FOCUS_SOUND_STORAGE_KEY } from "./useFocusSoundSettings";
 
@@ -25,21 +26,14 @@ export const DEFAULT_SOUND_EFFECTS: Readonly<SoundEffectSettings> = {
   volume: 0.6,
 };
 
-function objectOf(raw: string | null): Record<string, unknown> | null {
-  try {
-    const parsed: unknown = raw ? JSON.parse(raw) : null;
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
 
 /** Whatever is stored, read as valid settings; each bad field falls back alone. */
-export function parseSoundEffects(raw: string | null): SoundEffectSettings {
-  const stored = objectOf(raw) ?? {};
-  const { enabled, volume } = stored;
+export function parseSoundEffects(value: unknown): SoundEffectSettings {
+  const { enabled, volume }: Record<string, unknown> = isObject(value)
+    ? value
+    : {};
   return {
     enabled:
       typeof enabled === "boolean" ? enabled : DEFAULT_SOUND_EFFECTS.enabled,
@@ -51,55 +45,32 @@ export function parseSoundEffects(raw: string | null): SoundEffectSettings {
 }
 
 /**
- * The settings on a device that has none yet: the defaults, except that
- * "Signaltöne" switched off in the Fokus-Klänge (`chimes: false` under
- * `focus:sound`, before "Töne" replaced it) starts the switch off.
+ * The settings on a device that has none yet but has Fokus-Klänge: the
+ * defaults, except that "Signaltöne" switched off there (`chimes: false`
+ * under `focus:sound`, before "Töne" replaced it) starts the switch off.
+ * Stored at once, as the Fokus-Klänge drop `chimes` on their next change.
  */
-export function migrateSoundEffects(
-  focusSoundRaw: string | null,
-): SoundEffectSettings {
-  return {
-    ...DEFAULT_SOUND_EFFECTS,
-    enabled: objectOf(focusSoundRaw)?.chimes !== false,
-  };
-}
-
-function store(next: SoundEffectSettings): void {
+export function migrateSoundEffects(focusSound: string): SoundEffectSettings {
+  let chimes: unknown;
   try {
-    localStorage.setItem(SOUND_EFFECTS_STORAGE_KEY, JSON.stringify(next));
+    const parsed: unknown = JSON.parse(focusSound);
+    if (isObject(parsed)) chimes = parsed.chimes;
   } catch {
-    // Without storage the choice lasts until the page is reloaded.
+    // Not JSON: the defaults.
   }
+  return { ...DEFAULT_SOUND_EFFECTS, enabled: chimes !== false };
 }
 
-function read(): SoundEffectSettings {
-  try {
-    const raw = localStorage.getItem(SOUND_EFFECTS_STORAGE_KEY);
-    if (raw !== null) return parseSoundEffects(raw);
-    const old = localStorage.getItem(FOCUS_SOUND_STORAGE_KEY);
-    const migrated = migrateSoundEffects(old);
-    // Kept at once: the Fokus-Klänge drop `chimes` on their next change.
-    if (old !== null) store(migrated);
-    return migrated;
-  } catch {
-    return { ...DEFAULT_SOUND_EFFECTS };
-  }
-}
-
-const settings = ref<SoundEffectSettings>(read());
+const settings = deviceChoice<SoundEffectSettings>(
+  SOUND_EFFECTS_STORAGE_KEY,
+  DEFAULT_SOUND_EFFECTS,
+  asJson(parseSoundEffects),
+  { migrate: { from: FOCUS_SOUND_STORAGE_KEY, read: migrateSoundEffects } },
+);
 
 /** Changes some of the settings and stores them on this device. */
 export function updateSoundEffects(change: Partial<SoundEffectSettings>): void {
-  const next = parseSoundEffects(
-    JSON.stringify({ ...settings.value, ...change }),
-  );
-  settings.value = next;
-  store(next);
-}
-
-/** Read again, e.g. after a test changed the storage. */
-export function reloadSoundEffects(): void {
-  settings.value = read();
+  settings.value = parseSoundEffects({ ...settings.value, ...change });
 }
 
 /** The switch "Töne" is on. */
