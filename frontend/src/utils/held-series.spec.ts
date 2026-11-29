@@ -53,7 +53,7 @@ describe("heldQuestion", () => {
   it("from Normal: keep on Locker, which counts whole weeks", () => {
     const question = heldQuestion(held("normal", "easy", {}, "2026-11-23"), TODAY);
     expect(question.lead).toBe(
-      "„Lesen“ ist zweimal in Folge ausgefallen, zuletzt am Mo., 23. Nov. Zwei Ausfälle in Folge fängt kein Joker auf, deine Serie würde enden: 23 in Folge.",
+      "„Lesen“ ist am Mo., 23. Nov. ausgefallen, und kein Joker fängt das auf. Deine Serie würde enden: 23 in Folge.",
     );
     expect(question.keep?.label).toBe("Auf Locker weitermachen, Serie behalten");
     expect(question.note).toContain("Einmal pro Woche darfst du aussetzen.");

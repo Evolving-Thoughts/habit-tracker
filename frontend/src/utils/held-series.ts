@@ -1,7 +1,7 @@
 import type { HabitResponse } from "../types/habit";
 import type { StreakLevel } from "../types/streak";
 import { addDays } from "./date";
-import { fullStop, weekLabel } from "./history";
+import { weekLabel } from "./history";
 import { shortDayLabel } from "./postpone-question";
 import { counted, PROGRESS_MARKS, streakLine } from "./streak";
 
@@ -59,7 +59,7 @@ export function heldQuestion(habit: HeldHabit, today: string): HeldQuestion {
     held.from === "strict"
       ? `${name} ist ${at} ausgefallen. Auf Streng endet damit deine Serie: ${series}.`
       : held.from === "normal"
-        ? `${fullStop(`${name} ist zweimal in Folge ausgefallen, zuletzt ${at}`)} Zwei Ausfälle in Folge fängt kein Joker auf, deine Serie würde enden: ${series}.`
+        ? `${name} ist ${at} ausgefallen, und kein Joker fängt das auf. Deine Serie würde enden: ${series}.`
         : `${name} ist in der Woche ${weekLabel(held.since)} öfter als einmal ausgefallen. Damit würde deine Serie enden: ${series}.`;
   const keepLevel = held.keepLevel;
   const lost =

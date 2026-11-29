@@ -227,7 +227,7 @@ describe("PlannerItemEditor", () => {
       await openProgress(wrapper);
       expect(level(wrapper, "normal").element.disabled).toBe(true);
       expect(wrapper.get("[data-level='normal']").text()).toContain(
-        "Zurück auf Normal geht es ab dem 10. Okt., nach 14 Tagen ohne Ausfall.",
+        "aber nie zwei hintereinander. Zurück auf Normal geht es ab dem 10. Okt., nach 14 Tagen ohne Ausfall.",
       );
       expect(wrapper.get("[data-level='easy']").text()).toContain(
         "Zählt ganze Wochen. Einmal pro Woche darfst du aussetzen.",

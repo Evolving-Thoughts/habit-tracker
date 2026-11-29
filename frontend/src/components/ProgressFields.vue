@@ -112,9 +112,11 @@ function keepLevel(): void {
         </span>
         <span :id="`${id}-level-${choice.level}`" class="progress-choice__text"
           >{{ choice.text
-          }}<template v-if="choice.locked && choice.locked !== HELD_LOCK">
-            {{ choice.locked }}</template
-          ></span
+          }}{{
+            choice.locked && choice.locked !== HELD_LOCK
+              ? ` ${choice.locked}`
+              : ""
+          }}</span
         >
       </label>
       <p

@@ -341,6 +341,7 @@ async function setTime(): Promise<void> {
           v-else
           class="btn btn--primary"
           type="button"
+          data-primary
           @click="notesOpen = true"
         >
           Notizen öffnen
@@ -351,7 +352,12 @@ async function setTime(): Promise<void> {
         <p>
           Oft reichen 5 Minuten, um reinzukommen. Danach entscheidest du neu.
         </p>
-        <button class="btn btn--primary" type="button" @click="fiveMinutes">
+        <button
+          class="btn btn--primary"
+          type="button"
+          data-primary
+          @click="fiveMinutes"
+        >
           Nur 5 Minuten
         </button>
       </div>
@@ -417,6 +423,18 @@ async function setTime(): Promise<void> {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* The dialog tints every button alike; the chosen reason stands out by its
+   outline, the way chips do elsewhere. */
+.postpone-question__reasons .chip[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--color-ink);
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+.postpone-question__quiet .btn--quiet:not(:disabled) {
+  background: transparent;
 }
 
 .postpone-question__offer {
