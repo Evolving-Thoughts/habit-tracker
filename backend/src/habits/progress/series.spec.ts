@@ -112,6 +112,15 @@ describe('series', () => {
       },
     },
     {
+      name: 'Locker does not keep a series whose first week already broke',
+      units: runs('dms', '2026-11-13'),
+      changes: on('normal'),
+      expected: {
+        current: 1,
+        held: { since: '2026-11-14', from: 'normal', keepLevel: null },
+      },
+    },
+    {
       name: 'Normal ends at two misses in a row, jokers or not',
       units: runs('ddddddd mnm'),
       changes: on('normal'),

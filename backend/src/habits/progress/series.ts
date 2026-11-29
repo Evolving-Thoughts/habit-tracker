@@ -90,8 +90,8 @@ export function series(
     weeks ? weekCount : runs;
   const keepLevel =
     held &&
-    (easierLevels(held.from).find(
-      (level) =>
+    (easierLevels(held.from).find((level) =>
+      keeps(
         walk(
           units,
           [
@@ -99,7 +99,8 @@ export function series(
             { day: today, mode: 'streak', level, reason: 'kept_by_easier' },
           ],
           today,
-        ).held === null,
+        ),
+      ),
     ) ??
       null);
   const streak = state.mode === 'streak';
@@ -184,6 +185,11 @@ type Held = {
   start: Start;
 };
 
+type Walked = { state: State; held: Held | null; brokeKept: boolean };
+
+/** An easier level keeps a held series when judging it again breaks nothing. */
+const keeps = (walked: Walked) => walked.held === null && !walked.brokeKept;
+
 type Event =
   { type: 'unit'; unit: SeriesUnit } | { type: 'change'; change: SeriesChange };
 
@@ -204,11 +210,17 @@ function events(units: SeriesUnit[], changes: SeriesChange[]): Event[] {
 
 const mondayOf = (day: string) => weekRange(day).startDate;
 
+/** A Locker week that is over (by `asOf`) with more than one miss. */
+const weekBroke = (bucket: Bucket, asOf: string) =>
+  !(bucket.done > 0 && bucket.missed <= 1) &&
+  bucket.missed > 0 &&
+  addDays(bucket.monday, 6) < asOf;
+
 function walk(
   units: SeriesUnit[],
   changes: SeriesChange[],
   today: string,
-): { state: State; held: Held | null } {
+): Walked {
   const legacy = legacyBefore(changes);
   const list = events(units, changes);
   let s: State = {
@@ -227,6 +239,7 @@ function walk(
   /** While a kept series is judged again: its level, up to the decision. */
   let forced: { level: StreakLevel; until: number } | null = null;
   const consumed = new Set<number>();
+  let brokeKept = false;
   const level = () => forced?.level ?? s.level;
 
   const count = (runs: number, monday: string) => {
@@ -247,6 +260,9 @@ function walk(
     start = { index: next, state: structuredClone(s) };
   };
   const breaks = (at: string, next: number) => {
+    // A kept series judged again breaks: the easier level does not keep it,
+    // even where nothing was counted yet (a Locker week counts once over).
+    if (forced) brokeKept = true;
     if (s.runs > 0 && !held && !legacy(at) && s.mode === 'streak')
       held = {
         since: at,
@@ -281,8 +297,7 @@ function walk(
     s.bucket = null;
     if (bucket.done > 0 && bucket.missed <= 1)
       count(bucket.runs, bucket.monday);
-    else if (bucket.missed > 0 && addDays(bucket.monday, 6) < asOf)
-      breaks(addDays(bucket.monday, 6), next);
+    else if (weekBroke(bucket, asOf)) breaks(addDays(bucket.monday, 6), next);
   };
   const intoWeek = (unit: SeriesUnit, index: number) => {
     const monday = mondayOf(unit.at);
@@ -317,6 +332,8 @@ function walk(
     }
     const change = event.change;
     if (forced && index === forced.until) {
+      // A week of the kept series that is over by the decision counts too.
+      if (s.bucket && weekBroke(s.bucket, change.day)) brokeKept = true;
       forced = null;
       s.mode = change.mode;
       s.level = change.level;
@@ -344,5 +361,5 @@ function walk(
     if (change.reason === 'new_strict_series') endSeries(index + 1);
   }
   flush(list.length, today);
-  return { state: s, held };
+  return { state: s, held, brokeKept };
 }
