@@ -52,6 +52,11 @@ import type {
   PostponeSettingsResponse,
   SavePostponeSettingsDto,
 } from '../src/todos/dto/postpone.dto';
+import type {
+  NudgeSettingsResponse,
+  NudgeStateResponse,
+  SaveNudgeSettingsDto,
+} from '../src/nudges/nudge.dto';
 import type { TodoResponseDto } from '../src/todos/dto/todo-response.dto';
 import type { UpdateTodoDto } from '../src/todos/dto/update-todo.dto';
 import type {
@@ -116,6 +121,10 @@ import type {
 } from '../../frontend/src/types/week-review';
 import type { WorkLog } from '../../frontend/src/types/work-log';
 import type { PostponeSettings } from '../../frontend/src/types/postpone';
+import type {
+  NudgeSettings,
+  NudgeState,
+} from '../../frontend/src/types/nudges';
 
 /** What a value looks like after JSON: enums are strings, dates too. */
 type Json<T> = T extends Date
@@ -184,4 +193,9 @@ export type Contract = [
   Assert<
     Sends<Pick<PostponeSettings, 'askOnPostpone'>, SavePostponeSettingsDto>
   >,
+  Assert<Reads<NudgeSettingsResponse, NudgeSettings>>,
+  Assert<
+    Sends<Pick<NudgeSettings, 'workHours' | 'enabled'>, SaveNudgeSettingsDto>
+  >,
+  Assert<Reads<NudgeStateResponse, NudgeState>>,
 ];

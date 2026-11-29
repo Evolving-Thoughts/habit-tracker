@@ -96,6 +96,23 @@ export class DayPlannerService {
     );
   }
 
+  /**
+   * Heute and further reads from the same snapshot with the same `now`
+   * (the nudges' state, docs/nudges.md).
+   */
+  readToday<T>(
+    userId: string,
+    then: (
+      manager: EntityManager,
+      now: Date,
+      today: DayPlannerResponseDto,
+    ) => Promise<T>,
+  ): Promise<T> {
+    return this.scheduling.answerAsOfNow(userId, async (manager, now) =>
+      then(manager, now, await this.todayIn(manager, userId, now)),
+    );
+  }
+
   private async todayIn(
     manager: EntityManager,
     userId: string,

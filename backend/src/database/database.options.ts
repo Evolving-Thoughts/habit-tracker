@@ -27,6 +27,7 @@ import { KanbanSetAside1797100000000 } from './migrations/1797100000000-KanbanSe
 import { ExternalEventIdentity1797200000000 } from './migrations/1797200000000-ExternalEventIdentity';
 import { Dranbleiben1797300000000 } from './migrations/1797300000000-Dranbleiben';
 import { PostponedQuests1797400000000 } from './migrations/1797400000000-PostponedQuests';
+import { Nudges1797500000000 } from './migrations/1797500000000-Nudges';
 
 type PostgresOptions = Extract<DataSourceOptions, { type: 'postgres' }>;
 
@@ -76,6 +77,7 @@ export function databaseOptions(
       ExternalEventIdentity1797200000000,
       Dranbleiben1797300000000,
       PostponedQuests1797400000000,
+      Nudges1797500000000,
     ],
   };
 }
