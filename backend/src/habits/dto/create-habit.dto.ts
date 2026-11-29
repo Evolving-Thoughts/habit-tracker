@@ -21,6 +21,12 @@ import {
   OptionalNotNull,
 } from '../../common/validation/field-rules';
 import { ScheduleDto } from './schedule.dto';
+import {
+  PROGRESS_MODES,
+  STREAK_LEVELS,
+  type ProgressMode,
+  type StreakLevel,
+} from '../progress/progress-rules';
 
 export class CreateHabitDto {
   @IsOptional()
@@ -61,4 +67,14 @@ export class CreateHabitDto {
   @OptionalNotNull()
   @IsIn(FOCUS_BLOCK_OVERRIDES)
   readonly focusBlock?: FocusBlockOverride;
+
+  /** What its cards show; the series by default. */
+  @OptionalNotNull()
+  @IsIn(PROGRESS_MODES)
+  readonly progressMode?: ProgressMode;
+
+  /** The series' level; Normal by default. */
+  @OptionalNotNull()
+  @IsIn(STREAK_LEVELS)
+  readonly streakLevel?: StreakLevel;
 }

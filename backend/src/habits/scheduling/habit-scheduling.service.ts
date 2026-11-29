@@ -50,6 +50,10 @@ import {
 } from './occurrence-lifecycle';
 import { loadStreaks, NO_STREAK, Streak } from '../streaks';
 import {
+  loadProgressHistory,
+  ProgressChangeResponse,
+} from '../progress/progress-store';
+import {
   challengeHabitIds,
   closeChallengesOfHabit,
 } from '../../month-challenges/challenge-store';
@@ -130,6 +134,31 @@ export class HabitSchedulingService {
     return (await challengeHabitIds(manager, userId, dayOf(now))).has(habitId);
   }
 
+  /**
+   * One habit's whole response as of `now`: its campaign, series, history
+   * and challenge marker read here. `pending` is the run the stopwatch can
+   * start on, when the caller knows it.
+   */
+  async respond(
+    manager: EntityManager,
+    userId: string,
+    habit: HabitEntity,
+    versions: HabitScheduleVersionEntity[],
+    now: Date,
+    pending?: HabitOccurrenceEntity,
+  ): Promise<HabitResponseDto> {
+    return this.habitResponse(
+      habit,
+      versions,
+      await loadTodoAncestry(manager, userId, dayOf(now)),
+      now,
+      pending,
+      await this.streakOf(manager, habit.id, now),
+      await this.carriesChallenge(manager, userId, habit.id, now),
+      (await loadProgressHistory(manager, [habit.id])).get(habit.id),
+    );
+  }
+
   versionResponse(
     version: HabitScheduleVersionEntity,
   ): ScheduleVersionResponse {
@@ -152,6 +181,7 @@ export class HabitSchedulingService {
     pending?: HabitOccurrenceEntity,
     streak: Streak = NO_STREAK,
     monthChallenge = false,
+    progressHistory: ProgressChangeResponse[] = [],
   ): HabitResponseDto {
     const active = activeVersion(versions, at);
 
@@ -175,6 +205,9 @@ export class HabitSchedulingService {
       timerDurationMinutes: pending ? effectiveDuration(pending, habit) : null,
       currentSchedule: active ? this.versionResponse(active) : null,
       upcomingSchedule: upcoming ? this.versionResponse(upcoming) : null,
+      progressMode: habit.progressMode ?? 'streak',
+      streakLevel: habit.streakLevel ?? 'normal',
+      progressHistory,
       streak,
       monthChallenge,
     };
@@ -210,17 +243,8 @@ export class HabitSchedulingService {
           sameSchedule(version, definition),
       );
 
-      if (identicalUpcoming) {
-        return this.habitResponse(
-          habit,
-          versions,
-          await loadTodoAncestry(manager, userId, dayOf(now)),
-          now,
-          undefined,
-          await this.streakOf(manager, habitId, now),
-          await this.carriesChallenge(manager, userId, habitId, now),
-        );
-      }
+      if (identicalUpcoming)
+        return this.respond(manager, userId, habit, versions, now);
 
       const repository = manager.getRepository(HabitScheduleVersionEntity);
 
@@ -247,14 +271,12 @@ export class HabitSchedulingService {
 
       await this.reconcile(manager, habit, now);
 
-      return this.habitResponse(
+      return this.respond(
+        manager,
+        userId,
         habit,
         await this.getVersions(manager, habitId),
-        await loadTodoAncestry(manager, userId, dayOf(now)),
         now,
-        undefined,
-        await this.streakOf(manager, habitId, now),
-        await this.carriesChallenge(manager, userId, habitId, now),
       );
     });
   }

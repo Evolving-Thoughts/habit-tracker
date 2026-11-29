@@ -85,7 +85,7 @@ describe('habitStreak', () => {
     ).toMatchObject({ current: 2, best: 3 });
   });
 
-  it('neither counts nor breaks a run skipped by hand', () => {
+  it('neither counts nor breaks a hand skip from before its history', () => {
     expect(
       habitStreak(
         [daily()],
@@ -183,9 +183,15 @@ describe('habitStreak', () => {
 
   it('is empty without runs', () => {
     expect(habitStreak([daily()], [], NOW)).toEqual({
+      mode: 'streak',
+      level: 'normal',
       current: 0,
       best: 0,
       unit: 'runs',
+      jokers: 0,
+      held: null,
+      strength: null,
+      raiseFrom: null,
     });
   });
 
@@ -270,7 +276,7 @@ describe('habitStreak', () => {
           ],
           NOW,
         ),
-      ).toEqual({ current: 1, best: 1, unit: 'weeks' });
+      ).toMatchObject({ current: 1, best: 1, unit: 'weeks' });
     });
   });
 
@@ -305,5 +311,122 @@ describe('habitStreak', () => {
         NOW,
       ),
     ).toMatchObject({ current: 3, best: 3 });
+  });
+
+  describe('with its history and Auszeiten', () => {
+    const since = (
+      day: string,
+      level: 'strict' | 'normal' | 'easy' = 'normal',
+    ) => [{ day, mode: 'streak' as const, level, reason: 'chosen' as const }];
+
+    it('counts a hand skip as missed once its history began', () => {
+      expect(
+        habitStreak(
+          [daily()],
+          [done('2026-11-17'), skipped('2026-11-18'), done('2026-11-19')],
+          NOW,
+          { changes: since('2026-11-01') },
+        ),
+      ).toMatchObject({
+        current: 1,
+        held: { since: '2026-11-18', from: 'normal' },
+      });
+    });
+
+    it('holds a series a missed run would end, kept by the next level that holds it', () => {
+      expect(
+        habitStreak(
+          [daily()],
+          [
+            done('2026-11-17'),
+            missed('2026-11-18', '2026-11-19'),
+            done('2026-11-19'),
+          ],
+          NOW,
+          { changes: since('2026-11-01', 'strict') },
+        ),
+      ).toMatchObject({
+        current: 1,
+        held: { since: '2026-11-18', from: 'strict', keepLevel: 'easy' },
+      });
+    });
+
+    it('makes the runs of an Auszeit neutral, but a done one counts', () => {
+      const streak = habitStreak(
+        [daily()],
+        [
+          done('2026-11-15'),
+          missed('2026-11-16', '2026-11-17'),
+          done('2026-11-17'),
+          missed('2026-11-18', '2026-11-19'),
+          done('2026-11-19'),
+        ],
+        NOW,
+        {
+          changes: since('2026-11-01', 'strict'),
+          absences: [{ startDate: '2026-11-16', endDate: '2026-11-18' }],
+          includeRecentDays: true,
+        },
+      );
+      expect(streak).toMatchObject({ current: 3, held: null });
+      expect(streak.recentDays?.slice(-6).map((day) => day.state)).toEqual([
+        'done',
+        'free',
+        'done',
+        'free',
+        'done',
+        'free',
+      ]);
+    });
+
+    it('leaves a weekly goal week touched by an Auszeit unsettled', () => {
+      const weekly = version(
+        2,
+        {
+          type: 'weekly_target',
+          weeklyTarget: 2,
+        } as ScheduleDto,
+        new Date('2026-10-25T23:00:00.000Z'),
+      );
+      const target = (day: string) => run(day, Status.COMPLETED, day, 2);
+      expect(
+        habitStreak(
+          [weekly],
+          [target('2026-11-03'), target('2026-11-04'), target('2026-11-10')],
+          NOW,
+          {
+            changes: since('2026-11-01', 'strict'),
+            absences: [{ startDate: '2026-11-14', endDate: '2026-11-15' }],
+          },
+        ),
+      ).toMatchObject({ current: 1, held: null, unit: 'weeks' });
+    });
+
+    it('counts weeks on Locker and shows the strength only in its mode', () => {
+      const runs = [
+        done('2026-11-09'),
+        done('2026-11-10'),
+        missed('2026-11-11', '2026-11-12'),
+        done('2026-11-12'),
+        done('2026-11-16'),
+      ];
+      expect(
+        habitStreak([daily()], runs, NOW, {
+          changes: since('2026-11-01', 'easy'),
+        }),
+      ).toMatchObject({ current: 2, unit: 'weeks', strength: null });
+      const strength = habitStreak([daily()], runs, NOW, {
+        changes: [
+          {
+            day: '2026-11-01',
+            mode: 'strength',
+            level: 'normal',
+            reason: 'chosen',
+          },
+        ],
+      });
+      expect(strength).toMatchObject({ current: 0, best: 0, mode: 'strength' });
+      expect(strength.strength).toBeGreaterThan(0);
+    });
   });
 });

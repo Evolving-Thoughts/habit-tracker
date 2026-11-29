@@ -1,6 +1,8 @@
 import type { Campaign } from '../../todos/todo-ancestry';
 import type { InheritedWhy } from '../../todos/todo-hierarchy';
 import type { Streak } from '../streaks';
+import type { ProgressChangeResponse } from '../progress/progress-store';
+import type { ProgressMode, StreakLevel } from '../progress/progress-rules';
 import type { FocusBlockOverride } from '../../focus-blocks/focus-block-rules';
 import { HabitScheduleType } from '../enums/habit-schedule-type.enum';
 import { MissedOccurrencePolicy } from '../enums/missed-occurrence-policy.enum';
@@ -56,7 +58,13 @@ export type HabitResponseDto = {
   isActive: boolean;
   currentSchedule: ScheduleVersionResponse | null;
   upcomingSchedule: ScheduleVersionResponse | null;
-  /** Done runs in a row and the longest such series (see streaks.ts). */
+  /** What its cards show: the series, the strength or nothing. */
+  progressMode: ProgressMode;
+  /** The series' level: Streng, Normal or Locker. */
+  streakLevel: StreakLevel;
+  /** Every change of mode and level, oldest first. */
+  progressHistory: ProgressChangeResponse[];
+  /** The series by its level, or the strength (see streaks.ts). */
   streak: Streak;
   /** It carries this month's running Monats-Challenge (the rows' marker). */
   monthChallenge: boolean;

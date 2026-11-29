@@ -1,37 +1,66 @@
 import { EntityManager, In } from 'typeorm';
 import { midnightInTimeZone } from '../common/date/date-only.utils';
-import { addDays, dayOf, weekRange } from '../common/date/local-day';
+import { addDays, DateRange, dayOf, weekRange } from '../common/date/local-day';
 import { HabitOccurrenceEntity } from '../habit-occurrences/entities/habit-occurrence.entity';
 import { HabitOccurrenceStatus as Status } from '../habit-occurrences/enums/habit-occurrence-status.enum';
 import { HabitScheduleVersionEntity } from './entities/habit-schedule-version.entity';
 import { HabitScheduleType } from './enums/habit-schedule-type.enum';
+import { loadAbsenceRanges } from '../absences/absence-store';
+import { loadSeriesChanges } from './progress/progress-store';
+import type { ProgressMode, StreakLevel } from './progress/progress-rules';
+import {
+  series,
+  type HeldSeries,
+  type SeriesChange,
+  type SeriesUnit,
+} from './progress/series';
+import { strength } from './progress/strength';
 import { expiresAt } from './scheduling/schedule-rules';
 
 /**
- * A Daily's series (Serie): how many due runs in a row were done up to now,
- * and the longest such run ever. See docs/streaks.md for the rule.
+ * A Daily's progress as its cards show it: the series (Serie) by its level,
+ * or its strength. See docs/streaks.md for the rule.
  */
 export type Streak = {
+  mode: ProgressMode;
+  /** The level in force now (`streakLevel`). */
+  level: StreakLevel;
+  /** The series now; 0 unless the mode is `streak`. */
   current: number;
   best: number;
-  /** What it counts: runs, or weeks while the rhythm is a weekly goal. */
+  /** What it counts: runs, or weeks on Locker or while the rhythm is a weekly goal. */
   unit: StreakUnit;
+  /** Jokers held, 0–2 (Normal only). */
+  jokers: number;
+  /** A series that would end and awaits a decision. */
+  held: HeldSeries | null;
+  /** 0–100 while the mode is `strength`, else null. */
+  strength: number | null;
+  /** The first day Locker may go up to Normal; null while not Locker. */
+  raiseFrom: string | null;
   recentDays?: { date: string; state: DayState }[];
 };
 export type StreakUnit = 'runs' | 'weeks';
 
-export const NO_STREAK: Streak = { current: 0, best: 0, unit: 'runs' };
+export const NO_STREAK: Streak = {
+  mode: 'streak',
+  level: 'normal',
+  current: 0,
+  best: 0,
+  unit: 'runs',
+  jokers: 0,
+  held: null,
+  strength: null,
+  raiseFrom: null,
+};
 
 type StreakOccurrence = Pick<
   HabitOccurrenceEntity,
   'scheduleVersionId' | 'scheduledDate' | 'status' | 'resolvedDate'
 >;
 
-/** What one due run (or, for a weekly goal, one week) means for the series. */
-type Outcome = 'done' | 'missed' | 'neutral';
 type DayState = 'done' | 'missed' | 'open' | 'skipped' | 'free';
 const dayPriority: DayState[] = ['free', 'skipped', 'open', 'missed', 'done'];
-type Unit = { at: string; outcome: Outcome };
 
 /**
  * A skipped run was skipped by hand only while it could still be done: the
@@ -50,42 +79,57 @@ function skippedByHand(
   );
 }
 
-/** A run of a fixed rhythm (interval or weekdays), at its slot. */
+const within = (day: string, ranges: DateRange[]) =>
+  ranges.some((range) => range.startDate <= day && day <= range.endDate);
+
+type RunOutcome = 'done' | 'missed' | 'skipped' | 'neutral';
+
+/**
+ * A run of a fixed rhythm (interval or weekdays), at its slot. Inside an
+ * Auszeit only a done run counts; anything else is neutral.
+ */
 function runUnit(
   version: HabitScheduleVersionEntity,
   occurrence: StreakOccurrence,
   now: Date,
-): Unit {
+  absences: DateRange[],
+): { kind: 'run'; at: string; outcome: RunOutcome } {
   const at = occurrence.scheduledDate;
+  const outcome = runOutcome(version, occurrence, now);
+  return {
+    kind: 'run',
+    at,
+    outcome: outcome !== 'done' && within(at, absences) ? 'neutral' : outcome,
+  };
+}
+
+function runOutcome(
+  version: HabitScheduleVersionEntity,
+  occurrence: StreakOccurrence,
+  now: Date,
+): RunOutcome {
   switch (occurrence.status) {
     case Status.COMPLETED:
-      return { at, outcome: 'done' };
+      return 'done';
     case Status.SKIPPED:
-      return {
-        at,
-        outcome: skippedByHand(version, occurrence) ? 'neutral' : 'missed',
-      };
+      return skippedByHand(version, occurrence) ? 'skipped' : 'missed';
     case Status.PENDING:
       // Still open (today's run, or one carried over within its window).
-      return {
-        at,
-        outcome:
-          expiresAt(version, occurrence.scheduledDate) <= now
-            ? 'missed'
-            : 'neutral',
-      };
+      return expiresAt(version, occurrence.scheduledDate) <= now
+        ? 'missed'
+        : 'neutral';
     default:
       // Cancelled by a schedule change, a reached weekly goal or a second run
       // on a day already done: it was never due as such.
-      return { at, outcome: 'neutral' };
+      return 'neutral';
   }
 }
 
 /**
- * The weeks of a weekly goal: a week counts when its goal was met. The week
- * still running, and a week the goal only covered in part (it began or ended
- * mid-week), break nothing when the goal is not (yet) met. A week without
- * any run (the Daily was paused) is no unit at all.
+ * The weeks of a weekly goal, with their completions. A week is settled
+ * (can be missed) once it is over, the goal covered all of it and no
+ * Auszeit touched it. A week without any run (the Daily was paused) is no
+ * unit at all.
  */
 function weekUnits(
   entries: {
@@ -93,7 +137,8 @@ function weekUnits(
     occurrence: StreakOccurrence;
   }[],
   today: string,
-): Unit[] {
+  absences: DateRange[],
+): SeriesUnit[] {
   const weeks = new Map<
     string,
     { versions: HabitScheduleVersionEntity[]; completed: number }
@@ -123,7 +168,6 @@ function weekUnits(
       1,
       ...week.versions.map((version) => version.weeklyTarget ?? 1),
     );
-    if (week.completed >= target) return { at: sunday, outcome: 'done' };
     const starts = midnightInTimeZone(monday);
     const ends = midnightInTimeZone(addDays(monday, 7));
     const partial = week.versions.some(
@@ -131,28 +175,41 @@ function weekUnits(
         version.effectiveAt > starts ||
         (version.endsAt !== null && version.endsAt < ends),
     );
+    const away = absences.some(
+      (range) => range.startDate <= sunday && monday <= range.endDate,
+    );
     return {
+      kind: 'week',
       at: sunday,
-      outcome: today <= sunday || partial ? 'neutral' : 'missed',
+      completions: week.completed,
+      target,
+      settled: today > sunday && !partial && !away,
     };
   });
 }
 
 /**
- * The series of one Daily from all its runs and schedule versions, as of
- * `now` (Berlin days). Done runs in a row count; a run skipped by hand
- * neither counts nor breaks; a missed run (due, its window over, neither
- * done nor skipped by hand) breaks the series; what is still open breaks
- * nothing yet. A weekly goal counts weeks instead of runs.
+ * The progress of one Daily from all its runs and schedule versions, as of
+ * `now` (Berlin days), judged by the levels of its history (`changes`,
+ * oldest first) with its Auszeiten (`absences`) neutral. A weekly goal
+ * counts weeks instead of runs. See `series` and `strength` for the rules.
  */
 export function habitStreak(
   versions: HabitScheduleVersionEntity[],
   occurrences: StreakOccurrence[],
   now: Date,
-  includeRecentDays = false,
+  {
+    changes = [],
+    absences = [],
+    includeRecentDays = false,
+  }: {
+    changes?: SeriesChange[];
+    absences?: DateRange[];
+    includeRecentDays?: boolean;
+  } = {},
 ): Streak {
   const byId = new Map(versions.map((version) => [version.id, version]));
-  const units: Unit[] = [];
+  const units: SeriesUnit[] = [];
   const today = dayOf(now);
   const recent = new Map<string, DayState>();
   if (includeRecentDays) {
@@ -176,37 +233,40 @@ export function habitStreak(
       if (includeRecentDays && occurrence.status === Status.COMPLETED)
         mark(occurrence.resolvedDate ?? occurrence.scheduledDate, 'done');
     } else {
-      const unit = runUnit(version, occurrence, now);
+      const unit = runUnit(version, occurrence, now, absences);
       units.push(unit);
-      if (includeRecentDays && occurrence.status !== Status.CANCELLED) {
-        const state =
-          unit.outcome === 'neutral'
-            ? occurrence.status === Status.PENDING
-              ? 'open'
-              : 'skipped'
-            : unit.outcome;
-        mark(unit.at, state);
-      }
+      if (includeRecentDays && occurrence.status !== Status.CANCELLED)
+        mark(unit.at, dayState(unit.outcome, occurrence));
     }
   }
-  units.push(...weekUnits(weekly, today));
-  units.sort((first, second) => first.at.localeCompare(second.at));
+  units.push(...weekUnits(weekly, today, absences));
 
-  let current = 0;
-  let best = 0;
-  for (const { outcome } of units) {
-    if (outcome === 'done') {
-      current += 1;
-      best = Math.max(best, current);
-    } else if (outcome === 'missed') current = 0;
-  }
-  const streak: Streak = { current, best, unit: streakUnit(versions, now) };
+  const progress = series(units, changes, today);
+  const streak: Streak = {
+    ...progress,
+    unit: progress.level === 'easy' ? 'weeks' : streakUnit(versions, now),
+    strength:
+      progress.mode === 'strength'
+        ? strength(units, changes[0]?.day ?? null)
+        : null,
+  };
   if (includeRecentDays)
     streak.recentDays = Array.from(recent, ([date, state]) => ({
       date,
       state,
     }));
   return streak;
+}
+
+/**
+ * A run's mark in the strip. A skip by hand stays `skipped`; a run in an
+ * Auszeit that was not done marks nothing.
+ */
+function dayState(outcome: RunOutcome, occurrence: StreakOccurrence): DayState {
+  if (outcome === 'done' || outcome === 'missed' || outcome === 'skipped')
+    return outcome;
+  if (occurrence.status === Status.PENDING) return 'open';
+  return 'free';
 }
 
 /** Weeks while the rhythm in force (else the first one) is a weekly goal. */
@@ -223,8 +283,8 @@ function streakUnit(
 }
 
 /**
- * The series of each of the habits, from one read of their versions and
- * runs (only the columns the rule needs). Habits without runs get none.
+ * The progress of each of the habits, from one read of their versions,
+ * runs (only the columns the rule needs), history and Auszeiten.
  */
 export async function loadStreaks(
   manager: EntityManager,
@@ -251,6 +311,8 @@ export async function loadStreaks(
     },
     where: { habitId: In(ids) },
   });
+  const changes = await loadSeriesChanges(manager, ids);
+  const absences = await loadAbsenceRanges(manager, ids);
   for (const id of ids)
     result.set(
       id,
@@ -258,7 +320,11 @@ export async function loadStreaks(
         versions.filter((version) => version.habitId === id),
         occurrences.filter((occurrence) => occurrence.habitId === id),
         now,
-        includeRecentDays,
+        {
+          changes: changes.get(id) ?? [],
+          absences: absences.get(id) ?? [],
+          includeRecentDays,
+        },
       ),
     );
   return result;
