@@ -40,3 +40,10 @@ export const DAY_QUERY = "tag";
 
 /** `#/das-beste?monat=YYYY-MM` starts the timeline at that month. */
 export const MONTH_QUERY = "monat";
+
+/**
+ * `?frage=heute-frei` opens the question after „Heute frei“ on a nudge
+ * (docs/nudges.md), on any view.
+ */
+export const QUESTION_QUERY = "frage";
+export const DAY_OFF_QUESTION = "heute-frei";
