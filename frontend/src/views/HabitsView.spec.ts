@@ -25,6 +25,13 @@ import { getHistory } from "../api/history.api";
 import type { HistoryResponse } from "../types/history";
 import { aHabit, aHistoryItem, aPlannedItem } from "../test/builders";
 import HabitsView from "./HabitsView.vue";
+import { getAbsences } from "../api/absences.api";
+vi.mock("../api/absences.api", () => ({
+  getAbsences: vi.fn(async () => []),
+  createAbsence: vi.fn(),
+  updateAbsence: vi.fn(),
+  deleteAbsence: vi.fn(),
+}));
 vi.mock("../api/categories.api", () => ({
   getCategories: vi.fn(async () => []),
 }));
@@ -719,6 +726,91 @@ describe("HabitsView", () => {
       await flushPromises();
       expect(router.currentRoute.value.query).toEqual({});
       expect(wrapper.findAll("[data-habit-id]")).toHaveLength(3);
+    });
+  });
+
+  describe("progress, only here", () => {
+    const TODAY = "2026-10-03";
+    /* 14 days up to Saturday 3 Oct; Monday 28 Sep to today as given. */
+    const days = (week: ("done" | "missed" | "free")[]) =>
+      Array.from({ length: 14 }, (_, index) => {
+        const date = new Date(Date.UTC(2026, 9, 3 - 13 + index))
+          .toISOString()
+          .slice(0, 10);
+        const offset = index - 8;
+        return {
+          date,
+          state: offset >= 0 ? (week[offset] ?? "free") : ("done" as const),
+        };
+      });
+    const calendar = (): HistoryResponse => ({
+      today: TODAY,
+      timeZone: "Europe/Berlin",
+      startDate: "2026-09-28",
+      endDate: "2026-10-04",
+      weeklyTargets: [],
+      days: ["09-28", "09-29", "09-30", "10-01", "10-02", "10-03", "10-04"].map(
+        (day) => ({
+          date: `2026-${day}`,
+          items: [],
+          planned:
+            day === "10-04"
+              ? [aPlannedItem({ type: "habit", id: null, habitId: 2, date: "2026-10-04" })]
+              : [],
+          work: { minutes: 0 },
+        }),
+      ) as HistoryResponse["days"],
+    });
+
+    it("shows a Locker week, the strength bar, the history of levels and Auszeit days", async () => {
+      vi.mocked(getHistory).mockResolvedValue(calendar());
+      vi.mocked(getAbsences).mockResolvedValue([
+        { id: 1, from: "2026-09-30", to: "2026-09-30", habitIds: [2] },
+      ]);
+      vi.mocked(getHabits).mockResolvedValue([
+        habit({
+          id: 2,
+          title: "Lesen",
+          currentSchedule: version({ type: "interval", intervalDays: 1, missedOccurrencePolicy: "skip" }),
+          streak: {
+            mode: "streak",
+            level: "easy",
+            current: 6,
+            best: 6,
+            unit: "weeks",
+            recentDays: days(["done", "done", "free", "done", "done", "done"]),
+          },
+          progressHistory: [
+            { mode: "streak", level: "normal", changedAt: "2026-09-01T08:00:00Z", reason: "chosen" },
+            { mode: "streak", level: "easy", changedAt: "2026-09-20T08:00:00Z", reason: "kept_by_easier" },
+          ],
+        }),
+        habit({
+          id: 3,
+          title: "Krafttraining",
+          streak: { mode: "strength", level: "normal", current: 0, best: 0, unit: "runs", strength: 72 },
+        }),
+      ]);
+      const wrapper = mount(HabitsView);
+      await flushPromises();
+      const card = (id: number) => wrapper.get(`[data-habit-id="${id}"]`);
+      expect(card(2).get("[data-test='locker-week']").text()).toBe(
+        "Diese Woche 5 von 6 geschafft, 1 Aussetzer noch frei",
+      );
+      expect(card(2).text()).toContain("6 Wochen in Folge · Rekord 6 Wochen");
+      expect(card(2).get("[data-test='progress-history']").text()).toBe(
+        "Seit 20. Sept. Locker, vorher Normal",
+      );
+      expect(card(2).find(".day-mark.away").exists()).toBe(true);
+      expect(wrapper.find(".history-legend [data-state='away']").text()).toContain("Auszeit");
+
+      expect(card(3).text()).toContain("Stärke 72");
+      expect(card(3).get("[role='progressbar']").attributes("aria-valuenow")).toBe("72");
+      expect(card(3).find("[data-test='progress-history']").exists()).toBe(false);
+
+      // The Auszeit section lists the recent one.
+      expect(wrapper.text()).toContain("Für Krankheit, Urlaub oder freie Tage.");
+      expect(wrapper.text()).toContain("30. Sept.");
     });
   });
 });

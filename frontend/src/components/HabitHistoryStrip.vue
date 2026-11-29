@@ -2,9 +2,9 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import HistoryDayMark from "./HistoryDayMark.vue";
 import { formatDateForGermanDisplay } from "../utils/date";
-import { DAY_MARKS, type HistoryDay } from "../utils/day-marks";
+import { DAY_MARKS, type StripDay } from "../utils/day-marks";
 
-const props = defineProps<{ days: HistoryDay[] }>();
+const props = defineProps<{ days: StripDay[] }>();
 
 /*
  * Where the fourteen days do not fit, the strip scrolls in itself and starts

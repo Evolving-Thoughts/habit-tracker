@@ -1,28 +1,43 @@
 <script setup lang="ts">
 import HistoryDayMark from "./HistoryDayMark.vue";
-import { DAY_MARKS, DAY_MARK_ORDER } from "../utils/day-marks";
+import { computed } from "vue";
+import {
+  DAY_MARKS,
+  DAY_MARK_ORDER,
+  type DayMarkState,
+} from "../utils/day-marks";
 
 /**
  * Dailies: what the marks of the 14-day history strip mean, once above the
  * first card. Drawn with the strip's own marks, so they match exactly.
  */
 
-/* Mid-sentence: "erledigt", "kein Eintrag". */
-const lowerFirst = (label: string) =>
-  label.charAt(0).toLowerCase() + label.slice(1);
+const props = defineProps<{ away?: boolean }>();
+/* „Auszeit“ joins only while a strip shows one. */
+const states = computed<DayMarkState[]>(() =>
+  props.away ? [...DAY_MARK_ORDER, "away"] : DAY_MARK_ORDER,
+);
+
+/* Mid-sentence: "erledigt", "kein Eintrag"; a noun keeps its capital. */
+const wordOf = (state: DayMarkState) => {
+  const label = DAY_MARKS[state].label;
+  return state === "away"
+    ? label
+    : label.charAt(0).toLowerCase() + label.slice(1);
+};
 </script>
 
 <template>
   <p class="history-legend">
     <span class="history-legend__lead">Letzte 14 Tage:</span>
     <span
-      v-for="state in DAY_MARK_ORDER"
+      v-for="state in states"
       :key="state"
       class="history-legend__entry"
       :data-state="state"
     >
       <HistoryDayMark :state="state" />{{
-        lowerFirst(DAY_MARKS[state].label)
+        wordOf(state)
       }}
     </span>
   </p>

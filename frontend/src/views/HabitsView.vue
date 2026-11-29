@@ -22,6 +22,15 @@ import CreateItemDialog from "../components/CreateItemDialog.vue";
 import ModalDialog from "../components/ModalDialog.vue";
 import RowDialogs from "../components/RowDialogs.vue";
 import { getHistory } from "../api/history.api";
+import { getAbsences } from "../api/absences.api";
+import AbsenceSection from "../components/AbsenceSection.vue";
+import type { Absence } from "../types/absence";
+import {
+  lockerWeekLine,
+  progressHistoryLine,
+  strengthOf,
+  stripDays,
+} from "../utils/daily-progress";
 import type { HabitResponse } from "../types/habit";
 import type { HistoryResponse } from "../types/history";
 import type { MonthChallenges } from "../types/month-challenge";
@@ -82,12 +91,27 @@ async function loadChallenges(): Promise<void> {
     challenges.value = null;
   }
 }
+/*
+ * The Auszeiten for their section and the strip's marks; like the week, the
+ * list stays usable without them.
+ */
+const absences = ref<Absence[] | null>(null);
+/** The Auszeit dialog is open or its change runs: nothing reloads meanwhile. */
+const absenceActive = ref(false);
+async function loadAbsences(): Promise<void> {
+  try {
+    absences.value = await getAbsences();
+  } catch {
+    absences.value = null;
+  }
+}
 async function loadAll(): Promise<HabitResponse[]> {
   const [habits] = await Promise.all([
     getHabits(),
     loadCategories(),
     loadWeek(),
     loadChallenges(),
+    loadAbsences(),
   ]);
   return habits;
 }
@@ -97,7 +121,8 @@ const session = useViewSession({
     rows.holding() ||
     creationOpen.value ||
     starterTitle.value !== null ||
-    challengeActive.value,
+    challengeActive.value ||
+    absenceActive.value,
 });
 const {
   data: habits,
@@ -154,7 +179,11 @@ async function toggleRun(habit: HabitResponse): Promise<void> {
 }
 
 const isBusy = computed(
-  () => isLoading.value || rows.busy.value || challengeActive.value,
+  () =>
+    isLoading.value ||
+    rows.busy.value ||
+    challengeActive.value ||
+    absenceActive.value,
 );
 
 /* The filter lives in the address (#/dailies?kategorie=…&kampagne=…). */
@@ -179,6 +208,23 @@ const anyHistory = computed(() =>
     group.habits.some((habit) => habit.streak.recentDays),
   ),
 );
+/* Each strip with its Auszeit days told apart; the legend names them then. */
+const strips = computed(
+  () =>
+    new Map(
+      habits.value.map((habit) => [
+        habit.id,
+        habit.streak.recentDays
+          ? stripDays(habit.id, habit.streak.recentDays, absences.value ?? [])
+          : null,
+      ]),
+    ),
+);
+const anyAway = computed(() =>
+  [...strips.value.values()].some((days) =>
+    days?.some((day) => day.state === "away"),
+  ),
+);
 /* Grouped by category; the paused ones last. */
 const groups = computed(() =>
   dailyGroups(
@@ -186,6 +232,26 @@ const groups = computed(() =>
     categories.value,
   ),
 );
+
+/*
+ * Only here, never on the cards elsewhere: a Locker week's standing, the
+ * strength's bar and the history of its modes and levels.
+ */
+const progressDetails = computed(
+  () =>
+    new Map(
+      habits.value.map((habit) => [
+        habit.id,
+        {
+          week: lockerWeekLine(habit, week.value, today.value),
+          strength: strengthOf(habit),
+          history: progressHistoryLine(habit.progressHistory),
+        },
+      ]),
+    ),
+);
+const detailsOf = (habit: HabitResponse) =>
+  progressDetails.value.get(habit.id)!;
 
 /* What each card says about itself: its week, series, schedule, chip, Warum. */
 const facts = computed(
@@ -195,7 +261,12 @@ const facts = computed(
         habit.id,
         dailyFacts(habit, {
           category: labelOf(habit.categoryId),
-          status: dailyWeekStatus(habit, week.value, today.value),
+          // A weekly goal on Locker says its week in the Locker line instead.
+          status:
+            detailsOf(habit).week &&
+            habit.currentSchedule?.schedule.type === "weekly_target"
+              ? null
+              : dailyWeekStatus(habit, week.value, today.value),
         }),
       ]),
     ),
@@ -256,6 +327,10 @@ function openEditing(habit: HabitResponse): void {
 }
 async function onChallengeChanged(message: string): Promise<void> {
   successMessage.value = message || null;
+  await applied();
+}
+async function onAbsenceChanged(message: string): Promise<void> {
+  successMessage.value = message;
   await applied();
 }
 async function onCreated(): Promise<void> {
@@ -445,7 +520,10 @@ async function onStarterCreated(): Promise<void> {
             Pausierte Dailies stehen nicht in Heute.
           </p>
           <!-- Once, above the first card: what the history marks mean. -->
-          <HabitHistoryLegend v-if="group === groups[0] && anyHistory" />
+          <HabitHistoryLegend
+            v-if="group === groups[0] && anyHistory"
+            :away="anyAway"
+          />
           <ul class="habit-group__items">
             <li
               v-for="habit in group.habits"
@@ -495,8 +573,33 @@ async function onStarterCreated(): Promise<void> {
                 <p class="habit-card__details">
                   <CardMeta :line="factsOf(habit).line" />
                 </p>
+                <span
+                  v-if="detailsOf(habit).strength !== null"
+                  class="habit-card__strength"
+                  role="progressbar"
+                  :aria-label="`Stärke von ${habit.title}`"
+                  :aria-valuenow="detailsOf(habit).strength!"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                >
+                  <span :style="{ width: `${detailsOf(habit).strength}%` }" />
+                </span>
+                <p
+                  v-if="detailsOf(habit).week"
+                  class="habit-card__next habit-card__week"
+                  data-test="locker-week"
+                >
+                  {{ detailsOf(habit).week }}
+                </p>
                 <p v-if="nextScheduleOf(habit)" class="habit-card__next">
                   {{ nextScheduleOf(habit) }}
+                </p>
+                <p
+                  v-if="detailsOf(habit).history"
+                  class="habit-card__next"
+                  data-test="progress-history"
+                >
+                  {{ detailsOf(habit).history }}
                 </p>
               </div>
               <div class="habit-card__end">
@@ -514,14 +617,23 @@ async function onStarterCreated(): Promise<void> {
                 />
               </div>
               <HabitHistoryStrip
-                v-if="habit.streak.recentDays"
-                :days="habit.streak.recentDays"
+                v-if="strips.get(habit.id)"
+                :days="strips.get(habit.id)!"
               />
             </li>
           </ul>
         </section>
       </template>
     </template>
+    <AbsenceSection
+      v-if="hasLoaded && habits.length > 0 && absences"
+      :habits="habits"
+      :absences="absences"
+      :today="today"
+      :disabled="isBusy || rows.holding()"
+      @changed="onAbsenceChanged"
+      @active="absenceActive = $event"
+    />
     <UndoToast :label="undo?.label ?? null" @undo="undoLast" />
     <!-- After the content in reading order; fixed in place, it looks the same. -->
     <CreateButton
@@ -714,5 +826,23 @@ async function onStarterCreated(): Promise<void> {
 
 .habit-card__next {
   font-weight: 600;
+}
+
+/* The strength as the shared progress bar: flat ink on deep apricot. */
+.habit-card__strength {
+  display: block;
+  width: min(100%, 12rem);
+  height: 0.375rem;
+  margin-top: var(--space-2);
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-ground-deep);
+}
+
+.habit-card__strength > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-ink);
 }
 </style>
