@@ -89,7 +89,15 @@ defineProps<{
     | "paw"
     | "laptop"
     | "map"
-    | "drop";
+    | "drop"
+    // A Daily's progress (Dranbleiben), each with its own colour token:
+    // Streng a shield with a check, Normal a flame, Locker a leaf, Stärke
+    // three rising bars; a joker is a ring with a plus.
+    | "level-strict"
+    | "level-normal"
+    | "level-easy"
+    | "strength"
+    | "joker";
 }>();
 </script>
 
@@ -308,7 +316,26 @@ defineProps<{
       <circle cx="6.5" cy="17.5" r="2.5" />
       <circle cx="16.5" cy="15.5" r="2.5" />
     </template>
-    <template v-else-if="name === 'leaf'">
+    <template v-else-if="name === 'level-strict'">
+      <path d="M12 3 5 6v5.5c0 4.3 2.9 7.8 7 9.5 4.1-1.7 7-5.2 7-9.5V6Z" />
+      <path d="m9 12 2.2 2.2L15.5 10" />
+    </template>
+    <template v-else-if="name === 'level-normal'">
+      <path
+        d="M12 3c.6 3.2 5.5 5.5 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2.3 1.1-3.9 2.3-4.9.3 1.7 1 2.7 2 3C10.4 8.6 11 6 12 3Z"
+      />
+    </template>
+    <template v-else-if="name === 'strength'">
+      <path d="M4 20.5h16" />
+      <rect x="5.5" y="13.5" width="3" height="4" rx="1" fill="currentColor" />
+      <rect x="10.5" y="9.5" width="3" height="8" rx="1" fill="currentColor" />
+      <rect x="15.5" y="5.5" width="3" height="12" rx="1" fill="currentColor" />
+    </template>
+    <template v-else-if="name === 'joker'">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 8.5v7M8.5 12h7" />
+    </template>
+    <template v-else-if="name === 'leaf' || name === 'level-easy'">
       <path
         d="M19.5 4.5c-9 0-14 4.5-14 11 0 1.6.4 2.8 1 3.5.7.6 1.9 1 3.5 1 6.5 0 9.5-5.5 9.5-15.5Z"
       />

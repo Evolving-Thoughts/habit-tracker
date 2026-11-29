@@ -77,6 +77,15 @@
   --color-mark-lilac: #5f5378;
   /* Measured work without a campaign: a warm neutral beside the marks. */
   --color-mark-none: #a38d7a;
+  /*
+   * A Daily's progress (Dranbleiben): one colour per series level and one
+   * for strength, always beside its own icon and name, never alone. Normal
+   * is amber, not the action orange: it is a state, not a tap.
+   */
+  --color-level-strict: #703336;
+  --color-level-normal: #8a5300;
+  --color-level-easy: #195a4f;
+  --color-level-strength: #294d91;
 
   /* Soft, diffuse and warm brown; never black, never hard. */
   --shadow-card: 0 1px 2px rgb(107 50 18 / 6%), 0 6px 18px rgb(107 50 18 / 7%);
@@ -208,6 +217,10 @@
   --color-mark-olive: #aab28b;
   --color-mark-lilac: #9872be;
   --color-mark-none: #857265;
+  --color-level-strict: #e8939a;
+  --color-level-normal: #e7b05a;
+  --color-level-easy: #7cc7b4;
+  --color-level-strength: #9db8ee;
 
   --shadow-card: 0 0 0 1px rgb(255 238 222 / 7%);
   --shadow-rest: 0 0 0 1px rgb(255 238 222 / 8%);
@@ -774,7 +787,9 @@ textarea.input {
 }
 
 .card-meta__daily svg.app-icon,
-.card-meta__postponed svg.app-icon {
+.card-meta__postponed svg.app-icon,
+.card-meta__progress svg.app-icon,
+.card-meta__joker svg.app-icon {
   width: var(--card-meta-icon, 0.875rem);
   height: var(--card-meta-icon, 0.875rem);
 }
@@ -784,6 +799,35 @@ textarea.input {
   display: inline-flex;
   gap: 0.25rem;
   align-items: center;
+}
+
+/*
+ * A Daily's progress: the level's (or strength's) icon in its colour,
+ * the words in the line's ink; a joker in ink beside it.
+ */
+.card-meta__progress,
+.card-meta__joker {
+  display: inline-flex;
+  gap: 0.25rem;
+  align-items: center;
+  white-space: nowrap;
+}
+
+/* The colour of a level's (or strength's) icon, wherever it is drawn. */
+.level-mark--strict svg.app-icon {
+  color: var(--color-level-strict);
+}
+
+.level-mark--normal svg.app-icon {
+  color: var(--color-level-normal);
+}
+
+.level-mark--easy svg.app-icon {
+  color: var(--color-level-easy);
+}
+
+.level-mark--strength svg.app-icon {
+  color: var(--color-level-strength);
 }
 
 .card-meta__category {

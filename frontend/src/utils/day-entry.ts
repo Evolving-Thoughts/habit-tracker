@@ -1,6 +1,7 @@
 import type { DayPlannerItem, DayPlannerResponse } from "../types/day-planner";
 import type { HistoryPlannedItem } from "../types/history";
 import type { Postponed } from "../types/postpone";
+import type { StreakProgress } from "../types/streak";
 import type { WeekPlanEntry, WeekPlanResponse } from "../types/week-plan";
 import type { OrderRef } from "./day-order";
 
@@ -20,12 +21,8 @@ export type EntryCampaign = {
   icon: string | null;
 };
 
-/** A daily's series: done runs in a row now, and the longest ever. */
-export type EntryStreak = {
-  current: number;
-  best: number;
-  unit: "runs" | "weeks";
-};
+/** A daily's progress: its series by level, its strength, or nothing. */
+export type EntryStreak = StreakProgress;
 
 type Shared = {
   title: string;

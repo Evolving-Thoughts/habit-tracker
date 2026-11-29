@@ -10,7 +10,8 @@ import { dayMonth, formatDateForGermanDisplay } from "./date";
 import { plannerEntry, type DayEntry } from "./day-entry";
 import { formatHabitSchedule } from "./habit";
 import { shortDate } from "./history";
-import { streakLine, streakSummary } from "./streak";
+import type { StreakProgress } from "../types/streak";
+import { progressParts, type ProgressMark } from "./streak";
 import {
   appointmentWindow,
   formatDuration,
@@ -48,6 +49,13 @@ export type CardFact =
   | { kind: "category"; name: string; mark: string }
   /** An often postponed quest, calm, with its icon: "zum 3. Mal verschoben". */
   | { kind: "postponed"; text: string }
+  /**
+   * A Daily's progress: the series with its level's icon ("12 in Folge",
+   * "23 in Folge · Streng") or the strength ("Stärke 72"); never broken.
+   */
+  | { kind: "progress"; mark: ProgressMark; text: string }
+  /** Normal's jokers beside the series: "1 Joker". */
+  | { kind: "joker"; text: string }
   /** A text; `ink` stands out of the muted line, `whole` never breaks. */
   | { kind: "text"; text: string; ink?: boolean; whole?: boolean }
   | { kind: "campaign"; campaign: CampaignRef };
@@ -93,6 +101,24 @@ function postponedFacts(postponed: Postponed | null | undefined): CardFact[] {
   return chip ? [{ kind: "postponed", text: chip.text }, text(chip.since)] : [];
 }
 
+/**
+ * Only what the Daily's mode uses (docs/dranbleiben.md › 1): its series by
+ * level with Normal's jokers, its strength, or nothing. The history of its
+ * levels is the Dailies page's alone.
+ */
+function progressFacts(
+  streak: StreakProgress | null | undefined,
+  options: { record?: boolean } = {},
+): CardFact[] {
+  const parts = progressParts(streak, options);
+  if (!parts) return [];
+  const facts: CardFact[] = [
+    { kind: "progress", mark: parts.mark, text: parts.text },
+  ];
+  if (parts.jokers) facts.push({ kind: "joker", text: parts.jokers });
+  return facts;
+}
+
 /** Leaves out what is not there, so a card never says an empty part. */
 function line(...facts: (CardFact | CardFact[] | null | false)[]): CardFact[] {
   return facts.flat().filter((fact): fact is CardFact => !!fact);
@@ -116,7 +142,6 @@ export function plannerFacts(
     item.campaign,
     item.kind === "quest" ? item.todoId : null,
   );
-  const series = daily ? streakLine(daily.streak) : null;
   const minutes = minutesOf(item.plannedDurationMinutes, item.workedMinutes);
   const resolved = item.status === "completed" || item.status === "skipped";
   return {
@@ -133,7 +158,7 @@ export function plannerFacts(
       },
       item.status === "skipped" && text("Übersprungen"),
       item.kind === "quest" && !resolved && postponedFacts(item.postponed),
-      !!series && text(series),
+      !!daily && progressFacts(daily.streak),
       !!minutes && text(minutes),
       item.kind === "quest" && !!item.timeOfDay && !timeShown && text("Termin"),
       !!campaign && { kind: "campaign", campaign },
@@ -174,12 +199,11 @@ export function focusCardFacts(
  */
 export function stageFacts(item: DayPlannerItem): CardFacts {
   const daily = item.type === "habit" ? item : null;
-  const series = daily ? streakLine(daily.streak) : null;
   const window = appointmentWindow(item);
   return {
     line: line(
       !!daily?.monthChallenge && { kind: "challenge", line: null },
-      !!series && text(series),
+      !!daily && progressFacts(daily.streak),
       item.plannedDurationMinutes != null &&
         text(`Soll ${formatDuration(item.plannedDurationMinutes)}`),
       item.workedMinutes > 0 &&
@@ -200,12 +224,11 @@ export function stageFacts(item: DayPlannerItem): CardFacts {
  */
 export function planFacts(entry: DayEntry): CardFacts {
   const daily = entry.kind === "run" || entry.kind === "forecast" ? entry : null;
-  const series = daily ? streakLine(daily.streak) : null;
   return {
     line: line(
       !!daily && { kind: "daily" },
       !!daily?.monthChallenge && { kind: "challenge", line: null },
-      !!series && text(series),
+      !!daily && progressFacts(daily.streak),
       !!entry.timeOfDay && text(entry.timeOfDay.slice(0, 5)),
       entry.plannedDurationMinutes != null &&
         text(`${entry.plannedDurationMinutes} Min.`),
@@ -381,12 +404,11 @@ export function dailyFacts(
     status,
   }: { category: CategoryLabel | null; status: string | null },
 ): CardFacts {
-  const series = streakSummary(habit.streak);
   return {
     line: line(
       !!habit.monthChallenge && { kind: "challenge", line: null },
       !!status && text(status, { ink: true }),
-      !!series && text(series, { whole: true }),
+      progressFacts(habit.streak, { record: true }),
       !!category && { kind: "category", ...category },
       text(scheduleOf(habit)),
       !!habit.timeOfDay && text(`${habit.timeOfDay.slice(0, 5)} Uhr`),

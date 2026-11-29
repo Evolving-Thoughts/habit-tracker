@@ -72,6 +72,14 @@ const PAIRS: Pair[] = [
   pair("line-strong", "ground", NON_TEXT, "field edge on the ground"),
   pair("action-strong", "surface", NON_TEXT, "focus ring on a card"),
   pair("action-strong", "ground", NON_TEXT, "focus ring on the ground"),
+  // A Daily's level icons: on cards, the flat Plan daily, the ground, and
+  // the editor's chosen choice; its name may stand in the colour too.
+  ...["strict", "normal", "easy", "strength"].flatMap((level) =>
+    ["surface", "surface-flat", "ground", "ground-deep", "action-tint"].map(
+      (background) =>
+        pair(`level-${level}`, background, TEXT, "level icon and name"),
+    ),
+  ),
   ...MARKS.flatMap((mark) => [
     pair(mark, "surface", NON_TEXT, "mark on a card"),
     pair(mark, "ground", NON_TEXT, "mark on the ground"),

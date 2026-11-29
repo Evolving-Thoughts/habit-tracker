@@ -54,6 +54,10 @@ function said({ line }: CardFacts): string[] {
         return `Chip ${fact.campaign.title}`;
       case "postponed":
         return `Verschoben: ${fact.text}`;
+      case "progress":
+        return fact.text;
+      case "joker":
+        return fact.text;
       case "text":
         return fact.text;
     }
@@ -502,9 +506,9 @@ describe("dailyFacts (Dailies)", () => {
       "20 Min.",
       "Chip Halbmarathon",
     ]);
-    // The week in ink, the series whole.
+    // The week in ink, the series with its level's mark.
     expect(facts.line[1]).toMatchObject({ ink: true });
-    expect(facts.line[2]).toMatchObject({ whole: true });
+    expect(facts.line[2]).toMatchObject({ kind: "progress", mark: "normal" });
   });
 
   it("says from when a later schedule starts, and when none is set", () => {
@@ -538,5 +542,74 @@ describe("dailyFacts (Dailies)", () => {
       { category: null, status: null },
     );
     expect(facts.why).toBe("Gesund");
+  });
+});
+
+describe("a Daily's progress on its cards", () => {
+  type Progress = HabitResponse["streak"];
+  const series = (over: Partial<Progress>): Progress => ({
+    mode: "streak",
+    level: "normal",
+    current: 23,
+    best: 30,
+    unit: "runs",
+    jokers: 0,
+    held: null,
+    strength: null,
+    raiseFrom: null,
+    ...over,
+  });
+  /** Only the progress parts of Heute's, the Plan's and the Fokus-Modus' line. */
+  const progressOf = (facts: CardFacts) =>
+    facts.line
+      .filter((fact) => fact.kind === "progress" || fact.kind === "joker")
+      .map((fact) =>
+        fact.kind === "progress" ? `[${fact.mark}] ${fact.text}` : fact.text,
+      );
+  const everyCard = (streak: Progress) => [
+    progressOf(plannerFactsOf(run({ streak }))),
+    progressOf(stageFacts(run({ streak }))),
+    progressOf(planFactsOf(aWeekHabitEntry({ streak }))),
+  ];
+
+  it.each<[string, Partial<Progress>, string[]]>([
+    ["Normal: the series with its jokers", { jokers: 1 }, ["[normal] 23 in Folge", "1 Joker"]],
+    ["Normal without a joker", {}, ["[normal] 23 in Folge"]],
+    ["Streng says so", { level: "strict" }, ["[strict] 23 in Folge · Streng"]],
+    [
+      "Locker counts whole weeks",
+      { level: "easy", current: 6, unit: "weeks" },
+      ["[easy] 6 Wochen in Folge"],
+    ],
+    ["the strength", { mode: "strength", current: 0, strength: 72 }, ["[strength] Stärke 72"]],
+    ["the mode none shows no number", { mode: "none", current: 0, strength: null }, []],
+    ["no running series says no zero", { current: 0 }, []],
+  ])("%s on Heute, in the Fokus-Modus and the Plan", (_, over, expected) => {
+    for (const shown of everyCard(series(over))) expect(shown).toEqual(expected);
+  });
+
+  it("an older answer without a mode is the series on Normal", () => {
+    expect(
+      progressOf(plannerFactsOf(run({ streak: { current: 4, best: 4, unit: "runs" } }))),
+    ).toEqual(["[normal] 4 in Folge"]);
+  });
+
+  it("the Dailies list adds the record, Streng's name and the strength", () => {
+    const daily = (streak: Progress) =>
+      progressOf(dailyFacts(aHabit({ streak }), { category: null, status: null }));
+    expect(daily(series({ jokers: 2 }))).toEqual([
+      "[normal] 23 in Folge · Rekord 30",
+      "2 Joker",
+    ]);
+    expect(daily(series({ level: "strict" }))).toEqual([
+      "[strict] 23 in Folge · Rekord 30 · Streng",
+    ]);
+    expect(
+      daily(series({ level: "easy", current: 6, best: 9, unit: "weeks" })),
+    ).toEqual(["[easy] 6 Wochen in Folge · Rekord 9 Wochen"]);
+    expect(daily(series({ mode: "strength", strength: 41 }))).toEqual([
+      "[strength] Stärke 41",
+    ]);
+    expect(daily(series({ mode: "none" }))).toEqual([]);
   });
 });

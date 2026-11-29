@@ -4,12 +4,14 @@ import CampaignChip from "./CampaignChip.vue";
 import ChallengeLine from "./ChallengeLine.vue";
 import ChallengeMark from "./ChallengeMark.vue";
 import type { CardFact } from "../utils/card-facts";
+import { PROGRESS_MARKS } from "../utils/streak";
 
 /**
  * The parts of a card's meta line, as `utils/card-facts.ts` says them:
  * "Daily" with its icon, the Monats-Challenge, the category's mark beside
  * its name, an often postponed quest's "zum 3. Mal verschoben" with its
- * icon, the texts and the campaign chip. It draws no element of its
+ * icon, a Daily's progress with its level's icon in that level's colour
+ * (and Normal's jokers), the texts and the campaign chip. It draws no element of its
  * own: each part is an item of the line the card draws (its size, gap,
  * wrapping and ellipsis stay the card's). Shared styles: `.card-meta__*`
  * in style.css.
@@ -35,6 +37,17 @@ defineProps<{ line: CardFact[] }>();
     </span>
     <span v-else-if="fact.kind === 'postponed'" class="card-meta__postponed">
       <AppIcon name="tomorrow" />{{ fact.text }}
+    </span>
+    <span
+      v-else-if="fact.kind === 'progress'"
+      class="card-meta__progress"
+      :class="`level-mark--${fact.mark}`"
+      :data-mark="fact.mark"
+    >
+      <AppIcon :name="PROGRESS_MARKS[fact.mark].icon" />{{ fact.text }}
+    </span>
+    <span v-else-if="fact.kind === 'joker'" class="card-meta__joker">
+      <AppIcon name="joker" />{{ fact.text }}
     </span>
     <CampaignChip
       v-else-if="fact.kind === 'campaign'"
