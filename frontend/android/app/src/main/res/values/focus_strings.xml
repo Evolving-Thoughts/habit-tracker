@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="focus_accessibility_label">Fokus-Sperre</string>
-    <string name="focus_accessibility_description">Die Fokus-Sperre erkennt, welche App gerade vorne ist (nur ihren Paketnamen), und legt während einer Sperre, solange deine Stoppuhr läuft, den Sperrbildschirm über Apps deiner Sperrliste. Sie liest keine Inhalte von Bildschirmen, keine Eingaben und sendet nichts davon irgendwohin. Ausschalten hebt die Sperre auf.</string>
+    <string name="focus_accessibility_description">Die Fokus-Sperre erkennt, welche App gerade vorne ist (nur ihren Paketnamen), und legt während einer Sperre, solange deine Stoppuhr läuft, den Sperrbildschirm über Apps deiner Sperrliste. Hast du Arbeitszeiten eingetragen, erinnert sie dich darin, wenn du länger in solchen Apps bist. Sie liest keine Inhalte von Bildschirmen, keine Eingaben und sendet nichts davon irgendwohin. Ausschalten hebt die Sperre auf.</string>
     <string name="focus_block_eyebrow">Fokus-Sperre</string>
     <string name="focus_block_title">Fokus läuft: %1$s</string>
     <plurals name="focus_block_minutes_left">

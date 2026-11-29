@@ -69,6 +69,11 @@
                 android:value="Local DNS-only filter during a focus session the user started" />
         </service>
 
+        <!-- Erinnerungen bei Ablenkung (docs/nudges.md): the buttons of a nudge. -->
+        <receiver
+            android:name=".nudge.NudgeActionReceiver"
+            android:exported="false" />
+
         <!-- Fokus-Klänge: the chosen sound loops on with the screen off. Media3 requires it exported. -->
         <service
             android:name=".sound.FocusSoundService"
@@ -87,7 +92,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <!-- Fokus-Klänge: playback service, its media notification, CPU awake with the screen off. -->
+    <!-- Fokus-Klänge: playback service, its media notification, CPU awake with the screen off. Nudges: their notifications. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />

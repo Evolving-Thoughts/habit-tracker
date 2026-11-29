@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Erinnerungen bei Ablenkung (docs/nudges.md). -->
+<resources>
+    <string name="nudge_channel">Erinnerungen bei Ablenkung</string>
+    <string name="nudge_channel_description">Während deiner Arbeitszeit, wenn du länger in ablenkenden Apps bist.</string>
+    <string name="nudge_stage1_title">Bist du schon an „%1$s“?</string>
+    <string name="nudge_stage1_title_plain">Bist du schon an deiner Quest?</string>
+    <string name="nudge_stage2_title">Nur 5 Minuten?</string>
+    <string name="nudge_stage3_title">Reinkommen mit der Fokus-Sperre?</string>
+    <string name="nudge_quest">„%1$s“</string>
+    <string name="nudge_start_stopwatch">Stoppuhr starten</string>
+    <string name="nudge_start_five">5 Minuten starten</string>
+    <string name="nudge_block_ten">10 Minuten sperren</string>
+    <string name="nudge_later">Gleich</string>
+    <string name="nudge_day_off">Heute frei</string>
+    <string name="nudge_switch_off">Erinnerungen ausschalten</string>
+    <string name="nudge_swipe_later">Wegwischen heißt: gleich.</string>
+    <string name="nudge_failed_title">Die Stoppuhr ließ sich nicht starten</string>
+    <string name="nudge_failed_text">Keine Verbindung zum Server. Tippen öffnet die App.</string>
+</resources>
