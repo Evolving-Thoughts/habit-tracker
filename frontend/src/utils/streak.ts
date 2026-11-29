@@ -7,7 +7,8 @@ import type {
 /** A Daily's series (Serie) as the server counts it (habits/streaks.ts). */
 export type Streak = { current: number; best: number; unit: "runs" | "weeks" };
 
-function counted(value: number, unit: Streak["unit"]): string {
+/** "23" runs, "6 Wochen": a series length in its measure. */
+export function counted(value: number, unit: Streak["unit"]): string {
   if (unit === "runs") return String(value);
   return `${value} ${value === 1 ? "Woche" : "Wochen"}`;
 }

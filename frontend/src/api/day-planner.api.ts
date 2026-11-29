@@ -235,3 +235,14 @@ export function deleteHabit(habitId: number): Promise<void> {
     method: "DELETE",
   });
 }
+
+/** The answer to a held series (docs/streaks.md › Held series). */
+export function decideHeldSeries(
+  habitId: number,
+  decision: "keep" | "end" | "strength",
+): Promise<HabitResponse> {
+  return request<HabitResponse>(`/habits/${habitId}/held-series`, {
+    method: "POST",
+    body: JSON.stringify({ decision }),
+  });
+}
