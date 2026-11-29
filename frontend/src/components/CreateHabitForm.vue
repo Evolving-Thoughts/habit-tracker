@@ -12,6 +12,10 @@ import ParentPicker from "./ParentPicker.vue";
 import type { CreateHabitInput, HabitResponse } from "../types/habit";
 import type { InheritedWhy } from "../types/todo";
 import WhyField from "./WhyField.vue";
+import FormDisclosure from "./FormDisclosure.vue";
+import ProgressFields from "./ProgressFields.vue";
+import { progressSummary } from "../utils/progress-choice";
+import type { ProgressMode, StreakLevel } from "../types/streak";
 import { placeBrings, type HabitDraft } from "../utils/editor-form";
 import type { ParentChoice } from "../utils/parent-choice";
 import {
@@ -54,6 +58,9 @@ const campaignId = ref<number | null>(props.initial?.campaignId ?? null);
 const campaignWhy = ref<InheritedWhy | null>(null);
 const why = ref(props.initial?.why ?? "");
 const schedule = ref(emptyScheduleDraft());
+/** Fortschritt: the series on Normal unless chosen otherwise. */
+const progressMode = ref<ProgressMode>("streak");
+const streakLevel = ref<StreakLevel>("normal");
 const isSubmitting = ref(false);
 const errorMessage = ref<string | null>(null);
 /** The daily exists; only the quest it replaces still has to go. */
@@ -97,6 +104,12 @@ function buildInput(): CreateHabitInput {
     ...(categoryId.value !== null ? { categoryId: categoryId.value } : {}),
     ...(campaignId.value !== null ? { campaignId: campaignId.value } : {}),
     ...(why.value.trim() ? { why: why.value.trim() } : {}),
+    ...(progressMode.value !== "streak"
+      ? { progressMode: progressMode.value }
+      : {}),
+    ...(progressMode.value === "streak" && streakLevel.value !== "normal"
+      ? { streakLevel: streakLevel.value }
+      : {}),
     schedule: scheduleRuleOf(schedule.value),
   };
 }
@@ -109,6 +122,8 @@ function reset(): void {
   campaignId.value = null;
   campaignWhy.value = null;
   why.value = "";
+  progressMode.value = "streak";
+  streakLevel.value = "normal";
 }
 async function removeReplaced(): Promise<void> {
   if (!props.replaces) return;
@@ -300,6 +315,19 @@ async function submit(): Promise<void> {
             hinaus.</small
           >
         </div>
+
+        <FormDisclosure
+          label="Fortschritt"
+          :summary="progressSummary(progressMode, streakLevel)"
+          data-test="progress-disclosure"
+        >
+          <ProgressFields
+            v-model:mode="progressMode"
+            v-model:level="streakLevel"
+            :standing="null"
+            :today="today"
+          />
+        </FormDisclosure>
       </fieldset>
 
       <!-- It sticks to the dialog's bottom edge, like the editor's actions. -->

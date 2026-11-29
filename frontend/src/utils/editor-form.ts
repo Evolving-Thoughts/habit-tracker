@@ -5,12 +5,14 @@ import type {
   HabitResponse,
   UpdateHabitInput,
 } from "../types/habit";
+import type { ProgressMode, StreakLevel } from "../types/streak";
 import type { InheritedWhy, TodoResponse } from "../types/todo";
 import { isCampaignColor, isCampaignIcon } from "./campaign-style";
 import { isValidIsoDate } from "./date";
 import { habitChanges } from "./editor-changes";
 import { scheduleRuleOf, type ScheduleDraft } from "./habit-schedule";
 import { categoryOfChoice, type ParentChoice } from "./parent-choice";
+import { progressStanding } from "./progress-choice";
 import { minutesToHours } from "./quest-hours";
 import { whyBelow } from "./why";
 
@@ -47,6 +49,10 @@ export type EditorForm = {
   campaignId: number | null;
   /** HH:mm or "". */
   timeOfDay: string;
+  /** Fortschritt: what its cards show, the series' level, a new Streng series. */
+  progressMode: ProgressMode;
+  streakLevel: StreakLevel;
+  newSeries: boolean;
 };
 
 export function emptyEditorForm(): EditorForm {
@@ -69,6 +75,9 @@ export function emptyEditorForm(): EditorForm {
     isActive: true,
     campaignId: null,
     timeOfDay: "",
+    progressMode: "streak",
+    streakLevel: "normal",
+    newSeries: false,
   };
 }
 
@@ -96,6 +105,7 @@ export function todoForm(todo: TodoResponse): EditorForm {
 
 /** The form of a loaded daily; a quest's fields stay empty. */
 export function habitForm(habit: HabitResponse): EditorForm {
+  const standing = progressStanding(habit);
   return {
     ...emptyEditorForm(),
     title: habit.title,
@@ -106,6 +116,8 @@ export function habitForm(habit: HabitResponse): EditorForm {
     isActive: habit.isActive,
     campaignId: habit.campaignId ?? null,
     timeOfDay: habit.timeOfDay ?? "",
+    progressMode: standing.mode,
+    streakLevel: standing.level,
   };
 }
 

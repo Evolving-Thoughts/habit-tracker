@@ -36,6 +36,31 @@ describe("CreateHabitForm", () => {
     vi.setSystemTime(new Date("2026-10-01T22:30:00Z"));
     vi.mocked(createHabit).mockResolvedValue(response);
   });
+  it("starts on any level, Streng too, and sends only what differs from the series on Normal", async () => {
+    const wrapper = mount(CreateHabitForm);
+    await wrapper.get('input[name="title"]').setValue("Lesen");
+    const toggle = wrapper.get("[data-test='progress-disclosure'] button");
+    expect(toggle.text()).toContain("Serie · Normal");
+    await toggle.trigger("click");
+    const strict = wrapper.get<HTMLInputElement>("[data-level='strict'] input");
+    expect(strict.element.disabled).toBe(false);
+    expect(wrapper.find("[data-test='new-strict']").exists()).toBe(false);
+    await wrapper.get("[data-level='easy'] input").setValue(true);
+    await submit(wrapper);
+    expect(createHabit).toHaveBeenLastCalledWith(
+      expect.objectContaining({ streakLevel: "easy" }),
+    );
+    expect(vi.mocked(createHabit).mock.calls[0]![0]).not.toHaveProperty(
+      "progressMode",
+    );
+
+    await wrapper.get('input[name="title"]').setValue("Wasser");
+    await wrapper.get("[data-mode='none'] input").setValue(true);
+    await submit(wrapper);
+    expect(createHabit).toHaveBeenLastCalledWith(
+      expect.objectContaining({ progressMode: "none" }),
+    );
+  });
   it("sends a trimmed why", async () => {
     const wrapper = mount(CreateHabitForm);
     await wrapper.get('input[name="title"]').setValue("Joggen");

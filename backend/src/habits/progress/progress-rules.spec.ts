@@ -45,7 +45,7 @@ describe('progressEdit', () => {
       expected: {
         status: 409,
         message:
-          'Auf Normal geht es erst nach 14 Tagen ohne verpasste Einheit (ab 2026-11-21).',
+          'Zurück auf Normal geht es nach 14 Tagen ohne Ausfall, ab dem 21.11.2026.',
       },
     },
     {
@@ -61,7 +61,7 @@ describe('progressEdit', () => {
       wanted: { level: 'strict' },
       expected: {
         status: 409,
-        message: 'Streng beginnt immer mit einer neuen Serie (newSeries).',
+        message: 'Streng beginnt immer mit einer neuen Serie, die bei 0 anfängt.',
       },
     },
     {
@@ -91,7 +91,7 @@ describe('progressEdit', () => {
       expected: {
         status: 409,
         message:
-          'Erst entscheiden, wie es mit der gehaltenen Serie weitergeht.',
+          'Deine Serie wartet noch auf eine Entscheidung. Die Frage kommt, wenn du Heute öffnest.',
       },
     },
     {

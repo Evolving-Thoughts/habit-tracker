@@ -6,6 +6,7 @@ import type {
   UpdateTodoInput,
 } from "../types/todo";
 import { positiveInteger } from "./habit-schedule";
+import { progressChanges, type ProgressFields } from "./progress-choice";
 import { hoursToMinutes } from "./quest-hours";
 import { TIMER_DURATION_MESSAGE, TIMER_MAX_MINUTES } from "./timer-duration";
 import { buildTodoInput } from "./todo-input";
@@ -50,7 +51,7 @@ export type HabitFields = AssignmentFields & {
   /** HH:mm or "". */
   timeOfDay: string;
   focusBlock?: FocusBlockChoice;
-};
+} & Partial<ProgressFields>;
 
 /** The Fokus-Sperre choice, only when it changed (missing reads as default). */
 function focusBlockChange(
@@ -171,5 +172,17 @@ export function habitChanges(
   const time = fields.timeOfDay || null;
   if (time !== (loaded.timeOfDay ?? null)) input.timeOfDay = time;
   Object.assign(input, focusBlockChange(fields.focusBlock, loaded));
+  if (fields.progressMode && fields.streakLevel)
+    Object.assign(
+      input,
+      progressChanges(
+        {
+          progressMode: fields.progressMode,
+          streakLevel: fields.streakLevel,
+          newSeries: fields.newSeries ?? false,
+        },
+        loaded,
+      ),
+    );
   return input;
 }

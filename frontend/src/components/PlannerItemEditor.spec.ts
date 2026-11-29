@@ -140,6 +140,146 @@ describe("PlannerItemEditor", () => {
     expect(hint(counted).text()).toBe("Wird von „Halbmarathon schaffen“ gezählt.");
   });
 
+  describe("Fortschritt", () => {
+    /** The habit as the server answers it, with its progress. */
+    const withProgress = (
+      streak: Partial<HabitResponse["streak"]>,
+      over: Partial<HabitResponse> = {},
+    ) =>
+      makeHabit({
+        progressMode: streak.mode ?? "streak",
+        streakLevel: streak.level ?? "normal",
+        streak: {
+          current: 5,
+          best: 9,
+          unit: "runs",
+          mode: "streak",
+          level: "normal",
+          jokers: 0,
+          held: null,
+          strength: null,
+          raiseFrom: null,
+          ...streak,
+        },
+        ...over,
+      });
+    async function openProgress(wrapper: ReturnType<typeof mountHabitEditor>) {
+      await wrapper
+        .findAll("button")
+        .find((button) => button.text().startsWith("Fortschritt"))!
+        .trigger("click");
+    }
+    const level = (wrapper: ReturnType<typeof mountHabitEditor>, name: string) =>
+      wrapper.get<HTMLInputElement>(`[data-level='${name}'] input`);
+
+    it("names the mode and level while closed and sends a changed mode alone", async () => {
+      const wrapper = mountHabitEditor();
+      await flushPromises();
+      const toggle = wrapper.get("[data-test='progress-disclosure'] button");
+      expect(toggle.text()).toContain("Serie · Normal");
+      await openProgress(wrapper);
+      await wrapper.get("[data-mode='strength'] input").setValue(true);
+      // Without the series there is no level to choose.
+      expect(wrapper.find("[data-level='normal']").exists()).toBe(false);
+      await save(wrapper);
+      expect(updateHabit).toHaveBeenCalledWith(10, { progressMode: "strength" });
+    });
+
+    it("offers Streng only as a new series that starts at 0", async () => {
+      const wrapper = mountHabitEditor();
+      await flushPromises();
+      await openProgress(wrapper);
+      expect(level(wrapper, "strict").element.disabled).toBe(true);
+      expect(wrapper.get("[data-level='strict']").text()).toContain(
+        "Nur mit einer neuen Serie wählbar.",
+      );
+      await wrapper.get("[data-test='new-strict']").trigger("click");
+      expect(level(wrapper, "strict").element.checked).toBe(true);
+      expect(wrapper.get("[data-test='strict-note']").text()).toContain(
+        "Sie fängt bei 0 an",
+      );
+      await save(wrapper);
+      expect(updateHabit).toHaveBeenCalledWith(10, {
+        streakLevel: "strict",
+        newSeries: true,
+      });
+    });
+
+    it("takes back a new Streng series before saving", async () => {
+      const wrapper = mountHabitEditor();
+      await flushPromises();
+      await openProgress(wrapper);
+      await wrapper.get("[data-test='new-strict']").trigger("click");
+      await wrapper
+        .findAll("button")
+        .find((button) => button.text() === "Doch nicht")!
+        .trigger("click");
+      expect(level(wrapper, "normal").element.checked).toBe(true);
+      expect(level(wrapper, "strict").element.disabled).toBe(true);
+    });
+
+    it("goes down always, and says from when Locker may go back to Normal", async () => {
+      vi.mocked(getHabit).mockResolvedValue(
+        withProgress({ level: "easy", unit: "weeks", raiseFrom: "2026-10-10" }),
+      );
+      const wrapper = mountHabitEditor();
+      await flushPromises();
+      await openProgress(wrapper);
+      expect(level(wrapper, "normal").element.disabled).toBe(true);
+      expect(wrapper.get("[data-level='normal']").text()).toContain(
+        "Zurück auf Normal geht es ab dem 10. Okt., nach 14 Tagen ohne Ausfall.",
+      );
+      expect(wrapper.get("[data-level='easy']").text()).toContain(
+        "Zählt ganze Wochen. Einmal pro Woche darfst du aussetzen.",
+      );
+
+      vi.mocked(getHabit).mockResolvedValue(
+        withProgress({ level: "strict" }),
+      );
+      const strict = mountHabitEditor();
+      await flushPromises();
+      await openProgress(strict);
+      expect(strict.find("[data-test='new-strict']").exists()).toBe(false);
+      await level(strict, "easy").setValue(true);
+      await save(strict);
+      expect(updateHabit).toHaveBeenLastCalledWith(10, { streakLevel: "easy" });
+    });
+
+    it("holds the level while a series waits for its decision", async () => {
+      vi.mocked(getHabit).mockResolvedValue(
+        withProgress({
+          held: { since: "2026-10-01", from: "normal", keepLevel: "easy" },
+        }),
+      );
+      const wrapper = mountHabitEditor();
+      await flushPromises();
+      await openProgress(wrapper);
+      expect(level(wrapper, "easy").element.disabled).toBe(true);
+      expect(wrapper.get("[data-test='held-lock']").text()).toContain(
+        "Die Frage kommt, wenn du Heute öffnest.",
+      );
+      await wrapper.get("[data-mode='none'] input").setValue(true);
+      expect(wrapper.text()).toContain(
+        "Damit endet die Serie, die auf deine Entscheidung wartet.",
+      );
+    });
+
+    it("shows the server's refusal in its words and stays open", async () => {
+      vi.mocked(updateHabit).mockRejectedValueOnce(
+        new Error("Zurück auf Normal geht es nach 14 Tagen ohne Ausfall, ab dem 10.10.2026."),
+      );
+      const wrapper = mountHabitEditor();
+      await flushPromises();
+      await openProgress(wrapper);
+      await level(wrapper, "easy").setValue(true);
+      await save(wrapper);
+      expect(wrapper.get("[role='alert']").text()).toContain(
+        "ab dem 10.10.2026",
+      );
+      expect(wrapper.emitted("changed")).toBeUndefined();
+    });
+  });
+
   it("updates or clears a Daily default duration without changing its schedule", async () => {
     vi.mocked(getHabit).mockResolvedValue(
       makeHabit({ plannedDurationMinutes: 10 }),

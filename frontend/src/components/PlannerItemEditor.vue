@@ -11,6 +11,8 @@ import CategoryPicker from "./CategoryPicker.vue";
 import CreateHabitForm from "./CreateHabitForm.vue";
 import FormDisclosure from "./FormDisclosure.vue";
 import FocusBlockOverride from "./FocusBlockOverride.vue";
+import ProgressFields from "./ProgressFields.vue";
+import { progressStanding, progressSummary } from "../utils/progress-choice";
 import { OVERRIDE_LABELS } from "../utils/focus-block";
 import KindSwitch from "./KindSwitch.vue";
 import ParentPicker from "./ParentPicker.vue";
@@ -133,6 +135,9 @@ const focusBlockSummary = computed(() =>
   fields.value.focusBlock === "default"
     ? ""
     : OVERRIDE_LABELS[fields.value.focusBlock],
+);
+const progressSummaryText = computed(() =>
+  progressSummary(fields.value.progressMode, fields.value.streakLevel),
 );
 /** The places "Gehört zu" offers, once loaded. */
 const parentChoicesLoaded = ref<ParentChoice[]>([]);
@@ -779,6 +784,21 @@ onMounted(loadEntity);
             :start-open="fields.focusBlock !== 'default'"
           >
             <FocusBlockOverride v-model="fields.focusBlock" kind="habit" />
+          </FormDisclosure>
+
+          <FormDisclosure
+            label="Fortschritt"
+            :summary="progressSummaryText"
+            :start-open="fields.newSeries"
+            data-test="progress-disclosure"
+          >
+            <ProgressFields
+              v-model:mode="fields.progressMode"
+              v-model:level="fields.streakLevel"
+              v-model:new-series="fields.newSeries"
+              :standing="loadedHabit ? progressStanding(loadedHabit) : null"
+              :today="today"
+            />
           </FormDisclosure>
 
           <label class="item-editor__checkbox">

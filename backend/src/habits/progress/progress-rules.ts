@@ -66,20 +66,22 @@ export function progressEdit(
     if (level === 'strict')
       return refusal(
         409,
-        'Streng beginnt immer mit einer neuen Serie (newSeries).',
+        'Streng beginnt immer mit einer neuen Serie, die bei 0 anfängt.',
       );
     if (standing.held)
       return refusal(
         409,
-        'Erst entscheiden, wie es mit der gehaltenen Serie weitergeht.',
+        'Deine Serie wartet noch auf eine Entscheidung. Die Frage kommt, wenn du Heute öffnest.',
       );
     const up =
       STREAK_LEVELS.indexOf(level) < STREAK_LEVELS.indexOf(current.level);
     if (up && (standing.raiseFrom === null || today < standing.raiseFrom))
       return refusal(
         409,
-        `Auf Normal geht es erst nach 14 Tagen ohne verpasste Einheit${
-          standing.raiseFrom ? ` (ab ${standing.raiseFrom})` : ''
+        `Zurück auf Normal geht es nach 14 Tagen ohne Ausfall${
+          standing.raiseFrom
+            ? `, ab dem ${germanDate(standing.raiseFrom)}`
+            : ''
         }.`,
       );
     return { mode, level, reason: 'chosen' };
@@ -117,6 +119,11 @@ export function heldDecision(
           )
         : { mode: 'strength', level: current.level, reason: 'ended' };
   }
+}
+
+/** "10.12.2026" */
+function germanDate(day: string): string {
+  return day.split('-').reverse().join('.');
 }
 
 function refusal(status: 400 | 409, message: string): Refusal {
