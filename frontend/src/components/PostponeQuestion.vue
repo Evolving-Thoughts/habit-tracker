@@ -390,7 +390,7 @@ async function setTime(): Promise<void> {
 
     <p v-if="error" class="form-error" role="alert">{{ error }}</p>
   </ModalDialog>
-  <UndoToast :label="undo?.label ?? null" @undo="undoDelete" />
+  <UndoToast v-if="undo" :label="undo.label" @undo="undoDelete" />
 </template>
 
 <style scoped>
