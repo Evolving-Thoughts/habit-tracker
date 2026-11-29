@@ -1,26 +1,31 @@
 # Streaks: a Daily's series (Serie)
 
-How many due runs of a habit in a row were done, and the longest such
+How many due units of a habit in a row were done, and the longest such
 series ever. The UI calls it "Serie" and shows the series: "12 in Folge ·
 Rekord 21" in the Dailies list, "12 in Folge" on a run's row in Heute, Plan
 and the Fokus-Modus (left out while it is 0). A broken series is a number
 like any other, never a warning.
 
-## The rule (`backend/src/habits/streaks.ts`, `habitStreak`)
+Since Dranbleiben (docs/dranbleiben.md) every Daily has a progress mode
+(`streak`, `strength`, `none`) and, for the series, a level (`strict`
+Streng, `normal` Normal, `easy` Locker). This page is the rule as built;
+the spec says why.
+
+## Units (`backend/src/habits/streaks.ts`, `habitStreak`)
 
 Computed in the backend from all of a habit's occurrences and schedule
-versions, as of now (Europe/Berlin days). Every occurrence becomes one unit,
-sorted by its slot (`scheduledDate`); the series counts `done` units in a
-row, a `missed` unit breaks it, a `neutral` one does neither.
+versions, as of now (Europe/Berlin days). Every occurrence becomes one unit
+at its slot (`scheduledDate`):
 
 | Occurrence | Unit |
 |---|---|
 | `completed` | done, at its slot, even when it was done late |
-| `skipped` by hand ("Überspringen") | neutral |
+| `skipped` by hand ("Überspringen") | skipped: counts as missed (Normal: uses a joker) |
 | `skipped` by the scheduler (its window closed) | missed |
 | `pending`, window still open (today's run, a run carried over) | neutral: today's open run breaks nothing |
 | `pending`, window over (not reconciled yet) | missed |
 | `cancelled` (schedule change, weekly goal reached, already done today) | neutral |
+| any but `completed`, on a day of an Auszeit of this Daily | neutral |
 
 Both skips store `status: skipped` with the day it happened in
 `resolvedDate`, so the day tells them apart (also for runs stored before the
@@ -32,28 +37,115 @@ run of the "carry over" policy is therefore missed only once its next slot
 arrived, a run of the "skip" policy the day after its slot.
 
 **Weekly goals** ("n× pro Woche", `weekly_target`) count weeks instead of
-runs. A week (Monday to Sunday) with at least as many completions as its
-goal is `done` (completions by `resolvedDate`); a past week below the goal
-is `missed`; the running week below the goal is neutral, and so is a week
-the goal only covered in part (its version began after that Monday or ended
-before the next one). A week without any run (the Daily was paused) is no
-unit. Skipping a single day of a weekly goal changes nothing.
+runs. A week (Monday to Sunday) carries its completions (by `resolvedDate`)
+and its goal. It is *settled* once it is over, the goal covered all of it
+(its version neither began after that Monday nor ended before the next one)
+and no Auszeit touched it; only a settled week below its goal can be missed.
+A week without any run (the Daily was paused) is no unit. Skipping a single
+day of a weekly goal changes nothing.
 
 A change of rhythm keeps the series: units of every version are sorted
-together. Paused stretches are gaps without units. `unit` says what the
-numbers count: `weeks` while the rhythm in force (else the first one) is a
-weekly goal, otherwise `runs`.
+together. Paused stretches are gaps without units.
 
-The category-grouped Dailies list also shows the last 14 calendar days directly on each card. Completed, missed, open and manually skipped runs have distinct marks. Days without a run stay neutral. For weekly goals the strip shows completion dates, while the series and record still count weeks. One legend above the first card (`HabitHistoryLegend.vue`) names the marks; strip and legend draw them with the same component (`HistoryDayMark.vue`, glyphs and words in `utils/day-marks.ts`).
+## Series by level (`habits/progress/series.ts`, `series`)
+
+The history `habit_progress_changes` (mode, level, `changedAt`, reason) says
+which level was in force on each day; each unit is judged by it.
+
+- **Streng**: a missed unit ends the series.
+- **Normal**: one joker per 7 done runs in a row (4 met weeks of a weekly
+  goal), at most 2. A missed unit uses a joker if one is held and the unit
+  before was not missed (neutral units between do not count); the series
+  keeps its number. Two missed units in a row end it.
+- **Locker**: counts weeks for every rhythm. A week counts when at least one
+  unit was done and at most one was missed; a weekly goal's week when its
+  completions reach `max(1, goal − 1)`. A week with two misses (or only a
+  miss) ends the series once it is over; the running week breaks nothing
+  and counts as soon as it qualifies.
+
+**Held series.** A unit that would end a series of at least one, while the
+mode is `streak`, holds it instead (`held`). Units after the break already
+count towards a new series. The person decides (`POST
+/habits/:id/held-series`), which writes a history row:
+
+- `keep` → `kept_by_easier` with `held.keepLevel`, the first easier level
+  under which the series, judged again from its start, is unbroken. Offered
+  only when there is one.
+- `end` → `ended`: the held series ends, the new one after the break stays.
+- `strength` → mode `strength`, reason `ended`; only when no easier level
+  keeps it (always from Locker).
+
+Leaving the `streak` mode while held writes `ended` too. Units before the
+first history row (Dailies older than Dranbleiben: the migration wrote one
+row at its moment) never hold a series, and a hand skip there stays neutral
+as it was then; Normal's jokers apply to them.
+
+**Changing level by hand** (`PATCH /habits/:id`, `progressEdit` in
+`progress-rules.ts`): down always (series kept, from then on judged by the
+new level); Locker → Normal only from `raiseFrom` (14 days after the last
+missed unit, never before the first history row); Streng only with
+`newSeries: true` (reason `new_strict_series`, the series starts at 0).
+While a series is held, the level changes only through the decision (or a
+new Streng series): 409 otherwise. Mode changes are always allowed.
+
+The numbers: `current` and `best` count runs (weekly-goal weeks as one
+each), on Locker the weeks with a done unit. `unit` is `weeks` on Locker or
+while the rhythm in force (else the first one) is a weekly goal, otherwise
+`runs`. In the modes `strength` and `none` current, best and jokers are 0
+and `held` is null; breaks there end the series silently.
+
+## Strength (`habits/progress/strength.ts`)
+
+Per unit in order `s = s·f + d·(1−f)`, `f = 0.5^(1/13)`; `d` is 1 for done,
+0 for missed or skipped by hand, `completions / goal` for a settled weekly
+goal week below its goal. Neutral units (Auszeit, pauses, open runs) leave
+`s` as it is. Shown rounded 0–100, only while the mode is `strength`.
+
+## Auszeit (`backend/src/absences`)
+
+`absences` (userId, `startDate`, `endDate`) and `absence_habits`. The units
+of its Dailies on its days are neutral, as above, and the Monats-Challenge
+reminder of such a Daily stays quiet that day (`challenge-reminder.ts`).
+
+- `GET /absences`: all, latest start first: `{ id, from, to, habitIds }`.
+- `POST /absences { from, to, habitIds? }`: starts at most 7 days back.
+  Without `habitIds` all active Dailies, those on Streng only when it starts
+  tomorrow or later; listing a Streng Daily with a start today or earlier is
+  a 409.
+- `PATCH /absences/:id { to }`: a new last day, yesterday at the earliest
+  (to end it early); not for one that ended before yesterday.
+- `DELETE /absences/:id`: only while it starts within the last 7 days (or
+  later).
+
+The daily history strip marks a run of an Auszeit that was not done as
+`free`.
 
 ## API
 
-`streak: { current: number; best: number; unit: 'runs' | 'weeks' }` on
+`streak` on
 
-- every habit response (`GET /habits`, `GET /habits/:id`, create, update and
-  schedule changes; a new habit has `{ 0, 0 }`),
+- every habit response (`GET /habits`, `GET /habits/:id`, create, update,
+  schedule changes and the held-series decision),
 - every habit item of `GET /day-planner/today`,
-- every habit entry of `GET /day-planner/plan` (forecast runs too).
+- every habit entry of `GET /day-planner/plan` (forecast runs too):
+
+```ts
+{
+  mode: 'streak' | 'strength' | 'none';
+  level: 'strict' | 'normal' | 'easy';
+  current: number;
+  best: number;
+  unit: 'runs' | 'weeks';
+  jokers: number; // 0–2, Normal only
+  held: { since: string; from: Level; keepLevel: Level | null } | null;
+  strength: number | null; // 0–100 in the mode strength
+  raiseFrom: string | null; // Locker: first day Normal is allowed
+}
+```
+
+Every habit response also carries `progressMode`, `streakLevel` and
+`progressHistory: { mode, level, changedAt, reason }[]` (oldest first).
+Create takes `progressMode` and `streakLevel`; update also `newSeries`.
 
 Only `GET /habits` (`HabitsService.findAll`, `loadStreaks(..., true)`) adds
 `recentDays?: { date: string; state: 'done' | 'missed' | 'open' | 'skipped' | 'free' }[]`
@@ -64,11 +156,15 @@ fixed rhythm marks its scheduled day with its outcome (`done`, `missed`,
 cancelled runs mark nothing. A weekly goal marks only completions, on their
 `resolvedDate`. With several runs on one day the strongest state wins
 (`done` over `missed` over `open` over `skipped`); a day without a run stays
-`free`. The other responses leave the field out. The daily history strip
-(`frontend/src/components/HabitHistoryStrip.vue`) on each card of the
-Dailies list draws it.
+`free`. The other responses leave the field out.
 
-`loadStreaks(manager, habitIds, now)` reads the versions and the few
-occurrence columns the rule needs for all habits at once; the readers call
-it once per request. The frontend words it in `utils/streak.ts`
-(`streakLine`, `streakSummary`).
+The category-grouped Dailies list shows the strip on each card
+(`HabitHistoryStrip.vue`). One legend above the first card
+(`HabitHistoryLegend.vue`) names the marks; strip and legend draw them with
+the same component (`HistoryDayMark.vue`, glyphs and words in
+`utils/day-marks.ts`).
+
+`loadStreaks(manager, habitIds, now)` reads the versions, the few occurrence
+columns the rule needs, the progress history and the Auszeiten for all
+habits at once; the readers call it once per request. The frontend words it
+in `utils/streak.ts` (`streakLine`, `streakSummary`).
