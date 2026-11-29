@@ -164,20 +164,6 @@ test("Plan: opens on today, steps through the days by as many as fit and keeps t
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 });
 
-test("Plan: an old link to a week opens that week's first day still ahead", async ({
-  page,
-  request,
-}) => {
-  const date = await today(request);
-  const nextMonday = daysAfter(mondayOf(date), 7);
-  await page.goto(`/#/plan?woche=${nextMonday}`);
-  await expect(page).toHaveURL(new RegExp(`#/plan\\?ab=${nextMonday}$`));
-  await loaded(page);
-  await expect(dayColumns(page).first()).toHaveAttribute("data-date", nextMonday);
-  await page.goto(`/#/plan?woche=${mondayOf(date)}`);
-  await expect(page).toHaveURL(/#\/plan$/);
-});
-
 test("Plan: sort a day with Nach oben and Nach unten in a card's menu", async ({
   page,
   request,

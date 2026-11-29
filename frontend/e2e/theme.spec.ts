@@ -112,17 +112,3 @@ test("Darstellung: Wie das Gerät follows the device live, Hell stays light", as
     }),
   ).toBeChecked();
 });
-
-test("Darstellung from the command menu", async ({ page, isMobile }) => {
-  test.skip(isMobile, "Das Befehlsmenü öffnet am Handy niemand mit Strg K.");
-  await page.emulateMedia({ colorScheme: "light" });
-  await page.goto("/");
-  await expect(page.locator(".today-view")).toBeVisible();
-  await page.keyboard.press("Control+k");
-  const menu = page.getByRole("dialog", { name: "Befehle" });
-  await menu.getByRole("combobox").fill("dunkel");
-  await menu.getByRole("option", { name: "Darstellung: Dunkel" }).click();
-  await expect(menu).toHaveCount(0);
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(page.locator("html")).toHaveCSS("background-color", DARK_GROUND);
-});

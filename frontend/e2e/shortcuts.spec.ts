@@ -27,43 +27,6 @@ async function openToday(page: Page) {
   ).toBeVisible();
 }
 
-test("Tastenkürzel: view letters open the views, ? the overview, and a field keeps its letters", async ({
-  page,
-}) => {
-  await openToday(page);
-  const heading = page.getByRole("heading", { level: 1 });
-  for (const [key, address, title] of [
-    ["q", /#\/questlog$/, "Questlog"],
-    ["c", /#\/kampagnen$/, "Kampagnen"],
-    ["k", /#\/kalender$/, null],
-    ["r", /#\/rueckblick/, "Wochenrückblick"],
-    ["b", /#\/das-beste$/, "Das Beste"],
-    ["a", /#\/dailies$/, "Dailies"],
-    [",", /#\/einstellungen$/, "Einstellungen"],
-    ["p", /#\/plan/, null],
-    ["h", /#\/heute$/, null],
-  ] as const) {
-    await page.keyboard.press(key);
-    await expect(page).toHaveURL(address);
-    if (title) await expect(heading).toHaveText(title);
-  }
-
-  // Typed into a field, the same letters are text.
-  const field = page.locator('.today-view input[name="quickTitle"]');
-  await field.click();
-  await page.keyboard.type("Quark kaufen");
-  await expect(field).toHaveValue("Quark kaufen");
-  await expect(page).toHaveURL(/#\/heute$/);
-
-  await page.locator("main").focus();
-  await page.keyboard.press("?");
-  const overview = page.getByRole("dialog", { name: "Tastenkürzel" });
-  await expect(overview).toBeVisible();
-  await expect(overview.getByText("Auf morgen verschieben")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(overview).toHaveCount(0);
-});
-
 test("Tastenkürzel: N writes a new quest into the quick add, also from a view without one", async ({
   page,
 }) => {

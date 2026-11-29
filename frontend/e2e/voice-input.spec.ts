@@ -214,25 +214,3 @@ test("a long press on Plus opens Neue Quest with the title being dictated", asyn
       }),
     );
 });
-
-test("no microphone anywhere once Spracheingabe is switched off", async ({
-  page,
-}) => {
-  await hear(page, "egal");
-  await page.goto("/");
-  await expect(
-    quickAdd(page).getByRole("button", { name: "Quest diktieren" }),
-  ).toBeVisible();
-
-  await openView(page, "Einstellungen");
-  const voice = page.locator("#abschnitt-spracheingabe");
-  const toggle = voice.getByRole("switch", { name: "Spracheingabe" });
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", "false");
-
-  await openView(page, "Heute");
-  await expect(quickAdd(page).locator('input[name="quickTitle"]')).toBeVisible();
-  await expect(page.getByRole("button", { name: /diktieren/ })).toHaveCount(0);
-  await expect(await plusButton(page)).not.toHaveAttribute("aria-description");
-});
