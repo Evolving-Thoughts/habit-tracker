@@ -168,8 +168,9 @@ export class TodosService {
       const goals = await habitGoals(manager, todos);
       const ancestry = await this.ancestry(userId, manager);
       const inProgress = await inProgressTodoIds(manager, userId, todos);
+      const today = this.clock.today();
       return todos.map((todo) => ({
-        ...TodoMapper.toResponseDto(todo, ancestry, this.clock.today()),
+        ...TodoMapper.toResponseDto(todo, ancestry, today),
         progress: progress.get(todo.id)!,
         habitGoal: goals.get(todo.id) ?? null,
         inProgress: inProgress.has(todo.id),
