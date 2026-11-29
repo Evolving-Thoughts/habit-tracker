@@ -1,3 +1,6 @@
+// ".js": the backend's contract check resolves these files as Node modules.
+import type { StreakProgress } from "./streak.js";
+
 type WeekPlanEntryContext = {
   title: string;
   /** HH:mm of an appointment or timed daily; null when only the day is set. */
@@ -33,8 +36,8 @@ export type WeekPlanHabitEntry = {
   moveUntil: string | null;
   /** An open stored run due by today can be measured. */
   timerEligible: boolean;
-  /** The daily's series: done runs in a row now, and the longest ever. */
-  streak: { current: number; best: number; unit: "runs" | "weeks" };
+  /** The daily's series by its level, or its strength. */
+  streak: StreakProgress;
   /** A run of the Daily carrying the running Monats-Challenge, in its month. */
   monthChallenge?: boolean;
 } & WeekPlanEntryContext;

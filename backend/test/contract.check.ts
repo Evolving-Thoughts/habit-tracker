@@ -2,6 +2,11 @@
  * Holds the backend DTOs against the frontend's hand-written types, so drift
  * fails `npm run check:contract` instead of the app. Types only; nothing runs.
  */
+import type {
+  AbsenceResponse,
+  CreateAbsenceDto,
+  UpdateAbsenceDto,
+} from '../src/absences/absence.dto';
 import type { CategoryResponse as CategoryResponseDto } from '../src/categories/category.dto';
 import type {
   DayBestMonthsResponse,
@@ -51,6 +56,11 @@ import type {
   WeekReviewResponse as WeekReviewResponseDto,
 } from '../src/week-review/week-review.dto';
 import type { WorkLogResponse } from '../src/work-logs/work-log.dto';
+import type {
+  Absence,
+  CreateAbsenceInput,
+  UpdateAbsenceInput,
+} from '../../frontend/src/types/absence';
 import type { DayPlannerResponse } from '../../frontend/src/types/day-planner';
 import type { WeekPlanResponse } from '../../frontend/src/types/week-plan';
 import type {
@@ -162,4 +172,7 @@ export type Contract = [
   Assert<Sends<UpdateTodoInput, UpdateTodoDto>>,
   Assert<Sends<CreateHabitInput, CreateHabitDto>>,
   Assert<Sends<UpdateHabitInput, UpdateHabitDto>>,
+  Assert<Reads<AbsenceResponse, Absence>>,
+  Assert<Sends<CreateAbsenceInput, CreateAbsenceDto>>,
+  Assert<Sends<UpdateAbsenceInput, UpdateAbsenceDto>>,
 ];
