@@ -126,6 +126,8 @@ After an answer the question waits for 3 more postponements. Setting
 „Bei oft verschobenen Quests nachfragen“ in Einstellungen (on by default);
 the very first question also offers „Nicht mehr nachfragen“.
 
+As built: [postponed-quests.md](postponed-quests.md).
+
 ## 4. Nudges against procrastination (Android)
 
 Only on Android with the Fokus-Sperre set up (its accessibility service
