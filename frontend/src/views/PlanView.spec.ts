@@ -901,7 +901,7 @@ describe("PlanView dailies", () => {
     ]);
   });
 
-  it("keeps a run in its window and says how far it may wait", async () => {
+  it("keeps a run in its window and says how far it may move", async () => {
     vi.mocked(getPlan).mockResolvedValue(
       board(TODAY, { [TODAY]: [run({ moveUntil: TODAY })] }),
     );
@@ -913,7 +913,7 @@ describe("PlanView dailies", () => {
     await flushPromises();
     expect(rescheduleOccurrence).not.toHaveBeenCalled();
     expect(wrapper.get(".plan-view__notice").text()).toBe(
-      "„Laufen“ kann höchstens bis Dienstag, 17. Nov. warten.",
+      "„Laufen“ lässt sich nur bis heute verschieben.",
     );
   });
 

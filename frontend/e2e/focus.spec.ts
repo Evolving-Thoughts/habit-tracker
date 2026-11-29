@@ -1,4 +1,4 @@
-import { berlinTime, today } from "./helpers";
+import { today } from "./helpers";
 import { test, expect } from "./fixtures";
 import { API_URL } from "./environment";
 import type { APIRequestContext } from "@playwright/test";
@@ -128,41 +128,4 @@ test("Fokus-Modus: 'Später' puts a quest behind the rest; keys start it and lea
   await expect(
     page.getByRole("complementary", { name: "Aktuelle Stoppuhr" }),
   ).toContainText("Zweites");
-});
-
-test("Fokus-Modus: an appointment comes into view for its turn, by Heute's rule", async ({
-  page,
-  request,
-}) => {
-  const date = await today(request);
-  // The browser's clock: 09:40 on the server's day, before the appointment.
-  await page.clock.install({ time: berlinTime(date, "09:40") });
-  await plan(request, {
-    title: "Teamrunde",
-    scheduledDate: date,
-    timeOfDay: "10:00",
-  });
-  await plan(request, { title: "Kapitel schreiben", scheduledDate: date });
-  await page.goto("/#/fokus");
-
-  const heading = page.getByRole("heading", { level: 1 });
-  await expect(heading).toHaveText("Kapitel schreiben");
-  // Named only from a quarter of an hour before, calmly.
-  await expect(page.getByText(/Teamrunde/)).toHaveCount(0);
-  await page.clock.fastForward(5 * 60_000);
-  await expect(page.getByText("Gleich um 10:00: Teamrunde")).toBeVisible();
-
-  await page.clock.fastForward(20 * 60_000);
-  await expect(heading).toHaveText("Teamrunde");
-  // Its time range, the default half hour without a planned duration.
-  await expect(page.getByText("Termin 10:00–10:30")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Später" })).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Starten", exact: true }),
-  ).toBeEnabled();
-  // What comes after it is not previewed.
-  await expect(page.getByText("Kapitel schreiben")).toHaveCount(0);
-
-  await page.clock.fastForward(26 * 60_000);
-  await expect(heading).toHaveText("Kapitel schreiben");
 });

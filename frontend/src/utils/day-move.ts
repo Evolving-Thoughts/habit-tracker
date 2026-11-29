@@ -10,11 +10,9 @@ import {
   type ItemEntry,
   type PlanRead,
   type QuestEntry,
-  type RunEntry,
 } from "./day-entry";
 import { anchoredOrder, clockBoundIndex, type OrderRef } from "./day-order";
 import { eventStaysLine, forecastStaysLine, runWindowLine } from "./day-drop";
-import { dayLabel, fullStop } from "./history";
 import {
   entryRow,
   movedLine,
@@ -333,18 +331,6 @@ export function dropAt(
       };
 }
 
-/**
- * Why a run stays where it is when a move on the board leaves its window:
- * how long it may wait.
- */
-export function windowLine(run: RunEntry): string {
-  return run.moveUntil
-    ? fullStop(
-        `„${run.title}“ kann höchstens bis ${dayLabel(run.moveUntil)} warten`,
-      )
-    : `„${run.title}“ bleibt an seinem Tag.`;
-}
-
 /** Whether `entry` is the entry the move names (an event even when ticked). */
 function names(move: OnDay, entry: DayEntry): boolean {
   switch (move.kind) {
@@ -456,7 +442,7 @@ function place(
  *   bounded by the clock. A quest of the Questlog column always moves, with
  *   the Questlog's own save, and leaves the column;
  * - a run moves only within its window (`withinWindow`, the rule of
- *   Heute's "Morgen"); beyond it the move is refused with `windowLine`;
+ *   Heute's "Morgen"); beyond it the move is refused with `runWindowLine`;
  * - an event or a forecast only sorts within its own day.
  * Then the target day takes its new order, if it changed. Never into the
  * past; null when nothing changes.
@@ -482,7 +468,7 @@ function onDay(board: Board, move: OnDay): MoveOutcome {
   } else if (entry.kind === "run" && move.kind === "run") {
     moves = !source || source.date !== toDate;
     if (moves && !withinWindow(entry, toDate, plan.today))
-      return { refused: windowLine(entry) };
+      return { refused: runWindowLine(entry.title, entry.moveUntil, plan.today) };
     if (moves) placed = { ...entry, date: toDate, isOverdue: false };
   }
 
@@ -497,7 +483,7 @@ function onDay(board: Board, move: OnDay): MoveOutcome {
   if (!result) {
     // A run that cannot go where it was moved says how far it may.
     return moves && entry.kind === "run"
-      ? { refused: windowLine(entry) }
+      ? { refused: runWindowLine(entry.title, entry.moveUntil, plan.today) }
       : null;
   }
 

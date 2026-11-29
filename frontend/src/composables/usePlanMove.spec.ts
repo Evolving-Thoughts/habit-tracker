@@ -148,7 +148,7 @@ describe("usePlanMove", () => {
     expect(
       await move({ kind: "run", drop: { occurrenceId: 9, toDate: WEDNESDAY, index: 0 } }),
     ).toBe(false);
-    expect(refused).toEqual(["„Laufen“ kann höchstens bis Dienstag, 17. Nov. warten."]);
+    expect(refused).toEqual(["„Laufen“ lässt sich nur bis heute verschieben."]);
     expect(lines).toEqual([]);
     expect(plan.value).toEqual(start);
     expect(sent).toEqual([]);
@@ -172,7 +172,7 @@ describe("usePlanMove", () => {
     const shown = board({ [TODAY]: [quest(1), run()] });
     const { refused, step } = harness(shown);
     expect(await step(shown.days[0]!.entries[1]!, "right", shown)).toBe(false);
-    expect(refused).toEqual(["„Laufen“ kann höchstens bis Dienstag, 17. Nov. warten."]);
+    expect(refused).toEqual(["„Laufen“ lässt sich nur bis heute verschieben."]);
     expect(await step(shown.days[0]!.entries[1]!, "up", shown)).toBe(true);
     expect(reorderDay).toHaveBeenCalledWith([
       { type: "habit", id: 9 },
