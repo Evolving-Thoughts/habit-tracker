@@ -736,6 +736,18 @@ describe('Session-scoped timer Push (e2e)', () => {
       expect(await reminders()).toHaveLength(0);
     });
 
+    it('stays away while the Daily is in an Auszeit', async () => {
+      await sub();
+      const created = await challenge();
+      await client()
+        .post('/absences')
+        .send({ from: today(), to: today(), habitIds: [created.habitId] })
+        .expect(201);
+      at(19 * 60 + 5);
+      await push.enqueueChallengeReminders();
+      expect(await reminders()).toHaveLength(0);
+    });
+
     it('keeps its own delivery beside the reminder of Das Beste des Tages', async () => {
       await sub();
       await challenge('Sport', '21:00');
