@@ -33,6 +33,7 @@ import {
   'CHK_todos_focus_block',
   `"focusBlock" IN ('default', 'always', 'never')`,
 )
+@Check('CHK_todos_postponed_count', '"postponedCount" >= 0')
 export class TodoEntity {
   @Index()
   @Column({ type: 'uuid' })
@@ -163,6 +164,23 @@ export class TodoEntity {
   /** The user's "Geblockt" marker; starting a stopwatch or completing clears it. */
   @Column({ type: 'boolean', default: false })
   blocked!: boolean;
+
+  /**
+   * Often postponed quests (postpone-count.ts): the planned days put off so
+   * far, the first of them, the last one counted and the count at which
+   * the question was last answered. Done or back in the Questlog clears them.
+   */
+  @Column({ type: 'integer', default: 0 })
+  postponedCount!: number;
+
+  @Column({ type: 'date', nullable: true })
+  postponedSince!: string | null;
+
+  @Column({ type: 'date', nullable: true })
+  postponedThrough!: string | null;
+
+  @Column({ type: 'integer', nullable: true })
+  postponeAskedAt!: number | null;
 
   /** Fokus-Sperre: the default rule, always or never (focus-block-rules.ts). */
   @Column({ type: 'varchar', length: 8, default: 'default' })

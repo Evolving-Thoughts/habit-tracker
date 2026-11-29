@@ -3,6 +3,7 @@ import { IsInt, IsString, Max, Min } from 'class-validator';
 import { IsDay } from '../../common/validation/field-rules';
 import type { Streak } from '../../habits/streaks';
 import type { Campaign } from '../../todos/todo-ancestry';
+import type { Postponed } from '../../todos/postpone-count';
 import { MAX_PLAN_DAYS } from '../week-plan';
 
 /** GET /day-planner/plan?from=YYYY-MM-DD&days=N: `days` columns from `from`. */
@@ -36,6 +37,8 @@ export type WeekPlanTodoEntryDto = {
   status: 'pending' | 'completed';
   /** The day it is planned for; before today when overdue. */
   scheduledDate: string;
+  /** How often it was put off (postpone-count.ts); null while never. */
+  postponed: Postponed | null;
 } & WeekPlanEntryContext;
 
 export type WeekPlanHabitEntryDto = {

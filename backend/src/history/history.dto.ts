@@ -1,6 +1,7 @@
 import { IsIn, IsOptional, IsString } from 'class-validator';
 import type { CampaignColor } from '../todos/campaign-style';
 import type { Campaign } from '../todos/todo-ancestry';
+import type { Postponed } from '../todos/postpone-count';
 import type { WorkLogSource } from '../work-logs/work-log.entity';
 import type { PerfectWeek } from './perfect-week';
 import type { WeekQuota } from './week-quota';
@@ -49,6 +50,8 @@ export type HistoryPlannedItem = {
   timeOfDay: string | null;
   /** Last day a stored occurrence can be moved to; null for a forecast or todo. */
   moveUntil: string | null;
+  /** A quest: how often it was put off (postpone-count.ts); null while never and for a run. */
+  postponed: Postponed | null;
 };
 export type HistoryWeeklyTarget = {
   key: string;

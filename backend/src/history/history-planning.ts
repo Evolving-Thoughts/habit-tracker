@@ -145,6 +145,7 @@ export function plannedHabits(
         plannedDurationMinutes: stored
           ? effectiveDuration(stored, habit)
           : habit.plannedDurationMinutes,
+        postponed: null,
       },
     ];
   });
@@ -194,6 +195,7 @@ export function openTargetRuns(
         timeOfDay: habit.timeOfDay ?? null,
         moveUntil: lastMovableDate(version, occurrence.scheduledDate),
         plannedDurationMinutes: effectiveDuration(occurrence, habit),
+        postponed: null,
       },
     ];
   });

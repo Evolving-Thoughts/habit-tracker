@@ -360,9 +360,11 @@ export class TimersService {
         title: target instanceof TodoEntity ? target.title : target.habit.title,
         ...startedStopwatch(
           logged,
-          target instanceof HabitOccurrenceEntity
-            ? effectiveDuration(target, target.habit)
-            : target.plannedDurationMinutes,
+          dto.targetMinutes !== undefined
+            ? Math.ceil(logged / 60_000) + dto.targetMinutes
+            : target instanceof HabitOccurrenceEntity
+              ? effectiveDuration(target, target.habit)
+              : target.plannedDurationMinutes,
           now,
         ),
       });

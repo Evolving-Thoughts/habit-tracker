@@ -177,6 +177,7 @@ describe('Todos API (e2e)', () => {
         focusBlock: 'default',
         blocked: false,
         setAsideAt: null,
+        postponed: null,
       });
 
       const persistedTodo = await todoRepository.findOneBy({

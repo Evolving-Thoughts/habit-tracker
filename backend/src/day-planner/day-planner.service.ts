@@ -48,6 +48,7 @@ import {
 } from '../month-challenges/challenge-store';
 import { monthEnd } from '../month-challenges/challenge-rules';
 import { sortInDay } from './day-order';
+import { postponedOf } from '../todos/postpone-count';
 import {
   DayPlannerGoalDto,
   DayPlannerHabitItemDto,
@@ -510,6 +511,7 @@ export class DayPlannerService {
       isOverdue: placement?.isOverdue ?? false,
       timerEligible: isTodoTimerEligible(todo),
       focusBlock: todo.focusBlock ?? 'default',
+      postponed: postponedOf(todo, today),
     };
   }
 

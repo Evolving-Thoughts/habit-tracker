@@ -361,6 +361,7 @@ describe('Open weekly target runs and the order of a day', () => {
       plannedDurationMinutes: null,
       timeOfDay: null,
       moveUntil: null,
+      postponed: null,
       ...overrides,
     });
     const items = [

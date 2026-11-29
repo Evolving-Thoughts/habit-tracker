@@ -35,6 +35,7 @@ import {
   HistoryWeeklyTarget,
 } from './history.dto';
 import { loadTodoAncestry } from '../todos/todo-ancestry';
+import { postponedOf } from '../todos/postpone-count';
 import { logsOfDays, withCampaigns } from '../work-logs/day-logs';
 import { dayWork } from './history-work';
 
@@ -220,6 +221,7 @@ export class HistoryService {
             plannedDurationMinutes: todo.plannedDurationMinutes,
             timeOfDay: todo.timeOfDay ?? null,
             moveUntil: null,
+            postponed: postponedOf(todo, today),
           });
       }
     }

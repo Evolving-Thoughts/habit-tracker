@@ -2,11 +2,13 @@ import { TodoResponseDto } from '../dto/todo-response.dto';
 import { TodoEntity } from '../entities/todo.entity';
 import { isTodoTimerEligible } from '../../timers/timer-target';
 import { TodoAncestry } from '../todo-ancestry';
+import { postponedOf } from '../postpone-count';
 
 export class TodoMapper {
   static toResponseDto(
     todo: TodoEntity,
     ancestry: TodoAncestry,
+    today: string,
   ): TodoResponseDto {
     return new TodoResponseDto({
       id: todo.id,
@@ -32,6 +34,7 @@ export class TodoMapper {
       timerEligible: isTodoTimerEligible(todo),
       blocked: todo.blocked,
       setAsideAt: todo.setAsideAt?.toISOString() ?? null,
+      postponed: postponedOf(todo, today),
     });
   }
 }

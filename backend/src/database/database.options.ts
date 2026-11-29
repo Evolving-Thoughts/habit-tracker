@@ -26,6 +26,7 @@ import { ForecastPlaces1797000000000 } from './migrations/1797000000000-Forecast
 import { KanbanSetAside1797100000000 } from './migrations/1797100000000-KanbanSetAside';
 import { ExternalEventIdentity1797200000000 } from './migrations/1797200000000-ExternalEventIdentity';
 import { Dranbleiben1797300000000 } from './migrations/1797300000000-Dranbleiben';
+import { PostponedQuests1797400000000 } from './migrations/1797400000000-PostponedQuests';
 
 type PostgresOptions = Extract<DataSourceOptions, { type: 'postgres' }>;
 
@@ -74,6 +75,7 @@ export function databaseOptions(
       KanbanSetAside1797100000000,
       ExternalEventIdentity1797200000000,
       Dranbleiben1797300000000,
+      PostponedQuests1797400000000,
     ],
   };
 }
