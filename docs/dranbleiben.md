@@ -164,6 +164,8 @@ sees the app in front), only within **Arbeitszeiten**.
   serves work hours, worked minutes, the focus quest, the flags and stores
   „Heute frei“.
 
+As built: [nudges.md](nudges.md).
+
 ## Tests
 
 Rules as pure modules with table specs (series per level, jokers, Locker

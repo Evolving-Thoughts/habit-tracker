@@ -228,7 +228,10 @@ build bundles no Capacitor code.
   service the stored state applies at once. Signing out clears it.
 - **Apps**: `FocusAccessibilityService` gets only
   `TYPE_WINDOW_STATE_CHANGED` with the package name
-  (`canRetrieveWindowContent="false"`, no key events, no gestures). During
+  (`canRetrieveWindowContent="false"`, no key events, no gestures). It also
+  hands each app in front to the nudges against procrastination, which use
+  the lists to tell distracting apps and keep it on the phone
+  ([nudges.md](nudges.md)). During
   a block it opens `BlockActivity` over an app the block covers: "Fokus
   läuft: <Quest>", "noch 18 Min. · Hardcore", "Hardcore: bis die Quest
   erledigt ist oder die Stoppuhr endet." or the Soft line, "Zurück zur
