@@ -516,17 +516,22 @@ const postponable = computed(() => postponing.value.moving);
 async function postponeAll(): Promise<void> {
   const items = postponable.value;
   postponeOpen.value = false;
+  let movedCount = 0;
   for (const item of items) {
+    // An often postponed quest asks first; one it keeps stays, the rest go.
+    let kept = false;
     const moved = await ticks.move(targetOf(entryRow(entryOf(item))), tomorrow.value, {
       key: getItemKey(item),
       confirmFixed: true,
+      kept: () => (kept = true),
     });
-    if (!moved) return;
+    if (moved) movedCount += 1;
+    else if (!kept) return;
   }
   creationMessage.value =
-    items.length === 1
+    movedCount === 1
       ? "1 Eintrag steht jetzt bei morgen."
-      : `${items.length} Einträge stehen jetzt bei morgen.`;
+      : `${movedCount} Einträge stehen jetzt bei morgen.`;
 }
 
 const creationBlocked = computed(

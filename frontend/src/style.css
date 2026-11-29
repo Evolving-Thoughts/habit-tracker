@@ -762,8 +762,8 @@ textarea.input {
 
 /*
  * The parts of a card's meta line (CardMeta, utils/card-facts.ts): "Daily"
- * with its icon, a category's mark beside its name, a part in ink or kept
- * whole. The line itself (size, gap, wrapping) belongs to the card; a card
+ * and "zum 3. Mal verschoben" with their icons, a category's mark beside
+ * its name, a part in ink or kept whole. The line itself (size, gap, wrapping) belongs to the card; a card
  * with a larger line sets `--card-meta-icon`.
  */
 .card-meta__daily {
@@ -773,9 +773,17 @@ textarea.input {
   font-weight: 700;
 }
 
-.card-meta__daily svg.app-icon {
+.card-meta__daily svg.app-icon,
+.card-meta__postponed svg.app-icon {
   width: var(--card-meta-icon, 0.875rem);
   height: var(--card-meta-icon, 0.875rem);
+}
+
+/* An often postponed quest: calm, in the line's own ink, never a warning. */
+.card-meta__postponed {
+  display: inline-flex;
+  gap: 0.25rem;
+  align-items: center;
 }
 
 .card-meta__category {

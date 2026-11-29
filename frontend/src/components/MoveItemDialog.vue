@@ -1,12 +1,22 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { rescheduleOccurrence, rescheduleTodo } from "../api/day-planner.api";
+import { askBeforePostpone } from "../composables/usePostponeQuestion";
+import type { Postponed } from "../types/postpone";
 import { addDays, formatDateForGermanDisplay, weekStart } from "../utils/date";
 import ModalDialog from "./ModalDialog.vue";
 
 /** What moving needs to know; planner and calendar items both provide it. */
 export type MoveTarget =
-  | { type: "todo"; todoId: number; title: string; timeOfDay: string | null }
+  | {
+      type: "todo";
+      todoId: number;
+      title: string;
+      timeOfDay: string | null;
+      /** Its day and how often it was put off: a later day may ask first. */
+      date?: string | null;
+      postponed?: Postponed | null;
+    }
   | {
       type: "habit";
       occurrenceId: number;
@@ -73,7 +83,19 @@ async function move(date: string): Promise<void> {
   errorMessage.value = null;
   try {
     if (props.item.type === "todo") {
-      await rescheduleTodo(props.item.todoId, date, confirmFixed.value);
+      const { todoId, title, postponed } = props.item;
+      const target = { kind: "todo" as const, targetId: todoId, title };
+      const go = await askBeforePostpone(
+        { ...target, date: props.item.date ?? null, postponed },
+        date,
+      );
+      // Kept by the answer: the question did what was chosen.
+      if (!go) {
+        busy.value = false;
+        emit("close");
+        return;
+      }
+      await rescheduleTodo(todoId, date, confirmFixed.value);
     } else {
       await rescheduleOccurrence(props.item.occurrenceId, date);
     }

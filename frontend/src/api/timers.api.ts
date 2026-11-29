@@ -13,6 +13,7 @@ export const startTimer = (target: TimerTarget, replaceTimerId?: string) =>
       targetId: target.targetId,
       ...(replaceTimerId ? { replaceTimerId } : {}),
       ...(target.focusBlock ? { focusBlock: target.focusBlock } : {}),
+      ...(target.targetMinutes ? { targetMinutes: target.targetMinutes } : {}),
     }),
   });
 /** `focusBlock` only with "resume" from the Fokus-Modus. */

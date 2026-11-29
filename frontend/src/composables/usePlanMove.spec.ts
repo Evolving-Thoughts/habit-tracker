@@ -12,6 +12,7 @@ import type { WeekPlanDay, WeekPlanTodoEntry } from "../types/week-plan";
 import { planEntry, planRead, type PlanRead } from "../utils/day-entry";
 import type { QuestlogQuest } from "../utils/week-plan";
 import { usePlanMove } from "./usePlanMove";
+import { usePostponeQuestion } from "./usePostponeQuestion";
 import { useWrites } from "./useWrites";
 
 /* The fake API: every write the move sends, in the order it arrives. */
@@ -23,6 +24,12 @@ vi.mock("../api/day-planner.api", () => ({
   rescheduleOccurrence: vi.fn(async () => void sent.push("rescheduleOccurrence")),
   updateTodoCompletion: vi.fn(),
   updateOccurrenceStatus: vi.fn(),
+}));
+vi.mock("../api/postpone.api", () => ({
+  getPostponeSettings: vi.fn(async () => ({
+    askOnPostpone: true,
+    firstQuestionShown: true,
+  })),
 }));
 vi.mock("../api/questlog.api", () => ({
   planQuest: vi.fn(async () => void sent.push("planQuest")),
@@ -78,6 +85,24 @@ describe("usePlanMove", () => {
   beforeEach(() => {
     sent.length = 0;
     vi.clearAllMocks();
+  });
+
+  it("asks before an often postponed quest goes to a later day; kept, the board stays", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`${TODAY}T10:00:00Z`));
+    const postponed = { count: 2, since: TODAY, question: 3 };
+    const { plan, move } = harness(
+      board({ [TODAY]: [quest(1), quest(2, { postponed })] }),
+    );
+    const question = usePostponeQuestion();
+    const done = move({ kind: "day", drop: { todoId: 2, toDate: WEDNESDAY, index: 0 } });
+    await vi.waitFor(() => expect(question.asking.value?.todoId).toBe(2));
+    expect(titles(plan.value, WEDNESDAY)).toEqual([]);
+    question.close();
+    expect(await done).toBe(false);
+    expect(titles(plan.value, TODAY)).toEqual(["Quest 1", "Quest 2"]);
+    expect(sent).toEqual([]);
+    vi.useRealTimers();
   });
 
   it("shows a move at once, then sends its writes in order and reloads", async () => {

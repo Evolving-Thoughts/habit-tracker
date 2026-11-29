@@ -1,4 +1,5 @@
 // ".js": the backend's contract check resolves these files as Node modules.
+import type { Postponed } from "./postpone.js";
 import type { StreakProgress } from "./streak.js";
 
 type WeekPlanEntryContext = {
@@ -24,6 +25,8 @@ export type WeekPlanTodoEntry = {
   status: "pending" | "completed";
   /** The day it is planned for; before today when overdue. */
   scheduledDate: string;
+  /** How often it was put off; null while never (see postpone.ts). */
+  postponed?: Postponed | null;
 } & WeekPlanEntryContext;
 
 export type WeekPlanHabitEntry = {

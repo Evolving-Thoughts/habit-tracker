@@ -297,6 +297,7 @@ function moveTargetOf(row: QuestRow | RunRow): MoveTarget {
         todoId: row.todoId,
         title: row.title,
         timeOfDay: row.timeOfDay,
+        ...(row.postponed ? { date: row.date, postponed: row.postponed } : {}),
       }
     : {
         type: "habit",

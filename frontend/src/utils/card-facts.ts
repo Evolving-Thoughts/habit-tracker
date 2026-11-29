@@ -3,6 +3,7 @@ import type { DayPlannerItem } from "../types/day-planner";
 import type { HabitResponse } from "../types/habit";
 import type { HistoryItem, HistoryPlannedItem } from "../types/history";
 import type { TodoResponse } from "../types/todo";
+import type { Postponed } from "../types/postpone";
 import type { HierarchyTodo } from "../types/todo-hierarchy";
 import { campaignMark, categoryMark } from "./category-mark";
 import { dayMonth, formatDateForGermanDisplay } from "./date";
@@ -15,6 +16,7 @@ import {
   formatDuration,
   formatWindow,
 } from "./today-agenda";
+import { postponedChip } from "./postpone-question";
 import { shownWhy } from "./why";
 
 /**
@@ -44,6 +46,8 @@ export type CardFact =
   | { kind: "challenge"; line: string | null }
   /** A category: its mark beside its name, never the colour alone. */
   | { kind: "category"; name: string; mark: string }
+  /** An often postponed quest, calm, with its icon: "zum 3. Mal verschoben". */
+  | { kind: "postponed"; text: string }
   /** A text; `ink` stands out of the muted line, `whole` never breaks. */
   | { kind: "text"; text: string; ink?: boolean; whole?: boolean }
   | { kind: "campaign"; campaign: CampaignRef };
@@ -80,9 +84,18 @@ function minutesOf(planned: number | null, worked: number): string | null {
   return worked > 0 ? `${worked} Min. gearbeitet` : null;
 }
 
+/**
+ * From the 3rd time a quest was put off: the chip, then since when
+ * ("seit Mo., 23. Nov."); nothing before.
+ */
+function postponedFacts(postponed: Postponed | null | undefined): CardFact[] {
+  const chip = postponedChip(postponed);
+  return chip ? [{ kind: "postponed", text: chip.text }, text(chip.since)] : [];
+}
+
 /** Leaves out what is not there, so a card never says an empty part. */
-function line(...facts: (CardFact | null | false)[]): CardFact[] {
-  return facts.filter((fact): fact is CardFact => !!fact);
+function line(...facts: (CardFact | CardFact[] | null | false)[]): CardFact[] {
+  return facts.flat().filter((fact): fact is CardFact => !!fact);
 }
 
 /**
@@ -119,6 +132,7 @@ export function plannerFacts(
         mark: categoryMark(item.categoryName, item.categoryColor),
       },
       item.status === "skipped" && text("Übersprungen"),
+      item.kind === "quest" && !resolved && postponedFacts(item.postponed),
       !!series && text(series),
       !!minutes && text(minutes),
       item.kind === "quest" && !!item.timeOfDay && !timeShown && text("Termin"),
@@ -196,9 +210,14 @@ export function planFacts(entry: DayEntry): CardFacts {
       entry.plannedDurationMinutes != null &&
         text(`${entry.plannedDurationMinutes} Min.`),
       daily?.status === "skipped" && text("Übersprungen"),
+      // The chip says since when; left behind alone says it otherwise.
+      entry.kind === "quest" &&
+        entry.status === "pending" &&
+        postponedFacts(entry.postponed),
       entry.kind === "quest" &&
         entry.isOverdue &&
         !!entry.date &&
+        !postponedChip(entry.postponed) &&
         text(`seit ${shortDate(entry.date)}`),
       entry.kind === "event" && text("Google Kalender"),
     ),
@@ -228,6 +247,7 @@ export function historyFacts(item: HistoryPlannedItem): CardFacts {
       },
       item.id === null && text("voraussichtlich"),
       item.isOverdue && text(`noch offen seit ${shortDate(item.scheduledDate)}`),
+      item.type === "todo" && postponedFacts(item.postponed),
       item.type === "todo" &&
         !!item.timeOfDay &&
         text(`Termin um ${item.timeOfDay} Uhr`),

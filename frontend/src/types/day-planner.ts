@@ -1,5 +1,6 @@
 // ".js": the backend's contract check resolves these files as Node modules.
 import type { MonthChallenge } from "./month-challenge.js";
+import type { Postponed } from "./postpone.js";
 import type { StreakProgress } from "./streak.js";
 
 export type TodoStatus = "pending" | "completed";
@@ -48,6 +49,8 @@ export type DayPlannerTodoItem = {
   timerEligible: boolean;
   /** Fokus-Sperre: the quest's own choice (see focus-block.ts). */
   focusBlock?: "default" | "always" | "never";
+  /** How often it was put off; null while never (see postpone.ts). */
+  postponed?: Postponed | null;
 } & DayPlannerItemContext;
 
 export type DayPlannerHabitItem = {

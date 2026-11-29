@@ -7,6 +7,7 @@ import CategorySettings from "../components/CategorySettings.vue";
 import DayBestSetting from "../components/DayBestSetting.vue";
 import FocusBlockSettings from "../components/FocusBlockSettings.vue";
 import FocusSoundSettings from "../components/FocusSoundSettings.vue";
+import PostponeSetting from "../components/PostponeSetting.vue";
 import PushSettings from "../components/PushSettings.vue";
 import QuestTargetSetting from "../components/QuestTargetSetting.vue";
 import ShortcutSettings from "../components/ShortcutSettings.vue";
@@ -32,6 +33,7 @@ const SECTIONS = [
   { name: "kategorien", label: "Kategorien" },
   { name: "darstellung", label: "Darstellung" },
   { name: "das-beste", label: "Das Beste" },
+  { name: "verschieben", label: "Verschieben" },
   { name: "fokus-sperre", label: "Fokus-Sperre" },
   { name: "fokus-klaenge", label: "Fokus-Klänge" },
   { name: "toene", label: "Töne" },
@@ -141,6 +143,17 @@ watch(
           Das Beste des Tages
         </h2>
         <DayBestSetting />
+      </section>
+
+      <section
+        :id="sectionId('verschieben')"
+        class="card"
+        aria-labelledby="settings-postpone"
+      >
+        <h2 id="settings-postpone" class="section-title">
+          Oft verschobene Quests
+        </h2>
+        <PostponeSetting />
       </section>
 
       <section

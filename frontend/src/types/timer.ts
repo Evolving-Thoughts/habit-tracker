@@ -3,6 +3,8 @@ import type { ItemTarget } from "./item-target.js";
 /** What a stopwatch is started on: an item, from the Fokus-Modus with its Fokus-Sperre. */
 export type TimerTarget = ItemTarget & {
   focusBlock?: { mode?: "soft" | "hardcore" };
+  /** A Soll for this stopwatch alone, minutes from now ("Nur 5 Minuten"). */
+  targetMinutes?: number;
 };
 /** The one running or paused stopwatch of the signed-in user. */
 export type Timer = {

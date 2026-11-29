@@ -1,5 +1,6 @@
 import type { DayPlannerItem, DayPlannerResponse } from "../types/day-planner";
 import type { HistoryPlannedItem } from "../types/history";
+import type { Postponed } from "../types/postpone";
 import type { WeekPlanEntry, WeekPlanResponse } from "../types/week-plan";
 import type { OrderRef } from "./day-order";
 
@@ -51,6 +52,8 @@ export type QuestEntry = Shared & {
   date: string | null;
   /** The server's rule: an open quest can be measured. */
   timerEligible: boolean;
+  /** How often it was put off (types/postpone.ts); null while never. */
+  postponed?: Postponed | null;
 };
 
 /** A daily's stored run. */
@@ -196,6 +199,7 @@ export function plannerEntry(item: DayPlannerItem): ItemEntry {
       status: item.status,
       date: item.scheduledDate,
       timerEligible: item.timerEligible,
+      postponed: item.postponed ?? null,
     };
   return {
     ...shared,
@@ -256,6 +260,7 @@ export function planEntry(entry: WeekPlanEntry, date: string | null): DayEntry {
       status: entry.status,
       date: entry.scheduledDate,
       timerEligible: entry.status === "pending",
+      postponed: entry.postponed ?? null,
     };
   if (entry.type === "event")
     return {
@@ -337,6 +342,7 @@ export function historyEntry(
           status: "pending",
           date: item.scheduledDate,
           timerEligible: true,
+          postponed: item.postponed ?? null,
         };
   if (item.habitId === null) return null;
   if (item.id === null)

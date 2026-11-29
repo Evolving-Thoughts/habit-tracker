@@ -3,6 +3,7 @@ import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 import AppNavigation from "./components/AppNavigation.vue";
 import AppShortcuts from "./components/AppShortcuts.vue";
+import PostponeQuestion from "./components/PostponeQuestion.vue";
 import TimerProvider from "./components/TimerProvider.vue";
 import AuthView from "./views/AuthView.vue";
 import { useBackButton } from "./composables/useBackButton";
@@ -141,6 +142,7 @@ onUnmounted(() => {
   <TimerProvider v-else :key="user.id" :hide-bar="route.meta.immersive">
     <AppNavigation v-if="!route.meta.immersive" />
     <AppShortcuts />
+    <PostponeQuestion />
 
     <RouterView v-slot="{ Component }">
       <KeepAlive :include="KEPT_ALIVE">

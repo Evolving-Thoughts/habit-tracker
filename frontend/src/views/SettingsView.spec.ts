@@ -52,6 +52,7 @@ describe("SettingsView jump list", () => {
       "Kategorien",
       "Darstellung",
       "Das Beste",
+      "Verschieben",
       "Fokus-Sperre",
       "Fokus-Klänge",
       "Töne",

@@ -10,6 +10,10 @@ import {
   type MoveWrite,
 } from "../utils/day-move";
 import type { QuestlogQuest } from "../utils/week-plan";
+import {
+  askBeforePostpone,
+  mayAskBeforePostpone,
+} from "./usePostponeQuestion";
 import { writeMove } from "./useTicks";
 import type { useWrites } from "./useWrites";
 
@@ -61,6 +65,14 @@ export function usePlanMove(
       options.refused(outcome.refused);
       return false;
     }
+    // An often postponed quest asks first; kept, the board stays as it was.
+    const moving = outcome.writes.find((write) => write.type === "move");
+    if (
+      moving &&
+      mayAskBeforePostpone(moving.target, moving.date) &&
+      !(await askBeforePostpone(moving.target, moving.date))
+    )
+      return false;
     return writes.writeShown(
       () => {
         board.plan.value = outcome.plan;

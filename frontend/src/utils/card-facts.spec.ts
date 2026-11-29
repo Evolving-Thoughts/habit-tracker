@@ -52,6 +52,8 @@ function said({ line }: CardFacts): string[] {
         return `Kategorie ${fact.name}`;
       case "campaign":
         return `Chip ${fact.campaign.title}`;
+      case "postponed":
+        return `Verschoben: ${fact.text}`;
       case "text":
         return fact.text;
     }
@@ -79,6 +81,28 @@ describe("plannerFacts (Heute)", () => {
     [
       "a campaign's own quest wears no chip",
       quest({ todoId: 4, campaign: CAMPAIGN }),
+      {},
+      [],
+    ],
+    [
+      "a quest put off 3 times says so, and since when",
+      quest({ categoryName: "Sport", postponed: { count: 3, since: "2026-11-23", question: null } }),
+      {},
+      [
+        "Kategorie Sport",
+        "Verschoben: zum 3. Mal verschoben",
+        "seit Mo., 23. Nov.",
+      ],
+    ],
+    [
+      "a quest put off twice says nothing yet",
+      quest({ postponed: { count: 2, since: "2026-11-23", question: 3 } }),
+      {},
+      [],
+    ],
+    [
+      "a done quest no longer says it was put off",
+      quest({ status: "completed", postponed: { count: 3, since: "2026-11-23", question: null } }),
       {},
       [],
     ],
@@ -261,6 +285,11 @@ describe("planFacts (Plan)", () => {
       ["seit 20. Nov."],
     ],
     [
+      "a quest put off 3 times says since when only once",
+      todo({ isOverdue: true, postponed: { count: 3, since: "2026-11-23", question: null } }),
+      ["Verschoben: zum 3. Mal verschoben", "seit Mo., 23. Nov."],
+    ],
+    [
       "a run leads with Daily, its mark and its series",
       habit({ monthChallenge: true, streak: { current: 4, best: 4, unit: "runs" } }),
       ["Daily", "Challenge", "4 in Folge"],
@@ -320,6 +349,11 @@ describe("historyFacts (Kalender)", () => {
       ["Chip Halbmarathon"],
     ],
     ["a campaign's own quest", item({ id: 4, campaign: CAMPAIGN }), []],
+    [
+      "a quest put off 3 times",
+      item({ postponed: { count: 3, since: "2026-11-23", question: null } }),
+      ["Verschoben: zum 3. Mal verschoben", "seit Mo., 23. Nov."],
+    ],
   ])("%s", (_, entry, expected) => {
     expect(said(historyFacts(entry))).toEqual(expected);
   });

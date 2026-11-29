@@ -7,6 +7,10 @@ import {
 import type { ItemTarget } from "../types/item-target";
 import { withActionSound } from "./action-sounds";
 import { useCampaignCompletion } from "./useCampaignCompletion";
+import {
+  askBeforePostpone,
+  mayAskBeforePostpone,
+} from "./usePostponeQuestion";
 import { useUndo } from "./useUndo";
 
 type Write = (
@@ -159,6 +163,10 @@ export function useTicks(
     });
   }
 
+  /**
+   * Resolves to whether it moved. An often postponed quest asks first
+   * (`askBeforePostpone`); kept by the answer, it says so through `kept`.
+   */
   function move(
     target: ItemTarget,
     date: string,
@@ -166,11 +174,25 @@ export function useTicks(
       key,
       fallbackError,
       confirmFixed = false,
-    }: { key?: string; fallbackError?: string; confirmFixed?: boolean } = {},
+      kept,
+    }: {
+      key?: string;
+      fallbackError?: string;
+      confirmFixed?: boolean;
+      kept?: () => void;
+    } = {},
   ): Promise<boolean> {
-    return write(() => writeMove(target, date, confirmFixed), {
-      key,
-      fallbackError: fallbackError ?? failedText(target, "verschoben"),
+    const go = () =>
+      write(() => writeMove(target, date, confirmFixed), {
+        key,
+        fallbackError: fallbackError ?? failedText(target, "verschoben"),
+      });
+    // Most moves never ask: they write at once, without a wait.
+    if (!mayAskBeforePostpone(target, date)) return go();
+    return askBeforePostpone(target, date).then((asked) => {
+      if (asked) return go();
+      kept?.();
+      return false;
     });
   }
 
