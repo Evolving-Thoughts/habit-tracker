@@ -1,11 +1,11 @@
 import type { Ref } from "vue";
+import { runWindowLine } from "../utils/day-drop";
 import { reorderBacklog, reorderDay } from "../api/day-planner.api";
 import { planQuest, unplanQuest } from "../api/questlog.api";
 import type { DayEntry, PlanRead } from "../utils/day-entry";
 import {
   planMove,
   stepDrop,
-  windowLine,
   type BoardDrop,
   type MoveWrite,
 } from "../utils/day-move";
@@ -98,7 +98,7 @@ export function usePlanMove(
       entry.status === "pending" &&
       (direction === "left" || direction === "right")
     )
-      options.refused(windowLine(entry));
+      options.refused(runWindowLine(entry.title, entry.moveUntil, shown.today));
     return false;
   }
 

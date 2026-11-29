@@ -699,13 +699,13 @@ describe("planMove: a move that may not land says why", () => {
       name: "a run beyond its window, on the Plan",
       board: on(week({ [TODAY]: [run()] })),
       move: runTo("2026-11-19", 0),
-      line: "„Laufen“ kann höchstens bis Mittwoch, 18. Nov. warten.",
+      line: "„Laufen“ lässt sich nur bis Mittwoch, 18. Nov. verschieben.",
     },
     {
       name: "a run that may not move at all, on the Plan",
       board: on(week({ [TODAY]: [run({ moveUntil: null })] })),
       move: runTo(WEDNESDAY, 0),
-      line: "„Laufen“ bleibt an seinem Tag.",
+      line: "„Laufen“ lässt sich nicht verschieben.",
     },
   ])("$name", ({ board, move, line }) => {
     expect(planMove(board, move)).toEqual({ refused: line });
