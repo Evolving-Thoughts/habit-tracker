@@ -166,5 +166,26 @@ the same component (`HistoryDayMark.vue`, glyphs and words in
 
 `loadStreaks(manager, habitIds, now)` reads the versions, the few occurrence
 columns the rule needs, the progress history and the Auszeiten for all
-habits at once; the readers call it once per request. The frontend words it
-in `utils/streak.ts` (`streakLine`, `streakSummary`).
+habits at once; the readers call it once per request.
+
+## Frontend
+
+- `utils/streak.ts` words it: `progressParts` gives what a card shows for
+  the Daily's mode only (series by level with Normal's jokers and Streng's
+  „· Streng“, „Stärke 72“, nothing for `none`); `card-facts.ts` turns it
+  into the meta line's `progress` and `joker` parts, `CardMeta` draws
+  them with the level's icon in its colour (`--color-level-*`).
+- `utils/daily-progress.ts`, only in the Dailies list: the Locker week
+  („Diese Woche 5 von 7 geschafft, 1 Aussetzer noch frei“, from
+  `recentDays` up to today and the week's forecast runs; a weekly goal
+  from `weeklyTargets`), the strength bar, the history line from
+  `progressHistory` („Seit 3. Nov. Normal, vorher Streng“), and the
+  strip's `away` mark for a free day inside one of the Daily's Auszeiten
+  (from `GET /absences`).
+- `ProgressFields.vue` (section „Fortschritt“ of the editor and of „Neues
+  Daily“) offers what `progressEdit` allows (`utils/progress-choice.ts`)
+  and sends `newSeries` for „Neue Serie auf Streng beginnen …“.
+- `HeldSeriesQuestion.vue` (once in `App.vue`) asks about held series
+  each time Heute opens, oldest `held.since` first (`utils/held-series.ts`).
+- `AbsenceSection.vue` at the end of the Dailies lists and edits the
+  Auszeiten by the rules above (`utils/absence.ts`).
