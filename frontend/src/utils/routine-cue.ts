@@ -1,5 +1,5 @@
 import type { Cue, HabitLink } from "../types/cue";
-import type { DayPlannerHabitItem, DayPlannerItem } from "../types/day-planner";
+import type { ItemEntry, RunEntry } from "./day-entry";
 import type { HabitResponse } from "../types/habit";
 
 /*
@@ -180,14 +180,14 @@ export function chainLinks(rows: readonly ChainRow[]): boolean[] {
  * `pending`: then the cue comes first, and the follower is not what is due.
  */
 export function waitsForCue(
-  item: DayPlannerItem,
-  pending: readonly DayPlannerItem[],
+  item: ItemEntry,
+  pending: readonly ItemEntry[],
 ): boolean {
-  if (item.type !== "habit" || item.cue?.kind !== "habit") return false;
+  if (item.kind !== "run" || item.cue?.kind !== "habit") return false;
   const cueHabitId = item.cue.habitId;
   return pending.some(
     (other) =>
-      other.type === "habit" &&
+      other.kind === "run" &&
       other.habitId === cueHabitId &&
       other.status === "pending",
   );
@@ -198,13 +198,13 @@ export function waitsForCue(
  * order of the day (`sequence`): what comes next once the cue is ticked.
  */
 export function nextInRoutine(
-  sequence: readonly DayPlannerItem[],
+  sequence: readonly ItemEntry[],
   cueHabitId: number,
-): DayPlannerHabitItem | null {
+): RunEntry | null {
   return (
     sequence.find(
-      (item): item is DayPlannerHabitItem =>
-        item.type === "habit" &&
+      (item): item is RunEntry =>
+        item.kind === "run" &&
         item.status === "pending" &&
         !item.isOverdue &&
         item.cue?.kind === "habit" &&

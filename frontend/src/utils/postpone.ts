@@ -1,5 +1,4 @@
-import type { DayPlannerItem } from "../types/day-planner";
-import { withinWindow } from "./day-entry";
+import { withinWindow, type ItemEntry } from "./day-entry";
 
 /**
  * "Auf morgen" in Heute's head: everything open moves to tomorrow, today's
@@ -9,25 +8,25 @@ import { withinWindow } from "./day-entry";
  * move and are no part of it. See docs/day-order.md › Frontend.
  */
 export type Staying = {
-  item: DayPlannerItem;
+  item: ItemEntry;
   /** "window": a daily's run whose window ends before tomorrow. "timer": its stopwatch runs. */
   reason: "window" | "timer";
 };
 
-export type PostponePlan = { moving: DayPlannerItem[]; staying: Staying[] };
+export type PostponePlan = { moving: ItemEntry[]; staying: Staying[] };
 
 export function postponePlan(
-  open: readonly DayPlannerItem[],
+  open: readonly ItemEntry[],
   tomorrow: string,
-  timed: (item: DayPlannerItem) => boolean,
+  timed: (item: ItemEntry) => boolean,
 ): PostponePlan {
-  const moving: DayPlannerItem[] = [];
+  const moving: ItemEntry[] = [];
   const staying: Staying[] = [];
   for (const item of open) {
     if (item.status !== "pending") continue;
     if (timed(item)) staying.push({ item, reason: "timer" });
     // Tomorrow is never in the past, so it stands in for today here.
-    else if (item.type === "habit" && !withinWindow(item, tomorrow, tomorrow))
+    else if (item.kind === "run" && !withinWindow(item, tomorrow, tomorrow))
       staying.push({ item, reason: "window" });
     else moving.push(item);
   }
@@ -61,13 +60,13 @@ export function stayingLines(staying: readonly Staying[]): string[] {
 }
 
 /** The dialog's lead: how many move, and that appointments keep their time. */
-export function movingLine(moving: readonly DayPlannerItem[]): string {
+export function movingLine(moving: readonly ItemEntry[]): string {
   const count =
     moving.length === 1
       ? "1 offener Eintrag wandert"
       : `${moving.length} offene Einträge wandern`;
   const appointments = moving.some(
-    (item) => item.type === "todo" && item.timeOfDay !== null,
+    (item) => item.kind === "quest" && item.timeOfDay !== null,
   );
   return `${count} auf morgen und ${moving.length === 1 ? "reiht sich" : "reihen sich"} dort hinten ein.${
     appointments ? " Termine behalten ihre Uhrzeit." : ""

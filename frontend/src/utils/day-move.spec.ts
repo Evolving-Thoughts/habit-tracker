@@ -20,10 +20,12 @@ import {
   orderRef,
   planEntry,
   planRead,
+  isItem,
+  todayRead,
   type DayEntry,
   type ItemEntry,
   type PlanRead,
-  plannerEntry,
+  type TodayRead,
 } from "./day-entry";
 import type { OrderRef } from "./day-order";
 import {
@@ -164,13 +166,18 @@ describe("pillDrop: a card dropped on a day pill", () => {
 
 const item = (todoId: number, dayPosition: number, timeOfDay: string | null = null) =>
   aPlannerTodo({ todoId, title: `Q${todoId}`, plannedDurationMinutes: null, timeOfDay, dayPosition });
-const heute = (items: DayPlannerResponse["items"]) => aDayPlanner({ items });
+const heute = (
+  items: DayPlannerResponse["items"],
+  externalEvents: DayPlannerResponse["externalEvents"] = [],
+): TodayRead => todayRead(aDayPlanner({ items, externalEvents }));
+/* Today's quests and runs, in the read's order. */
+const items = (read: TodayRead) => read.entries.filter(isItem);
 /* Nine o'clock: no appointment runs, the head of the order is in focus. */
 const nine = 9 * 60;
 const ids = (order: { id: number }[]) => order.map(({ id }) => id);
 
-/** A change of Heute's order as its written order, line and planner shown. */
-function landed(change: OrderOutcome<DayPlannerResponse>) {
+/** A change of Heute's order as its written order, line and read shown. */
+function landed(change: OrderOutcome<TodayRead>) {
   if (!change || "refused" in change) return null;
   const [write] = change.writes;
   expect(change.writes).toHaveLength(1);
@@ -180,15 +187,15 @@ function landed(change: OrderOutcome<DayPlannerResponse>) {
   return {
     order: write!.type === "order-day" ? write!.order : [],
     message: change.line,
-    planner: change.shown,
+    read: change.shown,
   };
 }
 const dropInDay = (
-  planner: DayPlannerResponse,
+  planner: TodayRead,
   agenda: TodayDay["agenda"],
   from: number,
   to: number,
-) => landed(todayDrop({ planner, agenda }, from, to));
+) => landed(todayDrop({ read: planner, agenda }, from, to));
 
 /* The Monats-Challenge's run (occurrence 70), stored third; 20:00 is evening. */
 const evening = 20 * 60;
@@ -196,7 +203,7 @@ const challengeRun = (dayPosition: number) =>
   aPlannerHabit({ occurrenceId: 70, habitId: 7, title: "Sport", dayPosition, monthChallenge: true });
 const withChallenge = (
   items: DayPlannerResponse["items"],
-): DayPlannerResponse => ({
+): TodayRead => ({
   ...heute(items),
   monthChallenge: {
     todayRun: "open",
@@ -212,8 +219,8 @@ describe("dropInDay", () => {
     const move = dropInDay(planner, agenda, 2, 1)!;
     expect(ids(move.order)).toEqual([1, 3, 2]);
     expect(move.message).toBe("„Q3“ steht jetzt an Stelle 2 von 3.");
-    const shown = arrangeToday(move.planner, nine).sequence;
-    expect(shown.map((item) => item.type === "todo" && item.todoId)).toEqual([
+    const shown = arrangeToday(move.read, nine).sequence;
+    expect(shown.map((item) => item.kind === "quest" && item.todoId)).toEqual([
       1, 3, 2,
     ]);
   });
@@ -258,7 +265,7 @@ describe("the evening's challenge run in the order", () => {
     const rows = sortableRows(agenda);
     expect(rows[1]).toBe(agenda.eveningChallenge);
     expect(
-      ids(agenda.sequence.map((item) => orderRef(plannerEntry(item)))),
+      ids(agenda.sequence.map(orderRef)),
     ).toEqual([1, 2, 70, 4]);
   });
 
@@ -272,7 +279,7 @@ describe("the evening's challenge run in the order", () => {
   });
 
   it("only steps up, and the other rows step over it", () => {
-    const day = { planner, agenda };
+    const day = { read: planner, agenda };
     const [, run, second, last] = sortableRows(agenda);
     expect(todayStep(day, run!, "down")).toBeNull();
     expect(todayStep(day, run!, "up")).toEqual(todayDrop(day, 1, 0));
@@ -282,14 +289,18 @@ describe("the evening's challenge run in the order", () => {
 });
 
 describe("the evening's challenge run carried over from an earlier day", () => {
-  const earlier = { ...challengeRun(0), isOverdue: true, scheduledDate: "2026-10-01" };
-  const planner = withChallenge([earlier, item(1, 0), item(2, 1)]);
+  const planner = withChallenge([
+    { ...challengeRun(0), isOverdue: true, scheduledDate: "2026-10-01" },
+    item(1, 0),
+    item(2, 1),
+  ]);
+  const earlier = items(planner)[0]!;
   const agenda = arrangeToday(planner, evening);
 
   it("stands below the focus card but does not move", () => {
     const rows = sortableRows(agenda);
     expect(rows[1]).toBe(earlier);
-    const day = { planner, agenda };
+    const day = { read: planner, agenda };
     expect(dropInDay(planner, agenda, 1, 2)).toBeNull();
     expect(todayStep(day, earlier, "up")).toBeNull();
     expect(todayStep(day, earlier, "down")).toBeNull();
@@ -309,7 +320,7 @@ describe("todayStep: Nach oben, Nach unten", () => {
     item(4, 3),
   ]);
   const agenda = arrangeToday(planner, nine);
-  const day = { planner, agenda };
+  const day = { read: planner, agenda };
   const [first, early, late, last] = sortableRows(agenda);
 
   it("steps one row, shows it at once and says where it stands", () => {
@@ -317,7 +328,7 @@ describe("todayStep: Nach oben, Nach unten", () => {
     expect(ids(step.order)).toEqual([1, 2, 4, 3]);
     expect(step.message).toBe("„Q4“ steht jetzt an Stelle 3 von 4.");
     expect(
-      arrangeToday(step.planner, nine).sequence.map((row) => row.title),
+      arrangeToday(step.read, nine).sequence.map((row) => row.title),
     ).toEqual(["Q1", "Q2", "Q4", "Q3"]);
   });
 
@@ -332,22 +343,22 @@ describe("todayStep: Nach oben, Nach unten", () => {
 describe("postponedToEnd: Nicht jetzt in the Fokus-Modus", () => {
   const planner = heute([item(1, 0), item(2, 1), item(3, 2, "14:00"), item(4, 3)]);
   const agenda = arrangeToday(planner, nine);
-  const day = { planner, agenda };
+  const day = { read: planner, agenda };
 
   it("sends one item to the end; the appointment keeps its place", () => {
-    const change = landed(postponedToEnd(day, planner.items[0]!))!;
+    const change = landed(postponedToEnd(day, items(planner)[0]!))!;
     expect(ids(change.order)).toEqual([2, 3, 4, 1]);
     expect(change.message).toBe("„Q1“ steht jetzt am Ende des Tages.");
-    expect(arrangeToday(change.planner, nine).focus?.title).toBe("Q2");
+    expect(arrangeToday(change.read, nine).focus?.title).toBe("Q2");
   });
 
   it("leaves an appointment and a day of one item alone", () => {
-    expect(postponedToEnd(day, planner.items[2]!)).toBeNull();
+    expect(postponedToEnd(day, items(planner)[2]!)).toBeNull();
     const single = heute([item(1, 0)]);
     expect(
       postponedToEnd(
-        { planner: single, agenda: arrangeToday(single, nine) },
-        single.items[0]!,
+        { read: single, agenda: arrangeToday(single, nine) },
+        items(single)[0]!,
       ),
     ).toBeNull();
   });
@@ -419,7 +430,7 @@ describe("a Google event in the order of the day", () => {
   it("keeps a card dropped next to it there", () => {
     // Berlin is UTC+2: the event is at 11:00. Never sorted, it heads the
     // list below the focus card.
-    const planner = { ...heute([item(1, 0), item(2, 1), item(3, 2)]), externalEvents: [event(9, 11, null)] };
+    const planner = heute([item(1, 0), item(2, 1), item(3, 2)], [event(9, 11, null)]);
     const agenda = arrangeToday(planner, nine);
     expect(names(sortableRows(agenda))).toEqual(["Q1", "E9", "Q2", "Q3"]);
     // Q3 dragged up onto the event lands right above it.
@@ -431,32 +442,32 @@ describe("a Google event in the order of the day", () => {
       { type: "todo", id: 2 },
     ]);
     expect(move.message).toBe("„Q3“ steht jetzt an Stelle 2 von 3.");
-    expect(move.planner.externalEvents[0]!.dayPosition).toBe(2);
+    expect(move.read.entries.at(-1)).toMatchObject({ kind: "event", dayPosition: 2 });
     // Read back, it stays there.
-    expect(names(sortableRows(arrangeToday(move.planner, nine)))).toEqual(["Q1", "Q3", "E9", "Q2"]);
+    expect(names(sortableRows(arrangeToday(move.read, nine)))).toEqual(["Q1", "Q3", "E9", "Q2"]);
   });
 
   it("drags itself among the cards without a time, never past an appointment", () => {
     // Q5 has a time (13:00); the event (11:00) stands before it.
-    const planner = {
-      ...heute([item(1, 0), item(2, 2), item(3, 3), item(5, 4, "13:00")]),
-      externalEvents: [event(9, 11, 1)],
-    };
+    const planner = heute(
+      [item(1, 0), item(2, 2), item(3, 3), item(5, 4, "13:00")],
+      [event(9, 11, 1)],
+    );
     const agenda = arrangeToday(planner, nine);
     expect(names(sortableRows(agenda))).toEqual(["Q1", "E9", "Q2", "Q3", "Q5"]);
     // Dragged down past Q2 and Q3, it lands right after them.
     const move = dropInDay(planner, agenda, 1, 3)!;
-    expect(names(sortableRows(arrangeToday(move.planner, nine)))).toEqual(["Q1", "Q2", "Q3", "E9", "Q5"]);
+    expect(names(sortableRows(arrangeToday(move.read, nine)))).toEqual(["Q1", "Q2", "Q3", "E9", "Q5"]);
     expect(move.message).toBe("„E9“ steht jetzt an Stelle 4 von 5.");
     // Past the 13:00 appointment it stops right before it.
     const far = dropInDay(planner, agenda, 1, 4)!;
-    expect(names(sortableRows(arrangeToday(far.planner, nine)))).toEqual(["Q1", "Q2", "Q3", "E9", "Q5"]);
+    expect(names(sortableRows(arrangeToday(far.read, nine)))).toEqual(["Q1", "Q2", "Q3", "E9", "Q5"]);
   });
 
   it("is stepped over by the keyboard", () => {
-    const planner = { ...heute([item(1, 0), item(2, 2)]), externalEvents: [event(9, 11, 1)] };
+    const planner = heute([item(1, 0), item(2, 2)], [event(9, 11, 1)]);
     const agenda = arrangeToday(planner, nine);
-    const day = { planner, agenda };
+    const day = { read: planner, agenda };
     const rows = sortableRows(agenda);
     expect(todayStep(day, rows[1]!, "up")).toBeNull();
     expect(todayStep(day, rows[2]!, "up")).toEqual(todayDrop(day, 2, 0));

@@ -187,8 +187,9 @@ and its tick live on the row; a sync never writes them.
   both; `utils/todo-input.ts` validates them.
 - `utils/day-entry.ts`: one entry on a day (a quest, a stored run, a
   forecast run or a Google event) with one key (`entryKey`) and one name
-  in a day's order (`orderRef`), whichever read it came from: three
-  adapters turn Heute's (`plannerEntry`, `plannerEventEntry`), the Plan's
+  in a day's order (`orderRef`), whichever read it came from: the
+  adapters turn Heute's (`todayRead`: its items, then its events on
+  Berlin's clock, with the challenge and the worked time), the Plan's
   (`planRead`, `planEntry`) and the Kalender's planned rows
   (`historyEntry`) into it, filling only what the read carries. It also
   holds the window rule of a run (`withinWindow`), the drag data every
@@ -217,7 +218,10 @@ and its tick live on the row; a sync never writes them.
   on the moved row. Every view that sorts uses it; the board's lists drag
   through `useBoardList` (the list names its day or the Questlog column
   itself, `boardDrop` reads it back).
-- `utils/today-agenda.ts` arranges Heute. `currentItem` is the one rule for
+- `utils/today-agenda.ts` arranges Heute on today's entries
+  (`arrangeToday` over `todayRead`), for Heute and the Fokus-Modus; the
+  other days read theirs from the Plan (`planRead`), and both count a day
+  by `tallyOfEntries`. `currentItem` is the one rule for
   what is up now, shared by Heute's focus card and the Fokus-Modus. Once the
   day has a saved order (an open item carries a `dayPosition`), its first
   open item in that order is the focus, an appointment too, even one that

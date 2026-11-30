@@ -1,4 +1,3 @@
-import type { DayPlannerItem, DayPlannerResponse } from "../types/day-planner";
 import type { ItemTarget } from "../types/item-target";
 import {
   dragOf,
@@ -10,6 +9,7 @@ import {
   type ItemEntry,
   type PlanRead,
   type QuestEntry,
+  type TodayRead,
 } from "./day-entry";
 import { anchoredOrder, clockBoundIndex, type OrderRef } from "./day-order";
 import { eventStaysLine, forecastStaysLine, runWindowLine } from "./day-drop";
@@ -20,13 +20,7 @@ import {
   type QuestRow,
   type RunRow,
 } from "./row-actions";
-import {
-  isEventRow,
-  rowEntry,
-  withDayOrder,
-  type OrderRow,
-  type TodayAgenda,
-} from "./today-agenda";
+import { withDayOrder, type OrderRow, type TodayAgenda } from "./today-agenda";
 import {
   doneEntries,
   openEntries,
@@ -145,26 +139,22 @@ export function placeLine(sequence: readonly DayEntry[], at: number): string {
 export function sortableRows(agenda: TodayAgenda): OrderRow[] {
   return [
     ...(agenda.focus ? [agenda.focus] : []),
-    ...agenda.list.map((entry) =>
-      entry.kind === "event" ? entry.slot : entry.item,
-    ),
+    ...agenda.list.map(({ entry }) => entry),
   ];
 }
 
-/** Heute's day: the planner as read and as arranged on screen. */
-export type TodayDay = { planner: DayPlannerResponse; agenda: TodayAgenda };
+/** Heute's day: today's read and how it is arranged on screen. */
+export type TodayDay = { read: TodayRead; agenda: TodayAgenda };
 
 /** The day's new order of `sequence`, shown at once and written whole. */
 function todayChange(
-  { planner }: TodayDay,
+  { read }: TodayDay,
   sequence: readonly OrderRow[],
   line: string,
-): OrderChange<DayPlannerResponse> {
+): OrderChange<TodayRead> {
   return {
-    shown: withDayOrder(planner, sequence),
-    writes: [
-      { type: "order-day", order: sequence.map((row) => orderRef(rowEntry(row))) },
-    ],
+    shown: withDayOrder(read, sequence),
+    writes: [{ type: "order-day", order: sequence.map(orderRef) }],
     line,
     fallbackError: ORDER_FAILED,
   };
@@ -187,19 +177,20 @@ export function todayDrop(
   day: TodayDay,
   from: number,
   to: number,
-): OrderOutcome<DayPlannerResponse> {
+): OrderOutcome<TodayRead> {
   if (from === to) return null;
   const { agenda } = day;
   const rows = sortableRows(agenda);
   const item = rows[from];
-  if (!item || (!isEventRow(item) && item.isOverdue)) return null;
+  // A Google event is never carried over; a carried-over item has no place.
+  if (!item || item.isOverdue) return null;
   const down = from < to;
   const crossed = down
     ? rows.slice(from + 1, to + 1).reverse()
     : rows.slice(to, from);
   // Today's items and events have a place; a carried-over run is crossed.
   const placed = (entry: OrderRow | undefined): entry is OrderRow =>
-    !!entry && (isEventRow(entry) || !entry.isOverdue);
+    !!entry && !entry.isOverdue;
   const neighbour = crossed.find(placed);
   if (!neighbour) return null;
   // Moving the focus card or the evening's challenge run, or past one or
@@ -208,7 +199,7 @@ export function todayDrop(
   const apart = (entry: OrderRow) =>
     entry === agenda.focus ||
     entry === agenda.eveningChallenge ||
-    isEventRow(entry);
+    entry.kind === "event";
   const base =
     apart(item) || apart(neighbour) ? rows.filter(placed) : agenda.dayOrder;
   const others = anchoredOrder(base.filter((entry) => entry !== item));
@@ -217,11 +208,7 @@ export function todayDrop(
     item,
     others.indexOf(neighbour) + Number(down),
   );
-  return todayChange(
-    day,
-    sequence,
-    placeLine(sequence.map(rowEntry), sequence.indexOf(item)),
-  );
+  return todayChange(day, sequence, placeLine(sequence, sequence.indexOf(item)));
 }
 
 /**
@@ -236,10 +223,10 @@ export function todayStep(
   day: TodayDay,
   item: OrderRow,
   direction: "up" | "down",
-): OrderOutcome<DayPlannerResponse> {
+): OrderOutcome<TodayRead> {
   const { agenda } = day;
   // A card carried over from an earlier day has no place in today's order.
-  if (isEventRow(item) || item.isOverdue) return null;
+  if (item.kind === "event" || item.isOverdue) return null;
   const pinned = agenda.eveningChallenge;
   if (item === pinned && direction === "down") return null;
   const rows = sortableRows(agenda);
@@ -247,7 +234,7 @@ export function todayStep(
     rows,
     item,
     direction === "up" ? -1 : 1,
-    (row) => isEventRow(row) || row === pinned,
+    (row) => row.kind === "event" || row === pinned,
   );
   return to === null ? null : todayDrop(day, rows.indexOf(item), to);
 }
@@ -259,8 +246,8 @@ export function todayStep(
  */
 export function postponedToEnd(
   day: TodayDay,
-  item: DayPlannerItem,
-): OrderOutcome<DayPlannerResponse> {
+  item: ItemEntry,
+): OrderOutcome<TodayRead> {
   const { sequence } = day.agenda;
   if (item.timeOfDay || !sequence.includes(item) || sequence.length < 2)
     return null;

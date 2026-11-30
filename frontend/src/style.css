@@ -1082,6 +1082,23 @@ textarea.input {
 }
 
 /*
+ * Blättern per Wischen (`useSwipePages`, DESIGN.md › Bewegung): the page
+ * follows the finger a little without delay, springs back when the swipe
+ * does not page, and the next page settles in from the side.
+ */
+.swipe-surface[data-swipe="back"] {
+  transition:
+    translate 420ms var(--spring),
+    opacity 160ms var(--ease-out);
+}
+
+.swipe-surface[data-swipe="enter"] {
+  transition:
+    translate 240ms var(--ease-out),
+    opacity 240ms var(--ease-out);
+}
+
+/*
  * Reduced motion (DESIGN.md › Bewegung): nothing moves, but a change still
  * shows. Presses no longer shrink, transitions keep only colour, shadow and
  * opacity (short fades), so springs, lifts, slides and growing bars jump to
@@ -1106,6 +1123,11 @@ textarea.input {
     transition-property:
       color, background-color, border-color, outline-color, fill, stroke,
       box-shadow, opacity !important;
+  }
+
+  /* A swiped page only fades, briefly. */
+  .swipe-surface[data-swipe] {
+    transition-duration: 160ms;
   }
 
   .check-ring__ring svg,

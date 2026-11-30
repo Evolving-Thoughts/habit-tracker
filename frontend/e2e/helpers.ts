@@ -339,3 +339,38 @@ export async function dragCard(
   });
   await page.mouse.up();
 }
+
+/**
+ * A finger swiping from `from` to `to` in about `ms`, as real touch input
+ * (Chromium's DevTools protocol): the page sees touch events, as on a phone.
+ */
+export async function swipe(
+  page: Page,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  { ms = 240, steps = 12 }: { ms?: number; steps?: number } = {},
+): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  const at = (share: number) => [
+    {
+      x: from.x + (to.x - from.x) * share,
+      y: from.y + (to.y - from.y) * share,
+    },
+  ];
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: at(0),
+  });
+  for (let step = 1; step <= steps; step += 1) {
+    await page.waitForTimeout(ms / steps);
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: at(step / steps),
+    });
+  }
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await cdp.detach();
+}

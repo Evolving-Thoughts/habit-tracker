@@ -1,5 +1,4 @@
 import type { CategoryLabel } from "../composables/useCategoryLabels";
-import type { DayPlannerItem } from "../types/day-planner";
 import type { HabitResponse } from "../types/habit";
 import type { HistoryItem, HistoryPlannedItem } from "../types/history";
 import type { TodoResponse } from "../types/todo";
@@ -7,7 +6,7 @@ import type { Postponed } from "../types/postpone";
 import type { HierarchyTodo } from "../types/todo-hierarchy";
 import { campaignMark, categoryMark } from "./category-mark";
 import { dayMonth, formatDateForGermanDisplay } from "./date";
-import { plannerEntry, type DayEntry } from "./day-entry";
+import type { DayEntry, ItemEntry } from "./day-entry";
 import { formatHabitSchedule } from "./habit";
 import { shortDate } from "./history";
 import type { StreakProgress } from "../types/streak";
@@ -198,10 +197,10 @@ export function plannerFacts(
  * never the name twice.
  */
 export function focusCardFacts(
-  item: DayPlannerItem,
+  item: ItemEntry,
   challengeLine: string | null,
 ): CardFacts {
-  const facts = plannerFacts(plannerEntry(item), { challengeLine });
+  const facts = plannerFacts(item, { challengeLine });
   const goal = item.goal;
   if (!goal || goal.target === null) return facts;
   const until = goal.periodEnd
@@ -219,8 +218,8 @@ export function focusCardFacts(
  * "heute schon 20 Min." and an appointment's "Termin 10:00–10:45". It has no stripe, so its chip names even a campaign's own
  * quest; it stands above the title, not in the line.
  */
-export function stageFacts(item: DayPlannerItem): CardFacts {
-  const daily = item.type === "habit" ? item : null;
+export function stageFacts(item: ItemEntry): CardFacts {
+  const daily = item.kind === "run" ? item : null;
   const window = appointmentWindow(item);
   return {
     line: line(

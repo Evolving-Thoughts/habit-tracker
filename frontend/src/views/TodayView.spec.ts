@@ -1,5 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { formatDate } from "../utils/field-format";
 import { defineComponent, h, KeepAlive } from "vue";
 import { notifyDataChanged } from "../composables/data-sync";
 import {
@@ -845,6 +846,53 @@ describe("TodayView creation flow", () => {
       );
     },
   );
+  describe("the day shown is the day a new quest is planned for", () => {
+    afterEach(() => (route.query = {}));
+    const openCreation = async () => {
+      const wrapper = mount(TodayView);
+      await flushPromises();
+      await wrapper
+        .get('button[aria-label="Eintrag erstellen"]')
+        .trigger("click");
+      return wrapper;
+    };
+    const day = (wrapper: ReturnType<typeof mount>) =>
+      wrapper.get<HTMLInputElement>('dialog input[name="scheduledDate"]')
+        .element.value;
+
+    it("on today: today, and says so once created", async () => {
+      vi.mocked(createTodo).mockResolvedValue(
+        aTodo({ title: "Test", scheduledDate: "2026-10-02" }),
+      );
+      const wrapper = await openCreation();
+      expect(day(wrapper)).toBe(formatDate("2026-10-02"));
+      await wrapper.get('dialog input[name="title"]').setValue("Test");
+      await wrapper.get("dialog form").trigger("submit");
+      await flushPromises();
+      expect(createTodo).toHaveBeenCalledWith(
+        expect.objectContaining({ scheduledDate: "2026-10-02" }),
+      );
+      expect(wrapper.get(".today-view__notice").text()).toBe(
+        "Quest erstellt. Sie steht bei heute.",
+      );
+    });
+
+    it.each([
+      ["tomorrow, leafed to", "2026-10-03", "2026-10-03"],
+      ["a day that is over: today", "2026-10-01", "2026-10-02"],
+    ])("on %s", async (_, shown, planned) => {
+      vi.mocked(getPlan).mockResolvedValue({
+        startDate: shown,
+        endDate: shown,
+        today: "2026-10-02",
+        days: [{ date: shown, entries: [] }],
+        overdue: [],
+      });
+      route.query = { tag: shown };
+      expect(day(await openCreation())).toBe(formatDate(planned));
+    });
+  });
+
   it("opens a Daily editor in a modal and restores focus on close", async () => {
     getTodayMock.mockResolvedValueOnce(aDayPlanner({ items: [aPlannerHabit()] }));
     vi.mocked(getHabit).mockResolvedValue(aHabit());

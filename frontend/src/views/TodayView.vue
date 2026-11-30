@@ -10,6 +10,7 @@ import {
 import { useRowDialogs } from "../composables/useRowDialogs";
 import { useRowHost, type RowCall } from "../composables/useRowHost";
 import { useSortable } from "../composables/useSortable";
+import { useSwipePages } from "../composables/useSwipePages";
 import { useDayDrop } from "../composables/useDayDrop";
 import { useViewSession } from "../composables/useViewSession";
 import { useTicks } from "../composables/useTicks";
@@ -34,21 +35,14 @@ import TodayWelcome, {
 import { relationLabel } from "../utils/other-day";
 import RowDialogs from "../components/RowDialogs.vue";
 import ModalDialog from "../components/ModalDialog.vue";
-import type {
-  DayPlannerHabitItem,
-  DayPlannerItem,
-  DayPlannerResponse,
-} from "../types/day-planner";
+import type { TodoResponse } from "../types/todo";
 import { addDays, getCurrentDateInTimeZone } from "../utils/date";
 import {
   arrangeToday,
-  eventTime,
   formatDayHeading,
   formatDuration,
   formatWindow,
-  isEventRow,
   nextChangeAt,
-  rowEntry,
   type OrderRow,
 } from "../utils/today-agenda";
 import { chainLinks, nextInRoutine } from "../utils/routine-cue";
@@ -59,10 +53,14 @@ import {
   DRAGGABLE,
   entryKey,
   isDragged,
+  isItem,
+  isOpenItem,
   orderRef,
-  plannerEntry,
+  todayRead,
   withinWindow,
   type ItemEntry,
+  type RunEntry,
+  type TodayRead,
 } from "../utils/day-entry";
 import { movingLine, postponePlan, stayingLines } from "../utils/postpone";
 import {
@@ -81,6 +79,7 @@ import { DAY_QUERY } from "../routes";
 import {
   entryRow,
   targetOf,
+  whereLabel,
   type MenuEntry,
 } from "../utils/row-actions";
 
@@ -119,11 +118,11 @@ const session = useViewSession({
 /* A card's editor, "Anderer Tag …", campaign move and delete; another day's too. */
 const rows = useRowDialogs({ root: page, session, today: () => today.value });
 const {
-  data: planner,
+  data: read,
   isLoading,
   errorMessage,
   reload: loadToday,
-} = session.resource<DayPlannerResponse | null>(getToday, {
+} = session.resource<TodayRead | null>(() => getToday().then(todayRead), {
   initial: null,
   fallbackError: "Heute konnte nicht geladen werden.",
 });
@@ -134,14 +133,14 @@ const {
  * begins and ends on time while the page stays open.
  */
 const now = useDayClock((minutes) =>
-  planner.value ? nextChangeAt(planner.value, minutes) : null,
+  read.value ? nextChangeAt(read.value, minutes) : null,
 );
 
 const timer = useTimer();
 // The card the stopwatch is on heads the day as the focus card.
 const agenda = computed(() =>
-  planner.value
-    ? arrangeToday(planner.value, now.value, timedItemKey(timer))
+  read.value
+    ? arrangeToday(read.value, now.value, timedItemKey(timer))
     : null,
 );
 
@@ -151,7 +150,7 @@ const agenda = computed(() =>
  * address holds the day, so the tab bar always leads back to today.
  */
 const route = useRoute() as ReturnType<typeof useRoute> | undefined;
-const today = computed(() => planner.value?.date ?? getCurrentDateInTimeZone());
+const today = computed(() => read.value?.date ?? getCurrentDateInTimeZone());
 const otherDay = computed(() => {
   const tag = route?.query[DAY_QUERY];
   return typeof tag === "string" &&
@@ -174,8 +173,12 @@ function showDay(date: string): void {
 function stepDay(by: -1 | 1): void {
   showDay(addDays(shownDate.value, by));
 }
+/* On the phone a swipe leafs through the days as ‹ › do. */
+const { surface: swipeSurface } = useSwipePages(page, {
+  page: (direction) => () => stepDay(direction === "next" ? 1 : -1),
+});
 const heading = computed(() =>
-  otherDay.value || planner.value ? formatDayHeading(shownDate.value) : "Heute",
+  otherDay.value || read.value ? formatDayHeading(shownDate.value) : "Heute",
 );
 /* Counted like every view counts a day: "1 von 7 erledigt · 1 von früher". */
 const progress = computed(() =>
@@ -184,8 +187,8 @@ const progress = computed(() =>
 const progressParts = computed(() => progress.value?.split(" · ") ?? []);
 /* Worked time and quest hours in one line that says how they relate. */
 const timeLine = computed(() =>
-  planner.value
-    ? workLine(planner.value.workedMinutes, planner.value.questHours)
+  read.value
+    ? workLine(read.value.workedMinutes, read.value.questHours)
     : null,
 );
 /* A figure keeps its unit: "4 Std. 20 Min." never breaks inside. */
@@ -200,7 +203,7 @@ const timeParts = computed(
 );
 /** The week's campaign hours against the goal, as a slim bar; none without one. */
 const weekGoal = computed(() => {
-  const hours = planner.value?.questHours;
+  const hours = read.value?.questHours;
   if (!hours || hours.weeklyTargetMinutes === null) return null;
   return {
     minutes: hours.weekMinutes,
@@ -234,11 +237,7 @@ function choosePane(next: Pane): void {
 }
 const showsList = computed(() => wide.value || pane.value === "list");
 const showsCalendar = computed(() => wide.value || pane.value === "logbook");
-const hasItems = computed(
-  () =>
-    (planner.value?.items.length ?? 0) > 0 ||
-    (planner.value?.externalEvents.length ?? 0) > 0,
-);
+const hasItems = computed(() => (read.value?.entries.length ?? 0) > 0);
 /*
  * A brand-new account (no quest, no daily yet) gets a short welcome on an
  * empty day instead of the calm line. Asked only while the day is empty,
@@ -249,7 +248,7 @@ const hasItems = computed(
 const freshAccount = ref(false);
 let accountUsed = false;
 watch(
-  () => (planner.value && !hasItems.value ? planner.value : null),
+  () => (read.value && !hasItems.value ? read.value : null),
   async (emptyDay) => {
     if (!emptyDay || accountUsed) {
       freshAccount.value = false;
@@ -261,7 +260,7 @@ watch(
     } catch {
       accountUsed = true;
     }
-    freshAccount.value = !accountUsed && planner.value === emptyDay;
+    freshAccount.value = !accountUsed && read.value === emptyDay;
   },
 );
 /* An appointment on the focus card names its time range above everything else. */
@@ -270,15 +269,11 @@ const focusSlot = computed(() =>
 );
 /** With nothing left in the order: when the next appointment comes. */
 const nextAppointment = computed(() => {
-  const day = agenda.value;
-  const entry = day?.nextAppointment;
-  if (!entry) return null;
-  return `${entry.time} ${entry.kind === "item" ? entry.item.title : entry.event.title}`;
+  const next = agenda.value?.nextAppointment;
+  return next ? `${next.time} ${next.entry.title}` : null;
 });
 const openAppointments = computed(() =>
-  (agenda.value?.appointments ?? []).some(
-    (entry) => entry.kind === "item" && entry.item.status === "pending",
-  ),
+  (agenda.value?.appointments ?? []).some(({ entry }) => isOpenItem(entry)),
 );
 
 /*
@@ -293,31 +288,19 @@ const { hiddenLogs, removeLog, restoreLog } = useLogRemoval(
   session.write,
 );
 
-/* Every item of today's read as a day entry: what the cards, keys and drags read. */
-const entries = computed(
-  () =>
-    new Map(
-      (planner.value?.items ?? []).map((item) => [item, plannerEntry(item)]),
-    ),
-);
-function entryOf(item: DayPlannerItem): ItemEntry {
-  return entries.value.get(item) ?? plannerEntry(item);
-}
-const getItemKey = (item: DayPlannerItem): string => entryKey(entryOf(item));
-
 /*
  * A card's steps, its ring, menu and keys (`useRowHost`: the campaign
  * question, the focus wrap, the status line). What only Heute has goes
  * with each card (`callOf`); N and "Auf morgen" in the command menu are
  * Heute's own keys.
  */
-const host = useRowHost<DayPlannerItem>({
+const host = useRowHost<ItemEntry>({
   root: page,
   today: () => today.value,
   session,
   ticks,
   dialogs: rows,
-  rows: () => planner.value?.items ?? [],
+  rows: () => read.value?.entries.filter(isItem) ?? [],
   call: (item) => callOf(item),
   said: (line) => (orderMessage.value = line),
   keys: {
@@ -345,12 +328,12 @@ const host = useRowHost<DayPlannerItem>({
   },
 });
 
-function isUpdating(item: DayPlannerItem): boolean {
-  return host.busy(getItemKey(item));
+function isUpdating(item: ItemEntry): boolean {
+  return host.busy(entryKey(item));
 }
 
 /** The ring: done (a campaign with open quests asks first), or open again. */
-function toggleItem(item: DayPlannerItem): void {
+function toggleItem(item: ItemEntry): void {
   void host.tick(item);
 }
 
@@ -360,60 +343,60 @@ function toggleItem(item: DayPlannerItem): void {
  * (in the evening right below the focus card, see `arrangeToday`) and says
  * in its meta line where the challenge stands.
  */
-const challengeRun = computed<DayPlannerHabitItem | null>(() => {
-  const challenge = planner.value?.monthChallenge;
+const challengeRun = computed<RunEntry | null>(() => {
+  const challenge = read.value?.monthChallenge;
   if (!challenge || challenge.todayRun === "none") return null;
   return (
-    planner.value!.items.find(
-      (item): item is DayPlannerHabitItem =>
-        item.type === "habit" &&
-        item.habitId === challenge.habitId &&
+    read.value!.entries.find(
+      (entry): entry is RunEntry =>
+        entry.kind === "run" &&
+        entry.habitId === challenge.habitId &&
         (challenge.todayRun === "open"
-          ? item.occurrenceId === challenge.todayOccurrenceId
-          : item.status === "completed"),
+          ? entry.occurrenceId === challenge.todayOccurrenceId
+          : entry.status === "completed"),
     ) ?? null
   );
 });
 
 /** "Monats-Challenge · Tag 2 · noch 4" for today's run; null for every other item. */
-function challengeLine(item: DayPlannerItem): string | null {
-  const challenge = planner.value?.monthChallenge;
+function challengeLine(item: ItemEntry): string | null {
+  const challenge = read.value?.monthChallenge;
   return challenge && item === challengeRun.value ? runLine(challenge) : null;
 }
 
 /** Movable to `date` without a dialog; appointments and habit limits ask. */
-function quickMovable(item: DayPlannerItem, date: string): boolean {
-  if (item.type === "todo") return item.timeOfDay === null;
+function quickMovable(item: ItemEntry, date: string): boolean {
+  if (item.kind === "quest") return item.timeOfDay === null;
   return withinWindow(item, date, today.value);
 }
 
 /** A card's steps, for the chips of what was carried over. */
-function stepsOf(item: DayPlannerItem) {
+function stepsOf(item: ItemEntry) {
   return host.of(item);
 }
 
 const quickToday = computed(() => {
-  const today = planner.value?.date;
+  const today = read.value?.date;
   if (!today || !agenda.value) return [];
   return agenda.value.carriedOver.filter((item) => quickMovable(item, today));
 });
 const tomorrow = computed(() =>
-  planner.value ? addDays(planner.value.date, 1) : "",
+  read.value ? addDays(read.value.date, 1) : "",
 );
 
 async function catchUpAll(): Promise<void> {
-  const today = planner.value?.date;
+  const today = read.value?.date;
   if (!today) return;
   for (const item of quickToday.value) {
-    const moved = await ticks.move(targetOf(entryRow(entryOf(item))), today, {
-      key: getItemKey(item),
+    const moved = await ticks.move(targetOf(entryRow(item)), today, {
+      key: entryKey(item),
     });
     if (!moved) return;
   }
 }
 
 /** A card asked for its editor; a daily opens with the notes of this run. */
-function openEditing(item: DayPlannerItem): void {
+function openEditing(item: ItemEntry): void {
   host.edit(item);
 }
 
@@ -424,7 +407,7 @@ const sortables = computed(() =>
   agenda.value ? sortableRows(agenda.value) : [],
 );
 const orderRefs = computed(() =>
-  (agenda.value?.dayOrder ?? []).map((row) => orderRef(rowEntry(row))),
+  (agenda.value?.dayOrder ?? []).map(orderRef),
 );
 
 /*
@@ -435,16 +418,12 @@ const chained = computed(() => {
   const rows = sortables.value;
   const links = chainLinks(
     rows.map((row) =>
-      !isEventRow(row) && row.type === "habit"
-        ? { habitId: row.habitId, cue: row.cue ?? null }
-        : null,
+      row.kind === "run" ? { habitId: row.habitId, cue: row.cue } : null,
     ),
   );
   // Under a timed cue the ring stands after the time column.
   const timed = new Set(
-    (agenda.value?.appointments ?? []).flatMap((entry) =>
-      entry.kind === "item" ? [entry.item] : [],
-    ),
+    (agenda.value?.appointments ?? []).map(({ entry }) => entry),
   );
   const indents = new Map<OrderRow, "ring" | "time">();
   let head: OrderRow | undefined;
@@ -453,12 +432,12 @@ const chained = computed(() => {
     else
       indents.set(
         row,
-        head && !isEventRow(head) && timed.has(head) ? "time" : "ring",
+        head && timed.has(head) ? "time" : "ring",
       );
   });
   return indents;
 });
-function chainClass(item: DayPlannerItem): string[] {
+function chainClass(item: ItemEntry): string[] {
   const indent = chained.value.get(item);
   return indent
     ? ["today-view__chained", `today-view__chained--${indent}`]
@@ -471,12 +450,12 @@ function chainClass(item: DayPlannerItem): string[] {
  * stopwatch holds another open card (The Turn Rule). The toast names it
  * either way; "Rückgängig" puts the order back as it was before the tick.
  */
-function routineStep(item: DayPlannerItem): Pick<RowCall, "next" | "ticked"> {
-  if (item.type !== "habit" || item.status !== "pending" || !agenda.value)
+function routineStep(item: ItemEntry): Pick<RowCall, "next" | "ticked"> {
+  if (item.kind !== "run" || item.status !== "pending" || !agenda.value)
     return {};
   const follower = nextInRoutine(agenda.value.sequence, item.habitId);
   if (!follower) return {};
-  const key = getItemKey(follower);
+  const key = entryKey(follower);
   const before = orderRefs.value;
   let broughtUp: Promise<boolean> = Promise.resolve(false);
   return {
@@ -493,12 +472,12 @@ async function bringUp(key: string): Promise<boolean> {
   const heldElsewhere =
     timed !== null &&
     timed !== key &&
-    !!planner.value?.items.some(
-      (item) => item.status === "pending" && getItemKey(item) === timed,
+    !!read.value?.entries.some(
+      (entry) => entry.status === "pending" && entryKey(entry) === timed,
     );
   if (heldElsewhere) return false;
   const from = sortables.value.findIndex(
-    (row) => !isEventRow(row) && getItemKey(row) === key,
+    (row) => entryKey(row) === key,
   );
   if (from <= 0) return false;
   return orderChanges.run((current) => {
@@ -518,17 +497,17 @@ function restoreOrder(order: OrderRef[]): Promise<boolean> {
  * shows at once and is then written (`useOrderChanges`); Heute's own
  * rules come with its day (`todayDrop`, `todayStep`).
  */
-const orderChanges = useOrderChanges(planner, session, {
+const orderChanges = useOrderChanges(read, session, {
   key: "order",
   said: (line) => (orderMessage.value = line),
   root: page,
 });
-function todayDay(current: DayPlannerResponse): TodayDay | null {
-  return agenda.value && { planner: current, agenda: agenda.value };
+function todayDay(current: TodayRead): TodayDay | null {
+  return agenda.value && { read: current, agenda: agenda.value };
 }
 /** "Nach oben" / "Nach unten" in the menu; the focus stays on its menu button. */
-function stepOf(item: DayPlannerItem, direction: "up" | "down") {
-  const day = planner.value && todayDay(planner.value);
+function stepOf(item: ItemEntry, direction: "up" | "down") {
+  const day = read.value && todayDay(read.value);
   if (!day || !todayStep(day, item, direction)) return undefined;
   return () =>
     void orderChanges.run(
@@ -536,7 +515,7 @@ function stepOf(item: DayPlannerItem, direction: "up" | "down") {
         const shown = todayDay(current);
         return shown && todayStep(shown, item, direction);
       },
-      { key: getItemKey(item) },
+      { key: entryKey(item) },
     );
 }
 
@@ -552,7 +531,7 @@ useSortable(order, {
   // appointment with its time; what may not move says why.
   dropTarget: useDayDrop({
     entryOf: (drag) =>
-      sortables.value.map(rowEntry).find((entry) => isDragged(entry, drag)) ??
+      sortables.value.find((entry) => isDragged(entry, drag)) ??
       null,
     today: () => today.value,
     busy: (entry) => session.busy.value || host.busy(entryKey(entry)),
@@ -576,7 +555,7 @@ watch(shownDate, () => (creationMessage.value = null));
 
 /* A Google event ticked off in the list: only the app keeps the tick. */
 const tickEvent = useEventTick(
-  planner,
+  read,
   session,
   (line) => (orderMessage.value = line),
 );
@@ -599,7 +578,7 @@ const postponing = computed(() =>
         [...agenda.value.sequence, ...agenda.value.carriedOver],
         tomorrow.value,
         (item) =>
-          timerStateOf(timer, targetOf(entryRow(entryOf(item)))) !== null,
+          timerStateOf(timer, targetOf(entryRow(item))) !== null,
       )
     : { moving: [], staying: [] },
 );
@@ -612,10 +591,10 @@ async function postponeAll(): Promise<void> {
     // An often postponed quest asks first; one it keeps stays, the rest go.
     let kept = false;
     const moved = await ticks.move(
-      targetOf(entryRow(entryOf(item))),
+      targetOf(entryRow(item)),
       tomorrow.value,
       {
-        key: getItemKey(item),
+        key: entryKey(item),
         confirmFixed: true,
         kept: () => (kept = true),
       },
@@ -658,11 +637,23 @@ function startWith(starter: TodayStarter): void {
   }
   openCreation(false, "habit", starter.title);
 }
-async function onCreated(kind: "todo" | "habit"): Promise<void> {
+/*
+ * A quest created from Heute starts planned for the day shown: today, or
+ * the day leafed to; a day that is over takes no new quests, so today.
+ */
+const creationDay = computed(() =>
+  shownDate.value < today.value ? today.value : shownDate.value,
+);
+async function onCreated(
+  kind: "todo" | "habit",
+  todo?: TodoResponse,
+): Promise<void> {
   creationMessage.value =
-    kind === "todo"
-      ? "Quest erstellt. Ohne Tag findest du sie im Questlog."
-      : "Daily erstellt. Es erscheint ab seinem Startdatum an fälligen Tagen.";
+    kind === "habit"
+      ? "Daily erstellt. Es erscheint ab seinem Startdatum an fälligen Tagen."
+      : todo?.scheduledDate
+        ? `Quest erstellt. Sie steht ${whereLabel(todo.scheduledDate, today.value)}.`
+        : "Quest erstellt. Ohne Tag findest du sie im Questlog.";
   await session.applied();
   creationOpen.value = false;
 }
@@ -672,11 +663,11 @@ const router = useRouter();
  * A card with what only Heute has: the order of the day, the focus card's
  * way into the Fokus-Modus, the challenge's page and what follows a cue.
  */
-function callOf(item: DayPlannerItem): RowCall {
+function callOf(item: ItemEntry): RowCall {
   const isFocus = item === agenda.value?.focus;
   return {
-    key: getItemKey(item),
-    row: entryRow(entryOf(item)),
+    key: entryKey(item),
+    row: entryRow(item),
     // The Fokus-Modus has no Später or Überspringen for an appointment.
     focusMode:
       isFocus && !focusSlot.value
@@ -689,8 +680,8 @@ function callOf(item: DayPlannerItem): RowCall {
   };
 }
 /** `past`: an appointment that is over but open leads with "Anderer Tag …". */
-function menuOf(item: DayPlannerItem, past = false): MenuEntry[] {
-  return planner.value ? host.menu(item, { past }) : [];
+function menuOf(item: ItemEntry, past = false): MenuEntry[] {
+  return read.value ? host.menu(item, { past }) : [];
 }
 
 /*
@@ -710,7 +701,7 @@ onDeactivated(() => {
 
 <template>
   <main ref="page" class="today-view" :class="{ 'today-view--split': wide }">
-    <div class="today-view__list">
+    <div class="today-view__list" v-bind="swipeSurface">
       <header class="today-view__header">
         <div class="today-view__title">
           <p v-if="relation" class="today-view__relation">{{ relation }}</p>
@@ -836,6 +827,7 @@ onDeactivated(() => {
         :kind="creationKind"
         :dictate="creationDictate"
         :title="creationTitle"
+        :date="creationDay"
         @close="creationOpen = false"
         @created="onCreated"
       />
@@ -902,19 +894,19 @@ onDeactivated(() => {
 
       <div v-if="!otherDay" v-show="showsList" class="today-view__day">
         <QuickAddQuest
-          v-if="planner"
+          v-if="read"
           ref="quickAdd"
-          :date="planner.date"
+          :date="read.date"
           :order="orderRefs"
           @created="session.applied()"
         />
 
         <!-- A closed challenge on a Daily made for it asks once, calmly, until answered. -->
         <AdoptionQuestion
-          v-if="planner?.challengeQuestion && !isLoading"
-          :key="planner.challengeQuestion.id"
+          v-if="read?.challengeQuestion && !isLoading"
+          :key="read.challengeQuestion.id"
           card
-          :question="planner.challengeQuestion"
+          :question="read.challengeQuestion"
           :disabled="session.busy.value"
           @busy="answering = $event"
           @answered="onAdoptionAnswered"
@@ -953,8 +945,8 @@ onDeactivated(() => {
           <div ref="order" class="order">
             <FocusCard
               v-if="agenda.focus"
-              :data-focus-key="getItemKey(agenda.focus)"
-              v-bind="dragData(entryOf(agenda.focus), today)"
+              :data-focus-key="entryKey(agenda.focus)"
+              v-bind="dragData(agenda.focus, today)"
               :item="agenda.focus"
               :time-range="focusSlot"
               :busy="isUpdating(agenda.focus)"
@@ -992,57 +984,53 @@ onDeactivated(() => {
               their Warum, so the day stays short.
             -->
             <template
-              v-for="(entry, index) in agenda.list"
-              :key="
-                entry.kind === 'event'
-                  ? entryKey(entry.slot)
-                  : getItemKey(entry.item)
-              "
+              v-for="({ entry, time, past }, index) in agenda.list"
+              :key="entryKey(entry)"
             >
-              <PlannerItem
-                level-hint
-                v-if="entry.kind === 'item'"
-                class="today-view__appointment"
-                :class="{ 'today-view__appointment--past': entry.past }"
-                :data-focus-key="getItemKey(entry.item)"
-                v-bind="dragData(entryOf(entry.item), today)"
-                sortable
-                :item="entryOf(entry.item)"
-                :time="entry.time"
-                :is-updating="isUpdating(entry.item)"
-                :menu="menuOf(entry.item, entry.past)"
-                :past="entry.past"
-                :challenge="challengeLine(entry.item)"
-                why-wide-only
-                @toggle="toggleItem(entry.item)"
-                @edit="openEditing(entry.item)"
-              />
               <CalendarEventRow
-                v-else-if="entry.kind === 'event'"
+                v-if="entry.kind === 'event'"
                 draggable
                 checkable
                 class="today-view__event"
-                v-bind="dragData(entry.slot, today)"
-                :time="entry.time"
-                :title="entry.event.title"
-                :past="entry.past"
-                :busy="session.isWriting(`event-${entry.event.id}`)"
-                @toggle="tickEvent(entry.event, true)"
+                v-bind="dragData(entry, today)"
+                :time="time ?? ''"
+                :title="entry.title"
+                :past="past"
+                :busy="session.isWriting(`event-${entry.eventId}`)"
+                @toggle="tickEvent({ id: entry.eventId, title: entry.title }, true)"
+              />
+              <PlannerItem
+                level-hint
+                v-else-if="time"
+                class="today-view__appointment"
+                :class="{ 'today-view__appointment--past': past }"
+                :data-focus-key="entryKey(entry)"
+                v-bind="dragData(entry, today)"
+                sortable
+                :item="entry"
+                :time="time"
+                :is-updating="isUpdating(entry)"
+                :menu="menuOf(entry, past)"
+                :past="past"
+                :challenge="challengeLine(entry)"
+                why-wide-only
+                @toggle="toggleItem(entry)"
+                @edit="openEditing(entry)"
               />
               <PlannerItem
                 level-hint
                 v-else
-                :class="chainClass(entry.item)"
-                :data-focus-key="getItemKey(entry.item)"
-                v-bind="dragData(entryOf(entry.item), today)"
-                :item="entryOf(entry.item)"
-                :is-updating="isUpdating(entry.item)"
-                :menu="menuOf(entry.item)"
-                :challenge="challengeLine(entry.item)"
+                :class="chainClass(entry)"
+                :data-focus-key="entryKey(entry)"
+                v-bind="dragData(entry, today)"
+                :item="entry"
+                :is-updating="isUpdating(entry)"
+                :menu="menuOf(entry)"
+                :challenge="challengeLine(entry)"
                 :why-wide-only="index >= 2"
                 sortable
-                @toggle="toggleItem(entry.item)"
-                @edit="openEditing(entry.item)"
+                @toggle="toggleItem(entry)"
+                @edit="openEditing(entry)"
               />
             </template>
           </div>
@@ -1082,10 +1070,10 @@ onDeactivated(() => {
               <PlannerItem
                 level-hint
                 v-for="item in agenda.carriedOver"
-                :key="getItemKey(item)"
+                :key="entryKey(item)"
                 class="catch-up__row"
-                :data-focus-key="getItemKey(item)"
-                :item="entryOf(item)"
+                :data-focus-key="entryKey(item)"
+                :item="item"
                 :is-updating="isUpdating(item)"
                 :challenge="challengeLine(item)"
                 show-date
@@ -1095,12 +1083,12 @@ onDeactivated(() => {
                 @edit="openEditing(item)"
               >
                 <button
-                  v-if="planner && quickMovable(item, planner.date)"
+                  v-if="read && quickMovable(item, read.date)"
                   class="catch-up__chip"
                   type="button"
                   :disabled="isUpdating(item)"
                   :aria-label="`${item.title} heute einplanen`"
-                  @click="stepsOf(item)?.move?.(planner.date)"
+                  @click="stepsOf(item)?.move?.(read.date)"
                 >
                   Heute
                 </button>
@@ -1115,7 +1103,7 @@ onDeactivated(() => {
                   Morgen
                 </button>
                 <button
-                  v-if="item.type === 'todo' || !!item.moveUntil"
+                  v-if="item.kind === 'quest' || !!item.moveUntil"
                   class="catch-up__chip"
                   type="button"
                   data-move-button
@@ -1126,7 +1114,7 @@ onDeactivated(() => {
                   Anderer Tag
                 </button>
                 <button
-                  v-if="item.type === 'habit'"
+                  v-if="item.kind === 'run'"
                   class="catch-up__chip"
                   type="button"
                   :disabled="isUpdating(item)"
@@ -1154,9 +1142,9 @@ onDeactivated(() => {
               <PlannerItem
                 level-hint
                 v-for="item in agenda.resolved"
-                :key="getItemKey(item)"
-                :data-focus-key="getItemKey(item)"
-                :item="entryOf(item)"
+                :key="entryKey(item)"
+                :data-focus-key="entryKey(item)"
+                :item="item"
                 :is-updating="isUpdating(item)"
                 :challenge="challengeLine(item)"
                 @toggle="toggleItem(item)"
@@ -1164,20 +1152,20 @@ onDeactivated(() => {
               />
               <CalendarEventRow
                 v-for="event in agenda.resolvedEvents"
-                :key="`event-${event.id}`"
+                :key="entryKey(event)"
                 checkable
                 done
-                :time="eventTime(event)"
+                :time="event.timeOfDay ?? ''"
                 :title="event.title"
-                :busy="session.isWriting(`event-${event.id}`)"
-                @toggle="tickEvent(event, false)"
+                :busy="session.isWriting(`event-${event.eventId}`)"
+                @toggle="tickEvent({ id: event.eventId, title: event.title }, false)"
               />
             </div>
           </section>
         </template>
 
         <!-- In the evening, at the end of the day's list: the day's best. -->
-        <DayBestCard v-if="planner && !isLoading" :date="planner.date" />
+        <DayBestCard v-if="read && !isLoading" :date="read.date" />
       </div>
     </div>
 
@@ -1186,8 +1174,9 @@ onDeactivated(() => {
       it scrolls; narrower as the "Logbuch" pane, scrolling with the page.
     -->
     <TodayCalendar
-      v-if="showsCalendar && (planner || otherDay)"
+      v-if="showsCalendar && (read || otherDay)"
       class="today-view__calendar"
+      v-bind="swipeSurface"
       :date="shownDate"
       :hidden-logs="hiddenLogs"
       :flow="!wide"

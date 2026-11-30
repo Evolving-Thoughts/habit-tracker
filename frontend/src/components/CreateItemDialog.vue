@@ -4,6 +4,7 @@ import CreateHabitForm from "./CreateHabitForm.vue";
 import CreateTodoForm from "./CreateTodoForm.vue";
 import KindSwitch from "./KindSwitch.vue";
 import ModalDialog from "./ModalDialog.vue";
+import type { TodoResponse } from "../types/todo";
 
 /**
  * The plus button's dialog: "Quest | Daily" on top, the form below. The
@@ -17,10 +18,19 @@ const props = withDefaults(
     dictate?: boolean;
     /** A suggested title both forms start from. */
     title?: string;
+    /**
+     * The day the dialog was opened from (Heute's shown day): a new quest
+     * starts planned for it. Without one (the Questlog) it has no day.
+     */
+    date?: string;
   }>(),
-  { kind: "todo", dictate: false, title: "" },
+  { kind: "todo", dictate: false, title: "", date: undefined },
 );
-const emit = defineEmits<{ close: []; created: [kind: "todo" | "habit"] }>();
+const emit = defineEmits<{
+  close: [];
+  /** What was created; a quest comes along, so the view can say where it stands. */
+  created: [kind: "todo" | "habit", todo?: TodoResponse];
+}>();
 const current = ref<"todo" | "habit">(props.dictate ? "todo" : props.kind);
 const formBusy = ref(false);
 const refreshing = ref(false);
@@ -43,9 +53,9 @@ const heading = computed(() =>
 function close(): void {
   if (!busy.value) emit("close");
 }
-function created(kind: "todo" | "habit"): void {
+function created(kind: "todo" | "habit", todo?: TodoResponse): void {
   refreshing.value = true;
-  emit("created", kind);
+  emit("created", kind, todo);
 }
 </script>
 
@@ -64,8 +74,9 @@ function created(kind: "todo" | "habit"): void {
           v-if="current === 'todo'"
           :dictate="dictate"
           :initial-title="title"
+          :date="date"
           @busy="formBusy = $event"
-          @created="created('todo')"
+          @created="(todo) => created('todo', todo)"
           @cancel="close"
         />
         <CreateHabitForm

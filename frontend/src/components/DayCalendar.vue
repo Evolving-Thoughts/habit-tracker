@@ -570,6 +570,7 @@ watch(
                 <span
                   v-if="movable(block, 'start')"
                   class="log-handle log-handle--start"
+                  data-no-swipe
                   aria-hidden="true"
                   @pointerdown="startResize($event, block, 'start')"
                   @pointermove="moveResize"
@@ -579,6 +580,7 @@ watch(
                 <span
                   v-if="movable(block, 'end')"
                   class="log-handle log-handle--end"
+                  data-no-swipe
                   aria-hidden="true"
                   @pointerdown="startResize($event, block, 'end')"
                   @pointermove="moveResize"

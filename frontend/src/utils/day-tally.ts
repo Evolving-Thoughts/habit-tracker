@@ -1,5 +1,5 @@
-import type { DayPlannerItem } from "../types/day-planner";
 import type { HistoryItem, HistoryPlannedItem } from "../types/history";
+import type { DayEntry } from "./day-entry";
 
 /**
  * How a day is counted, the same in Heute, the Kalender and its week and
@@ -31,14 +31,16 @@ export function dayRelation(date: string, today: string): DayRelation {
   return date === today ? "today" : "future";
 }
 
-/** Heute's day as the planner answers it. */
-export function tallyOfPlanner(items: readonly DayPlannerItem[]): DayTally {
+/** A day of entries, Heute's and its other days' alike. */
+export function tallyOfEntries(entries: readonly DayEntry[]): DayTally {
   const tally: DayTally = { completed: 0, open: 0, carriedOver: 0, skipped: 0 };
-  for (const item of items) {
-    if (item.status === "completed") tally.completed += 1;
-    else if (item.status === "skipped") tally.skipped += 1;
-    else if (item.status === "pending")
-      tally[item.isOverdue ? "carriedOver" : "open"] += 1;
+  for (const entry of entries) {
+    // A Google event is not the person's to do: it does not count.
+    if (entry.kind === "event") continue;
+    if (entry.status === "completed") tally.completed += 1;
+    else if (entry.status === "skipped") tally.skipped += 1;
+    else if (entry.status === "pending")
+      tally[entry.isOverdue ? "carriedOver" : "open"] += 1;
   }
   return tally;
 }

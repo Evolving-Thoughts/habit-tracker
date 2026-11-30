@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { aPlannerHabit, aPlannerTodo } from "../test/builders";
 import type { DayPlannerTodoItem } from "../types/day-planner";
+import { plannerEntry } from "./day-entry";
 import { movingLine, postponePlan, stayingLines } from "./postpone";
 
 const todo = (todoId: number, overrides: Partial<DayPlannerTodoItem> = {}) =>
-  aPlannerTodo({ todoId, title: `Quest ${todoId}`, ...overrides });
+  plannerEntry(aPlannerTodo({ todoId, title: `Quest ${todoId}`, ...overrides }));
 const run = (occurrenceId: number, moveUntil: string | null) =>
-  aPlannerHabit({ occurrenceId, title: `Daily ${occurrenceId}`, moveUntil });
+  plannerEntry(
+    aPlannerHabit({ occurrenceId, title: `Daily ${occurrenceId}`, moveUntil }),
+  );
 const none = () => false;
 
 describe("Auf morgen: what moves and what stays", () => {
@@ -27,7 +30,7 @@ describe("Auf morgen: what moves and what stays", () => {
     const plan = postponePlan(
       [todo(1, { status: "completed" }), todo(2)],
       "2026-10-03",
-      (item) => item.type === "todo" && item.todoId === 2,
+      (item) => item.kind === "quest" && item.todoId === 2,
     );
     expect(plan.moving).toEqual([]);
     expect(stayingLines(plan.staying)).toEqual([

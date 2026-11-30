@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createTimerController, timerKey } from "../composables/useTimer";
 import { aPlannerHabit as makeHabit, aPlannerTodo as makeTodo } from "../test/builders";
 import type { DayPlannerItem } from "../types/day-planner";
+import { plannerEntry } from "../utils/day-entry";
 import type { MenuEntry } from "../utils/row-actions";
 import FocusCard from "./FocusCard.vue";
 
@@ -24,7 +25,7 @@ function mountCard(
   const controller = createTimerController();
   const wrapper = mount(FocusCard, {
     props: {
-      item,
+      item: plannerEntry(item),
       timeRange: null,
       busy: false,
       menu: MENU,
@@ -152,7 +153,7 @@ describe("FocusCard", () => {
     };
     const wrapper = mount(FocusCard, {
       props: {
-        item: makeTodo(),
+        item: plannerEntry(makeTodo()),
         timeRange: null,
         busy: false,
         menu: [],

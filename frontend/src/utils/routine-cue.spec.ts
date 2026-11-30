@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { aHabit, aPlannerHabit, aPlannerTodo } from "../test/builders";
+import { plannerEntry } from "./day-entry";
 import {
   chainLinks,
   chooseWhen,
@@ -185,14 +186,13 @@ describe("nextInRoutine", () => {
   const cue = { kind: "habit" as const, habitId: 10, title: "Zähneputzen" };
 
   it("finds the first open follower due today in the order of the day", () => {
-    const first = aPlannerHabit({ occurrenceId: 2, habitId: 2, cue });
-    const second = aPlannerHabit({ occurrenceId: 3, habitId: 3, cue });
-    expect(
-      nextInRoutine(
-        [aPlannerHabit({ habitId: 10 }), aPlannerTodo(), first, second],
-        10,
-      ),
-    ).toBe(first);
+    const [cueRun, quest, first, second] = [
+      aPlannerHabit({ habitId: 10 }),
+      aPlannerTodo(),
+      aPlannerHabit({ occurrenceId: 2, habitId: 2, cue }),
+      aPlannerHabit({ occurrenceId: 3, habitId: 3, cue }),
+    ].map(plannerEntry);
+    expect(nextInRoutine([cueRun, quest, first, second], 10)).toBe(first);
   });
 
   it("passes over done, carried-over and other runs", () => {
@@ -202,7 +202,7 @@ describe("nextInRoutine", () => {
           aPlannerHabit({ habitId: 2, cue, status: "completed" }),
           aPlannerHabit({ habitId: 3, cue, isOverdue: true }),
           aPlannerHabit({ habitId: 4, cue: { kind: "text", text: "nach X" } }),
-        ],
+        ].map(plannerEntry),
         10,
       ),
     ).toBeNull();

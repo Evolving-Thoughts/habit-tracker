@@ -1,7 +1,35 @@
-import { today } from "./helpers";
+import { list, plusButton, today, visit } from "./helpers";
 import { test, expect } from "./fixtures";
 import { API_URL } from "./environment";
 import type { NotesDocument } from "../src/api/todo-notes.api";
+
+test("Notizen: written while creating a quest, they are stored with it", async ({
+  page,
+  request,
+}) => {
+  await visit(page, "Questlog");
+  await (await plusButton(page)).click();
+  const dialog = page.getByRole("dialog", { name: "Neue Quest" });
+  await dialog.locator('[name="title"]').fill("Umzug planen");
+  const notes = dialog.getByRole("textbox", { name: "Notizen zur Quest" });
+  await notes.click();
+  await page.keyboard.type("Kartons zuerst");
+  await dialog
+    .getByRole("button", { name: "Quest erstellen", exact: true })
+    .click();
+  await expect(dialog).not.toBeVisible();
+
+  const [todo] = (await list(request, "todos")) as { id: number; title: string }[];
+  expect(todo?.title).toBe("Umzug planen");
+  const stored = await request.get(`${API_URL}/todos/${todo!.id}/notes`);
+  expect(JSON.stringify(await stored.json())).toContain("Kartons zuerst");
+  await page
+    .getByRole("button", { name: "Umzug planen bearbeiten", exact: true })
+    .click();
+  await expect(
+    page.getByRole("dialog").getByRole("textbox", { name: "Notizen zur Quest" }),
+  ).toContainText("Kartons zuerst");
+});
 
 test("Notizen: rich text in the Fokus-Modus saves itself and is there again in the dialog", async ({
   page,
