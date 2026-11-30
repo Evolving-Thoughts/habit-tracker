@@ -17,9 +17,8 @@ import CalendarMonth from "../components/CalendarMonth.vue";
 import CalendarWeek from "../components/CalendarWeek.vue";
 import type { PlannedActions } from "../components/HistoryPlannedItems.vue";
 import RowDialogs from "../components/RowDialogs.vue";
-import { useListFocus } from "../composables/useListFocus";
 import { useRowDialogs } from "../composables/useRowDialogs";
-import { useRowActions, type RowCall } from "../composables/useRowActions";
+import { useRowHost } from "../composables/useRowHost";
 import { useViewSession } from "../composables/useViewSession";
 import { useLogRemoval } from "../composables/useLogRemoval";
 import { useTicks } from "../composables/useTicks";
@@ -58,7 +57,6 @@ const mode = ref<Mode>("month");
 const date = ref(getCurrentDateInTimeZone());
 const filter = ref<HistoryFilter>("all");
 const page = ref<HTMLElement | null>(null);
-const listFocus = useListFocus(page);
 
 /** A month loads once; picking another day inside it needs no request. */
 const requestDate = computed(() =>
@@ -265,7 +263,7 @@ watch(
  * The planned rows follow the row contract: open quests get the ring (with
  * undo, as on Heute), the title opens the editor, and moving sits in the
  * menu "Aktionen für …", Heute's menu for the day the row was scheduled
- * for (`historyEntry`, `entryRow`, performed by `useRowActions`).
+ * for (`historyEntry`, `entryRow`, performed by `useRowHost`).
  *
  * Deleting a Logbuch stretch shares the toast; its DELETE waits until the
  * offer ends (`useLogRemoval`).
@@ -278,22 +276,25 @@ const { hiddenLogs, removeLog, restoreLog } = useLogRemoval(
   session.write,
 );
 const today = (): string => result.value?.today ?? getCurrentDateInTimeZone();
-const rowActions = useRowActions({
+/*
+ * A planned row as a day entry, under the read's own key: a row without its
+ * quest or daily still shows and keeps that key; it has no steps (null).
+ * The calendar takes no row keys.
+ */
+const host = useRowHost<HistoryPlannedItem>({
+  root: page,
   today,
   session,
   ticks,
-  focus: listFocus,
   dialogs: rows,
+  rows: () => result.value?.days.flatMap((day) => day.planned ?? []) ?? [],
+  call: (item) => {
+    const entry = historyEntry(item, today());
+    return entry && { key: item.key, row: entryRow(entry) };
+  },
   busy: () => session.busy.value,
+  keys: false,
 });
-/**
- * A planned row as a day entry, under the read's own key: a row without its
- * quest or daily still shows and keeps that key; it has no steps (null).
- */
-function callOf(item: HistoryPlannedItem): RowCall | null {
-  const entry = historyEntry(item, today());
-  return entry && { key: item.key, row: entryRow(entry) };
-}
 /*
  * A Daily run can be ticked where it is due: today (the server refuses
  * runs of later days). A forecast run has no stored occurrence yet; the
@@ -320,14 +321,14 @@ async function storedRun(
 function completeRun(item: HistoryPlannedItem): void {
   const habitId = item.habitId;
   if (habitId === null) return;
-  void listFocus.around(item.key, async () => {
+  void (async () => {
     const id = await storedRun(item, habitId);
     if (id === null) return;
     await ticks.complete(
       { kind: "occurrence", targetId: id, title: item.title },
       { key: item.key, fallbackError: RUN_FAILED },
     );
-  });
+  })();
 }
 const plannedActions: PlannedActions = {
   checkable: (item) =>
@@ -336,21 +337,14 @@ const plannedActions: PlannedActions = {
       : item.habitId !== null && item.date === result.value?.today,
   complete: (item) => {
     if (item.type === "habit") return completeRun(item);
-    const call = callOf(item);
-    if (call) rowActions.of(call).complete?.();
+    host.complete(item);
   },
-  editable: (item) => callOf(item) !== null,
-  edit: (item) => {
-    const call = callOf(item);
-    if (call) rowActions.edit(call);
-  },
-  menu: (item) => {
-    const call = callOf(item);
-    return call ? rowActions.menu(call) : [];
-  },
+  editable: (item) => host.of(item) !== null,
+  edit: (item) => host.edit(item),
+  menu: (item) => host.menu(item),
   /* ▶ where the stopwatch may start: an open quest, a stored run due by today. */
   measure: (item) => {
-    const row = callOf(item)?.row;
+    const row = host.of(item)?.row;
     return (row?.type === "quest" || row?.type === "run") && row.timerEligible
       ? measureOf(row)
       : null;

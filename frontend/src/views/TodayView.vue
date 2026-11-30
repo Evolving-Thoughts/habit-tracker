@@ -6,9 +6,8 @@ import {
   getToday,
   getTodos,
 } from "../api/day-planner.api";
-import { useListFocus } from "../composables/useListFocus";
 import { useRowDialogs } from "../composables/useRowDialogs";
-import { useRowActions, type RowCall } from "../composables/useRowActions";
+import { useRowHost, type RowCall } from "../composables/useRowHost";
 import { useSortable } from "../composables/useSortable";
 import { useDayDrop } from "../composables/useDayDrop";
 import { useViewSession } from "../composables/useViewSession";
@@ -16,10 +15,7 @@ import { useTicks } from "../composables/useTicks";
 import { useLogRemoval } from "../composables/useLogRemoval";
 import { useMediaQuery } from "../composables/useMediaQuery";
 import { timedItemKey, timerStateOf, useTimer } from "../composables/useTimer";
-import {
-  focusWhenReady,
-  useShortcutHandlers,
-} from "../composables/useShortcuts";
+import { focusWhenReady } from "../composables/useShortcuts";
 import AppIcon from "../components/AppIcon.vue";
 import CreateButton from "../components/CreateButton.vue";
 import CreateItemDialog from "../components/CreateItemDialog.vue";
@@ -92,7 +88,6 @@ import {
 defineOptions({ name: "TodayView" });
 
 const page = ref<HTMLElement | null>(null);
-const listFocus = useListFocus(page);
 
 const postponeOpen = ref(false);
 const creationOpen = ref(false);
@@ -302,27 +297,52 @@ function entryOf(item: DayPlannerItem): ItemEntry {
 const getItemKey = (item: DayPlannerItem): string => entryKey(entryOf(item));
 
 /*
- * A card's steps, its ring, menu and keys: `useRowActions` performs them
- * (the campaign question, the focus wrap, the status line). What only
- * Heute has goes with each card (`callOf`).
+ * A card's steps, its ring, menu and keys (`useRowHost`: the campaign
+ * question, the focus wrap, the status line). What only Heute has goes
+ * with each card (`callOf`); N and "Auf morgen" in the command menu are
+ * Heute's own keys.
  */
-const rowActions = useRowActions({
+const host = useRowHost<DayPlannerItem>({
+  root: page,
   today: () => today.value,
   session,
   ticks,
-  focus: listFocus,
   dialogs: rows,
-  timer,
+  rows: () => planner.value?.items ?? [],
+  call: (item) => callOf(item),
   said: (line) => (orderMessage.value = line),
+  keys: {
+    handlers: {
+      "quest.new": () => {
+        if (!showsList.value) choosePane("list");
+        void focusWhenReady(() =>
+          page.value?.querySelector<HTMLElement>('input[name="quickTitle"]'),
+        );
+      },
+    },
+    // The same offer as "Alles Offene auf morgen" in the head's "…".
+    commands: () =>
+      postponable.value.length && !session.busy.value && !rows.busy.value
+        ? [
+            {
+              id: "today.postpone",
+              label: "Offenes auf morgen verschieben",
+              group: "Aktionen",
+              keywords: ["Auf morgen"],
+              run: () => (postponeOpen.value = true),
+            },
+          ]
+        : [],
+  },
 });
 
 function isUpdating(item: DayPlannerItem): boolean {
-  return rowActions.busy(getItemKey(item));
+  return host.busy(getItemKey(item));
 }
 
 /** The ring: done (a campaign with open quests asks first), or open again. */
 function toggleItem(item: DayPlannerItem): void {
-  void rowActions.tick(callOf(item));
+  void host.tick(item);
 }
 
 /**
@@ -360,7 +380,7 @@ function quickMovable(item: DayPlannerItem, date: string): boolean {
 
 /** A card's steps, for the chips of what was carried over. */
 function stepsOf(item: DayPlannerItem) {
-  return rowActions.of(callOf(item));
+  return host.of(item);
 }
 
 const quickToday = computed(() => {
@@ -385,7 +405,7 @@ async function catchUpAll(): Promise<void> {
 
 /** A card asked for its editor; a daily opens with the notes of this run. */
 function openEditing(item: DayPlannerItem): void {
-  rowActions.edit(callOf(item));
+  host.edit(item);
 }
 
 /* The order of the day: the focus card is its head, the rows follow. */
@@ -440,7 +460,7 @@ useSortable(order, {
       sortables.value.map(rowEntry).find((entry) => isDragged(entry, drag)) ??
       null,
     today: () => today.value,
-    busy: (entry) => session.busy.value || rowActions.busy(entryKey(entry)),
+    busy: (entry) => session.busy.value || host.busy(entryKey(entry)),
     ticks,
     notice: (line) => notice(line),
   }),
@@ -568,53 +588,22 @@ function callOf(item: DayPlannerItem): RowCall {
 }
 /** `past`: an appointment that is over but open leads with "Anderer Tag …". */
 function menuOf(item: DayPlannerItem, past = false): MenuEntry[] {
-  return planner.value ? rowActions.menu(callOf(item), { past }) : [];
+  return planner.value ? host.menu(item, { past }) : [];
 }
 
 /*
  * Leaving for another view ends what belongs to this one, as unmounting
- * did: an open dialog closes (its scroll lock with it) and old notices go.
- * The campaign question and a held undo end with `useTicks`.
+ * did: its dialogs close (their scroll lock with them; a card's dialog with
+ * `useRowHost`) and old notices go. The campaign question and a held undo
+ * end with `useTicks`.
  */
 onDeactivated(() => {
-  rows.close();
   postponeOpen.value = false;
   creationOpen.value = false;
   creationMessage.value = null;
   orderMessage.value = "";
 });
 
-useShortcutHandlers(
-  {
-    "quest.new": () => {
-      if (!showsList.value) choosePane("list");
-      void focusWhenReady(() =>
-        page.value?.querySelector<HTMLElement>('input[name="quickTitle"]'),
-      );
-    },
-    ...rowActions.shortcuts((key) => {
-      const item = planner.value?.items.find(
-        (entry) => getItemKey(entry) === key,
-      );
-      return item ? callOf(item) : null;
-    }),
-  },
-  {
-    // The same offer as "Alles Offene auf morgen" in the head's "…".
-    commands: () =>
-      postponable.value.length && !session.busy.value && !rows.busy.value
-        ? [
-            {
-              id: "today.postpone",
-              label: "Offenes auf morgen verschieben",
-              group: "Aktionen",
-              keywords: ["Auf morgen"],
-              run: () => (postponeOpen.value = true),
-            },
-          ]
-        : [],
-  },
-);
 </script>
 
 <template>
@@ -997,7 +986,7 @@ useShortcutHandlers(
                   type="button"
                   :disabled="isUpdating(item)"
                   :aria-label="`${item.title} heute einplanen`"
-                  @click="stepsOf(item).move?.(planner.date)"
+                  @click="stepsOf(item)?.move?.(planner.date)"
                 >
                   Heute
                 </button>
@@ -1007,7 +996,7 @@ useShortcutHandlers(
                   type="button"
                   :disabled="isUpdating(item)"
                   :aria-label="`${item.title} auf morgen`"
-                  @click="stepsOf(item).move?.(tomorrow)"
+                  @click="stepsOf(item)?.move?.(tomorrow)"
                 >
                   Morgen
                 </button>
@@ -1018,7 +1007,7 @@ useShortcutHandlers(
                   data-move-button
                   :disabled="isUpdating(item)"
                   :aria-label="`${item.title} auf einen anderen Tag`"
-                  @click="stepsOf(item).pickDay?.()"
+                  @click="stepsOf(item)?.pickDay?.()"
                 >
                   Anderer Tag
                 </button>
@@ -1028,7 +1017,7 @@ useShortcutHandlers(
                   type="button"
                   :disabled="isUpdating(item)"
                   :aria-label="`${item.title} überspringen`"
-                  @click="stepsOf(item).skip?.()"
+                  @click="stepsOf(item)?.skip?.()"
                 >
                   Überspringen
                 </button>

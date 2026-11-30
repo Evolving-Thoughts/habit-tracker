@@ -20,7 +20,7 @@ import type { ShortcutId } from "./shortcuts";
  * view, what can be done with it: what its steps act on (`targetOf`), its
  * menu (`rowMenu`) and its keys (`rowShortcuts`). A view describes the row
  * (`entryRow` for an entry of a day, `questRow`, `dailyRow`);
- * `useRowActions` performs the steps and hands them over (`RowActions`).
+ * `useRowHost` performs the steps and hands them over (`RowActions`).
  * When an entry or a key applies is decided here, never in the view.
  */
 
@@ -352,7 +352,7 @@ export function movedLine(title: string, date: string, today: string): string {
 
 /**
  * What can be done with one row: the row, today, whether it is busy, and
- * the steps on offer, as `useRowActions` performs them (the Dailies page
+ * the steps on offer, as `useRowHost` performs them (the Dailies page
  * hands over its two). A step left out is not offered; when an offered
  * step shows as an entry or answers a key is decided by `rowMenu` and
  * `rowShortcuts`.
@@ -406,7 +406,8 @@ function isDue(row: RunRow, today: string): boolean {
  * - an open quest or run gets the quick moves (`movesOf`), or the
  *   board's days (`planDays`); "Anderer Tag …" for a quest, and for a run
  *   while its window reaches past its day; first for an appointment that
- *   is over but still open (`past`);
+ *   is over but still open (`past`); a row of a campaign's tree gets its
+ *   day in its editor, so neither;
  * - a board card: "Zurück ins To-Do" while it has a day or is done,
  *   "Erledigen" while open, "In Arbeit nehmen" unless in work,
  *   "Zurückstellen …" in work, the blocker while open (in work only to
@@ -462,13 +463,14 @@ export function rowMenu(
   }));
   const pickable =
     !!actions.pickDay &&
+    !quest?.tree &&
     (!run || (run.moveUntil !== null && run.moveUntil > (run.date ?? "")));
   return menuInOrder(
     title,
     {
       quickMoves:
         days ??
-        (row.open && move
+        (row.open && move && !quest?.tree
           ? quickMoveEntries(
               title,
               movesOf(today, row),

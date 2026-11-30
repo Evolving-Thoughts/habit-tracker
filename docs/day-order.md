@@ -242,7 +242,7 @@ and its tick live on the row; a sync never writes them.
 - Moving a single entry sits in its menu "Aktionen für …" (Morgen, Nächste
   Woche, "Anderer Tag …"; an appointment only "Termin verschieben …", where
   the move is confirmed; a past, still open one "Anderer Tag …" first). The quick days run the same step as D and W
-  (`utils/row-actions.ts` `movesOf` decides which days apply; `useRowActions`
+  (`utils/row-actions.ts` `movesOf` decides which days apply; `useRowHost`
   performs the step and says "„X“ steht jetzt bei morgen." in the status line).
 - `QuickAddQuest.vue`: type a title, press Enter, the quest is planned for
   today, at the end or at the head of the order. Two small toggles beside the
@@ -307,7 +307,7 @@ counts one.
   applied by `useOrderChanges`)
   and moves them with the quick moves of their menu.
 - A card's menu is Heute's where it means something on another day
-  (`rowMenu`, performed by `useRowActions` the same way, status line
+  (`rowMenu`, performed by `useRowHost` the same way, status line
   included): quick moves, "Anderer Tag …", Überspringen for a due run,
   Bearbeiten, "In Kampagne verschieben …", Löschen; not the order's steps,
   the Fokus-Modus or the stopwatch. Its dialogs are Heute's

@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { getBacklogTodos } from "../api/day-planner.api";
-import { useListFocus } from "../composables/useListFocus";
 import { useRowDialogs, type RowDialog } from "../composables/useRowDialogs";
-import { useRowActions, type RowCall } from "../composables/useRowActions";
+import { useRowHost } from "../composables/useRowHost";
 import { useSortable } from "../composables/useSortable";
 import { useOrderChanges } from "../composables/useOrderChanges";
 import AppIcon from "../components/AppIcon.vue";
@@ -12,8 +11,6 @@ import ItemRow from "../components/ItemRow.vue";
 import { useCategoryLabels } from "../composables/useCategoryLabels";
 import { useViewSession } from "../composables/useViewSession";
 import { useTicks } from "../composables/useTicks";
-import { useShortcutHandlers } from "../composables/useShortcuts";
-import { useTimer } from "../composables/useTimer";
 import { getCurrentDateInTimeZone } from "../utils/date";
 import CreateButton from "../components/CreateButton.vue";
 import QuickAddQuest from "../components/QuickAddQuest.vue";
@@ -25,7 +22,6 @@ import { backlogMove, backlogStep } from "../utils/day-move";
 import { measureOf, questRow } from "../utils/row-actions";
 
 const page = ref<HTMLElement | null>(null);
-const listFocus = useListFocus(page);
 
 const successMessage = ref<string | null>(null);
 
@@ -116,15 +112,15 @@ const lists = computed(() =>
   })),
 );
 
-/** The ring: done, or open again (`useRowActions`). */
+/** The ring: done, or open again (`useRowHost`). */
 function toggleTodo(todo: TodoResponse): void {
   successMessage.value = null;
-  void rowActions.tick(callOf(todo));
+  void host.tick(todo);
 }
 
 /** The editor of a quest. */
 function openEditing(todo: TodoResponse): void {
-  rowActions.edit(callOf(todo));
+  host.edit(todo);
 }
 
 function openCreation(dictate = false): void {
@@ -171,25 +167,21 @@ function shiftInList(todo: TodoResponse, direction: "up" | "down"): void {
 }
 
 /*
- * What a quest of the list can do, its ring, menu and keys: `useRowActions`
- * performs them. Einplanen for today, tomorrow or next week is the same
- * step as T, D and W, with the editor's own save; "Anderer Tag …" opens
- * the editor at its day field. A quest ticked here stays in sight under
- * "N erledigt" until the view is left (`ticked`).
+ * What a quest of the list can do, its ring, menu and keys (`useRowHost`).
+ * Einplanen for today, tomorrow or next week is the same step as T, D and
+ * W, with the editor's own save; "Anderer Tag …" opens the editor at its
+ * day field. What only the Questlog has goes with each quest: its place in
+ * the order, and the done list, where a quest ticked here stays in sight
+ * under "N erledigt" until the view is left (`ticked`).
  */
-const rowActions = useRowActions({
+const host = useRowHost<TodoResponse>({
+  root: page,
   today: getCurrentDateInTimeZone,
   session,
   ticks,
-  focus: listFocus,
   dialogs: rows,
-  timer: useTimer(),
-  said: (line) => (successMessage.value = line),
-  busy: () => isBusy.value,
-});
-/** A quest with what only the Questlog has: its place in the order and the done list. */
-function callOf(todo: TodoResponse): RowCall {
-  return {
+  rows: () => todos.value,
+  call: (todo) => ({
     key: `todo-${todo.id}`,
     row: questRow(todo),
     step: (direction) =>
@@ -202,17 +194,17 @@ function callOf(todo: TodoResponse): RowCall {
       successMessage.value = null;
       doneHere.value = [{ ...todo, completed: true }, ...doneHere.value];
     },
-  };
-}
-useShortcutHandlers({
-  "quest.new": () => {
-    if (isBusy.value || dialogOpen.value) return;
-    openCreation();
-  },
-  ...rowActions.shortcuts((key) => {
-    const todo = todos.value.find((item) => `todo-${item.id}` === key);
-    return todo ? callOf(todo) : null;
   }),
+  said: (line) => (successMessage.value = line),
+  busy: () => isBusy.value,
+  keys: {
+    handlers: {
+      "quest.new": () => {
+        if (isBusy.value || dialogOpen.value) return;
+        openCreation();
+      },
+    },
+  },
 });
 </script>
 
@@ -322,7 +314,7 @@ useShortcutHandlers({
               :draggable="!todo.completed"
               :campaign-mark="facts.mark"
               :measure="todo.completed ? null : measureOf(questRow(todo))"
-              :menu="rowActions.menu(callOf(todo))"
+              :menu="host.menu(todo)"
               @toggle="toggleTodo(todo)"
               @edit="openEditing(todo)"
             >

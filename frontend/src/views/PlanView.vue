@@ -17,17 +17,12 @@ import PlanDay from "../components/PlanDay.vue";
 import PlanOverdue from "../components/PlanOverdue.vue";
 import PlanQuestlog from "../components/PlanQuestlog.vue";
 import ColumnChips from "../components/ColumnChips.vue";
-import { useListFocus } from "../composables/useListFocus";
 import { useRowDialogs } from "../composables/useRowDialogs";
-import { useRowActions, type RowCall } from "../composables/useRowActions";
+import { useRowHost, type RowCall } from "../composables/useRowHost";
 import { useSnapColumns } from "../composables/useSnapColumns";
 import { useViewSession } from "../composables/useViewSession";
 import { SHEET_QUERY, useMediaQuery } from "../composables/useMediaQuery";
-import {
-  focusWhenReady,
-  useShortcutHandlers,
-} from "../composables/useShortcuts";
-import { useTimer } from "../composables/useTimer";
+import { focusWhenReady } from "../composables/useShortcuts";
 import { useTicks } from "../composables/useTicks";
 import { useOrderChanges } from "../composables/useOrderChanges";
 import {
@@ -35,7 +30,6 @@ import {
   isOpenItem,
   planRead,
   type DayEntry,
-  type ItemEntry,
   type PlanRead,
 } from "../utils/day-entry";
 import { entryRow, questRow, type MenuEntry } from "../utils/row-actions";
@@ -74,7 +68,6 @@ const page = ref<HTMLElement | null>(null);
 const frame = ref<HTMLElement | null>(null);
 const board = ref<HTMLElement | null>(null);
 const heading = ref<HTMLElement | null>(null);
-const listFocus = useListFocus(page);
 
 /** Asked fresh each time: the app may stay open into the next day. */
 const today = (): string => getCurrentDateInTimeZone();
@@ -296,7 +289,7 @@ async function stepEntry(
  * no editor here, it is changed in Google.
  */
 function openEditing(entry: DayEntry): void {
-  rowActions.edit({ key: entryKey(entry), row: entryRow(entry) });
+  host.edit(entry);
 }
 
 /**
@@ -361,30 +354,6 @@ watch(phone, () => openOnToday(board.value), { flush: "post" });
 
 /* Ticking with X, its undo toast and the campaign question: `useTicks`. */
 const ticks = useTicks(session.write);
-/** A quest of the Questlog column by its row key. */
-function questlogQuest(key: string | null): QuestlogQuest | null {
-  return backlog.value.find((todo) => `todo-${todo.id}` === key) ?? null;
-}
-
-/**
- * An open quest or stored run of the board by its row key (what moves,
- * ticks and takes the row keys); events, forecasts and done rows give none.
- */
-function openEntry(key: string | null): ItemEntry | null {
-  const current = plan.value;
-  if (!current) return null;
-  const shown = [
-    ...current.overdue,
-    ...shownDays.value.flatMap((day) => day.entries),
-  ];
-  return (
-    shown.find(
-      (entry): entry is ItemEntry =>
-        isOpenItem(entry) && entryKey(entry) === key,
-    ) ?? null
-  );
-}
-
 /** The first column's quick add: today's, unless the board starts later. */
 function quickAddField(): HTMLElement | null {
   const day = shownDays.value[0];
@@ -395,57 +364,26 @@ function quickAddField(): HTMLElement | null {
     : null;
 }
 
-const timer = useTimer();
-
-/*
- * A card's steps, its menu and keys: `useRowActions` performs them. Every
- * write of the board shares the key "plan", and a move onto a day the
- * board shows goes the board's way: shown at once at the end of the day's
- * order, like a drop (`usePlanMove`); beyond the board it is rescheduled,
- * a quest of the Questlog column planned with the Questlog's save.
- */
-const rowActions = useRowActions({
-  today: () => plan.value?.today ?? today(),
-  session,
-  ticks,
-  focus: listFocus,
-  dialogs: rows,
-  timer,
-  said: (line) => {
-    notice.value = "";
-    status.value = line;
-  },
-  busy: () => session.busy.value,
-  writeKey: "plan",
-  moveWithin: (row, date) => {
-    const day = shownDays.value.find((item) => item.date === date);
-    return day
-      ? () => move(dropAt(row, date, openEntries(day).length))
-      : null;
-  },
-});
+/** What a row of the board is: a card on a day or left behind, or a quest of the Questlog column. */
+type BoardRow = DayEntry | QuestlogQuest;
+const isEntry = (row: BoardRow): row is DayEntry => "kind" in row;
 
 /**
  * A card of the board with what only the board has: its place in the
  * day's order (none for what was left behind) and, since compact cards
  * have no ▶, the stopwatch in its menu.
  */
-function entryCall(entry: DayEntry, current: PlanRead): RowCall {
+function entryCall(entry: DayEntry): RowCall {
+  const current = shownPlan.value;
   return {
     key: entryKey(entry),
     row: entryRow(entry),
     menuTimer: true,
     step: (direction) =>
-      stepDrop(current, entry, direction)
+      current && stepDrop(current, entry, direction)
         ? () => void stepEntry(entry, direction)
         : undefined,
   };
-}
-
-/** A card's menu, on a day or left behind. */
-function entryMenu(entry: DayEntry): MenuEntry[] {
-  const current = shownPlan.value;
-  return current ? rowActions.menu(entryCall(entry, current)) : [];
 }
 
 /**
@@ -468,27 +406,59 @@ function questlogCall(todo: QuestlogQuest): RowCall {
   };
 }
 
-/** The row the keys mean: a quest of the column, an open run or quest of the board. */
-function rowByKey(key: string | null): RowCall | null {
-  const queued = questlogQuest(key);
-  if (queued) return questlogCall(queued);
-  const current = plan.value;
-  const found = openEntry(key);
-  return current && found ? entryCall(found, current) : null;
-}
-
-useShortcutHandlers({
-  "quest.new": () => {
-    if (isLoading.value) {
-      void focusWhenReady(quickAddField);
-      return;
-    }
-    const field = quickAddField();
-    if (!field) return false;
-    field.focus();
+/*
+ * A card's steps, its menu and keys (`useRowHost`). The keys act on a quest
+ * of the column or an open quest or run of the shown board. Every write of
+ * the board shares the key "plan", and a move onto a day the board shows
+ * goes the board's way: shown at once at the end of the day's order, like
+ * a drop (`useOrderChanges`); beyond the board it is rescheduled, a quest
+ * of the Questlog column planned with the Questlog's save.
+ */
+const host = useRowHost<BoardRow>({
+  root: page,
+  today: () => plan.value?.today ?? today(),
+  session,
+  ticks,
+  dialogs: rows,
+  rows: () => [
+    ...backlog.value,
+    ...[
+      ...(plan.value?.overdue ?? []),
+      ...shownDays.value.flatMap((day) => day.entries),
+    ].filter(isOpenItem),
+  ],
+  call: (row) => (isEntry(row) ? entryCall(row) : questlogCall(row)),
+  said: (line) => {
+    notice.value = "";
+    status.value = line;
   },
-  ...rowActions.shortcuts(rowByKey),
+  busy: () => session.busy.value,
+  writeKey: "plan",
+  moveWithin: (row, date) => {
+    const day = shownDays.value.find((item) => item.date === date);
+    return day
+      ? () => move(dropAt(row, date, openEntries(day).length))
+      : null;
+  },
+  keys: {
+    handlers: {
+      "quest.new": () => {
+        if (isLoading.value) {
+          void focusWhenReady(quickAddField);
+          return;
+        }
+        const field = quickAddField();
+        if (!field) return false;
+        field.focus();
+      },
+    },
+  },
 });
+
+/** A card's menu, on a day or left behind. */
+function entryMenu(entry: DayEntry): MenuEntry[] {
+  return host.menu(entry);
+}
 </script>
 
 <template>
@@ -600,10 +570,10 @@ useShortcutHandlers({
           :today="plan.today"
           :open="questlogOpen"
           :busy="session.busy.value || rows.busy.value"
-          :menu="(todo) => rowActions.menu(questlogCall(todo))"
+          :menu="(todo) => host.menu(todo)"
           @toggle="toggleQuestlog"
           @move="onMove"
-          @edit="(todo) => rowActions.edit(questlogCall(todo))"
+          @edit="(todo) => host.edit(todo)"
           @created="session.applied()"
         />
         <PlanOverdue

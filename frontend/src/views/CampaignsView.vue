@@ -31,10 +31,9 @@ import QuestTrend from "../components/QuestTrend.vue";
 import CampaignBoard from "../components/CampaignBoard.vue";
 import { useListFocus } from "../composables/useListFocus";
 import { useRowDialogs, type RowDialog } from "../composables/useRowDialogs";
-import { useRowActions, type RowCall } from "../composables/useRowActions";
+import { useRowHost } from "../composables/useRowHost";
 import { useViewSession } from "../composables/useViewSession";
 import { useTicks } from "../composables/useTicks";
-import { useTimer } from "../composables/useTimer";
 import { useShortcutHandlers } from "../composables/useShortcuts";
 import { campaignMark } from "../utils/category-mark";
 import { onCardClick } from "../utils/card-click";
@@ -57,7 +56,6 @@ const creating = ref<{ parent: HierarchyTodo | null } | null>(null);
 const formBusy = ref(false);
 /** The create dialog was opened by a long press on Plus: dictate the title. */
 const dictating = ref(false);
-const timer = useTimer();
 const dragged = ref<number | null>(null),
   dropTarget = ref<number | null | undefined>(undefined);
 const busy = computed(
@@ -268,25 +266,29 @@ onMounted(loadCategories);
 /*
  * What a quest of the tree can do: its editor, an Unter-Quest, the
  * campaign move and Löschen, which takes the quests below along
- * (`useRowActions`; the tree knows which of its quests are campaigns).
+ * (`useRowHost`; the tree knows which of its quests are campaigns). A row's
+ * ▶ measures, so its menu needs no stopwatch; the opened campaign's card
+ * has none, so its menu carries it. The tree takes no row keys.
  */
-const rowActions = useRowActions({
+const host = useRowHost<HierarchyTodo>({
+  root: page,
   today: getCurrentDateInTimeZone,
+  session,
+  ticks,
   dialogs: rows,
-  timer,
-  busy: () => busy.value,
-});
-function callOf(todo: HierarchyTodo, menuTimer = false): RowCall {
-  return {
+  rows: () => todos.value,
+  call: (todo) => ({
     key: `todo-${todo.id}`,
     row: questRow(todo, { tree: true, campaign: campaignIds.value.has(todo.id) }),
     addChild: () => openCreate(todo),
-    menuTimer,
-  };
-}
-/** "Aktionen für …" of a row; its ▶ measures, so the menu needs no stopwatch. */
+    menuTimer: todo.id === openTile.value?.todo.id,
+  }),
+  busy: () => busy.value,
+  keys: false,
+});
+/** "Aktionen für …" of a row of the tree. */
 function rowMenu(todo: HierarchyTodo): MenuEntry[] {
-  return rowActions.menu(callOf(todo));
+  return host.menu(todo);
 }
 
 /*
@@ -307,7 +309,7 @@ function campaignMenu(todo: HierarchyTodo): MenuEntry[] {
       disabled: busy.value,
       run: () => void toggleCompletion(todo),
     },
-    ...rowActions.menu(callOf(todo, true)),
+    ...host.menu(todo),
   ];
 }
 

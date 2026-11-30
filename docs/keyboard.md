@@ -98,7 +98,9 @@ If the focus was in the row, it moves on to the row that takes its place
 (`useListFocus().around`), since the row itself usually leaves. A row acted
 on by pointer leaves the focus where it was. A row whose write is still
 running takes no key, Space included (`rowShortcuts`, fed by
-`useRowActions` in every view).
+`useRowHost` in every view: the view hands over its rows, the host finds
+the one under a key; the Kalender, the Kampagnen tree and Heute's other
+days take no row keys).
 
 Per row kind:
 

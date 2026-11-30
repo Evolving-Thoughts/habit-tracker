@@ -441,10 +441,9 @@ describe("rowMenu", () => {
       ],
     ],
     [
-      "a done quest of a campaign's tree",
+      "a done quest of a campaign's tree, which gets its day in its editor",
       quest({ open: false, date: null, tree: true }),
       [
-        "Anderer Tag …",
         "Zurück ins To-Do",
         "Bearbeiten",
         "In Kampagne verschieben …",

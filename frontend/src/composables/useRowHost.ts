@@ -1,4 +1,4 @@
-import type { Ref } from "vue";
+import { onDeactivated, type Ref } from "vue";
 import { planQuest } from "../api/questlog.api";
 import type { DeleteTarget } from "../components/DeleteItemDialog.vue";
 import type { MoveTarget } from "../components/MoveItemDialog.vue";
@@ -13,14 +13,13 @@ import {
   type RowActions,
   type RunRow,
 } from "../utils/row-actions";
+import type { Command } from "../utils/command-filter";
+import type { ShortcutId } from "../utils/shortcuts";
+import { useListFocus } from "./useListFocus";
 import type { EditTarget, RowDialogs } from "./useRowDialogs";
-import type { useTicks } from "./useTicks";
-import type { TimerController } from "./useTimer";
-
-type Ticks = Pick<
-  ReturnType<typeof useTicks>,
-  "complete" | "reopen" | "skip" | "move"
->;
+import { useShortcutHandlers, type ShortcutHandler } from "./useShortcuts";
+import type { Ticks } from "./useTicks";
+import { useTimer } from "./useTimer";
 
 /** The campaign board's column steps: they replace the plain ones. */
 type BoardSteps = Pick<
@@ -59,17 +58,19 @@ export type RowCall = {
 const DAY_FIELD = 'input[name="scheduledDate"]';
 
 /**
- * The steps every row of every view takes, performed once: complete,
- * reopen, skip, a quick move, "Anderer Tag …", the editor, "In Kampagne
- * verschieben …", Löschen and the stopwatch. A view hands over what it
- * has; a step whose means is missing is not offered (no `ticks`: no tick,
- * skip or move, by key or dialog; no `dialogs`: no dialog). The rules:
+ * The host of a view's rows: the steps every row of every view takes,
+ * performed once (complete, reopen, skip, a quick move, "Anderer Tag …",
+ * the editor, "In Kampagne verschieben …", Löschen and the stopwatch),
+ * their menu, their keys and what ends when the view is put away. The view
+ * hands over its rows and what only it can do with each (`call`); the
+ * host finds a row by its key for the keys. The rules:
  * - a step runs only while its row is not busy: the view's own reasons
  *   (`busy`), a dialog saving, or a write under the row's write key (the
  *   row's key, or the view's one `writeKey`);
  * - completing a quest that is itself a campaign asks first (`useTicks`);
  * - X, "Erledigen", a move and Überspringen run inside the focus wrap
- *   (`useListFocus().around`): the row usually leaves, the focus follows;
+ *   (`useListFocus().around` on `root`): the row usually leaves, the focus
+ *   follows;
  * - a move goes the view's own way where it has one for that day
  *   (`moveWithin`, the Plan's board), else a quest without a day is
  *   planned with the Questlog's save and anything else is rescheduled;
@@ -78,26 +79,32 @@ const DAY_FIELD = 'input[name="scheduledDate"]';
  * - Überspringen says "„X“ übersprungen.";
  * - "Anderer Tag …" opens the move dialog, offering today to a row not on
  *   today; a quest without a day picks its day in its editor instead;
+ * - the row keys (X, T, D, W, Space) act on the row under the pointer or
+ *   the focus, beside the view's own `keys` (none where `keys` is false);
+ * - put away (Heute, kept alive), its dialog closes;
  * - error texts are `useTicks`' own, by kind.
  */
-export function useRowActions(means: {
+export function useRowHost<T>(host: {
+  /** The page holding the rows (their `data-focus-key`). */
+  root: Ref<HTMLElement | null>;
   today: () => string;
   /** The view's session: its write keys and the Questlog's save. */
-  session?: {
+  session: {
     write: (
       action: () => Promise<unknown>,
       options: { key?: string; fallbackError: string },
     ) => Promise<boolean>;
     isWriting: (key: string) => boolean;
   };
-  ticks?: Ticks;
-  /** The view's list focus; without it the focus stays where it was. */
-  focus?: {
-    around: (key: string, action: () => Promise<unknown>) => Promise<void>;
-  };
-  dialogs?: Pick<RowDialogs, "edit" | "reparent" | "remove"> &
-    Partial<Pick<RowDialogs, "pickDay">> & { busy?: Readonly<Ref<boolean>> };
-  timer?: TimerController | null;
+  ticks: Pick<Ticks, "complete" | "reopen" | "skip" | "move">;
+  dialogs: Pick<
+    RowDialogs,
+    "edit" | "pickDay" | "reparent" | "remove" | "busy" | "close"
+  >;
+  /** The rows the keys can act on. */
+  rows: () => Iterable<T>;
+  /** A row as the view hands it over; null for one without steps. */
+  call: (row: T) => RowCall | null;
   /** The view's status line. */
   said?: (line: string) => void;
   /** The view's own reasons to hold every row, such as a first load. */
@@ -109,27 +116,36 @@ export function useRowActions(means: {
     row: QuestRow | RunRow,
     date: string,
   ) => (() => Promise<unknown>) | null;
+  /** The view's own keys and commands beside the row keys; false for no keys at all. */
+  keys?:
+    | false
+    | {
+        handlers?: Partial<Record<ShortcutId, ShortcutHandler>>;
+        commands?: () => Command[];
+      };
 }) {
-  const { ticks, dialogs, session } = means;
-  const keyOf = (key: string): string => means.writeKey ?? key;
+  const { ticks, dialogs, session } = host;
+  const focus = useListFocus(host.root);
+  const timer = useTimer();
+  const keyOf = (key: string): string => host.writeKey ?? key;
 
   /** Whether a row's steps wait. */
   function busy(key: string): boolean {
     return (
-      !!means.busy?.() ||
-      !!dialogs?.busy?.value ||
-      !!session?.isWriting(keyOf(key))
+      !!host.busy?.() ||
+      dialogs.busy.value ||
+      session.isWriting(keyOf(key))
     );
   }
 
   function around(key: string, action: () => Promise<unknown>): void {
-    void (means.focus ? means.focus.around(key, action) : action());
+    void focus.around(key, action);
   }
 
   /** Done; a quest that is itself a campaign asks first. */
   async function complete(call: RowCall): Promise<boolean> {
     const { key, row } = call;
-    if (!ticks || !isItem(row) || busy(key)) return false;
+    if (!isItem(row) || busy(key)) return false;
     const done = await ticks.complete(targetOf(row), {
       key: keyOf(key),
       campaign: row.type === "quest" && row.campaign ? "lookup" : undefined,
@@ -143,7 +159,7 @@ export function useRowActions(means: {
   /** The ring: done, or open again (straight away, without a toast). */
   async function tick(call: RowCall): Promise<boolean> {
     const { key, row } = call;
-    if (!ticks || !isItem(row) || busy(key)) return false;
+    if (!isItem(row) || busy(key)) return false;
     if (row.open) return complete(call);
     const reopened = await ticks.reopen(targetOf(row), { key: keyOf(key) });
     if (reopened) call.ticked?.(false);
@@ -153,12 +169,12 @@ export function useRowActions(means: {
   /** Onto `date` without a dialog; false where the row waits. */
   function move(call: RowCall, date: string): boolean {
     const { key, row } = call;
-    if (!ticks || !isItem(row) || busy(key)) return false;
-    const own = means.moveWithin?.(row, date);
+    if (!isItem(row) || busy(key)) return false;
+    const own = host.moveWithin?.(row, date);
     around(key, async () => {
       if (own) return own();
       const moved =
-        row.type === "quest" && row.date === null && session
+        row.type === "quest" && row.date === null
           ? await session.write(
               () =>
                 planQuest(
@@ -175,7 +191,7 @@ export function useRowActions(means: {
               },
             )
           : await ticks.move(targetOf(row), date, { key: keyOf(key) });
-      if (moved) means.said?.(movedLine(row.title, date, means.today()));
+      if (moved) host.said?.(movedLine(row.title, date, host.today()));
     });
     return true;
   }
@@ -183,55 +199,52 @@ export function useRowActions(means: {
   /** "Überspringen": this run is left out, the daily goes on. */
   function skip(call: RowCall): void {
     const { key, row } = call;
-    if (!ticks || row.type !== "run" || busy(key)) return;
+    if (row.type !== "run" || busy(key)) return;
     around(key, async () => {
       if (await ticks.skip(targetOf(row), keyOf(key)))
-        means.said?.(`„${row.title}“ übersprungen.`);
+        host.said?.(`„${row.title}“ übersprungen.`);
     });
   }
 
   /** "Anderer Tag …"; a quest without a day gets its day in the editor. */
   function pickDay(call: RowCall): void {
     const { key, row } = call;
-    if (!dialogs || !isItem(row)) return;
+    if (!isItem(row)) return;
     if (row.type === "quest" && row.date === null)
       dialogs.edit(key, { ...editTargetOf(row), focus: DAY_FIELD });
     else
-      dialogs.pickDay?.(key, moveTargetOf(row), {
-        offerToday: row.date !== means.today(),
+      dialogs.pickDay(key, moveTargetOf(row), {
+        offerToday: row.date !== host.today(),
       });
   }
 
   /** The row's editor: a quest's, or its daily's with this run's notes. */
   function edit(call: RowCall): void {
     const target = editTargetOf(call.row);
-    if (dialogs && target) dialogs.edit(call.key, target);
+    if (target) dialogs.edit(call.key, target);
   }
 
   /** What can be done with a row, for `rowMenu` and `rowShortcuts`. */
-  function of(call: RowCall): RowActions {
+  function actionsOf(call: RowCall): RowActions {
     const { key, row } = call;
     const item = isItem(row);
     const removal = deleteTargetOf(row);
     return {
       row,
-      today: means.today(),
+      today: host.today(),
       busy: busy(key),
-      move: ticks && item ? (date) => move(call, date) : undefined,
-      pickDay:
-        ticks && dialogs?.pickDay && item ? () => pickDay(call) : undefined,
-      complete:
-        ticks && item ? () => around(key, () => complete(call)) : undefined,
-      skip: ticks && row.type === "run" ? () => skip(call) : undefined,
-      edit: dialogs && editTargetOf(row) ? () => edit(call) : undefined,
+      move: item ? (date) => move(call, date) : undefined,
+      pickDay: item ? () => pickDay(call) : undefined,
+      complete: item ? () => around(key, () => complete(call)) : undefined,
+      skip: row.type === "run" ? () => skip(call) : undefined,
+      edit: editTargetOf(row) ? () => edit(call) : undefined,
       reparent:
-        dialogs && row.type === "quest"
+        row.type === "quest"
           ? () =>
               dialogs.reparent(key, { todoId: row.todoId, title: row.title })
           : undefined,
-      remove:
-        dialogs && removal ? () => dialogs.remove(key, removal) : undefined,
-      menuTimer: call.menuTimer ? (means.timer ?? null) : undefined,
+      remove: removal ? () => dialogs.remove(key, removal) : undefined,
+      menuTimer: call.menuTimer ? timer : undefined,
       planDays: call.planDays,
       focusMode: call.focusMode,
       openChallenge: call.openChallenge,
@@ -241,24 +254,57 @@ export function useRowActions(means: {
     };
   }
 
+  /** The row a key names, as the view hands it over. */
+  function callByKey(key: string | null): RowCall | null {
+    if (key === null) return null;
+    for (const row of host.rows()) {
+      const call = host.call(row);
+      if (call?.key === key) return call;
+    }
+    return null;
+  }
+
+  if (host.keys !== false)
+    useShortcutHandlers(
+      {
+        ...rowShortcuts((key) => {
+          const call = callByKey(key);
+          return call ? actionsOf(call) : null;
+        }, timer),
+        ...host.keys?.handlers,
+      },
+      { commands: host.keys?.commands },
+    );
+  // Put away (Heute, kept alive): its dialog closes, its scroll lock with it.
+  onDeactivated(() => dialogs.close());
+
+  /** Runs `step` with the row's call; nothing for a row without steps. */
+  const withCall =
+    <R>(step: (call: RowCall) => R, none: R) =>
+    (row: T): R => {
+      const call = host.call(row);
+      return call ? step(call) : none;
+    };
+
   return {
-    of,
+    /** A row's steps, for the view's own buttons (Heute's chips). */
+    of: withCall<RowActions | null>(actionsOf, null),
     /** A row's "Aktionen für …"; `past` for an appointment that is over but open. */
-    menu: (call: RowCall, options?: { past?: boolean }): MenuEntry[] =>
-      rowMenu(of(call), options),
-    /** The row keys, for the row `rowOf` finds under a `data-focus-key`. */
-    shortcuts: (rowOf: (key: string | null) => RowCall | null) =>
-      rowShortcuts((key) => {
-        const call = rowOf(key);
-        return call ? of(call) : null;
-      }, means.timer ?? null),
-    tick,
-    edit,
+    menu: (row: T, options?: { past?: boolean }): MenuEntry[] =>
+      withCall((call) => rowMenu(actionsOf(call), options), [])(row),
+    /** The ring. */
+    tick: withCall(tick, Promise.resolve(false)),
+    /** "Erledigen" inside the focus wrap, as X does. */
+    complete: withCall((call) => actionsOf(call).complete?.(), undefined),
+    edit: withCall(edit, undefined),
+    /** Whether the row under `key` waits. */
     busy,
+    /** A step of the view's own inside the focus wrap: the row may leave. */
+    around: focus.around,
   };
 }
 
-export type RowActionsOf = ReturnType<typeof useRowActions>;
+export type RowHost = ReturnType<typeof useRowHost>;
 
 function isItem(row: ActionRow): row is QuestRow | RunRow {
   return row.type === "quest" || row.type === "run";

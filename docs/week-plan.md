@@ -151,7 +151,7 @@ redirected by the router to the first day of that week still ahead
 
 - `components/PlanEntry.vue`: a compact card. A quest's title, or a tap
   anywhere else on it, opens `EditItemDialog`; the whole card drags; its
-  menu (`rowMenu`, performed by `useRowActions`; `PlanView` adds only the
+  menu (`rowMenu`, performed by `useRowHost`; `PlanView` adds only the
   card's place in its day and the board's own way onto a shown day) holds Morgen / Nächste Woche,
   "Anderer Tag …" (`MoveItemDialog`), Bearbeiten, Stoppuhr starten (a
   compact card has no ▶), "In Kampagne verschieben …"

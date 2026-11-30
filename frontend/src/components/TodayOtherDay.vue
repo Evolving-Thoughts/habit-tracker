@@ -8,9 +8,8 @@ import AppIcon from "./AppIcon.vue";
 import CalendarEventRow from "./CalendarEventRow.vue";
 import { getPlan } from "../api/day-planner.api";
 import { useViewSession } from "../composables/useViewSession";
-import { useListFocus } from "../composables/useListFocus";
 import type { RowDialogs } from "../composables/useRowDialogs";
-import { useRowActions, type RowCall } from "../composables/useRowActions";
+import { useRowHost } from "../composables/useRowHost";
 import { useBoardList } from "../composables/useBoardList";
 import { useDayDrop } from "../composables/useDayDrop";
 import { useEventTick } from "../composables/useEventTick";
@@ -104,21 +103,22 @@ const status = ref("");
 
 /*
  * A card's steps, its ring and menu: Heute's, performed the same way
- * (`useRowActions`), through Heute's dialogs. The order of the day, the
- * Fokus-Modus and the stopwatch belong to today, so their steps stay away.
+ * (`useRowHost`), through Heute's dialogs; Heute keeps the keys. The order
+ * of the day, the Fokus-Modus and the stopwatch belong to today, so their
+ * steps stay away.
  */
-const rowActions = useRowActions({
+const host = useRowHost<DayEntry>({
+  root,
   today: () => props.today,
   session,
   ticks,
-  focus: useListFocus(root),
   dialogs: props.dialogs,
+  rows: () => day.value?.entries ?? [],
+  call: (entry) => ({ key: entryKey(entry), row: entryRow(entry) }),
   said: (line) => (status.value = line),
   busy: () => busy.value,
+  keys: false,
 });
-function callOf(entry: DayEntry): RowCall {
-  return { key: entryKey(entry), row: entryRow(entry) };
-}
 /* Sorting within the day, by every kind of card: the Plan's move. */
 const board = computed<Board | null>({
   get: () => plan.value && { plan: plan.value, backlog: [] },
@@ -148,7 +148,7 @@ const tickEvent = useEventTick(plan, session, (line) => (status.value = line));
 
 /** A tap on a card opens Heute's editor; a run with the notes of its own run. */
 function edit(entry: DayEntry): void {
-  if (!busy.value) rowActions.edit(callOf(entry));
+  if (!busy.value) host.edit(entry);
 }
 
 /**
@@ -157,12 +157,12 @@ function edit(entry: DayEntry): void {
  * today; done, it opens again without a toast.
  */
 function toggle(entry: DayEntry): void {
-  if (entry.kind === "quest") void rowActions.tick(callOf(entry));
+  if (entry.kind === "quest") void host.tick(entry);
 }
 
 /** A card's menu; a Google event changes in Google only and has none. */
 function menu(entry: DayEntry): MenuEntry[] {
-  return rowActions.menu(callOf(entry));
+  return host.menu(entry);
 }
 
 </script>
