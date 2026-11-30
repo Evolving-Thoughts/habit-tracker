@@ -1,4 +1,8 @@
-import type { MonthChallenge } from "../types/month-challenge";
+import type {
+  ChallengeAdoption,
+  ChallengeQuestion,
+  MonthChallenge,
+} from "../types/month-challenge";
 import { APP_TIME_ZONE, getCurrentDateInTimeZone } from "./date";
 import { monthLabel, shortDate } from "./history";
 
@@ -140,6 +144,58 @@ export function statusLine(challenge: MonthChallenge): string {
         : `${when} · ${challenge.done} von ${challenge.total} geschafft`;
     }
   }
+}
+
+/** The question once a challenge on a Daily made for it is closed. */
+export function adoptionTitle(title: string): string {
+  return `„${title}“ in den Alltag übernehmen?`;
+}
+
+/** What keeping it means, under the question. */
+export const ADOPTION_NOTE =
+  "Dann bleibt es ein Daily mit seiner Serie und seinem Verlauf. Sonst pausiert es und verschwindet aus den Dailies.";
+
+/**
+ * The honest result above the question: "Dezember: 90 % geschafft (27 von
+ * 30)" or "Dezember geschafft: alle 31".
+ */
+export function adoptionResult(question: ChallengeQuestion): string {
+  const month = monthName(question.month);
+  if (question.due === 0) return `${month}: nichts war fällig`;
+  if (question.done === question.due)
+    return `${month} geschafft: alle ${question.due}`;
+  return `${month}: ${question.percent} % geschafft (${question.done} von ${question.due})`;
+}
+
+/** A closed challenge as the question reads it. */
+export function questionOf(challenge: MonthChallenge): ChallengeQuestion {
+  return {
+    id: challenge.id,
+    title: challenge.title,
+    month: challenge.month,
+    done: challenge.done,
+    due: challenge.total,
+    percent: challenge.percent,
+  };
+}
+
+/** A closed challenge whose Daily was not taken over and still exists. */
+export function canKeepAgain(challenge: MonthChallenge): boolean {
+  return (
+    challenge.adoption === "retired" &&
+    challenge.habitId !== null &&
+    challenge.status !== "running"
+  );
+}
+
+/** What the answer did, for the view's status line. */
+export function adoptionMessage(
+  adoption: ChallengeAdoption,
+  title: string,
+): string {
+  return adoption === "kept"
+    ? `„${title}“ bleibt ein Daily und steht jetzt bei den anderen.`
+    : `„${title}“ ist pausiert und ausgeblendet. Bei der Challenge kannst du es doch noch behalten.`;
 }
 
 /** What the bar says to a screen reader: "11 von 30 Läufen geschafft". */

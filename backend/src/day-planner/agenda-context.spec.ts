@@ -14,6 +14,10 @@ describe('AgendaContext', () => {
   const context = new AgendaContext(
     categoryLabels([{ id: 3, name: 'Arbeit', color: 'moss' }]),
     ancestry,
+    (habit) =>
+      habit.cueHabitId === 7
+        ? { kind: 'habit', habitId: 7, title: 'Zähneputzen' }
+        : null,
   );
 
   it('labels a quest with its category, reason and campaign', () => {
@@ -31,6 +35,15 @@ describe('AgendaContext', () => {
       categoryColor: null,
       why: 'Gesund',
       campaign: { id: 9, title: 'Buch', color: null, icon: null },
+      cue: null,
+    });
+  });
+
+  it('names the Daily a run follows', () => {
+    expect(context.habit({ id: 6, cueHabitId: 7 }).cue).toEqual({
+      kind: 'habit',
+      habitId: 7,
+      title: 'Zähneputzen',
     });
   });
 });

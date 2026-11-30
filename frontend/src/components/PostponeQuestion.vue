@@ -28,6 +28,7 @@ import {
 } from "../utils/postpone-question";
 import ModalDialog from "./ModalDialog.vue";
 import QuestNotes from "./QuestNotes.vue";
+import TimeField from "./TimeField.vue";
 import UndoToast from "./UndoToast.vue";
 
 /**
@@ -368,10 +369,10 @@ async function setTime(): Promise<void> {
         @submit.prevent="setTime"
       >
         <p>Gib ihr heute eine feste Uhrzeit, dann hat sie ihren Platz.</p>
-        <label class="field postpone-question__time">
-          Uhrzeit
-          <input v-model="time" type="time" name="timeOfDay" step="60" />
-        </label>
+        <div class="field postpone-question__time">
+          <label for="postpone-time">Uhrzeit</label>
+          <TimeField id="postpone-time" v-model="time" name="timeOfDay" />
+        </div>
         <button
           class="btn btn--primary"
           type="submit"
@@ -451,9 +452,8 @@ async function setTime(): Promise<void> {
   justify-self: stretch;
 }
 
-.postpone-question__time input {
-  width: auto;
-  min-width: 8rem;
-  font-variant-numeric: tabular-nums;
+.postpone-question__offer > .postpone-question__time {
+  justify-self: start;
+  width: 9rem;
 }
 </style>

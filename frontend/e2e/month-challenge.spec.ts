@@ -76,13 +76,17 @@ test("Monats-Challenge: started on a Daily, its run in Heute's order, ticked the
   const current = section.locator(".challenge-item").first();
   await expect(current.getByRole("heading", { name: "Sport" })).toBeVisible();
   await expect(current).toContainText(`Tag 1 · noch ${left}`);
-  // The Daily wears the marker on its card.
-  const card = page
-    .locator(".habit-card")
-    .filter({ has: page.getByRole("heading", { name: "Sport", exact: true }) });
+  // The Daily stands once: in the challenge's card, whose tap opens its editor.
   await expect(
-    card.getByRole("img", { name: "Monats-Challenge" }),
-  ).toBeVisible();
+    page
+      .locator(".habit-card")
+      .filter({ has: page.getByRole("heading", { name: "Sport", exact: true }) }),
+  ).toHaveCount(0);
+  await current.locator(".challenge-item__status").click();
+  const editor = page.getByRole("dialog", { name: "Daily bearbeiten" });
+  await expect(editor.locator('input[name="title"]')).toHaveValue("Sport");
+  await editor.getByRole("button", { name: "Dialog schließen" }).click();
+  await expect(editor).toHaveCount(0);
 
   // Heute: no card of its own. The run is the day's only item, so it is the
   // focus card, which names the challenge and where it stands.

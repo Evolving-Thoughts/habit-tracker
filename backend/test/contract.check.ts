@@ -29,6 +29,7 @@ import type { HabitOccurrenceResponseDto } from '../src/habit-occurrences/dto/ha
 import type { CreateHabitDto } from '../src/habits/dto/create-habit.dto';
 import type { HabitResponseDto } from '../src/habits/dto/habit-response.dto';
 import type {
+  ChallengeAdoptionDto,
   CreateMonthChallengeDto,
   MonthChallengeResponse,
   MonthChallengesResponse,
@@ -98,6 +99,7 @@ import type {
 } from '../../frontend/src/types/focus-block';
 import type { HistoryResponse } from '../../frontend/src/types/history';
 import type {
+  ChallengeAdoptionInput,
   CreateMonthChallengeInput,
   MonthChallenge,
   MonthChallenges,
@@ -176,6 +178,7 @@ export type Contract = [
   Assert<Reads<MonthChallengesResponse, MonthChallenges>>,
   Assert<Sends<CreateMonthChallengeInput, CreateMonthChallengeDto>>,
   Assert<Sends<UpdateMonthChallengeInput, UpdateMonthChallengeDto>>,
+  Assert<Sends<ChallengeAdoptionInput, ChallengeAdoptionDto>>,
   Assert<Reads<FocusBlockStateResponse, FocusBlockState>>,
   Assert<Sends<Partial<FocusSettings>, SaveFocusSettingsDto>>,
   Assert<Sends<AddFocusEntryInput, AddFocusEntryDto>>,

@@ -1,4 +1,5 @@
 import type { Postponed } from "./postpone.js";
+import type { Cue } from "./cue.js";
 
 export type HistoryItem = {
   type: "todo" | "habit";
@@ -18,6 +19,8 @@ export type HistoryItem = {
   plannedDurationMinutes: number | null;
   /** HH:mm of an appointment or timed daily, as it was planned. */
   timeOfDay: string | null;
+  /** A run: when its Daily happens as a situation (see cue.ts); null for a quest. */
+  cue: Cue | null;
   deleted: boolean;
 };
 export type HistoryPlannedItem = {
@@ -38,6 +41,8 @@ export type HistoryPlannedItem = {
   plannedDurationMinutes: number | null;
   /** HH:mm of an appointment or timed daily; null when only the day is set. */
   timeOfDay: string | null;
+  /** A run: when its Daily happens as a situation (see cue.ts); null for a quest. */
+  cue: Cue | null;
   moveUntil: string | null;
   /** A quest: how often it was put off; null while never and for a run. */
   postponed?: Postponed | null;

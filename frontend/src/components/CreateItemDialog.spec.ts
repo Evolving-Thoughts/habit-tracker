@@ -1,5 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { formatDate } from "../utils/field-format";
 import { createHabit, createTodo } from "../api/day-planner.api";
 import { aHabit, aTodo } from "../test/builders";
 import type { HabitResponse } from "../types/habit";
@@ -32,7 +33,7 @@ describe("CreateItemDialog", () => {
     await flushPromises();
     expect(
       onDay.get<HTMLInputElement>('input[name="scheduledDate"]').element.value,
-    ).toBe("2026-10-05");
+    ).toBe(formatDate("2026-10-05"));
     await onDay.get('input[name="title"]').setValue("Test");
     await onDay.get("form").trigger("submit");
     await flushPromises();

@@ -8,7 +8,7 @@ import { PROGRESS_MARKS } from "../utils/streak";
 
 /**
  * The parts of a card's meta line, as `utils/card-facts.ts` says them:
- * "Daily" with its icon, the Monats-Challenge, the category's mark beside
+ * "Daily" with its icon, its cue ("nach Zähneputzen") in ink, the Monats-Challenge, the category's mark beside
  * its name, an often postponed quest's "zum 3. Mal verschoben" with its
  * icon, a Daily's progress with its difficulty's icon in that difficulty's
  * colour (and Abenteuer's jokers), the Level's fall after a down arrow, the
@@ -25,6 +25,12 @@ defineProps<{ line: CardFact[] }>();
     <span v-if="fact.kind === 'daily'" class="card-meta__daily">
       <AppIcon name="dailies" />Daily
     </span>
+    <span
+      v-else-if="fact.kind === 'cue'"
+      class="card-meta__cue"
+      :title="fact.text"
+      >{{ fact.text }}</span
+    >
     <template v-else-if="fact.kind === 'challenge'">
       <ChallengeLine v-if="fact.line" :line="fact.line" />
       <ChallengeMark v-else />

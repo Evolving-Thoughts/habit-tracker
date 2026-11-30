@@ -26,6 +26,10 @@ import {
   `"progressMode" IN ('streak', 'level', 'none')`,
 )
 @Check(
+  'CHK_habits_one_when',
+  `num_nonnulls("timeOfDay", "cueHabitId", "cueText") <= 1`,
+)
+@Check(
   'CHK_habits_difficulty',
   `"difficulty" IN ('hardcore', 'adventure', 'relaxed')`,
 )
@@ -44,6 +48,26 @@ export class HabitEntity {
   /** Fixed start as HH:mm in local time; null when only the day is planned. */
   @Column({ type: 'varchar', length: 5, nullable: true })
   timeOfDay!: string | null;
+
+  /**
+   * The Daily this one follows (docs/routine-cues.md). Deleting that Daily
+   * turns it into `cueText` first (`releaseFollowers`); the FK only guards
+   * hard deletes.
+   */
+  @Index('IDX_habits_cueHabitId')
+  @Column({ type: 'integer', nullable: true })
+  cueHabitId!: number | null;
+
+  @ManyToOne(() => HabitEntity, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({
+    name: 'cueHabitId',
+    foreignKeyConstraintName: 'FK_habits_cue_habit',
+  })
+  cueHabit?: HabitEntity | null;
+
+  /** The person's own words for when it happens ("nach dem Frühstück"). */
+  @Column({ type: 'varchar', length: 80, nullable: true })
+  cueText!: string | null;
 
   /** Fokus-Sperre: the default rule, always or never (focus-block-rules.ts). */
   @Column({ type: 'varchar', length: 8, default: 'default' })
@@ -96,6 +120,13 @@ export class HabitEntity {
 
   @Column({ type: 'boolean', default: true })
   isActive!: boolean;
+
+  /**
+   * A Daily created for a Monats-Challenge and not taken over afterwards:
+   * paused and left out of every list; it lives on as the past challenge.
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  retiredAt!: Date | null;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt!: Date;

@@ -1,5 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { formatDate } from "../utils/field-format";
 import { defineComponent, h, KeepAlive } from "vue";
 import { notifyDataChanged } from "../composables/data-sync";
 import {
@@ -28,6 +29,7 @@ import TodayView from "./TodayView.vue";
 import {
   aDayPlanner,
   aHabit,
+  aMonthChallenge,
   aPlannerHabit,
   aPlannerTodo,
   aTodo,
@@ -35,6 +37,7 @@ import {
   aWeekTodoEntry,
 } from "../test/builders";
 import { getHistory } from "../api/history.api";
+import { answerAdoption } from "../api/month-challenges.api";
 import { deleteWorkLog } from "../api/work-logs.api";
 import type { HistoryWorkLog } from "../types/history";
 import { getTodoHierarchy } from "../api/todo-hierarchy.api";
@@ -70,6 +73,7 @@ vi.mock("../api/work-logs.api", () => ({
   updateWorkLog: vi.fn(),
   deleteWorkLog: vi.fn(),
 }));
+vi.mock("../api/month-challenges.api", () => ({ answerAdoption: vi.fn() }));
 vi.mock("../api/categories.api", () => ({
   getCategories: vi.fn(async () => []),
 }));
@@ -861,7 +865,7 @@ describe("TodayView creation flow", () => {
         aTodo({ title: "Test", scheduledDate: "2026-10-02" }),
       );
       const wrapper = await openCreation();
-      expect(day(wrapper)).toBe("2026-10-02");
+      expect(day(wrapper)).toBe(formatDate("2026-10-02"));
       await wrapper.get('dialog input[name="title"]').setValue("Test");
       await wrapper.get("dialog form").trigger("submit");
       await flushPromises();
@@ -885,7 +889,7 @@ describe("TodayView creation flow", () => {
         overdue: [],
       });
       route.query = { tag: shown };
-      expect(day(await openCreation())).toBe(planned);
+      expect(day(await openCreation())).toBe(formatDate(planned));
     });
   });
 
@@ -1329,16 +1333,10 @@ describe("TodayView: rows say what they are for", () => {
 });
 
 describe("TodayView: the Monats-Challenge's run in the day", () => {
-  const challenge: MonthChallenge = {
-    id: 1,
+  const challenge: MonthChallenge = aMonthChallenge({
     month: "2026-10",
     startDate: "2026-10-01",
     endDate: "2026-10-31",
-    habitId: 7,
-    title: "Sport",
-    reminderTime: "19:00",
-    status: "running",
-    endedAt: null,
     day: 2,
     days: 31,
     done: 1,
@@ -1348,7 +1346,7 @@ describe("TodayView: the Monats-Challenge's run in the day", () => {
     percent: 3,
     todayRun: "open",
     todayOccurrenceId: 70,
-  };
+  });
   const run = (overrides: Partial<DayPlannerHabitItem> = {}) =>
     aPlannerHabit({
       occurrenceId: 70,
@@ -1423,6 +1421,42 @@ describe("TodayView: the Monats-Challenge's run in the day", () => {
       .find((item) => item.text().includes("Zur Monats-Challenge"))!;
     await entry.trigger("click");
     expect(routerPush).toHaveBeenCalledWith("/dailies?abschnitt=challenge");
+  });
+
+  it("asks calmly whether to keep a Daily made for a challenge that is over, until answered", async () => {
+    const items = [aPlannerTodo({ todoId: 1, title: "Erstens" })];
+    getTodayMock.mockResolvedValue(
+      aDayPlanner({
+        items,
+        challengeQuestion: {
+          id: 4,
+          title: "Sport",
+          month: "2026-09",
+          done: 27,
+          due: 30,
+          percent: 90,
+        },
+      }),
+    );
+    vi.mocked(answerAdoption).mockResolvedValue(aMonthChallenge());
+    const wrapper = mount(TodayView);
+    await flushPromises();
+    const card = wrapper.get('[data-adoption-question="4"]');
+    expect(card.get("h2").text()).toBe("„Sport“ in den Alltag übernehmen?");
+    expect(card.text()).toContain("September: 90 % geschafft (27 von 30)");
+    expect(card.text()).toContain(
+      "Dann bleibt es ein Daily mit seiner Serie und seinem Verlauf. Sonst pausiert es und verschwindet aus den Dailies.",
+    );
+    expect(card.get(".btn--primary").text()).toBe("Als Daily behalten");
+
+    getTodayMock.mockResolvedValue(aDayPlanner({ items }));
+    await card.get('[data-adoption="retired"]').trigger("click");
+    await flushPromises();
+    expect(answerAdoption).toHaveBeenCalledWith(4, "retired");
+    expect(wrapper.find("[data-adoption-question]").exists()).toBe(false);
+    expect(wrapper.text()).toContain(
+      "„Sport“ ist pausiert und ausgeblendet. Bei der Challenge kannst du es doch noch behalten.",
+    );
   });
 });
 
@@ -2032,4 +2066,126 @@ describe("TodayView on other days", () => {
     expect(wrapper.text()).toContain("„Steuer vorbereiten“ steht jetzt bei heute.");
   });
 
+});
+
+describe("TodayView: a routine's cue", () => {
+  const brushing = { kind: "habit" as const, habitId: 1, title: "Zähneputzen" };
+  const teeth = (over: Partial<DayPlannerHabitItem> = {}) =>
+    aPlannerHabit({ occurrenceId: 11, habitId: 1, title: "Zähneputzen", ...over });
+  const stretch = aPlannerHabit({
+    occurrenceId: 12,
+    habitId: 2,
+    title: "Dehnen",
+    cue: brushing,
+  });
+  const chapter = aPlannerTodo({ todoId: 1, title: "Kapitel" });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-02T06:00:00Z"));
+    updateOccurrenceMock.mockResolvedValue(undefined);
+    vi.mocked(reorderDay).mockResolvedValue(undefined);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("hangs a run right after its cue's run, along its chain, under a line", async () => {
+    getTodayMock.mockResolvedValue(
+      aDayPlanner({
+        items: [
+          teeth(),
+          stretch,
+          aPlannerHabit({
+            occurrenceId: 13,
+            habitId: 3,
+            title: "Tagesplan",
+            cue: { kind: "habit", habitId: 2, title: "Dehnen" },
+          }),
+          chapter,
+        ],
+      }),
+    );
+    const wrapper = mount(TodayView);
+    await flushPromises();
+    const chained = (key: string) =>
+      wrapper
+        .get(`[data-focus-key="${key}"]`)
+        .classes()
+        .includes("today-view__chained");
+    expect(chained("habit-12")).toBe(true);
+    expect(chained("habit-13")).toBe(true);
+    expect(chained("todo-1")).toBe(false);
+    expect(wrapper.get('[data-focus-key="habit-12"]').text()).toContain(
+      "nach Zähneputzen",
+    );
+  });
+
+  it("makes the follower the focus card once the cue is done, and undo puts the order back", async () => {
+    getTodayMock
+      .mockResolvedValueOnce(aDayPlanner({ items: [teeth(), chapter, stretch] }))
+      .mockResolvedValue(
+        aDayPlanner({
+          items: [teeth({ status: "completed" }), chapter, stretch],
+        }),
+      );
+    const wrapper = mount(TodayView);
+    await flushPromises();
+
+    await wrapper
+      .get('button[aria-label="Zähneputzen erledigen"]')
+      .trigger("click");
+    await flushPromises();
+    expect(updateOccurrenceMock).toHaveBeenCalledWith(11, "completed");
+    expect(reorderDay).toHaveBeenCalledWith([
+      { type: "habit", id: 12 },
+      { type: "todo", id: 1 },
+    ]);
+    expect(ticks.controller.undo.value?.label).toBe(
+      "„Zähneputzen“ erledigt · Als Nächstes: Dehnen",
+    );
+
+    await ticks.controller.undoLast();
+    await flushPromises();
+    expect(updateOccurrenceMock).toHaveBeenLastCalledWith(11, "pending");
+    expect(reorderDay).toHaveBeenLastCalledWith([
+      { type: "habit", id: 11 },
+      { type: "todo", id: 1 },
+      { type: "habit", id: 12 },
+    ]);
+  });
+
+  it("leaves the focus card to a running stopwatch and only names the follower", async () => {
+    getTodayMock
+      .mockResolvedValueOnce(aDayPlanner({ items: [chapter, teeth(), stretch] }))
+      .mockResolvedValue(
+        aDayPlanner({
+          items: [chapter, teeth({ status: "completed" }), stretch],
+        }),
+      );
+    const controller = createTimerController();
+    controller.timer.value = {
+      id: "t",
+      kind: "todo",
+      targetId: 1,
+      title: "Kapitel",
+      state: "paused",
+      elapsedMilliseconds: 1000,
+      targetMinutes: null,
+      targetReachedAt: null,
+    };
+    const wrapper = mount(TodayView, {
+      global: { provide: { [timerKey as symbol]: controller } },
+    });
+    await flushPromises();
+    await wrapper
+      .get('button[aria-label="Zähneputzen erledigen"]')
+      .trigger("click");
+    await flushPromises();
+    expect(reorderDay).not.toHaveBeenCalled();
+    expect(wrapper.get(".focus").attributes("data-focus-key")).toBe("todo-1");
+    expect(ticks.controller.undo.value?.label).toContain(
+      "Als Nächstes: Dehnen",
+    );
+    controller.dispose();
+  });
 });

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, useId, watch } from "vue";
 import { rescheduleOccurrence, rescheduleTodo } from "../api/day-planner.api";
 import { askBeforePostpone } from "../composables/usePostponeQuestion";
 import type { Postponed } from "../types/postpone";
 import { addDays, formatDateForGermanDisplay, weekStart } from "../utils/date";
+import DateField from "./DateField.vue";
 import ModalDialog from "./ModalDialog.vue";
 
 /** What moving needs to know; planner and calendar items both provide it. */
@@ -45,6 +46,7 @@ const emit = defineEmits<{
   busy: [value: boolean];
 }>();
 
+const id = useId();
 const busy = ref(false);
 const errorMessage = ref<string | null>(null);
 const chosenDate = ref("");
@@ -120,7 +122,7 @@ function close(): void {
     :title="heading ?? (choose ? 'Einplanen' : 'Verschieben')"
     :busy="busy"
     :return-focus="returnFocus"
-    focus-selector='[data-test="move-date"]'
+    focus-selector="input[name='moveDate']"
     @close="close"
   >
     <form class="move-dialog" @submit.prevent="move(chosenDate)">
@@ -146,16 +148,17 @@ function close(): void {
         </button>
       </div>
 
-      <label class="move-dialog__date">
-        Tag wählen
-        <input
+      <div class="field">
+        <label :for="`${id}-date`">Tag wählen</label>
+        <DateField
+          :id="`${id}-date`"
           v-model="chosenDate"
-          data-test="move-date"
-          type="date"
+          name="moveDate"
+          :today="today"
           :min="today"
           :max="lastDate ?? undefined"
         />
-      </label>
+      </div>
 
       <p v-if="errorMessage" class="move-dialog__error" role="alert">
         {{ errorMessage }}
@@ -208,11 +211,6 @@ function close(): void {
 
 .move-dialog__actions {
   justify-content: flex-end;
-}
-
-.move-dialog__date {
-  display: grid;
-  gap: 0.25rem;
 }
 
 .move-dialog__error {

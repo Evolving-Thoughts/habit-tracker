@@ -10,6 +10,8 @@ import {
   filterCalendar,
   shortDate,
   dayLabel,
+  calendarDate,
+  pickCalendarDate,
 } from "./helpers";
 import { API_URL } from "./environment";
 import type { HistoryResponse } from "../src/types/history";
@@ -35,7 +37,7 @@ test("Calendar day: a completed Questlog Quest has no invented schedule, persist
   await expect(card).toContainText("Aus dem Questlog");
   await expect(card).toContainText("Erledigt um");
   await expect(card).not.toContainText("Geplant für");
-  await expect(page.locator('[name="historyDate"]')).toHaveValue(date);
+  await expect(calendarDate(page)).toHaveAttribute("data-date", date);
   await expect(card.getByRole("button")).toHaveCount(0);
   await page.reload();
   await openCalendar(page, "Tag");
@@ -104,7 +106,7 @@ test("Calendar day: automatic skips stay on planned days; completed and deleted 
       .getByText("Joggen", { exact: true }),
   ).toBeVisible();
   await expect(page.locator(".history-item")).toContainText("Gelöscht");
-  await page.locator('[name="historyDate"]').fill(earlier);
+  await pickCalendarDate(page, earlier);
   const skips = page.getByRole("region", { name: "Übersprungen", exact: true });
   await expect(skips.getByText("Joggen", { exact: true })).toBeVisible();
   // A skip stays on its planned day, so no extra "Geplant für" line.
@@ -197,12 +199,12 @@ test("Calendar: month opens a day, Monday-first week rows, filters and soft-dele
   await expect(
     view.getByRole("button", { name: "Tag", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator('[name="historyDate"]')).toHaveValue(date);
+  await expect(calendarDate(page)).toHaveAttribute("data-date", date);
   await expect(
     page.getByRole("heading", { name: "Abgeschlossener Artikel", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Voriger Zeitraum" }).click();
-  await expect(page.locator('[name="historyDate"]')).toHaveValue(
+  await expect(calendarDate(page)).toHaveAttribute("data-date", 
     daysAfter(date, -1),
   );
   await expect(page.locator(".empty-state")).toBeVisible();
@@ -368,7 +370,7 @@ test("Calendar week: open plans, overdue Quests and weekly targets stay calm", a
   await filterCalendar(page, "Dailies");
   await expect(day).toHaveAccessibleDescription(/^0 von 2 erledigt/);
   await expect(targets).toBeVisible();
-  await page.locator('[name="historyDate"]').fill(daysAfter(date, -14));
+  await pickCalendarDate(page, daysAfter(date, -14));
   await expect(page.locator(".week-head")).toHaveCount(0);
   await expect(page.locator(".empty-state")).toBeVisible();
   await expect(targets).toHaveCount(0);
@@ -440,7 +442,7 @@ test("Calendar forecast: future date placement, schedule change, pause and delet
   ).toBe(201);
   await page.goto("/");
   const view = await openCalendar(page, "Woche");
-  await page.locator('[name="historyDate"]').fill(monday);
+  await pickCalendarDate(page, monday);
   await expect(page.locator(".week-head")).toHaveCount(7);
   const expected = [
     ["Wechselnder Rhythmus"],
@@ -477,7 +479,7 @@ test("Calendar forecast: future date placement, schedule change, pause and delet
     .getByRole("button", { name: `${dayLabel(monday)} öffnen`, exact: true })
     .click();
   for (let index = 0; index < 7; index++) {
-    await expect(page.locator('[name="historyDate"]')).toHaveValue(
+    await expect(calendarDate(page)).toHaveAttribute("data-date", 
       dates[index]!,
     );
     await expect(page.locator(".planned-item h3")).toHaveText(expected[index]!);
@@ -492,7 +494,7 @@ test("Calendar forecast: future date placement, schedule change, pause and delet
     if (index < 6)
       await page.getByRole("button", { name: "Nächster Zeitraum" }).click();
   }
-  await page.locator('[name="historyDate"]').fill(dates[1]!);
+  await pickCalendarDate(page, dates[1]!);
   await filterCalendar(page, "Quests");
   await expect(page.locator(".planned-item h3")).toHaveText([
     "Geplanter Artikel",
@@ -560,7 +562,7 @@ test("Calendar day: date placement, filters, overdue plans and completion refres
   const before = (await (
     await request.get(`${API_URL}/habits/${habit.id}/occurrences`)
   ).json()) as unknown;
-  await page.locator('[name="historyDate"]').fill(tomorrow);
+  await pickCalendarDate(page, tomorrow);
   await expect(planned.locator(".planned-item h3")).toHaveText([
     "Morgiger Termin",
     "Täglicher Daily",
@@ -583,7 +585,7 @@ test("Calendar day: date placement, filters, overdue plans and completion refres
     ).json(),
   ).toEqual(before);
   await filterCalendar(page, "Alle");
-  await page.locator('[name="historyDate"]').fill(date);
+  await pickCalendarDate(page, date);
   expect(
     (
       await request.patch(`${API_URL}/todos/${todo.id}`, {
@@ -604,7 +606,7 @@ test("Calendar day: date placement, filters, overdue plans and completion refres
     path: test.info().outputPath("day-open-plans.png"),
     fullPage: true,
   });
-  await page.locator('[name="historyDate"]').fill(daysAfter(date, -14));
+  await pickCalendarDate(page, daysAfter(date, -14));
   await expect(planned).toHaveCount(0);
   await expect(page.locator(".empty-state")).toBeVisible();
 });

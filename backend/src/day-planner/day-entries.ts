@@ -39,8 +39,10 @@ import {
   AgendaContext,
   type EntryContext,
   loadAgendaContext,
+  type RunContext,
 } from './agenda-context';
 import { sortInDay } from './day-order';
+import { followedHabit } from '../habits/cue';
 
 /*
  * Tageseinträge Stand jetzt: what stands on a range of days as of now, the
@@ -77,7 +79,7 @@ export type TodoEntry = EntryBase &
   };
 
 export type RunEntry = EntryBase &
-  EntryContext & {
+  RunContext & {
     kind: 'run';
     habit: HabitEntity;
     /** The stored run; undefined while the schedule only forecasts it. */
@@ -398,6 +400,8 @@ function inDayOrder(entries: DayEntry[]): DayEntry[] {
         timeOfDay: entry.timeOfDay,
         dayPosition: entry.dayPosition,
         id: idOf(entry),
+        habitId: entry.kind === 'run' ? entry.habit.id : null,
+        cueHabitId: entry.kind === 'run' ? followedHabit(entry.cue) : null,
       }),
       (first, second) =>
         first.title.localeCompare(second.title, 'de') ||

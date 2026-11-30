@@ -8,6 +8,7 @@ import type {
 import { positiveInteger } from "./habit-schedule";
 import { progressChanges, type ProgressFields } from "./progress-choice";
 import { hoursToMinutes } from "./quest-hours";
+import { whenValues, type WhenDraft } from "./routine-cue";
 import { TIMER_DURATION_MESSAGE, TIMER_MAX_MINUTES } from "./timer-duration";
 import { buildTodoInput } from "./todo-input";
 
@@ -48,8 +49,7 @@ export type HabitFields = AssignmentFields & {
   isActive: boolean;
   campaignId: number | null;
   duration: string | number;
-  /** HH:mm or "". */
-  timeOfDay: string;
+  when: WhenDraft;
   focusBlock?: FocusBlockChoice;
 } & Partial<ProgressFields>;
 
@@ -169,8 +169,8 @@ export function habitChanges(
     : null;
   if (minutes !== (loaded.plannedDurationMinutes ?? null))
     input.plannedDurationMinutes = minutes;
-  const time = fields.timeOfDay || null;
-  if (time !== (loaded.timeOfDay ?? null)) input.timeOfDay = time;
+  // A value clears the other two on the server; a cleared one is sent as null.
+  Object.assign(input, changed(whenValues(fields.when), loaded));
   Object.assign(input, focusBlockChange(fields.focusBlock, loaded));
   if (fields.progressMode && fields.difficulty)
     Object.assign(

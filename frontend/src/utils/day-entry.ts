@@ -4,8 +4,12 @@ import type {
   DayPlannerResponse,
 } from "../types/day-planner";
 import type { FocusBlockOverride } from "../types/focus-block";
+import type { Cue } from "../types/cue";
 import type { HistoryPlannedItem } from "../types/history";
-import type { MonthChallenge } from "../types/month-challenge";
+import type {
+  ChallengeQuestion,
+  MonthChallenge,
+} from "../types/month-challenge";
 import type { Postponed } from "../types/postpone";
 import type { StreakProgress } from "../types/streak";
 import type { WeekPlanEntry, WeekPlanResponse } from "../types/week-plan";
@@ -84,6 +88,8 @@ export type RunEntry = Shared & {
   /** Null where the read carries no series (the Kalender). */
   streak: EntryStreak | null;
   monthChallenge: boolean;
+  /** When its Daily happens as a situation (routine-cue.ts); null for none. */
+  cue: Cue | null;
 } & TodayFacts;
 
 /** A run the schedule only forecasts: nothing stored yet. */
@@ -95,6 +101,7 @@ export type ForecastEntry = Shared & {
   date: string | null;
   streak: EntryStreak | null;
   monthChallenge: boolean;
+  cue: Cue | null;
 };
 
 /** A Google event: read only, it keeps its time but holds a place in the order. */
@@ -140,6 +147,8 @@ export type TodayRead = {
   questHours: DayPlannerResponse["questHours"];
   /** This month's running Monats-Challenge, for its run's line and evening place. */
   monthChallenge: MonthChallenge | null;
+  /** A closed challenge on a Daily made for it, asking "in den Alltag übernehmen?". */
+  challengeQuestion: ChallengeQuestion | null;
 };
 
 /**
@@ -252,6 +261,7 @@ export function plannerEntry(item: DayPlannerItem): ItemEntry {
     timerEligible: item.timerEligible,
     streak: item.streak,
     monthChallenge: !!item.monthChallenge,
+    cue: item.cue ?? null,
   };
 }
 
@@ -304,6 +314,7 @@ export function todayRead(planner: DayPlannerResponse): TodayRead {
     workedMinutes: planner.workedMinutes,
     questHours: planner.questHours,
     monthChallenge: planner.monthChallenge ?? null,
+    challengeQuestion: planner.challengeQuestion ?? null,
   };
 }
 
@@ -351,6 +362,7 @@ export function planEntry(entry: WeekPlanEntry, date: string | null): DayEntry {
       date,
       streak: entry.streak,
       monthChallenge: !!entry.monthChallenge,
+      cue: entry.cue ?? null,
     };
   return {
     ...shared,
@@ -363,6 +375,7 @@ export function planEntry(entry: WeekPlanEntry, date: string | null): DayEntry {
     timerEligible: entry.timerEligible,
     streak: entry.streak,
     monthChallenge: !!entry.monthChallenge,
+    cue: entry.cue ?? null,
   };
 }
 
@@ -423,6 +436,7 @@ export function historyEntry(
       date: item.scheduledDate,
       streak: null,
       monthChallenge: false,
+      cue: item.cue ?? null,
     };
   return {
     ...shared,
@@ -435,6 +449,7 @@ export function historyEntry(
     timerEligible: item.date <= today,
     streak: null,
     monthChallenge: false,
+    cue: item.cue ?? null,
   };
 }
 

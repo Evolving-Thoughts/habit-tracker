@@ -16,6 +16,7 @@ import {
   IsCalendarDay,
   IsPlannedMinutes,
   IsTimeOfDay,
+  IsCueText,
   IsHabitTitle,
   IsWhy,
   OptionalNotNull,
@@ -37,6 +38,16 @@ export class CreateHabitDto {
   @IsString()
   @IsTimeOfDay()
   readonly timeOfDay?: string | null;
+
+  /** The Daily this one follows; a value clears `timeOfDay` and `cueText`. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  readonly cueHabitId?: number | null;
+
+  /** Own words for when it happens; a value clears `timeOfDay` and `cueHabitId`. */
+  @IsCueText()
+  readonly cueText?: string | null;
 
   @IsOptional()
   @IsInt()

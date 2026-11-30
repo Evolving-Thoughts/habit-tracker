@@ -5,6 +5,7 @@ import {
   getHabits,
   getToday,
   getTodos,
+  reorderDay,
 } from "../api/day-planner.api";
 import { useRowDialogs } from "../composables/useRowDialogs";
 import { useRowHost, type RowCall } from "../composables/useRowHost";
@@ -17,6 +18,7 @@ import { useLogRemoval } from "../composables/useLogRemoval";
 import { useMediaQuery } from "../composables/useMediaQuery";
 import { timedItemKey, timerStateOf, useTimer } from "../composables/useTimer";
 import { focusWhenReady } from "../composables/useShortcuts";
+import AdoptionQuestion from "../components/AdoptionQuestion.vue";
 import AppIcon from "../components/AppIcon.vue";
 import CreateButton from "../components/CreateButton.vue";
 import CreateItemDialog from "../components/CreateItemDialog.vue";
@@ -41,7 +43,10 @@ import {
   formatDuration,
   formatWindow,
   nextChangeAt,
+  type OrderRow,
 } from "../utils/today-agenda";
+import { chainLinks, nextInRoutine } from "../utils/routine-cue";
+import type { OrderRef } from "../utils/day-order";
 import { useEventTick } from "../composables/useEventTick";
 import {
   dragData,
@@ -98,6 +103,8 @@ const creationKind = ref<"todo" | "habit">("todo");
 const creationMessage = ref<string | null>(null);
 const catchUpOpen = ref(false);
 const resolvedOpen = ref(false);
+/** The answer to "in den Alltag übernehmen?" is on its way. */
+const answering = ref(false);
 
 // A dialog or the campaign question holds the refresh until it is answered.
 const session = useViewSession({
@@ -105,6 +112,7 @@ const session = useViewSession({
     rows.holding() ||
     postponeOpen.value ||
     creationOpen.value ||
+    answering.value ||
     ticks.asking.value,
 });
 /* A card's editor, "Anderer Tag …", campaign move and delete; another day's too. */
@@ -403,6 +411,88 @@ const orderRefs = computed(() =>
 );
 
 /*
+ * A run right after its cue's run, or after another run of the same chain,
+ * hangs under it with a line (docs/routine-cues.md › Chain line).
+ */
+const chained = computed(() => {
+  const rows = sortables.value;
+  const links = chainLinks(
+    rows.map((row) =>
+      row.kind === "run" ? { habitId: row.habitId, cue: row.cue } : null,
+    ),
+  );
+  // Under a timed cue the ring stands after the time column.
+  const timed = new Set(
+    (agenda.value?.appointments ?? []).map(({ entry }) => entry),
+  );
+  const indents = new Map<OrderRow, "ring" | "time">();
+  let head: OrderRow | undefined;
+  rows.forEach((row, index) => {
+    if (!links[index]) head = row;
+    else
+      indents.set(
+        row,
+        head && timed.has(head) ? "time" : "ring",
+      );
+  });
+  return indents;
+});
+function chainClass(item: ItemEntry): string[] {
+  const indent = chained.value.get(item);
+  return indent
+    ? ["today-view__chained", `today-view__chained--${indent}`]
+    : [];
+}
+
+/*
+ * After ticking a cue: its first open follower due today becomes the focus
+ * card, stored as the head of the order like a drag would, unless the
+ * stopwatch holds another open card (The Turn Rule). The toast names it
+ * either way; "Rückgängig" puts the order back as it was before the tick.
+ */
+function routineStep(item: ItemEntry): Pick<RowCall, "next" | "ticked"> {
+  if (item.kind !== "run" || item.status !== "pending" || !agenda.value)
+    return {};
+  const follower = nextInRoutine(agenda.value.sequence, item.habitId);
+  if (!follower) return {};
+  const key = entryKey(follower);
+  const before = orderRefs.value;
+  let broughtUp: Promise<boolean> = Promise.resolve(false);
+  return {
+    next: follower.title,
+    ticked: (done) => {
+      if (done) broughtUp = bringUp(key);
+      else
+        void broughtUp.then((moved) => (moved ? restoreOrder(before) : false));
+    },
+  };
+}
+async function bringUp(key: string): Promise<boolean> {
+  const timed = timedItemKey(timer);
+  const heldElsewhere =
+    timed !== null &&
+    timed !== key &&
+    !!read.value?.entries.some(
+      (entry) => entry.status === "pending" && entryKey(entry) === timed,
+    );
+  if (heldElsewhere) return false;
+  const from = sortables.value.findIndex(
+    (row) => entryKey(row) === key,
+  );
+  if (from <= 0) return false;
+  return orderChanges.run((current) => {
+    const day = todayDay(current);
+    return day && todayDrop(day, from, 0);
+  });
+}
+function restoreOrder(order: OrderRef[]): Promise<boolean> {
+  return session.write(() => reorderDay(order), {
+    key: "order",
+    fallbackError: "Die Reihenfolge konnte nicht gespeichert werden.",
+  });
+}
+
+/*
  * Every change of the day's order (a drag, "Nach oben" / "Nach unten")
  * shows at once and is then written (`useOrderChanges`); Heute's own
  * rules come with its day (`todayDrop`, `todayStep`).
@@ -453,6 +543,12 @@ useSortable(order, {
 /** A short line above the list: what a drop did or why it did not. */
 function notice(line: string): void {
   creationMessage.value = line;
+}
+
+/* "In den Alltag übernehmen?" was answered: the day reads anew without the card. */
+async function onAdoptionAnswered(message: string): Promise<void> {
+  notice(message);
+  await session.applied();
 }
 // A line about one day does not follow to the next.
 watch(shownDate, () => (creationMessage.value = null));
@@ -565,7 +661,7 @@ async function onCreated(
 const router = useRouter();
 /**
  * A card with what only Heute has: the order of the day, the focus card's
- * way into the Fokus-Modus and the challenge's page.
+ * way into the Fokus-Modus, the challenge's page and what follows a cue.
  */
 function callOf(item: ItemEntry): RowCall {
   const isFocus = item === agenda.value?.focus;
@@ -580,6 +676,7 @@ function callOf(item: ItemEntry): RowCall {
     // The challenge's own place is in the Dailies.
     openChallenge: () => void router.push(CHALLENGE_HREF.slice(1)),
     step: (direction) => stepOf(item, direction),
+    ...routineStep(item),
   };
 }
 /** `past`: an appointment that is over but open leads with "Anderer Tag …". */
@@ -804,6 +901,17 @@ onDeactivated(() => {
           @created="session.applied()"
         />
 
+        <!-- A closed challenge on a Daily made for it asks once, calmly, until answered. -->
+        <AdoptionQuestion
+          v-if="read?.challengeQuestion && !isLoading"
+          :key="read.challengeQuestion.id"
+          card
+          :question="read.challengeQuestion"
+          :disabled="session.busy.value"
+          @busy="answering = $event"
+          @answered="onAdoptionAnswered"
+        />
+
         <div
           v-if="isLoading"
           class="today-view__loading"
@@ -912,6 +1020,7 @@ onDeactivated(() => {
               <PlannerItem
                 level-hint
                 v-else
+                :class="chainClass(entry)"
                 :data-focus-key="entryKey(entry)"
                 v-bind="dragData(entry, today)"
                 :item="entry"
@@ -1289,6 +1398,41 @@ onDeactivated(() => {
 
 .order > .focus {
   margin-bottom: var(--space-1);
+}
+
+/*
+ * A run hanging in a chain: indented, with a 2px line in strong line ink
+ * reaching up from under the cue's ring (the row's padding plus half a tap;
+ * after a time column, that column too). A shape beside the words, never
+ * colour alone.
+ */
+/* On a phone a shallow indent keeps the card wide enough for its meta line. */
+.today-view__chained {
+  --chain-line: var(--space-3);
+  position: relative;
+  margin-left: calc(var(--chain-line) + var(--space-2));
+}
+@media (min-width: 40rem) {
+  .today-view__chained {
+    --chain-line: calc(var(--space-1) + 0.3125rem + var(--tap) / 2);
+  }
+  .today-view__chained--time {
+    --chain-line: calc(var(--space-1) + 2.75rem + var(--tap) / 2);
+  }
+}
+.today-view__chained::before {
+  position: absolute;
+  top: calc(var(--space-2) * -1);
+  bottom: 0;
+  left: calc(var(--space-2) * -1 - 1px);
+  width: 2px;
+  border-radius: 1px;
+  background: var(--color-line-strong);
+  content: "";
+}
+/* Under the focus card the gap is wider by its own margin; the line still reaches it. */
+.order > .focus + .today-view__chained::before {
+  top: calc((var(--space-2) + var(--space-1)) * -1);
 }
 
 .postpone__stay {

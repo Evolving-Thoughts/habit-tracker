@@ -97,6 +97,7 @@ function planEntry(entry: DayEntry): WeekPlanEntryDto {
     streak: entry.streak,
     monthChallenge: entry.monthChallenge,
     campaign: entry.campaign,
+    cue: entry.cue,
     ...shared,
   };
 }

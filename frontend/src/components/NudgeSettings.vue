@@ -7,6 +7,7 @@ import { nudgeNative } from "../native/nudge-plugin";
 import type { Weekday } from "../types/habit";
 import type { NudgeSettings, WorkHoursRange } from "../types/nudges";
 import { WEEKDAY_OPTIONS } from "../utils/habit";
+import TimeField from "./TimeField.vue";
 
 /**
  * Einstellungen › Erinnerungen bei Ablenkung (docs/nudges.md): the
@@ -132,8 +133,7 @@ function toggle(day: Weekday): void {
   });
 }
 
-function onTime(day: Weekday, edge: "from" | "to", event: Event): void {
-  const value = (event.target as HTMLInputElement).value;
+function onTime(day: Weekday, edge: "from" | "to", value: string): void {
   const current = rangeOf(day);
   if (!current) return;
   const next = { ...current, [edge]: value };
@@ -204,25 +204,25 @@ onMounted(readNotifications);
             <span class="visually-hidden">{{ option.label }}</span>
           </label>
           <span v-if="checked(option.value)" class="nudge-settings__range">
-            <input
-              type="time"
-              step="60"
+            <TimeField
+              class="nudge-settings__time"
+              compact
               required
               :name="`workday-${option.value}-from`"
               :aria-label="`${option.label} ab`"
-              :value="rangeOf(option.value)?.from"
-              @change="onTime(option.value, 'from', $event)"
+              :model-value="rangeOf(option.value)?.from ?? ''"
+              @update:model-value="onTime(option.value, 'from', $event)"
             />
             <span aria-hidden="true">–</span>
-            <input
-              type="time"
-              step="60"
+            <TimeField
+              class="nudge-settings__time"
+              compact
               required
               :name="`workday-${option.value}-to`"
               :aria-label="`${option.label} bis`"
-              :aria-invalid="wrongOrder(option.value) || undefined"
-              :value="rangeOf(option.value)?.to"
-              @change="onTime(option.value, 'to', $event)"
+              :aria-invalid="wrongOrder(option.value)"
+              :model-value="rangeOf(option.value)?.to ?? ''"
+              @update:model-value="onTime(option.value, 'to', $event)"
             />
           </span>
           <span v-else class="nudge-settings__free">frei</span>
@@ -396,20 +396,8 @@ onMounted(readNotifications);
   color: var(--color-ink-muted);
 }
 
-.nudge-settings__range input {
+.nudge-settings__time {
   width: 6.5rem;
-  min-height: var(--tap);
-  padding: 0 var(--space-2);
-  border: 1.5px solid var(--color-line-strong);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  color: var(--color-ink);
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-}
-
-.nudge-settings__range input[aria-invalid="true"] {
-  border-color: var(--color-danger);
 }
 
 .nudge-settings__free {

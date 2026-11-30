@@ -4,7 +4,11 @@ import type { QuestHoursToday } from '../../quest-hours/quest-hours.dto';
 import type { CampaignColor } from '../../todos/campaign-style';
 import type { Campaign } from '../../todos/todo-ancestry';
 import type { Streak } from '../../habits/streaks';
-import type { MonthChallengeResponse } from '../../month-challenges/month-challenge.dto';
+import type { Cue } from '../../habits/cue';
+import type {
+  ChallengeQuestion,
+  MonthChallengeResponse,
+} from '../../month-challenges/month-challenge.dto';
 import type { FocusBlockOverride } from '../../focus-blocks/focus-block-rules';
 import type { Postponed } from '../../todos/postpone-count';
 
@@ -75,6 +79,8 @@ export type DayPlannerHabitItemDto = {
   monthChallenge: boolean;
   /** Fokus-Sperre: the daily's own choice (focus-block-rules.ts). */
   focusBlock: FocusBlockOverride;
+  /** When the Daily happens as a situation (routine-cues.md); null for none. */
+  cue: Cue | null;
 } & DayPlannerItemContext;
 
 export type DayPlannerItemDto = DayPlannerTodoItemDto | DayPlannerHabitItemDto;
@@ -109,6 +115,8 @@ export class DayPlannerResponseDto {
   readonly questHours: QuestHoursToday;
   /** This month's running Monats-Challenge with its progress, for its card. */
   readonly monthChallenge: MonthChallengeResponse | null;
+  /** The oldest closed challenge asking "in den Alltag übernehmen?". */
+  readonly challengeQuestion: ChallengeQuestion | null;
 
   constructor(properties: {
     date: string;
@@ -117,6 +125,7 @@ export class DayPlannerResponseDto {
     workedMinutes?: number;
     questHours?: QuestHoursToday;
     monthChallenge?: MonthChallengeResponse | null;
+    challengeQuestion?: ChallengeQuestion | null;
   }) {
     this.date = properties.date;
     this.items = properties.items;
@@ -128,5 +137,6 @@ export class DayPlannerResponseDto {
       weeklyTargetMinutes: null,
     };
     this.monthChallenge = properties.monthChallenge ?? null;
+    this.challengeQuestion = properties.challengeQuestion ?? null;
   }
 }

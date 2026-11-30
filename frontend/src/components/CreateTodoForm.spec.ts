@@ -5,6 +5,7 @@ import {
   type VueWrapper,
 } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { formatDate } from "../utils/field-format";
 import { defineComponent, h } from "vue";
 import { createCategory, getCategories } from "../api/categories.api";
 import { createTodo } from "../api/day-planner.api";
@@ -317,14 +318,14 @@ describe("CreateTodoForm", () => {
     const wrapper = mount(CreateTodoForm, { props: { date: "2026-10-05" } });
     const day = () =>
       wrapper.get<HTMLInputElement>('input[name="scheduledDate"]').element.value;
-    expect(day()).toBe("2026-10-05");
+    expect(day()).toBe(formatDate("2026-10-05"));
     await wrapper.get('input[name="title"]').setValue("NestJS lernen");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(createTodoMock).toHaveBeenCalledWith(
       expect.objectContaining({ scheduledDate: "2026-10-05" }),
     );
-    expect(day()).toBe("2026-10-05");
+    expect(day()).toBe(formatDate("2026-10-05"));
   });
 
   describe("notes while creating", () => {
@@ -470,7 +471,7 @@ describe("CreateTodoForm", () => {
     it("fills untouched day and duration from dictation, shows chips, and takes the words out only on creating", async () => {
       const wrapper = mountForm();
       await dictate(wrapper, "Arzt anrufen morgen 15 Minuten");
-      expect(value(wrapper, "scheduledDate")).toBe("2026-11-25");
+      expect(value(wrapper, "scheduledDate")).toBe("25.11.2026");
       expect(value(wrapper, "duration")).toBe("15");
       expect(
         wrapper
@@ -494,7 +495,7 @@ describe("CreateTodoForm", () => {
       const wrapper = mountForm();
       await wrapper.get('input[name="scheduledDate"]').setValue("2026-12-01");
       await dictate(wrapper, "Wäsche morgen 20 Minuten");
-      expect(value(wrapper, "scheduledDate")).toBe("2026-12-01");
+      expect(value(wrapper, "scheduledDate")).toBe("01.12.2026");
       expect(value(wrapper, "duration")).toBe("20");
       expect(wrapper.findAll(".parse-chip").map((chip) => chip.text())).toEqual(
         ["20 Min."],
@@ -533,7 +534,7 @@ describe("CreateTodoForm", () => {
       await quiet.get('input[name="title"]').setValue("Steuer");
       await dictate(quiet, "erklärung morgen");
       expect(value(quiet, "title")).toBe("Steuer erklärung morgen");
-      expect(value(quiet, "scheduledDate")).toBe("2026-11-25");
+      expect(value(quiet, "scheduledDate")).toBe("25.11.2026");
 
       mountForm({ dictate: true });
       await flushPromises();

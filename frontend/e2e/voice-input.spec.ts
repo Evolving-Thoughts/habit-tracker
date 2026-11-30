@@ -1,7 +1,13 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { API_URL } from "./environment";
-import { daysAfter, openView, plusButton, today } from "./helpers";
+import {
+  daysAfter,
+  fieldDate,
+  openView,
+  plusButton,
+  today,
+} from "./helpers";
 
 /*
  * Spracheingabe (docs/voice-input.md). Playwright has no microphone, so each
@@ -202,7 +208,7 @@ test("a long press on Plus opens Neue Quest with the title being dictated", asyn
     "Zahnarzt anrufen morgen",
   );
   await expect(dialog.locator('input[name="scheduledDate"]')).toHaveValue(
-    tomorrow,
+    fieldDate(tomorrow),
   );
   await dialog.getByRole("button", { name: "Quest erstellen" }).click();
   await expect

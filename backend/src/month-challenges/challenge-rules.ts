@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { addDays, dayOf, daysBetween } from '../common/date/local-day';
+import type { Refusal } from '../common/refusal';
 import { reminderWindowAt } from '../push/reminder-window';
 import type { ChallengeWindow } from './challenge-progress';
 
@@ -49,8 +50,96 @@ export function startDateFor(month: string, today: string): string {
   return month === monthOf(today) ? today : month;
 }
 
+/**
+ * Where a Daily created for a challenge starts: on the chosen day, else
+ * where the challenge begins counting (the month's first for next month's).
+ */
+export function habitStartDate(
+  month: string,
+  today: string,
+  chosen?: string,
+): string {
+  return chosen ?? startDateFor(month, today);
+}
+
 export type ChallengeStatus =
   'upcoming' | 'running' | 'succeeded' | 'finished' | 'ended';
+
+/** The answer to "in den Alltag übernehmen?". */
+export const ADOPTIONS = ['kept', 'retired'] as const;
+export type Adoption = (typeof ADOPTIONS)[number];
+
+type AdoptionState = ChallengeDates & {
+  habitId: number | null;
+  createdHabit: boolean;
+  adoption: Adoption | null;
+};
+
+/**
+ * Whether a closed challenge still waits for the answer: only one whose
+ * Daily was created for it and still exists.
+ */
+export function needsAnswer(challenge: AdoptionState, today: string): boolean {
+  return (
+    challenge.createdHabit &&
+    challenge.adoption === null &&
+    challenge.habitId !== null &&
+    isClosed(challenge, today)
+  );
+}
+
+/**
+ * Whether the challenge holds its Daily, so the Dailies show it once, in
+ * the challenge's card: while it is to come or runs, and once closed until
+ * the question is answered.
+ */
+export function holdsDaily(challenge: AdoptionState, today: string): boolean {
+  return (
+    challenge.habitId !== null &&
+    (!isClosed(challenge, today) || needsAnswer(challenge, today))
+  );
+}
+
+/**
+ * Why `answer` cannot be given now: only once it is closed, only for a
+ * Daily created for it, and a kept Daily is not retired afterwards (pausing
+ * or deleting it is the editor's). Retiring waits while the Daily carries
+ * another challenge not closed yet. The same answer again is fine.
+ */
+export function adoptionRefusal(
+  challenge: AdoptionState,
+  today: string,
+  answer: Adoption,
+  carriesOpenChallenge: boolean,
+): Refusal | null {
+  if (!challenge.createdHabit)
+    return {
+      status: 400,
+      message:
+        'Nur ein Daily, das für die Monats-Challenge angelegt wurde, lässt sich übernehmen.',
+    };
+  if (!isClosed(challenge, today))
+    return {
+      status: 409,
+      message:
+        'Übernehmen lässt sich das Daily erst nach der Monats-Challenge.',
+    };
+  if (challenge.habitId === null)
+    return { status: 409, message: 'Das Daily gibt es nicht mehr.' };
+  if (challenge.adoption === 'kept' && answer === 'retired')
+    return {
+      status: 409,
+      message:
+        'Das Daily ist schon übernommen; pausieren oder löschen lässt es sich im Daily selbst.',
+    };
+  if (answer === 'retired' && carriesOpenChallenge)
+    return {
+      status: 409,
+      message:
+        'Das Daily trägt noch eine laufende oder geplante Monats-Challenge.',
+    };
+  return null;
+}
 
 type ChallengeDates = {
   month: string;

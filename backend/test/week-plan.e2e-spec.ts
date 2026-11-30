@@ -215,6 +215,7 @@ describe('Plan board (e2e)', () => {
           timeOfDay: null,
           plannedDurationMinutes: 20,
           campaign: null,
+          cue: null,
           isOverdue: false,
         },
       ]);

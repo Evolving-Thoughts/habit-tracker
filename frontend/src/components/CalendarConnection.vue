@@ -8,6 +8,7 @@ import {
   type CalendarStatus,
 } from "../api/calendar.api";
 import { notifyDataChanged } from "../composables/data-sync";
+import { APP_LOCALE } from "../utils/locale";
 import AppIcon from "./AppIcon.vue";
 
 const status = ref<CalendarStatus | null>(null);
@@ -51,11 +52,11 @@ async function disconnect(): Promise<void> {
 /** "12.11. um 09:30 Uhr": German, without seconds. */
 function formatSynced(value: string): string {
   const date = new Date(value);
-  const day = date.toLocaleDateString("de-DE", {
+  const day = date.toLocaleDateString(APP_LOCALE, {
     day: "2-digit",
     month: "2-digit",
   });
-  const time = date.toLocaleTimeString("de-DE", {
+  const time = date.toLocaleTimeString(APP_LOCALE, {
     hour: "2-digit",
     minute: "2-digit",
   });

@@ -7,6 +7,7 @@ import {
 import { useLoader } from "../composables/useLoader";
 import type { DayBestSettings } from "../types/day-best";
 import { minutesOfTime } from "../utils/day-best";
+import TimeField from "./TimeField.vue";
 
 /**
  * Einstellungen › Das Beste des Tages: from when Heute asks for the line,
@@ -59,8 +60,7 @@ async function save(change: Partial<DayBestSettings>): Promise<void> {
   }
 }
 
-function onTime(event: Event): void {
-  const value = (event.target as HTMLInputElement).value;
+function onTime(value: string): void {
   time.value = value;
   // An emptied or half-typed field waits; only a whole time is saved.
   if (!/^\d{2}:\d{2}$/.test(value) || value === settings.value?.cardTime)
@@ -75,18 +75,17 @@ function onTime(event: Event): void {
       Jeden Abend eine Zeile: was das Beste am Tag war. Ab der Uhrzeit fragt
       Heute danach; vorher bleibt die Karte weg.
     </p>
-    <label class="field day-best-setting__time">
-      Heute fragt ab
-      <input
-        type="time"
+    <div class="field day-best-setting__time">
+      <label for="day-best-card-time">Heute fragt ab</label>
+      <TimeField
+        id="day-best-card-time"
         name="dayBestCardTime"
-        step="60"
         required
-        :value="shownTime"
+        :model-value="shownTime"
         :disabled="!settings"
-        @change="onTime"
+        @update:model-value="onTime"
       />
-    </label>
+    </div>
     <div class="day-best-setting__row">
       <span id="day-best-reminder-label" class="day-best-setting__label">
         Abends an das Beste des Tages erinnern
@@ -151,10 +150,8 @@ function onTime(event: Event): void {
   margin-top: var(--space-2);
 }
 
-.day-best-setting__time input {
-  width: auto;
-  min-width: 8rem;
-  font-variant-numeric: tabular-nums;
+.day-best-setting__time {
+  width: 9rem;
 }
 
 .day-best-setting__row {

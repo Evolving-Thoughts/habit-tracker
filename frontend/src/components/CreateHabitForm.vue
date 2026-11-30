@@ -4,14 +4,18 @@ import {
   TIMER_DURATION_MESSAGE,
   TIMER_MAX_MINUTES,
 } from "../utils/timer-duration";
-import { ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { createHabit } from "../api/day-planner.api";
 import { useTodoDeletion } from "../composables/useTodoDeletion";
 import CategoryPicker from "./CategoryPicker.vue";
+import DateField from "./DateField.vue";
 import ParentPicker from "./ParentPicker.vue";
-import type { CreateHabitInput, HabitResponse } from "../types/habit";
+import type { CreateHabitInput } from "../types/habit";
+import { dayAndMonth } from "../utils/field-format";
 import type { InheritedWhy } from "../types/todo";
 import WhyField from "./WhyField.vue";
+import WhenField from "./WhenField.vue";
+import { emptyWhen, whenValues } from "../utils/routine-cue";
 import FormDisclosure from "./FormDisclosure.vue";
 import ProgressFields from "./ProgressFields.vue";
 import { progressSummary } from "../utils/progress-choice";
@@ -31,27 +35,38 @@ import {
 
 /**
  * "Neues Daily": Titel, then the rhythm with its details right below,
- * Kategorie and Kampagne, Warum, and the optional start, time and duration.
+ * Kategorie and Kampagne, Warum, and the optional start, "Wann?" and duration.
  * Given `replaces`, the daily takes the place of that quest: once it is
  * created, the quest is deleted (with its subtree preview, like any delete).
- * `habit` hands the new daily on (the Monats-Challenge starts on it) right
- * before `created`; `submitLabel` names the button for such a next step.
+ * Given `submit`, the form hands its input over instead of creating the
+ * daily itself (the Monats-Challenge creates both in one request);
+ * `submitLabel` names the button for it. `startDefault` is where the daily
+ * starts without a date of its own (a challenge's first day): the field
+ * shows it, and only a different date is sent.
  */
 const props = defineProps<{
   initial?: HabitDraft;
   replaces?: { id: number; title: string };
   submitLabel?: string;
+  submit?: (input: CreateHabitInput) => Promise<void>;
+  startDefault?: string;
 }>();
 const emit = defineEmits<{
-  habit: [habit: HabitResponse];
   created: [];
   busy: [value: boolean];
   cancel: [];
 }>();
 const title = ref(props.initial?.title ?? "");
-const startDate = ref("");
+const startDate = ref(props.startDefault ?? "");
+/* Another default (the challenge's month changed) follows unless a date was chosen. */
+watch(
+  () => props.startDefault,
+  (next, before) => {
+    if (startDate.value === (before ?? "")) startDate.value = next ?? "";
+  },
+);
 const duration = ref<string | number>("");
-const timeOfDay = ref("");
+const when = ref(emptyWhen());
 const categoryId = ref<number | null>(props.initial?.categoryId ?? null);
 const campaignId = ref<number | null>(props.initial?.campaignId ?? null);
 /** What the daily inherits from its campaign while it has no own reason. */
@@ -66,6 +81,14 @@ const errorMessage = ref<string | null>(null);
 /** The daily exists; only the quest it replaces still has to go. */
 const habitCreated = ref(false);
 const today = getCurrentDateInTimeZone();
+/* The challenge's start is named only while it is the start; a date of its own says itself. */
+const startHint = computed(() => {
+  if (!props.startDefault)
+    return `Ohne Datum ab heute, ${formatDateForGermanDisplay(today)}.`;
+  return !startDate.value || startDate.value === props.startDefault
+    ? `Ab ${dayAndMonth(props.startDefault)}, wenn die Challenge beginnt.`
+    : null;
+});
 const { preview, prepare, confirm, cancel } = useTodoDeletion();
 
 /** A chosen campaign brings its reason and, unless one is chosen, its category. */
@@ -88,6 +111,7 @@ function buildInput(): CreateHabitInput {
     throw new Error("Der Titel darf höchstens 200 Zeichen enthalten.");
   if (startDate.value && !isValidIsoDate(startDate.value))
     throw new Error("Bitte gib ein gültiges Startdatum ein.");
+  const { timeOfDay, cueHabitId, cueText } = whenValues(when.value);
   return {
     title: trimmedTitle,
     ...(String(duration.value).trim()
@@ -99,8 +123,12 @@ function buildInput(): CreateHabitInput {
           ),
         }
       : {}),
-    ...(timeOfDay.value ? { timeOfDay: timeOfDay.value } : {}),
-    ...(startDate.value ? { startDate: startDate.value } : {}),
+    ...(timeOfDay ? { timeOfDay } : {}),
+    ...(cueHabitId !== null ? { cueHabitId } : {}),
+    ...(cueText ? { cueText } : {}),
+    ...(startDate.value && startDate.value !== props.startDefault
+      ? { startDate: startDate.value }
+      : {}),
     ...(categoryId.value !== null ? { categoryId: categoryId.value } : {}),
     ...(campaignId.value !== null ? { campaignId: campaignId.value } : {}),
     ...(why.value.trim() ? { why: why.value.trim() } : {}),
@@ -115,9 +143,9 @@ function buildInput(): CreateHabitInput {
 }
 function reset(): void {
   title.value = "";
-  startDate.value = "";
+  startDate.value = props.startDefault ?? "";
   duration.value = "";
-  timeOfDay.value = "";
+  when.value = emptyWhen();
   categoryId.value = null;
   campaignId.value = null;
   campaignWhy.value = null;
@@ -151,7 +179,7 @@ async function submit(): Promise<void> {
     isSubmitting.value = true;
     emit("busy", true);
     if (input) {
-      emit("habit", await createHabit(input));
+      await (props.submit ? props.submit(input) : createHabit(input));
       habitCreated.value = true;
     }
     await removeReplaced();
@@ -279,26 +307,23 @@ async function submit(): Promise<void> {
 
         <WhyField id="habit-why" v-model="why" :inherited="campaignWhy" />
 
-        <div class="create-habit__row">
-          <div class="field">
-            <label for="habit-start-date">Startdatum · optional</label>
-            <input
-              id="habit-start-date"
-              v-model="startDate"
-              name="startDate"
-              type="date"
-              aria-describedby="habit-start-hint"
-            />
-            <small id="habit-start-hint" class="create-habit__hint"
-              >Ohne Datum ab heute,
-              {{ formatDateForGermanDisplay(today) }}.</small
-            >
-          </div>
-          <label class="field">
-            Uhrzeit · optional
-            <input v-model="timeOfDay" name="timeOfDay" type="time" />
-          </label>
+        <div class="field">
+          <label for="habit-start-date">Startdatum · optional</label>
+          <DateField
+            id="habit-start-date"
+            v-model="startDate"
+            name="startDate"
+            :today="today"
+            :aria-describedby="startHint ? 'habit-start-hint' : undefined"
+          />
+          <small
+            v-if="startHint"
+            id="habit-start-hint"
+            class="create-habit__hint"
+            >{{ startHint }}</small
+          >
         </div>
+        <WhenField v-model="when" :self-id="null" :title="title" />
         <div class="field">
           <label for="habit-duration">Dauer in Minuten · optional</label>
           <input
