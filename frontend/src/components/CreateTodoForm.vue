@@ -39,6 +39,8 @@ const props = defineProps<{
   dictate?: boolean;
   /** A suggested title to start from (a starter of Heute's welcome). */
   initialTitle?: string;
+  /** The day the form was opened from: the quest starts planned for it. */
+  date?: string;
 }>();
 
 const emit = defineEmits<{
@@ -139,7 +141,7 @@ const parsed = computed(() =>
  * chip gives back the value it replaced.
  */
 const own = ref<QuestTextFields>({
-  date: "",
+  date: props.date ?? "",
   time: "",
   duration: "",
   parentId: props.parent?.id ?? null,
@@ -229,9 +231,10 @@ function buildInput(): CreateTodoInput {
 }
 
 function resetForm(): void {
-  // Place, reason and category stay as shown, for the next quest.
+  // Place, reason and category stay as shown, for the next quest; so does
+  // the day the form was opened from.
   own.value = {
-    date: "",
+    date: props.date ?? "",
     time: "",
     duration: "",
     parentId: shown.value.parentId,

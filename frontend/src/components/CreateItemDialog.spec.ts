@@ -27,6 +27,28 @@ describe("CreateItemDialog", () => {
     vi.mocked(createHabit).mockResolvedValue(aHabit());
     vi.mocked(createTodo).mockResolvedValue(aTodo({ title: "Test" }));
   });
+  it("plans a new quest for the day it was opened from; without one, for no day", async () => {
+    const onDay = mount(CreateItemDialog, { props: { date: "2026-10-05" } });
+    await flushPromises();
+    expect(
+      onDay.get<HTMLInputElement>('input[name="scheduledDate"]').element.value,
+    ).toBe("2026-10-05");
+    await onDay.get('input[name="title"]').setValue("Test");
+    await onDay.get("form").trigger("submit");
+    await flushPromises();
+    expect(createTodo).toHaveBeenCalledWith(
+      expect.objectContaining({ scheduledDate: "2026-10-05" }),
+    );
+    expect(onDay.emitted("created")).toEqual([["todo", aTodo({ title: "Test" })]]);
+
+    // The Questlog opens it without a day.
+    const questlog = mount(CreateItemDialog);
+    await flushPromises();
+    expect(
+      questlog.get<HTMLInputElement>('input[name="scheduledDate"]').element.value,
+    ).toBe("");
+  });
+
   it("opens on the quest form with Quest | Daily on top", async () => {
     const wrapper = mount(CreateItemDialog);
     await flushPromises();
@@ -123,7 +145,7 @@ describe("CreateItemDialog", () => {
     expect(wrapper.emitted("close")).toBeUndefined();
     resolve(aHabit());
     await flushPromises();
-    expect(wrapper.emitted("created")).toEqual([["habit"]]);
+    expect(wrapper.emitted("created")).toEqual([["habit", undefined]]);
   });
   it("keeps the form and input when creation fails", async () => {
     vi.mocked(createTodo).mockRejectedValueOnce(

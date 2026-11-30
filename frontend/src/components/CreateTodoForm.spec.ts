@@ -313,6 +313,20 @@ describe("CreateTodoForm", () => {
     );
   });
 
+  it("starts planned for the day it was opened from, and keeps it for the next quest", async () => {
+    const wrapper = mount(CreateTodoForm, { props: { date: "2026-10-05" } });
+    const day = () =>
+      wrapper.get<HTMLInputElement>('input[name="scheduledDate"]').element.value;
+    expect(day()).toBe("2026-10-05");
+    await wrapper.get('input[name="title"]').setValue("NestJS lernen");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(createTodoMock).toHaveBeenCalledWith(
+      expect.objectContaining({ scheduledDate: "2026-10-05" }),
+    );
+    expect(day()).toBe("2026-10-05");
+  });
+
   describe("notes while creating", () => {
     const setNotesMock = vi.mocked(setNotes);
 

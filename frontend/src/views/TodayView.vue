@@ -33,6 +33,7 @@ import TodayWelcome, {
 import { relationLabel } from "../utils/other-day";
 import RowDialogs from "../components/RowDialogs.vue";
 import ModalDialog from "../components/ModalDialog.vue";
+import type { TodoResponse } from "../types/todo";
 import { addDays, getCurrentDateInTimeZone } from "../utils/date";
 import {
   arrangeToday,
@@ -73,6 +74,7 @@ import { DAY_QUERY } from "../routes";
 import {
   entryRow,
   targetOf,
+  whereLabel,
   type MenuEntry,
 } from "../utils/row-actions";
 
@@ -539,11 +541,23 @@ function startWith(starter: TodayStarter): void {
   }
   openCreation(false, "habit", starter.title);
 }
-async function onCreated(kind: "todo" | "habit"): Promise<void> {
+/*
+ * A quest created from Heute starts planned for the day shown: today, or
+ * the day leafed to; a day that is over takes no new quests, so today.
+ */
+const creationDay = computed(() =>
+  shownDate.value < today.value ? today.value : shownDate.value,
+);
+async function onCreated(
+  kind: "todo" | "habit",
+  todo?: TodoResponse,
+): Promise<void> {
   creationMessage.value =
-    kind === "todo"
-      ? "Quest erstellt. Ohne Tag findest du sie im Questlog."
-      : "Daily erstellt. Es erscheint ab seinem Startdatum an fälligen Tagen.";
+    kind === "habit"
+      ? "Daily erstellt. Es erscheint ab seinem Startdatum an fälligen Tagen."
+      : todo?.scheduledDate
+        ? `Quest erstellt. Sie steht ${whereLabel(todo.scheduledDate, today.value)}.`
+        : "Quest erstellt. Ohne Tag findest du sie im Questlog.";
   await session.applied();
   creationOpen.value = false;
 }
@@ -716,6 +730,7 @@ onDeactivated(() => {
         :kind="creationKind"
         :dictate="creationDictate"
         :title="creationTitle"
+        :date="creationDay"
         @close="creationOpen = false"
         @created="onCreated"
       />
