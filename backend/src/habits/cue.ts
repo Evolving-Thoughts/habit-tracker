@@ -18,7 +18,6 @@ export type When = {
   cueText: string | null;
 };
 
-/** What a Daily needs to know about the user's other Dailies for its cue. */
 /** A Daily without a "Wann?". */
 export const NO_WHEN: When = {
   timeOfDay: null,
