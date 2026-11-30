@@ -20,6 +20,7 @@ import ColumnChips from "../components/ColumnChips.vue";
 import { useRowDialogs } from "../composables/useRowDialogs";
 import { useRowHost, type RowCall } from "../composables/useRowHost";
 import { useSnapColumns } from "../composables/useSnapColumns";
+import { useSwipePages } from "../composables/useSwipePages";
 import { useViewSession } from "../composables/useViewSession";
 import { SHEET_QUERY, useMediaQuery } from "../composables/useMediaQuery";
 import { focusWhenReady } from "../composables/useShortcuts";
@@ -78,6 +79,20 @@ function showFrom(day: string): Promise<unknown> {
 }
 /** "Heute" only shows away from today; there it would change nothing. */
 const startsToday = computed(() => first.value === today());
+/*
+ * A swipe does what "Vorige Tage" and "Nächste Tage" do. On the board, which
+ * scrolls column by column on a phone, only a swipe on past its last column
+ * (or back past its first) does, so leafing through the columns stays as
+ * it is.
+ */
+const { surface: swipeSurface } = useSwipePages(page, {
+  page: (direction) => {
+    if (direction === "prev" && startsToday.value) return null;
+    const by = direction === "next" ? 1 : -1;
+    return () => showFrom(shiftedStart(first.value, shownCount.value, by, today()));
+  },
+  edge: () => board.value,
+});
 async function showToday(): Promise<void> {
   await showFrom(today());
   // The button leaves with the step; the heading names where it went.
@@ -531,7 +546,7 @@ function entryMenu(entry: DayEntry): MenuEntry[] {
     />
 
     <!-- Measured for the columns that fit; always there, whatever it holds. -->
-    <div ref="frame" class="plan-view__frame">
+    <div ref="frame" class="plan-view__frame" v-bind="swipeSurface">
       <!-- Bones in the board's own layout; they never scroll sideways. -->
       <div
         v-if="isLoading"

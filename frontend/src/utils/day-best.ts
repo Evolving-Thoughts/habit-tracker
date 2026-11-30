@@ -130,6 +130,25 @@ export function nextMonths(
     .slice(0, size);
 }
 
+/**
+ * The month a step back (-1) or forward (1) from `anchor` starts the list
+ * at: the next month with lines that way, forward at most this month (which
+ * always has its field). Null where there is none.
+ */
+export function neighbourMonth(
+  withEntries: readonly string[],
+  anchor: string,
+  thisMonth: string,
+  direction: -1 | 1,
+): string | null {
+  if (direction < 0)
+    return withEntries.filter((month) => month < anchor).sort().at(-1) ?? null;
+  const later = withEntries
+    .filter((month) => month > anchor && month <= thisMonth)
+    .sort()[0];
+  return later ?? (anchor < thisMonth ? thisMonth : null);
+}
+
 /** The same day a year earlier; 29 February has none. */
 export function yearAgo(date: string): string | null {
   const earlier = `${Number(date.slice(0, 4)) - 1}`.padStart(4, "0");

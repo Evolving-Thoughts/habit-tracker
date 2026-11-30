@@ -19,6 +19,7 @@ import type { PlannedActions } from "../components/HistoryPlannedItems.vue";
 import RowDialogs from "../components/RowDialogs.vue";
 import { useRowDialogs } from "../composables/useRowDialogs";
 import { useRowHost } from "../composables/useRowHost";
+import { useSwipePages } from "../composables/useSwipePages";
 import { useViewSession } from "../composables/useViewSession";
 import { useLogRemoval } from "../composables/useLogRemoval";
 import { useTicks } from "../composables/useTicks";
@@ -226,6 +227,17 @@ function step(direction: number): void {
   const next = adjacent(direction);
   if (next !== null && canMove(direction)) date.value = next;
 }
+/*
+ * On the phone a swipe steps the period as ‹ › do; the week's board, which
+ * scrolls sideways itself, steps only when swiped past its edge.
+ */
+const { surface: swipeSurface } = useSwipePages(page, {
+  page: (direction) => {
+    const by = direction === "next" ? 1 : -1;
+    return canMove(by) ? () => step(by) : null;
+  },
+  edge: () => page.value?.querySelector<HTMLElement>(".calendar-week") ?? null,
+});
 /** "Heute" only shows when it would change something. */
 const showsToday = computed(() =>
   rangeContains(mode.value, date.value, getCurrentDateInTimeZone()),
@@ -499,7 +511,7 @@ const plannedActions: PlannedActions = {
       </button>
     </div>
 
-    <template v-else-if="result">
+    <div v-else-if="result" v-bind="swipeSurface">
       <div v-if="writeError" class="alert calendar-view__alert" role="alert">
         <p>{{ writeError }}</p>
       </div>
@@ -535,7 +547,7 @@ const plannedActions: PlannedActions = {
       />
 
       <RowDialogs :dialogs="rows" />
-    </template>
+    </div>
   </main>
 </template>
 

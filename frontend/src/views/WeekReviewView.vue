@@ -15,6 +15,7 @@ import ReviewQuestSplit from "../components/ReviewQuestSplit.vue";
 import ReviewWeekTrend from "../components/ReviewWeekTrend.vue";
 import { notifyDataChanged } from "../composables/data-sync";
 import { useLoader } from "../composables/useLoader";
+import { useSwipePages } from "../composables/useSwipePages";
 import type { QuestHoursResponse } from "../types/quest-hours";
 import type {
   WeekReviewAnswers,
@@ -45,6 +46,12 @@ function showWeek(start: string): Promise<unknown> {
     query: start === thisWeek() ? {} : { woche: start },
   });
 }
+/* On the phone a swipe goes to the week before or after, as ‹ › do. */
+const page = ref<HTMLElement | null>(null);
+const { surface: swipeSurface } = useSwipePages(page, {
+  page: (direction) => () =>
+    showWeek(neighbourWeek(week.value, direction === "next" ? 1 : -1)),
+});
 /** "Diese Woche" only shows away from it, as "Heute" in the Kalender. */
 const offersThisWeek = computed(() => offersWayBack(week.value, thisWeek()));
 const range = ref<HTMLElement | null>(null);
@@ -144,7 +151,7 @@ function onSaved(answers: WeekReviewAnswers): void {
 </script>
 
 <template>
-  <main class="page week-review">
+  <main ref="page" class="page week-review">
     <header class="page-header week-review__header">
       <div class="week-review__heading">
         <h1 class="page-title">Wochenrückblick</h1>
@@ -186,6 +193,7 @@ function onSaved(answers: WeekReviewAnswers): void {
     <div
       v-if="loading"
       class="week-review__body week-review__loading"
+      v-bind="swipeSurface"
       role="status"
       aria-label="Wochenrückblick wird geladen"
     >
@@ -204,7 +212,7 @@ function onSaved(answers: WeekReviewAnswers): void {
       </div>
       <span class="week-review__bone week-review__bone--trend" />
     </div>
-    <div v-else class="week-review__body">
+    <div v-else class="week-review__body" v-bind="swipeSurface">
       <div v-if="hoursError" class="alert" role="alert">
         <p>{{ hoursError }}</p>
         <button type="button" class="btn btn--ground" @click="reloadHours()">

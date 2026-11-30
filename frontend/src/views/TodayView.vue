@@ -9,6 +9,7 @@ import {
 import { useRowDialogs } from "../composables/useRowDialogs";
 import { useRowHost, type RowCall } from "../composables/useRowHost";
 import { useSortable } from "../composables/useSortable";
+import { useSwipePages } from "../composables/useSwipePages";
 import { useDayDrop } from "../composables/useDayDrop";
 import { useViewSession } from "../composables/useViewSession";
 import { useTicks } from "../composables/useTicks";
@@ -162,6 +163,10 @@ function showDay(date: string): void {
 function stepDay(by: -1 | 1): void {
   showDay(addDays(shownDate.value, by));
 }
+/* On the phone a swipe leafs through the days as ‹ › do. */
+const { surface: swipeSurface } = useSwipePages(page, {
+  page: (direction) => () => stepDay(direction === "next" ? 1 : -1),
+});
 const heading = computed(() =>
   otherDay.value || read.value ? formatDayHeading(shownDate.value) : "Heute",
 );
@@ -585,7 +590,7 @@ onDeactivated(() => {
 
 <template>
   <main ref="page" class="today-view" :class="{ 'today-view--split': wide }">
-    <div class="today-view__list">
+    <div class="today-view__list" v-bind="swipeSurface">
       <header class="today-view__header">
         <div class="today-view__title">
           <p v-if="relation" class="today-view__relation">{{ relation }}</p>
@@ -1047,6 +1052,7 @@ onDeactivated(() => {
     <TodayCalendar
       v-if="showsCalendar && (read || otherDay)"
       class="today-view__calendar"
+      v-bind="swipeSurface"
       :date="shownDate"
       :hidden-logs="hiddenLogs"
       :flow="!wide"

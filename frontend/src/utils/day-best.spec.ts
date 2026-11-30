@@ -12,6 +12,7 @@ import {
   monthGroups,
   monthRange,
   nextCardChange,
+  neighbourMonth,
   nextMonths,
   normalizeLine,
   shortWeekday,
@@ -53,6 +54,24 @@ describe("Das Beste des Tages: the line and its counter", () => {
     expect(counterText(280)).toBe("280 / 280");
     expect(counterLabel(245)).toBe("Noch 35 von 280 Zeichen frei.");
     expect(counterLabel(280)).toBe("Noch 0 von 280 Zeichen frei.");
+  });
+});
+
+describe("neighbourMonth: a swipe to the month before or after", () => {
+  const lines = ["2026-11", "2026-08", "2026-07"];
+  it.each<[string, string, -1 | 1, string | null]>([
+    ["back to the next older month with lines", "2026-11", -1, "2026-08"],
+    ["back from a month without lines", "2026-10", -1, "2026-08"],
+    ["nothing before the oldest", "2026-07", -1, null],
+    ["forward to the next newer month with lines", "2026-07", 1, "2026-08"],
+    ["forward past months without lines", "2026-08", 1, "2026-11"],
+    ["nothing after this month", "2026-11", 1, null],
+  ])("%s", (_, anchor, direction, expected) => {
+    expect(neighbourMonth(lines, anchor, "2026-11", direction)).toBe(expected);
+  });
+
+  it("goes forward to this month, which always has its field", () => {
+    expect(neighbourMonth(["2026-09"], "2026-09", "2026-11", 1)).toBe("2026-11");
   });
 });
 

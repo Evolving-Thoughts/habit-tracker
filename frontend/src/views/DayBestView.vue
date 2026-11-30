@@ -16,6 +16,7 @@ import {
 import AppIcon from "../components/AppIcon.vue";
 import DayBestField from "../components/DayBestField.vue";
 import { useLoader } from "../composables/useLoader";
+import { useSwipePages } from "../composables/useSwipePages";
 import { DAY_QUERY, MONTH_QUERY } from "../routes";
 import type { DayBest, DayBestMonths } from "../types/day-best";
 import { getCurrentDateInTimeZone } from "../utils/date";
@@ -28,6 +29,7 @@ import {
   monthGroups,
   monthOf,
   monthRange,
+  neighbourMonth,
   nextMonths,
   shortWeekday,
   yearAgo,
@@ -351,6 +353,22 @@ async function jump(month: string): Promise<void> {
   await nextTick();
   document.getElementById(`month-${month}`)?.focus();
 }
+/*
+ * On the phone a swipe goes to the month with lines before or after the
+ * one the list starts at, as the jump would; the jump stays.
+ */
+const page = ref<HTMLElement | null>(null);
+const { surface: swipeSurface } = useSwipePages(page, {
+  page: (direction) => {
+    const month = neighbourMonth(
+      withEntries.value,
+      anchor.value,
+      thisMonth.value,
+      direction === "next" ? 1 : -1,
+    );
+    return month ? () => router.push({ query: jumpQuery(month) }) : null;
+  },
+});
 async function showNewest(): Promise<void> {
   await router.push({ query: {} });
   await nextTick();
@@ -359,7 +377,7 @@ async function showNewest(): Promise<void> {
 </script>
 
 <template>
-  <main class="page day-best-view">
+  <main ref="page" class="page day-best-view">
     <header class="page-header">
       <h1 ref="title" class="page-title" tabindex="-1">Das Beste</h1>
       <!-- The way back first, so the jump keeps its place when it leaves. -->
@@ -451,7 +469,7 @@ async function showNewest(): Promise<void> {
       <span />
       <span />
     </div>
-    <template v-else>
+    <div v-else v-bind="swipeSurface">
       <!-- Nothing yet: what it is and today's field in one calm card. -->
       <div v-if="offersToday" class="card day-best-view__today">
         <template v-if="empty">
@@ -556,7 +574,7 @@ async function showNewest(): Promise<void> {
           Hier fängt es an.
         </p>
       </div>
-    </template>
+    </div>
     <p class="visually-hidden" role="status">{{ message }}</p>
   </main>
 </template>
