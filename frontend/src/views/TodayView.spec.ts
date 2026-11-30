@@ -2028,3 +2028,125 @@ describe("TodayView on other days", () => {
   });
 
 });
+
+describe("TodayView: a routine's cue", () => {
+  const brushing = { kind: "habit" as const, habitId: 1, title: "Zähneputzen" };
+  const teeth = (over: Partial<DayPlannerHabitItem> = {}) =>
+    aPlannerHabit({ occurrenceId: 11, habitId: 1, title: "Zähneputzen", ...over });
+  const stretch = aPlannerHabit({
+    occurrenceId: 12,
+    habitId: 2,
+    title: "Dehnen",
+    cue: brushing,
+  });
+  const chapter = aPlannerTodo({ todoId: 1, title: "Kapitel" });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-02T06:00:00Z"));
+    updateOccurrenceMock.mockResolvedValue(undefined);
+    vi.mocked(reorderDay).mockResolvedValue(undefined);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("hangs a run right after its cue's run, along its chain, under a line", async () => {
+    getTodayMock.mockResolvedValue(
+      aDayPlanner({
+        items: [
+          teeth(),
+          stretch,
+          aPlannerHabit({
+            occurrenceId: 13,
+            habitId: 3,
+            title: "Tagesplan",
+            cue: { kind: "habit", habitId: 2, title: "Dehnen" },
+          }),
+          chapter,
+        ],
+      }),
+    );
+    const wrapper = mount(TodayView);
+    await flushPromises();
+    const chained = (key: string) =>
+      wrapper
+        .get(`[data-focus-key="${key}"]`)
+        .classes()
+        .includes("today-view__chained");
+    expect(chained("habit-12")).toBe(true);
+    expect(chained("habit-13")).toBe(true);
+    expect(chained("todo-1")).toBe(false);
+    expect(wrapper.get('[data-focus-key="habit-12"]').text()).toContain(
+      "nach Zähneputzen",
+    );
+  });
+
+  it("makes the follower the focus card once the cue is done, and undo puts the order back", async () => {
+    getTodayMock
+      .mockResolvedValueOnce(aDayPlanner({ items: [teeth(), chapter, stretch] }))
+      .mockResolvedValue(
+        aDayPlanner({
+          items: [teeth({ status: "completed" }), chapter, stretch],
+        }),
+      );
+    const wrapper = mount(TodayView);
+    await flushPromises();
+
+    await wrapper
+      .get('button[aria-label="Zähneputzen erledigen"]')
+      .trigger("click");
+    await flushPromises();
+    expect(updateOccurrenceMock).toHaveBeenCalledWith(11, "completed");
+    expect(reorderDay).toHaveBeenCalledWith([
+      { type: "habit", id: 12 },
+      { type: "todo", id: 1 },
+    ]);
+    expect(wrapper.get(".today-view__toast").text()).toContain(
+      "„Zähneputzen“ erledigt · Als Nächstes: Dehnen",
+    );
+
+    await wrapper.get(".today-view__toast button").trigger("click");
+    await flushPromises();
+    expect(updateOccurrenceMock).toHaveBeenLastCalledWith(11, "pending");
+    expect(reorderDay).toHaveBeenLastCalledWith([
+      { type: "habit", id: 11 },
+      { type: "todo", id: 1 },
+      { type: "habit", id: 12 },
+    ]);
+  });
+
+  it("leaves the focus card to a running stopwatch and only names the follower", async () => {
+    getTodayMock
+      .mockResolvedValueOnce(aDayPlanner({ items: [chapter, teeth(), stretch] }))
+      .mockResolvedValue(
+        aDayPlanner({
+          items: [chapter, teeth({ status: "completed" }), stretch],
+        }),
+      );
+    const controller = createTimerController();
+    controller.timer.value = {
+      id: "t",
+      kind: "todo",
+      targetId: 1,
+      title: "Kapitel",
+      state: "paused",
+      elapsedMilliseconds: 1000,
+      targetMinutes: null,
+      targetReachedAt: null,
+    };
+    const wrapper = mount(TodayView, {
+      global: { provide: { [timerKey as symbol]: controller } },
+    });
+    await flushPromises();
+    await wrapper
+      .get('button[aria-label="Zähneputzen erledigen"]')
+      .trigger("click");
+    await flushPromises();
+    expect(reorderDay).not.toHaveBeenCalled();
+    expect(wrapper.get(".focus").attributes("data-focus-key")).toBe("todo-1");
+    expect(wrapper.get(".today-view__toast").text()).toContain(
+      "Als Nächstes: Dehnen",
+    );
+    controller.dispose();
+  });
+});

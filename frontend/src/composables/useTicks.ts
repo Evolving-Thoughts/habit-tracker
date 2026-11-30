@@ -62,6 +62,25 @@ export function tickLabel(title: string, openQuests = 0): string {
   return openQuests > 0 ? `„${title}“ abgeschlossen` : `„${title}“ erledigt`;
 }
 
+/**
+ * The whole line of a completion's toast: what was done, then a note (a
+ * run's Level, "Level 66 → 69") and what comes next in a routine (Heute
+ * only): "„Zähneputzen“ erledigt · Als Nächstes: Dehnen".
+ */
+export function doneLabel(
+  title: string,
+  openQuests = 0,
+  { note, next }: { note?: string | null; next?: string | null } = {},
+): string {
+  return [
+    tickLabel(title, openQuests),
+    note,
+    next ? `Als Nächstes: ${next}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 const UNDO_FAILED = "Das Rückgängigmachen hat nicht geklappt.";
 
 function failedText(target: ItemTarget, verb: string): string {
@@ -96,6 +115,8 @@ export type CompleteOptions = {
   onUndone?: () => void;
   /** Said after the toast's text: a run's Level, "Level 66 → 69". */
   note?: string | null;
+  /** Said last in Heute: the routine's next run (docs/routine-cues.md). */
+  next?: string | null;
 };
 
 /**
@@ -138,9 +159,7 @@ export function useTicks(
     if (done)
       offerUndo(
         { kind: "tick", target, key, onUndone },
-        options.note
-          ? `${tickLabel(target.title, open)} · ${options.note}`
-          : tickLabel(target.title, open),
+        doneLabel(target.title, open, options),
       );
     return done;
   }

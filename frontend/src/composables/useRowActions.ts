@@ -52,6 +52,8 @@ export type RowCall = {
   planDays?: RowActions["planDays"];
   /** The view's own bookkeeping once a tick of this row went through (true) or was taken back. */
   ticked?: (done: boolean) => void;
+  /** Heute: the routine's run that comes next once this one is done, for the toast. */
+  next?: string | null;
   boardSteps?: BoardSteps;
 };
 
@@ -135,6 +137,7 @@ export function useRowActions(means: {
       campaign: row.type === "quest" && row.campaign ? "lookup" : undefined,
       onUndone: call.ticked && (() => call.ticked!(false)),
       note: row.type === "run" ? row.doneNote : null,
+      next: call.next,
     });
     if (done) call.ticked?.(true);
     return done;

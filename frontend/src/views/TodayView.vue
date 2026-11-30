@@ -52,9 +52,13 @@ import {
   formatDayHeading,
   formatDuration,
   formatWindow,
+  isEventRow,
   nextChangeAt,
   rowEntry,
+  type OrderRow,
 } from "../utils/today-agenda";
+import { chainLinks, nextInRoutine } from "../utils/routine-cue";
+import type { OrderRef } from "../utils/day-order";
 import { useEventTick } from "../composables/useEventTick";
 import {
   dragData,
@@ -403,13 +407,15 @@ const orderRefs = computed(() =>
   (agenda.value?.dayOrder ?? []).map((row) => orderRef(rowEntry(row))),
 );
 
-async function moveInOrder(from: number, to: number): Promise<void> {
-  if (!planner.value || !agenda.value || session.isWriting("order")) return;
+/** Resolves to whether a new order was stored. */
+async function moveInOrder(from: number, to: number): Promise<boolean> {
+  if (!planner.value || !agenda.value || session.isWriting("order"))
+    return false;
   const move = dropInDay(planner.value, agenda.value, from, to);
-  if (!move) return;
+  if (!move) return false;
   // Shown at once; a failure takes it back to the stored order.
   const before = planner.value;
-  await session.writeShown(
+  return session.writeShown(
     () => {
       planner.value = move.planner;
       orderMessage.value = move.message;
@@ -425,6 +431,88 @@ async function moveInOrder(from: number, to: number): Promise<void> {
       reloadOnFailure: false,
     },
   );
+}
+
+/*
+ * A run right after its cue's run, or after another run of the same chain,
+ * hangs under it with a line (docs/routine-cues.md › Chain line).
+ */
+const chained = computed(() => {
+  const rows = sortables.value;
+  const links = chainLinks(
+    rows.map((row) =>
+      !isEventRow(row) && row.type === "habit"
+        ? { habitId: row.habitId, cue: row.cue ?? null }
+        : null,
+    ),
+  );
+  // Under a timed cue the ring stands after the time column.
+  const timed = new Set(
+    (agenda.value?.appointments ?? []).flatMap((entry) =>
+      entry.kind === "item" ? [entry.item] : [],
+    ),
+  );
+  const indents = new Map<OrderRow, "ring" | "time">();
+  let head: OrderRow | undefined;
+  rows.forEach((row, index) => {
+    if (!links[index]) head = row;
+    else
+      indents.set(
+        row,
+        head && !isEventRow(head) && timed.has(head) ? "time" : "ring",
+      );
+  });
+  return indents;
+});
+function chainClass(item: DayPlannerItem): string[] {
+  const indent = chained.value.get(item);
+  return indent
+    ? ["today-view__chained", `today-view__chained--${indent}`]
+    : [];
+}
+
+/*
+ * After ticking a cue: its first open follower due today becomes the focus
+ * card, stored as the head of the order like a drag would, unless the
+ * stopwatch holds another open card (The Turn Rule). The toast names it
+ * either way; "Rückgängig" puts the order back as it was before the tick.
+ */
+function routineStep(item: DayPlannerItem): Pick<RowCall, "next" | "ticked"> {
+  if (item.type !== "habit" || item.status !== "pending" || !agenda.value)
+    return {};
+  const follower = nextInRoutine(agenda.value.sequence, item.habitId);
+  if (!follower) return {};
+  const key = getItemKey(follower);
+  const before = orderRefs.value;
+  let broughtUp: Promise<boolean> = Promise.resolve(false);
+  return {
+    next: follower.title,
+    ticked: (done) => {
+      if (done) broughtUp = bringUp(key);
+      else
+        void broughtUp.then((moved) => (moved ? restoreOrder(before) : false));
+    },
+  };
+}
+async function bringUp(key: string): Promise<boolean> {
+  const timed = timedItemKey(timer);
+  const heldElsewhere =
+    timed !== null &&
+    timed !== key &&
+    !!planner.value?.items.some(
+      (item) => item.status === "pending" && getItemKey(item) === timed,
+    );
+  if (heldElsewhere) return false;
+  const from = sortables.value.findIndex(
+    (row) => !isEventRow(row) && getItemKey(row) === key,
+  );
+  return from > 0 ? moveInOrder(from, 0) : false;
+}
+function restoreOrder(order: OrderRef[]): Promise<boolean> {
+  return session.write(() => reorderDay(order), {
+    key: "order",
+    fallbackError: "Die Reihenfolge konnte nicht gespeichert werden.",
+  });
 }
 
 /** Where one step up or down lands; calendar events are stepped over. */
@@ -568,7 +656,7 @@ async function onCreated(kind: "todo" | "habit"): Promise<void> {
 const router = useRouter();
 /**
  * A card with what only Heute has: the order of the day, the focus card's
- * way into the Fokus-Modus and the challenge's page.
+ * way into the Fokus-Modus, the challenge's page and what follows a cue.
  */
 function callOf(item: DayPlannerItem): RowCall {
   const isFocus = item === agenda.value?.focus;
@@ -588,6 +676,7 @@ function callOf(item: DayPlannerItem): RowCall {
         ? () => void shiftInOrder(item, by)
         : undefined;
     },
+    ...routineStep(item),
   };
 }
 /** `past`: an appointment that is over but open leads with "Anderer Tag …". */
@@ -956,6 +1045,7 @@ useShortcutHandlers(
               <PlannerItem
                 level-hint
                 v-else
+                :class="chainClass(entry.item)"
                 :data-focus-key="getItemKey(entry.item)"
                 v-bind="dragData(entryOf(entry.item), today)"
                 :item="entryOf(entry.item)"
@@ -1344,6 +1434,31 @@ useShortcutHandlers(
 
 .order > .focus {
   margin-bottom: var(--space-1);
+}
+
+/*
+ * A run hanging in a chain: indented, with a 2px line in strong line ink
+ * reaching up from under the cue's ring (the row's padding plus half a tap;
+ * after a time column, that column too). A shape beside the words, never
+ * colour alone.
+ */
+.today-view__chained {
+  --chain-line: calc(var(--space-1) + 0.3125rem + var(--tap) / 2);
+  position: relative;
+  margin-left: calc(var(--chain-line) + var(--space-2));
+}
+.today-view__chained--time {
+  --chain-line: calc(var(--space-1) + 2.75rem + var(--tap) / 2);
+}
+.today-view__chained::before {
+  position: absolute;
+  top: calc(var(--space-2) * -1);
+  bottom: 0;
+  left: calc(var(--space-2) * -1 - 1px);
+  width: 2px;
+  border-radius: 1px;
+  background: var(--color-line-strong);
+  content: "";
 }
 
 .postpone__stay {
