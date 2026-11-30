@@ -3,7 +3,13 @@
 Spec for four changes to the Monats-Challenge (docs/challenges.md is the
 rule as built; fold this in there once built and delete this file).
 
+> **Sections 1–4: Backend gebaut, siehe challenges.md** (A new Daily for
+> the challenge, One card per challenge, In den Alltag übernehmen). The
+> frontend part of 1–4 and section 5 are still open.
+
 ## 1. Start of a challenge for a future month
+
+*Backend gebaut, siehe challenges.md.*
 
 A challenge prepared for next month already counts from that month's first
 (`startDate`). A **new Daily created for it** must start then too: its
@@ -15,6 +21,8 @@ starts today as before.
 
 ## 2. One card per challenge in the Dailies
 
+*Backend gebaut, siehe challenges.md.*
+
 - The challenge card at the top of the Dailies opens the Daily's editor on
   a tap anywhere outside its own controls (the Whole-Card Rule), the same
   editor as the row would.
@@ -24,6 +32,8 @@ starts today as before.
   show its runs as before.
 
 ## 3. At the end: the question
+
+*Backend gebaut, siehe challenges.md.*
 
 When a challenge's month is over (or it was ended early), Heute shows a calm
 question card on the first opening after the end, like the held-series
@@ -53,6 +63,9 @@ asked/answered yet, `'kept'`, `'retired'`). A retired Daily keeps its row
 (`habits.retiredAt` or equivalent).
 
 ## 4. Past challenges
+
+*Backend gebaut, siehe challenges.md (`past` carries `createdHabit`,
+`adoption`, `needsAnswer`).*
 
 At the bottom of the Dailies a collapsed section "Vergangene Challenges"
 (count in the header) lists every closed challenge, newest first: month,

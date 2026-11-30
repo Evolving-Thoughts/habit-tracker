@@ -1,6 +1,7 @@
 import { HabitOccurrenceStatus } from '../habit-occurrences/enums/habit-occurrence-status.enum';
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -26,7 +27,10 @@ import { loadTodoAncestry } from '../todos/todo-ancestry';
 import { buildVersion, normalizeSchedule } from './scheduling/schedule-rules';
 import { assertCampaignTarget } from './habit-campaign';
 import { loadStreaks } from './streaks';
-import { challengeHabitIds } from '../month-challenges/challenge-store';
+import {
+  challengeHabitIds,
+  challengeHolds,
+} from '../month-challenges/challenge-store';
 import { HeldSeriesDecisionDto } from './dto/held-series-decision.dto';
 import {
   DEFAULT_PROGRESS,
@@ -53,18 +57,20 @@ export class HabitsService {
   ) {}
 
   /**
-   * The Daily list: every habit of the user, from one snapshot with one
-   * `now` (`answerAsOfNow`), so the run a stopwatch can start on, the
-   * series and the marker speak of the same moment.
+   * The Daily list: every habit of the user but the retired ones, from one
+   * snapshot with one `now` (`answerAsOfNow`), so the run a stopwatch can
+   * start on, the series and the marker speak of the same moment.
    */
   findAll(userId: string): Promise<HabitResponseDto[]> {
     return this.scheduling.answerAsOfNow(userId, async (manager, now) => {
       const today = dayOf(now);
       const due = await this.scheduling.todayRuns(manager, userId, now);
-      const habits = await manager.getRepository(HabitEntity).find({
+      // A retired Daily is still named by those following it.
+      const all = await manager.getRepository(HabitEntity).find({
         where: { userId },
         order: { id: 'ASC' },
       });
+      const habits = all.filter((habit) => habit.retiredAt === null);
 
       // One query for all schedule versions instead of one per habit.
       const versions = habits.length
@@ -81,6 +87,7 @@ export class HabitsService {
         true,
       );
       const challenged = await challengeHabitIds(manager, userId, today);
+      const held = await challengeHolds(manager, userId, today);
       const histories = await loadProgressHistory(
         manager,
         habits.map((habit) => habit.id),
@@ -100,7 +107,8 @@ export class HabitsService {
           streaks.get(habit.id),
           challenged.has(habit.id),
           histories.get(habit.id),
-          habits,
+          all,
+          held.get(habit.id),
         ),
       );
     });
@@ -163,59 +171,72 @@ export class HabitsService {
     return versions.map((version) => this.scheduling.versionResponse(version));
   }
 
-  async create(userId: string, dto: CreateHabitDto): Promise<HabitResponseDto> {
-    const definition = normalizeSchedule(dto.schedule);
-
+  create(userId: string, dto: CreateHabitDto): Promise<HabitResponseDto> {
     return this.unitOfWork.run(userId, async (manager) => {
       const now = this.clock.now();
-
-      const effectiveAt = initialScheduleInstant(
-        dto.startDate ?? dayOf(now),
-        now,
-      );
-
-      const repository = manager.getRepository(HabitEntity);
-      const categoryId = dto.categoryId ?? null;
-      await assertOwnedCategory(manager, userId, categoryId);
-      const campaignId = dto.campaignId ?? null;
-      await assertCampaignTarget(manager, userId, campaignId);
-      const { timeOfDay, cueHabitId, cueText } = unlessRefused(
-        nextWhen(NO_WHEN, dto),
-      );
-      await assertCue(manager, userId, null, cueHabitId);
-
-      const habit = await repository.save(
-        repository.create({
-          categoryId,
-          campaignId,
-          why: normalizeWhy(dto.why),
-          plannedDurationMinutes: dto.plannedDurationMinutes ?? null,
-          timeOfDay,
-          cueHabitId,
-          cueText,
-          focusBlock: dto.focusBlock ?? 'default',
-          userId,
-          title: dto.title,
-          isActive: true,
-        }),
-      );
-      await recordProgress(
-        manager,
-        habit,
-        {
-          mode: dto.progressMode ?? DEFAULT_PROGRESS.mode,
-          difficulty: dto.difficulty ?? DEFAULT_PROGRESS.difficulty,
-          reason: 'chosen',
-        },
-        now,
-      );
-
-      const version = await manager
-        .getRepository(HabitScheduleVersionEntity)
-        .save(buildVersion(habit.id, definition, effectiveAt));
-
+      const { habit, version } = await this.insert(manager, userId, dto, now);
       return this.scheduling.respond(manager, userId, habit, [version], now);
     });
+  }
+
+  /**
+   * Stores a new Daily with its first schedule version, from `startDate`
+   * or today. The caller holds the user's lock (POST /habits, or a
+   * Monats-Challenge created with its Daily).
+   */
+  async insert(
+    manager: EntityManager,
+    userId: string,
+    dto: CreateHabitDto,
+    now: Date,
+  ): Promise<{ habit: HabitEntity; version: HabitScheduleVersionEntity }> {
+    const definition = normalizeSchedule(dto.schedule);
+    const effectiveAt = initialScheduleInstant(
+      dto.startDate ?? dayOf(now),
+      now,
+    );
+
+    const repository = manager.getRepository(HabitEntity);
+    const categoryId = dto.categoryId ?? null;
+    await assertOwnedCategory(manager, userId, categoryId);
+    const campaignId = dto.campaignId ?? null;
+    await assertCampaignTarget(manager, userId, campaignId);
+    const { timeOfDay, cueHabitId, cueText } = unlessRefused(
+      nextWhen(NO_WHEN, dto),
+    );
+    await assertCue(manager, userId, null, cueHabitId);
+
+    const habit = await repository.save(
+      repository.create({
+        categoryId,
+        campaignId,
+        why: normalizeWhy(dto.why),
+        plannedDurationMinutes: dto.plannedDurationMinutes ?? null,
+        timeOfDay,
+        cueHabitId,
+        cueText,
+        focusBlock: dto.focusBlock ?? 'default',
+        userId,
+        title: dto.title,
+        isActive: true,
+        retiredAt: null,
+      }),
+    );
+    await recordProgress(
+      manager,
+      habit,
+      {
+        mode: dto.progressMode ?? DEFAULT_PROGRESS.mode,
+        difficulty: dto.difficulty ?? DEFAULT_PROGRESS.difficulty,
+        reason: 'chosen',
+      },
+      now,
+    );
+
+    const version = await manager
+      .getRepository(HabitScheduleVersionEntity)
+      .save(buildVersion(habit.id, definition, effectiveAt));
+    return { habit, version };
   }
 
   async update(
@@ -356,6 +377,10 @@ export class HabitsService {
     }
 
     if (dto.isActive !== undefined) {
+      if (dto.isActive && habit.retiredAt !== null)
+        throw new ConflictException(
+          'Ein nicht übernommenes Daily kommt über „Doch als Daily behalten“ zurück.',
+        );
       habit.isActive = dto.isActive;
     }
   }

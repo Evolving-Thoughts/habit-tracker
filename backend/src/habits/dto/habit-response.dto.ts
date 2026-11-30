@@ -77,4 +77,18 @@ export type HabitResponseDto = {
   streak: Streak;
   /** It carries this month's running Monats-Challenge (the rows' marker). */
   monthChallenge: boolean;
+  /**
+   * The Monats-Challenge holding it: to come, running, or closed and still
+   * waiting for "in den Alltag übernehmen?". The Dailies show it only in
+   * that challenge's card then. Null otherwise.
+   */
+  inChallenge: HabitChallenge | null;
+};
+
+export type HabitChallenge = {
+  id: number;
+  /** "YYYY-MM". */
+  month: string;
+  /** Closed and waiting for the answer. */
+  needsAnswer: boolean;
 };
