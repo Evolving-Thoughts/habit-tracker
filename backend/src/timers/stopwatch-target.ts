@@ -13,6 +13,7 @@ import {
 import { ownedOccurrences } from '../habit-occurrences/owned-occurrences';
 import type { HabitEntity } from '../habits/entities/habit.entity';
 import type { HabitScheduleVersionEntity } from '../habits/entities/habit-schedule-version.entity';
+import type { HabitSchedulingService } from '../habits/scheduling/habit-scheduling.service';
 import {
   runRefusal,
   type RunRefusal,
@@ -128,18 +129,6 @@ function targetOf(
   };
 }
 
-/** Opens one of the user's runs for a change (`HabitSchedulingService.openRun`). */
-export type OpenRun = (
-  manager: EntityManager,
-  userId: string,
-  id: number,
-  now: Date,
-) => Promise<{
-  habit: HabitEntity;
-  occurrence: HabitOccurrenceEntity;
-  version: HabitScheduleVersionEntity | undefined;
-}>;
-
 /**
  * The target under the user lock, read the way a change reads it: a quest
  * locked for writing, a run with its Daily's runs brought up to `now`
@@ -151,7 +140,7 @@ export async function targetUnderLock(
   userId: string,
   ref: StopwatchTargetRef,
   now: Date,
-  openRun: OpenRun,
+  openRun: HabitSchedulingService['openRun'],
 ): Promise<StopwatchTarget | null> {
   if (ref.kind === 'todo') {
     const todo = await manager.findOne(TodoEntity, {

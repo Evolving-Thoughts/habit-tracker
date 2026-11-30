@@ -31,7 +31,7 @@ warning. The code lives in `backend/src/month-challenges/`; the UI in
 - `userId` references `users` (`ON DELETE CASCADE`); `habitId` references
   `habits` (`ON DELETE SET NULL`). Dailies are deleted softly, so deleting
   one sets `habitId` to null itself (`closeChallengesOfHabit`, called from
-  `HabitSchedulingService.removeHabit`).
+  `HabitsService.remove`).
 - Migration `1796500000000-MonthChallenges` creates the table and lets
   `push_deliveries` hold the reminder (see Reminder).
 
