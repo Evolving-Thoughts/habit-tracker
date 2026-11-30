@@ -558,7 +558,7 @@ describe("PlannerItemEditor", () => {
         at("planner-edit-campaign"),
       );
       expect(at("planner-edit-campaign")).toBeLessThan(at("planner-edit-why"));
-      expect(at("planner-edit-why")).toBeLessThan(at('name="timeOfDay"'));
+      expect(at("planner-edit-why")).toBeLessThan(at("Wann? · optional"));
     });
   });
 
@@ -897,6 +897,40 @@ describe("PlannerItemEditor", () => {
       expect(wrapper.emitted("changed")).toEqual([[]]);
     },
   );
+
+  it("opens a Daily's Wann? on its own words and sends a switch to a time with null for the words", async () => {
+    vi.mocked(getHabit).mockResolvedValue(
+      makeHabit({ cueText: "nach dem Frühstück" }),
+    );
+    const wrapper = mountHabitEditor();
+    await flushPromises();
+    expect(
+      wrapper.get("[data-test='when-text']").attributes("aria-pressed"),
+    ).toBe("true");
+    expect(
+      wrapper.get<HTMLInputElement>('input[name="cueText"]').element.value,
+    ).toBe("nach dem Frühstück");
+    await wrapper.get("[data-test='when-time']").trigger("click");
+    await wrapper.get('input[name="timeOfDay"]').setValue("07:30");
+    await save(wrapper);
+    expect(updateHabit).toHaveBeenCalledWith(10, {
+      timeOfDay: "07:30",
+      cueText: null,
+    });
+  });
+
+  it("names the Dailies that keep its title as their own words before it goes", async () => {
+    vi.mocked(getHabit).mockResolvedValue(
+      makeHabit({ title: "Zähneputzen", followers: [{ id: 2, title: "Dehnen" }] }),
+    );
+    const wrapper = mountHabitEditor();
+    await flushPromises();
+    await wrapper.get('[data-test="request-delete"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-test='kept-cue']").text()).toBe(
+      "„Dehnen“ behält „nach Zähneputzen“ als eigene Worte.",
+    );
+  });
 
   it("keeps the editor open when deletion fails", async () => {
     vi.mocked(deleteHabit).mockRejectedValueOnce(

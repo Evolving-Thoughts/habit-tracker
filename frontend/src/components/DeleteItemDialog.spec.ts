@@ -1,12 +1,14 @@
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { deleteHabit, deleteTodo } from "../api/day-planner.api";
+import { deleteHabit, deleteTodo, getHabit } from "../api/day-planner.api";
+import { aHabit } from "../test/builders";
 import { getDeletionPreview } from "../api/todo-hierarchy.api";
 import DeleteItemDialog from "./DeleteItemDialog.vue";
 
 vi.mock("../api/day-planner.api", () => ({
   deleteTodo: vi.fn(async () => undefined),
   deleteHabit: vi.fn(async () => undefined),
+  getHabit: vi.fn(),
 }));
 vi.mock("../api/todo-hierarchy.api", () => ({
   getDeletionPreview: vi.fn(),
@@ -74,6 +76,34 @@ describe("DeleteItemDialog", () => {
     await flushPromises();
     expect(deleteHabit).toHaveBeenCalledWith(10);
     expect(wrapper.emitted("deleted")).toEqual([[]]);
+  });
+
+  it("names up to three Dailies that keep the cue as their own words, then how many more", async () => {
+    vi.mocked(getHabit).mockResolvedValue(
+      aHabit({
+        id: 10,
+        title: "Zähneputzen",
+        followers: ["Dehnen", "Tagesplan", "Wasser", "Lesen"].map(
+          (title, id) => ({ id, title }),
+        ),
+      }),
+    );
+    const wrapper = mount(DeleteItemDialog, {
+      props: {
+        target: { kind: "habit", id: 10, title: "Zähneputzen" },
+        returnFocus: () => null,
+      },
+    });
+    await flushPromises();
+    expect(getHabit).toHaveBeenCalledWith(10);
+    expect(
+      wrapper.findAll("[data-test='kept-cue'] li").map((line) => line.text()),
+    ).toEqual([
+      "„Dehnen“ behält „nach Zähneputzen“ als eigene Worte.",
+      "„Tagesplan“ behält „nach Zähneputzen“ als eigene Worte.",
+      "„Wasser“ behält „nach Zähneputzen“ als eigene Worte.",
+      "und 1 weitere",
+    ]);
   });
 
   it("closes with Nicht löschen and deletes nothing", async () => {

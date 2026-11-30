@@ -15,6 +15,8 @@ import ProgressFields from "./ProgressFields.vue";
 import { progressStanding, progressSummary } from "../utils/progress-choice";
 import { OVERRIDE_LABELS } from "../utils/focus-block";
 import KindSwitch from "./KindSwitch.vue";
+import WhenField from "./WhenField.vue";
+import KeptCueNote from "./KeptCueNote.vue";
 import ParentPicker from "./ParentPicker.vue";
 import AppIcon from "./AppIcon.vue";
 
@@ -757,29 +759,28 @@ onMounted(loadEntity);
             :inherited="inheritedWhy"
           />
 
-          <div class="item-editor__row">
-            <label class="field">
-              Uhrzeit · optional
-              <input v-model="fields.timeOfDay" name="timeOfDay" type="time" />
-            </label>
-            <div class="field">
-              <label for="habit-edit-duration"
-                >Dauer in Minuten · optional</label
-              >
-              <input
-                id="habit-edit-duration"
-                v-model="fields.duration"
-                name="duration"
-                type="number"
-                min="1"
-                :max="TIMER_MAX_MINUTES"
-                step="1"
-                aria-describedby="habit-edit-duration-hint"
-              />
-              <small id="habit-edit-duration-hint" class="item-editor__hint"
-                >Gilt für jeden Tag ohne eigene Dauer.</small
-              >
-            </div>
+          <WhenField
+            v-model="fields.when"
+            :self-id="entityId"
+            :title="fields.title"
+          />
+          <div class="field">
+            <label for="habit-edit-duration"
+              >Dauer in Minuten · optional</label
+            >
+            <input
+              id="habit-edit-duration"
+              v-model="fields.duration"
+              name="duration"
+              type="number"
+              min="1"
+              :max="TIMER_MAX_MINUTES"
+              step="1"
+              aria-describedby="habit-edit-duration-hint"
+            />
+            <small id="habit-edit-duration-hint" class="item-editor__hint"
+              >Gilt für jeden Tag ohne eigene Dauer.</small
+            >
           </div>
 
           <FormDisclosure
@@ -847,6 +848,11 @@ onMounted(loadEntity);
           <p v-if="kind === 'habit'" class="item-editor__hint">
             Es verschwindet aus Heute. Das Logbuch bleibt erhalten.
           </p>
+          <KeptCueNote
+            v-if="loadedHabit"
+            :title="loadedHabit.title"
+            :followers="loadedHabit.followers"
+          />
 
           <div class="item-editor__actions">
             <button

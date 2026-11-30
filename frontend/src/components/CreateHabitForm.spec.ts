@@ -181,6 +181,19 @@ describe("CreateHabitForm", () => {
       "Bitte wähle mindestens einen Wochentag.",
     );
   });
+  it("sends the Wann? it is given: own words, or a time, never both", async () => {
+    const wrapper = mount(CreateHabitForm);
+    await wrapper.get('input[name="title"]').setValue("Vokabeln");
+    await wrapper.get("[data-test='when-time']").trigger("click");
+    await wrapper.get('input[name="timeOfDay"]').setValue("07:30");
+    await wrapper.get("[data-test='when-text']").trigger("click");
+    await wrapper.get('input[name="cueText"]').setValue(" nach dem Frühstück ");
+    await submit(wrapper);
+    const input = vi.mocked(createHabit).mock.calls[0]![0];
+    expect(input).toMatchObject({ cueText: "nach dem Frühstück" });
+    expect(input).not.toHaveProperty("timeOfDay");
+    expect(input).not.toHaveProperty("cueHabitId");
+  });
   it("retains the inputs and unlocks the form when the backend fails", async () => {
     vi.mocked(createHabit).mockRejectedValueOnce(
       new Error("Backend nicht erreichbar"),

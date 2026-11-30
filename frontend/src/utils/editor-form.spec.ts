@@ -73,7 +73,7 @@ describe("todoForm and habitForm", () => {
       title: "Joggen",
       isActive: false,
       campaignId: 3,
-      timeOfDay: "07:00",
+      when: { choice: "time", timeOfDay: "07:00", cueHabitId: null, cueText: "" },
       focusBlock: "never",
     });
   });

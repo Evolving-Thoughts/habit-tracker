@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { aHabit, aTodo } from "../test/builders";
+import { emptyWhen } from "./routine-cue";
 import {
   habitChanges,
   todoChanges,
@@ -86,7 +87,7 @@ const habitAsLoaded: HabitFields = {
   isActive: true,
   campaignId: null,
   duration: "",
-  timeOfDay: "",
+  when: emptyWhen(),
   categoryId: null,
   why: "",
 };
@@ -105,7 +106,7 @@ describe("habitChanges", () => {
           isActive: false,
           campaignId: 2,
           duration: "20",
-          timeOfDay: "07:30",
+          when: { ...emptyWhen(), choice: "time", timeOfDay: "07:30" },
         },
         habit,
       ),
@@ -119,6 +120,24 @@ describe("habitChanges", () => {
     expect(
       habitChanges(habitAsLoaded, { ...habit, timeOfDay: "07:30" }),
     ).toEqual({ timeOfDay: null });
+  });
+
+  it("sends a new Wann? with null for the value it replaces", () => {
+    expect(
+      habitChanges(
+        { ...habitAsLoaded, when: { ...emptyWhen(), choice: "habit", cueHabitId: 3 } },
+        { ...habit, timeOfDay: "07:30" },
+      ),
+    ).toEqual({ timeOfDay: null, cueHabitId: 3 });
+    expect(
+      habitChanges(
+        { ...habitAsLoaded, when: { ...emptyWhen(), choice: "text", cueText: "nach X" } },
+        { ...habit, cueHabitId: 3 },
+      ),
+    ).toEqual({ cueHabitId: null, cueText: "nach X" });
+    expect(
+      habitChanges(habitAsLoaded, { ...habit, cueText: "nach X" }),
+    ).toEqual({ cueText: null });
   });
 
   it("refuses an empty title", () => {

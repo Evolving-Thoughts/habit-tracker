@@ -14,6 +14,7 @@ import { scheduleRuleOf, type ScheduleDraft } from "./habit-schedule";
 import { categoryOfChoice, type ParentChoice } from "./parent-choice";
 import { progressStanding } from "./progress-choice";
 import { minutesToHours } from "./quest-hours";
+import { emptyWhen, whenDraftOf, type WhenDraft } from "./routine-cue";
 import { whyBelow } from "./why";
 
 /*
@@ -47,8 +48,8 @@ export type EditorForm = {
   // A daily's
   isActive: boolean;
   campaignId: number | null;
-  /** HH:mm or "". */
-  timeOfDay: string;
+  /** "Wann?": a time, the Daily it follows or own words (routine-cue.ts). */
+  when: WhenDraft;
   /** Fortschritt: what its cards show, the series' difficulty, a new Hardcore series. */
   progressMode: ProgressMode;
   difficulty: Difficulty;
@@ -74,7 +75,7 @@ export function emptyEditorForm(): EditorForm {
     icon: null,
     isActive: true,
     campaignId: null,
-    timeOfDay: "",
+    when: emptyWhen(),
     progressMode: "streak",
     difficulty: "adventure",
     newSeries: false,
@@ -115,7 +116,7 @@ export function habitForm(habit: HabitResponse): EditorForm {
     focusBlock: habit.focusBlock ?? "default",
     isActive: habit.isActive,
     campaignId: habit.campaignId ?? null,
-    timeOfDay: habit.timeOfDay ?? "",
+    when: whenDraftOf(habit),
     progressMode: standing.mode,
     difficulty: standing.difficulty,
   };

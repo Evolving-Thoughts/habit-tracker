@@ -1,0 +1,195 @@
+import { describe, expect, it } from "vitest";
+import { aHabit, aPlannerHabit, aPlannerTodo } from "../test/builders";
+import {
+  chainLinks,
+  chooseWhen,
+  cueChoices,
+  cueHint,
+  cueOfHabit,
+  cueWords,
+  emptyWhen,
+  keptCueLines,
+  nextInRoutine,
+  whenDraftOf,
+  whenValues,
+  type ChainRow,
+} from "./routine-cue";
+
+describe("the Wann? field", () => {
+  it("opens on the segment of the value a Daily holds, none without one", () => {
+    expect(whenDraftOf(aHabit({ timeOfDay: "07:00" }))).toMatchObject({
+      choice: "time",
+      timeOfDay: "07:00",
+    });
+    expect(whenDraftOf(aHabit({ cueHabitId: 3 }))).toMatchObject({
+      choice: "habit",
+      cueHabitId: 3,
+    });
+    expect(
+      whenDraftOf(aHabit({ cueText: "nach dem Frühstück" })),
+    ).toMatchObject({ choice: "text", cueText: "nach dem Frühstück" });
+    expect(whenDraftOf(aHabit())).toEqual(emptyWhen());
+  });
+
+  it("empties the other values on a switch and everything on the chosen segment again", () => {
+    const timed = whenDraftOf(aHabit({ timeOfDay: "07:00" }));
+    expect(chooseWhen(timed, "text")).toEqual({
+      ...emptyWhen(),
+      choice: "text",
+    });
+    expect(chooseWhen(timed, "time")).toEqual(emptyWhen());
+  });
+
+  it("sends one value at most and null for the others", () => {
+    expect(
+      whenValues({ ...emptyWhen(), choice: "habit", cueHabitId: 4 }),
+    ).toEqual({ timeOfDay: null, cueHabitId: 4, cueText: null });
+    expect(
+      whenValues({ ...emptyWhen(), choice: "text", cueText: "  nach X  " }),
+    ).toEqual({ timeOfDay: null, cueHabitId: null, cueText: "nach X" });
+    // A chosen segment without a value is no "Wann?".
+    expect(
+      whenValues({ ...emptyWhen(), choice: "text", cueText: " " }),
+    ).toEqual({ timeOfDay: null, cueHabitId: null, cueText: null });
+    expect(() =>
+      whenValues({ ...emptyWhen(), choice: "text", cueText: "x".repeat(81) }),
+    ).toThrow("höchstens 80 Zeichen");
+  });
+});
+
+describe("cueChoices", () => {
+  const habits = [
+    aHabit({ id: 1, title: "Zähneputzen" }),
+    aHabit({ id: 2, title: "Dehnen", cueHabitId: 1 }),
+    aHabit({ id: 3, title: "Tagesplan", cueHabitId: 2 }),
+    aHabit({ id: 4, title: "Lesen" }),
+    aHabit({ id: 5, title: "Pausiert", isActive: false }),
+  ];
+
+  it("leaves out the Daily itself and every Daily hanging behind it", () => {
+    expect(cueChoices(habits, 1).map((habit) => habit.title)).toEqual([
+      "Lesen",
+    ]);
+    expect(cueChoices(habits, 2).map((habit) => habit.title)).toEqual([
+      "Zähneputzen",
+      "Lesen",
+    ]);
+  });
+
+  it("offers every active Daily to a new one, and a paused one only while chosen", () => {
+    expect(cueChoices(habits, null)).toHaveLength(4);
+    expect(cueChoices(habits, null, 5).map((habit) => habit.id)).toContain(5);
+  });
+});
+
+describe("words", () => {
+  it("says a habit cue with 'nach' and own words as they are", () => {
+    expect(cueWords({ kind: "habit", habitId: 1, title: "Zähneputzen" })).toBe(
+      "nach Zähneputzen",
+    );
+    expect(cueWords({ kind: "text", text: "wenn ich heimkomme" })).toBe(
+      "wenn ich heimkomme",
+    );
+    expect(
+      cueOfHabit(aHabit({ cueHabit: { id: 1, title: "Zähneputzen" } })),
+    ).toEqual({ kind: "habit", habitId: 1, title: "Zähneputzen" });
+    expect(cueOfHabit(aHabit({ cueText: "nach X" }))).toEqual({
+      kind: "text",
+      text: "nach X",
+    });
+    expect(cueOfHabit(aHabit())).toBeNull();
+  });
+
+  it("hints where the Daily will stand", () => {
+    expect(cueHint("Dehnen", "Zähneputzen")).toBe(
+      "In Heute steht „Dehnen“ direkt dahinter. An Tagen ohne „Zähneputzen“ steht es am Ende.",
+    );
+    expect(cueHint(" ", "Zähneputzen")).toMatch(/^In Heute steht es direkt/);
+  });
+
+  it("names at most three followers on deleting, then how many more", () => {
+    const followers = ["Dehnen", "Tagesplan", "Wasser", "Lesen", "Yoga"].map(
+      (title, id) => ({ id, title }),
+    );
+    expect(keptCueLines("Zähneputzen", followers.slice(0, 1))).toEqual([
+      "„Dehnen“ behält „nach Zähneputzen“ als eigene Worte.",
+    ]);
+    expect(keptCueLines("Zähneputzen", followers)).toEqual([
+      "„Dehnen“ behält „nach Zähneputzen“ als eigene Worte.",
+      "„Tagesplan“ behält „nach Zähneputzen“ als eigene Worte.",
+      "„Wasser“ behält „nach Zähneputzen“ als eigene Worte.",
+      "und 2 weitere",
+    ]);
+    expect(keptCueLines("Zähneputzen", [])).toEqual([]);
+  });
+});
+
+describe("chainLinks", () => {
+  const run = (habitId: number, cueHabitId?: number): ChainRow => ({
+    habitId,
+    cue:
+      cueHabitId === undefined
+        ? null
+        : { kind: "habit", habitId: cueHabitId, title: "x" },
+  });
+
+  it("links a run right after its cue's run, along a chain", () => {
+    expect(chainLinks([run(1), run(2, 1), run(3, 2)])).toEqual([
+      false,
+      true,
+      true,
+    ]);
+  });
+
+  it("links a second follower of the same cue after the first", () => {
+    expect(chainLinks([run(1), run(2, 1), run(3, 2), run(4, 1)])).toEqual([
+      false,
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  it("does not link a follower whose cue is not right before it", () => {
+    expect(chainLinks([run(1), null, run(2, 1)])).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(chainLinks([run(2, 1), run(1)])).toEqual([false, false]);
+    expect(
+      chainLinks([
+        run(1),
+        { habitId: 2, cue: { kind: "text", text: "nach dem Frühstück" } },
+      ]),
+    ).toEqual([false, false]);
+  });
+});
+
+describe("nextInRoutine", () => {
+  const cue = { kind: "habit" as const, habitId: 10, title: "Zähneputzen" };
+
+  it("finds the first open follower due today in the order of the day", () => {
+    const first = aPlannerHabit({ occurrenceId: 2, habitId: 2, cue });
+    const second = aPlannerHabit({ occurrenceId: 3, habitId: 3, cue });
+    expect(
+      nextInRoutine(
+        [aPlannerHabit({ habitId: 10 }), aPlannerTodo(), first, second],
+        10,
+      ),
+    ).toBe(first);
+  });
+
+  it("passes over done, carried-over and other runs", () => {
+    expect(
+      nextInRoutine(
+        [
+          aPlannerHabit({ habitId: 2, cue, status: "completed" }),
+          aPlannerHabit({ habitId: 3, cue, isOverdue: true }),
+          aPlannerHabit({ habitId: 4, cue: { kind: "text", text: "nach X" } }),
+        ],
+        10,
+      ),
+    ).toBeNull();
+  });
+});

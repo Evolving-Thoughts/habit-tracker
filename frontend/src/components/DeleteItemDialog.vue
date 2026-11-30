@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from "vue";
-import { deleteHabit } from "../api/day-planner.api";
+import { deleteHabit, getHabit } from "../api/day-planner.api";
 import { useTodoDeletion } from "../composables/useTodoDeletion";
+import type { HabitLink } from "../types/cue";
+import KeptCueNote from "./KeptCueNote.vue";
 import ModalDialog from "./ModalDialog.vue";
 import TodoDeletionSummary from "./TodoDeletionSummary.vue";
 
@@ -37,8 +39,18 @@ const busy = ref(false);
 const errorMessage = ref<string | null>(null);
 watch(busy, (value) => emit("busy", value));
 
+/* A Daily names its followers; without them the question stands as ever. */
+const followers = ref<HabitLink[]>([]);
+async function loadFollowers(): Promise<void> {
+  try {
+    followers.value = (await getHabit(props.target.id)).followers ?? [];
+  } catch {
+    followers.value = [];
+  }
+}
+
 onMounted(async () => {
-  if (props.target.kind !== "todo") return;
+  if (props.target.kind === "habit") return loadFollowers();
   try {
     await prepare(props.target.id);
   } catch (error) {
@@ -103,6 +115,11 @@ function close(): void {
         Das ganze Daily verschwindet aus Heute und allen Tagen. Das Logbuch
         bleibt erhalten.
       </p>
+      <KeptCueNote
+        v-if="target.kind === 'habit'"
+        :title="target.title"
+        :followers="followers"
+      />
       <p v-if="errorMessage" class="form-error" role="alert">
         {{ errorMessage }}
       </p>
