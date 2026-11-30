@@ -855,6 +855,12 @@ textarea.input {
   color: var(--color-ink);
 }
 
+/* A Daily's cue ("nach Zähneputzen"): in ink 600, where a time would stand. */
+.card-meta__cue {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
 .card-meta__whole {
   white-space: nowrap;
 }

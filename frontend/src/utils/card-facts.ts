@@ -19,7 +19,9 @@ import {
   formatWindow,
 } from "./today-agenda";
 import { postponedChip } from "./postpone-question";
+import { cueOfHabit, cueWords } from "./routine-cue";
 import { shownWhy } from "./why";
+import type { Cue } from "../types/cue";
 
 /**
  * What a card says about itself (DESIGN.md › Karten): the parts of its meta
@@ -44,6 +46,11 @@ export type CampaignRef = {
 export type CardFact =
   /** A Daily says so first: its icon and "Daily". */
   | { kind: "daily" }
+  /**
+   * When a Daily happens as a situation, right after "Daily" where a timed
+   * one shows its time: "nach Zähneputzen" or its own words, in ink 600.
+   */
+  | { kind: "cue"; text: string }
   /** The Monats-Challenge: in words on today's run (`line`), else its mark. */
   | { kind: "challenge"; line: string | null }
   /** A category: its mark beside its name, never the colour alone. */
@@ -127,13 +134,19 @@ function progressFacts(
   return facts;
 }
 
+/** A Daily's "Wann?" as a situation (routine-cue.ts); nothing without one. */
+function cueFact(cue: Cue | null | undefined): CardFact | null {
+  return cue ? { kind: "cue", text: cueWords(cue) } : null;
+}
+
 /** Leaves out what is not there, so a card never says an empty part. */
 function line(...facts: (CardFact | CardFact[] | null | false)[]): CardFact[] {
   return facts.flat().filter((fact): fact is CardFact => !!fact);
 }
 
 /**
- * A row of Heute (and of its other days): "Daily", the challenge (in words
+ * A row of Heute (and of its other days): "Daily", its cue ("nach
+ * Zähneputzen"), the challenge (in words
  * on today's run, `challengeLine`), the category, "Übersprungen", the
  * series, the minutes, "Termin" unless the time column already says it
  * (`timeShown`), the chip. Done and skipped rows need their Warum no more.
@@ -155,6 +168,7 @@ export function plannerFacts(
   return {
     line: line(
       !!daily && { kind: "daily" },
+      cueFact(daily?.cue),
       (!!challengeLine || !!daily?.monthChallenge) && {
         kind: "challenge",
         line: challengeLine,
@@ -202,7 +216,7 @@ export function focusCardFacts(
 /**
  * The Fokus-Modus under its stopwatch: the challenge's mark, the series,
  * "Soll 30 Min.", "heute schon 20 Min." and an appointment's "Termin
- * 10:00–10:45". It has no stripe, so its chip names even a campaign's own
+ * 10:00–10:45" or its cue. It has no stripe, so its chip names even a campaign's own
  * quest; it stands above the title, not in the line.
  */
 export function stageFacts(item: DayPlannerItem): CardFacts {
@@ -217,6 +231,7 @@ export function stageFacts(item: DayPlannerItem): CardFacts {
       item.workedMinutes > 0 &&
         text(`heute schon ${formatDuration(item.workedMinutes)}`),
       !!window && text(`Termin ${formatWindow(window)}`),
+      cueFact(daily?.cue),
     ),
     campaign: item.campaign,
     mark: null,
@@ -225,7 +240,7 @@ export function stageFacts(item: DayPlannerItem): CardFacts {
 }
 
 /**
- * A card of the Plan, compact: "Daily", the challenge's mark, the series,
+ * A card of the Plan, compact: "Daily", its cue, the challenge's mark, the series,
  * the time, the Soll, "Übersprungen", "seit 15. Nov." for what was left
  * behind, "Google Kalender" for an event. The chip stands on a line of its
  * own there, so it is not part of the line; the Plan shows no Warum.
@@ -236,6 +251,7 @@ export function planFacts(entry: DayEntry): CardFacts {
   return {
     line: line(
       !!daily && { kind: "daily" },
+      cueFact(daily?.cue),
       !!daily?.monthChallenge && { kind: "challenge", line: null },
       !!daily && progressFacts(daily.streak),
       !!entry.timeOfDay && text(entry.timeOfDay.slice(0, 5)),
@@ -264,7 +280,7 @@ export function planFacts(entry: DayEntry): CardFacts {
 
 /**
  * A planned row of the Kalender says it in whole words: "Daily", the
- * category, "voraussichtlich" for a forecast, "noch offen seit 15. Nov.",
+ * cue, the category, "voraussichtlich" for a forecast, "noch offen seit 15. Nov.",
  * "Termin um 10:00 Uhr", "30 Min. geplant", the chip.
  */
 export function historyFacts(item: HistoryPlannedItem): CardFacts {
@@ -272,6 +288,7 @@ export function historyFacts(item: HistoryPlannedItem): CardFacts {
   return {
     line: line(
       item.type === "habit" && { kind: "daily" },
+      cueFact(item.cue),
       !!item.categoryName && {
         kind: "category",
         name: item.categoryName,
@@ -295,7 +312,7 @@ export function historyFacts(item: HistoryPlannedItem): CardFacts {
 }
 
 /**
- * A done or skipped row of the Kalender, a record: the category, "Aus dem
+ * A done or skipped row of the Kalender, a record: the category, a run's cue, "Aus dem
  * Questlog" for a quest without a day, "Erledigt um 18:30" (`time`) or
  * "Übersprungen", "30 Min. geplant", "Geplant für 15. Nov." when it landed
  * on another day, "Gelöscht", the chip. No "Daily": its state dot leads.
@@ -309,6 +326,7 @@ export function recordFacts(item: HistoryItem, time: string | null): CardFacts {
         name: item.categoryName,
         mark: categoryMark(item.categoryName, item.categoryColor),
       },
+      cueFact(item.cue),
       item.type === "todo" && !item.scheduledDate && text("Aus dem Questlog"),
       !!time && text(`Erledigt um ${time}`),
       item.status !== "completed" && text("Übersprungen"),
@@ -404,7 +422,7 @@ export function upcomingSchedule(habit: HabitResponse): string | null {
 /**
  * A Daily on the Dailies page: the challenge's mark, where its week stands
  * (`status`, in ink), the series with its record (kept whole), the
- * category, the schedule, the time, the Soll and the chip; its Warum, its
+ * category, the schedule, the time or cue, the Soll and the chip; its Warum, its
  * own or the inherited one.
  */
 export function dailyFacts(
@@ -434,6 +452,7 @@ export function dailyFacts(
       !!category && { kind: "category", ...category },
       text(scheduleOf(habit)),
       !!habit.timeOfDay && text(`${habit.timeOfDay.slice(0, 5)} Uhr`),
+      cueFact(cueOfHabit(habit)),
       !!habit.plannedDurationMinutes &&
         text(`${habit.plannedDurationMinutes} Min.`),
       !!habit.campaign && { kind: "campaign", campaign: habit.campaign },
