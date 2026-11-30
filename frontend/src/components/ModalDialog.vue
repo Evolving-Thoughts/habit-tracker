@@ -295,8 +295,11 @@ onUnmounted(() => {
   padding: 0;
   border: 0;
 }
-/* One control language for every dialog body: tinted secondary, solid primary. */
-.modal-dialog__content :deep(button:not(.segmented > button)) {
+/*
+ * One control language for every dialog body: tinted secondary, solid
+ * primary. The date and time fields draw their own buttons (icon, month).
+ */
+.modal-dialog__content :deep(button:not(.segmented > button, .picker button)) {
   min-height: var(--tap);
   padding: 0 var(--space-4);
   border: 0;
@@ -311,14 +314,18 @@ onUnmounted(() => {
   background: var(--color-action);
   color: var(--color-on-action);
 }
-.modal-dialog__content :deep(button:disabled) {
+.modal-dialog__content :deep(button:disabled:not(.picker button)) {
   background: var(--color-ground);
   color: var(--color-ink-soft);
   cursor: not-allowed;
 }
 /* A combobox styles its own field: it leaves room for a mark and its toggle. */
 .modal-dialog__content
-  :deep(input:not([type="checkbox"]):not([type="radio"]):not(.combo__input)),
+  :deep(
+    input:not([type="checkbox"]):not([type="radio"]):not(.combo__input):not(
+        .picker__input
+      )
+  ),
 .modal-dialog__content :deep(select),
 .modal-dialog__content :deep(textarea) {
   min-height: var(--tap);

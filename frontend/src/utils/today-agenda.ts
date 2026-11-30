@@ -3,6 +3,7 @@ import type {
   DayPlannerItem,
   DayPlannerResponse,
 } from "../types/day-planner";
+import { APP_LOCALE } from "./locale";
 import type { MonthChallenge } from "../types/month-challenge";
 import {
   entryKey,
@@ -125,7 +126,7 @@ export const DEFAULT_APPOINTMENT_MINUTES = 30;
 /** Minutes since midnight: an appointment's turn, from start until end. */
 export type AppointmentWindow = { start: number; end: number };
 
-const timeFormat = new Intl.DateTimeFormat("de-DE", {
+const timeFormat = new Intl.DateTimeFormat(APP_LOCALE, {
   hour: "2-digit",
   minute: "2-digit",
   timeZone: "Europe/Berlin",
@@ -478,7 +479,7 @@ export function withQueueOrder(
 
 /** "Donnerstag, 12. Nov." for an ISO day. */
 export function formatDayHeading(date: string): string {
-  return new Intl.DateTimeFormat("de-DE", {
+  return new Intl.DateTimeFormat(APP_LOCALE, {
     weekday: "long",
     day: "numeric",
     month: "short",
