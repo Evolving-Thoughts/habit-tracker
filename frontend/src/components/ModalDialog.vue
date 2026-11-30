@@ -296,7 +296,7 @@ onUnmounted(() => {
   border: 0;
 }
 /* One control language for every dialog body: tinted secondary, solid primary. */
-.modal-dialog__content :deep(button) {
+.modal-dialog__content :deep(button:not(.segmented > button)) {
   min-height: var(--tap);
   padding: 0 var(--space-4);
   border: 0;
