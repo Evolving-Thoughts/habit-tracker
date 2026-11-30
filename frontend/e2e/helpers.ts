@@ -46,6 +46,36 @@ export function shortDate(date: string): string {
 export function dayLabel(date: string): string {
   return `${WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()]}, ${shortDate(date)}`;
 }
+/** "07.10.2026", as a date field shows its day. */
+export function fieldDate(date: string): string {
+  const [year, month, day] = date.split("-");
+  return `${day}.${month}.${year}`;
+}
+/** The Kalender's title button: the day it shows, as `data-date`. */
+export function calendarDate(page: Page): Locator {
+  return page.locator(".calendar-view__title-button");
+}
+/**
+ * Goes to a day in the Kalender the way a person does: the title opens the
+ * month, the arrows step to the right one, a tap picks the day.
+ */
+export async function pickCalendarDate(page: Page, date: string) {
+  await calendarDate(page).click();
+  const picker = page.getByRole("dialog", { name: "Datum wählen" });
+  const grid = picker.getByRole("grid");
+  const target = date.slice(0, 7);
+  for (let step = 0; step < 240; step += 1) {
+    const month = (await grid.getAttribute("data-month")) ?? target;
+    if (month === target) break;
+    await picker
+      .getByRole("button", {
+        name: month < target ? "Nächster Monat" : "Voriger Monat",
+      })
+      .click();
+  }
+  await grid.locator(`[data-date="${date}"]`).click();
+  await expect(calendarDate(page)).toHaveAttribute("data-date", date);
+}
 /** Opens a view; on phones the rarer views sit behind Mehr. */
 export async function openView(page: Page, name: string) {
   const navigation = page.getByRole("navigation", { name: "Ansichten" });

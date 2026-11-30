@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, useId } from "vue";
 import { request } from "../api/http";
 import { dayMonth } from "../utils/date";
+import DateField from "./DateField.vue";
 import FormDisclosure from "./FormDisclosure.vue";
 
 /**
@@ -13,6 +14,7 @@ const periodEnd = defineModel<string>("periodEnd", { required: true });
 const habitId = defineModel<number | null>("habitId", { required: true });
 const target = defineModel<string | number>("target", { required: true });
 
+const id = useId();
 const habits = ref<{ id: number; title: string }[]>([]);
 
 onMounted(async () => {
@@ -63,14 +65,19 @@ const summary = computed(() => {
     </label>
     <template v-if="showsPeriod">
       <div class="goal-fields__row">
-        <label class="field">
-          Zeitraum von
-          <input v-model="periodStart" name="periodStart" type="date" />
-        </label>
-        <label class="field">
-          Zeitraum bis
-          <input v-model="periodEnd" name="periodEnd" type="date" />
-        </label>
+        <div class="field">
+          <label :for="`${id}-start`">Zeitraum von</label>
+          <DateField :id="`${id}-start`" v-model="periodStart" name="periodStart" />
+        </div>
+        <div class="field">
+          <label :for="`${id}-end`">Zeitraum bis</label>
+          <DateField
+            :id="`${id}-end`"
+            v-model="periodEnd"
+            name="periodEnd"
+            :min="periodStart || undefined"
+          />
+        </div>
       </div>
       <div v-if="habitId !== null" class="field">
         <label for="todo-goal-target">Wie oft im Zeitraum?</label>

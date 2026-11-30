@@ -344,7 +344,7 @@ describe("CreateTodoForm", () => {
     it("fills untouched day and duration from dictation, shows chips, and takes the words out only on creating", async () => {
       const wrapper = mountForm();
       await dictate(wrapper, "Arzt anrufen morgen 15 Minuten");
-      expect(value(wrapper, "scheduledDate")).toBe("2026-11-25");
+      expect(value(wrapper, "scheduledDate")).toBe("25.11.2026");
       expect(value(wrapper, "duration")).toBe("15");
       expect(
         wrapper
@@ -368,7 +368,7 @@ describe("CreateTodoForm", () => {
       const wrapper = mountForm();
       await wrapper.get('input[name="scheduledDate"]').setValue("2026-12-01");
       await dictate(wrapper, "Wäsche morgen 20 Minuten");
-      expect(value(wrapper, "scheduledDate")).toBe("2026-12-01");
+      expect(value(wrapper, "scheduledDate")).toBe("01.12.2026");
       expect(value(wrapper, "duration")).toBe("20");
       expect(wrapper.findAll(".parse-chip").map((chip) => chip.text())).toEqual(
         ["20 Min."],
@@ -407,7 +407,7 @@ describe("CreateTodoForm", () => {
       await quiet.get('input[name="title"]').setValue("Steuer");
       await dictate(quiet, "erklärung morgen");
       expect(value(quiet, "title")).toBe("Steuer erklärung morgen");
-      expect(value(quiet, "scheduledDate")).toBe("2026-11-25");
+      expect(value(quiet, "scheduledDate")).toBe("25.11.2026");
 
       mountForm({ dictate: true });
       await flushPromises();

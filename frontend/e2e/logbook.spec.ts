@@ -1,6 +1,7 @@
 import { test, expect } from "./fixtures";
 import {
   berlinTime,
+  calendarDate,
   daysAfter,
   openCalendar,
   openView,
@@ -102,7 +103,7 @@ test("Logbuch: time added by hand shows in the day, the week and the month; a st
   ).toBe(0);
 
   await view.getByRole("button", { name: "Voriger Zeitraum" }).click();
-  await expect(page.locator('[name="historyDate"]')).toHaveValue(yesterday);
+  await expect(calendarDate(page)).toHaveAttribute("data-date", yesterday);
   await expect(logbook.getByRole("heading", { level: 2 })).toHaveText(
     "Logbuch 1 Std. 30 Min.",
   );
@@ -170,7 +171,7 @@ test("Logbuch: short stretches keep a readable one-line label, side by side when
   await page.goto("/");
   const view = await openCalendar(page, "Tag");
   await view.getByRole("button", { name: "Voriger Zeitraum" }).click();
-  await expect(page.locator('[name="historyDate"]')).toHaveValue(yesterday);
+  await expect(calendarDate(page)).toHaveAttribute("data-date", yesterday);
   const lane = view
     .getByRole("region", { name: /^Logbuch/ })
     .getByRole("list", { name: "Zeitachse", exact: true });
@@ -263,7 +264,7 @@ test("Logbuch: a deleted stretch waits behind the undo toast and comes back with
   await page.goto("/");
   const view = await openCalendar(page, "Tag");
   await view.getByRole("button", { name: "Voriger Zeitraum" }).click();
-  await expect(page.locator('[name="historyDate"]')).toHaveValue(yesterday);
+  await expect(calendarDate(page)).toHaveAttribute("data-date", yesterday);
   const logbook = view.getByRole("region", { name: /^Logbuch/ });
   const blocks = logbook.getByRole("button", { name: /^Lesen, / });
   const title = logbook.getByRole("heading", { level: 2 });
@@ -329,7 +330,7 @@ test("Logbuch: a stretch is resized by dragging its bottom edge, and Escape canc
   await page.goto("/");
   const view = await openCalendar(page, "Tag");
   await view.getByRole("button", { name: "Voriger Zeitraum" }).click();
-  await expect(page.locator('[name="historyDate"]')).toHaveValue(yesterday);
+  await expect(calendarDate(page)).toHaveAttribute("data-date", yesterday);
   const logbook = view.getByRole("region", { name: /^Logbuch/ });
   const block = logbook.getByRole("button", { name: /^Lesen, / });
   await expect(block).toHaveAccessibleName(/, 1 Std\., /);
@@ -432,7 +433,7 @@ test("Logbuch: the axis reaches an early stretch and a completion, and time is a
   ).toBeVisible();
 
   await view.getByRole("button", { name: "Voriger Zeitraum" }).click();
-  await expect(page.locator('[name="historyDate"]')).toHaveValue(yesterday);
+  await expect(calendarDate(page)).toHaveAttribute("data-date", yesterday);
   // 03:37 UTC is 04:37 or 05:37 in Berlin; the axis starts at that full hour.
   const hour = new Intl.DateTimeFormat("de-DE", {
     timeZone: "Europe/Berlin",

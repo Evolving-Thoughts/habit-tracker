@@ -23,6 +23,7 @@ import type {
 import type { TodoResponse } from "../types/todo";
 import { getCategories } from "../api/categories.api";
 import { request } from "../api/http";
+import DateField from "./DateField.vue";
 import PlannerItemEditor from "./PlannerItemEditor.vue";
 
 vi.mock("../api/categories.api", () => ({
@@ -672,10 +673,8 @@ describe("PlannerItemEditor", () => {
     expect(
       wrapper.get<HTMLInputElement>('input[name="effectiveFrom"]').element
         .value,
-    ).toBe("2026-10-02");
-    expect(wrapper.get('input[name="effectiveFrom"]').attributes("min")).toBe(
-      "2026-10-02",
-    );
+    ).toBe("02.10.2026");
+    expect(wrapper.getComponent(DateField).props("min")).toBe("2026-10-02");
     await wrapper.get('input[name="intervalDays"]').setValue("4");
     await save(wrapper);
     expect(updateHabit).not.toHaveBeenCalled();
@@ -704,7 +703,7 @@ describe("PlannerItemEditor", () => {
     expect(
       wrapper.get<HTMLInputElement>('input[name="effectiveFrom"]').element
         .value,
-    ).toBe("2026-10-10");
+    ).toBe("10.10.2026");
     expect(
       wrapper.get<HTMLInputElement>('input[name="weeklyTarget"]').element.value,
     ).toBe("5");
@@ -808,7 +807,10 @@ describe("PlannerItemEditor", () => {
     await save(wrapper);
     expect(updateHabit).not.toHaveBeenCalled();
     expect(changeHabitSchedule).not.toHaveBeenCalled();
-    expect(wrapper.get('[role="alert"]').text()).toContain(
+    // The field names its limit; the form refuses to save.
+    const alerts = wrapper.findAll('[role="alert"]').map((alert) => alert.text());
+    expect(alerts).toContain("Frühestens am 02.10.2026.");
+    expect(alerts.join(" ")).toContain(
       "heute oder ein zukünftiges gültiges Datum",
     );
   });

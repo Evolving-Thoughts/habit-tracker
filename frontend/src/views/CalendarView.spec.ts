@@ -136,7 +136,20 @@ async function render() {
 }
 type Wrapper = Awaited<ReturnType<typeof render>>;
 
-const button = (wrapper: Wrapper, text: string) =>
+/** Picks a day from the title's month, as a person would. */
+async function pickDate(wrapper: Wrapper, day: string) {
+  await wrapper.get("h1 button").trigger("click");
+  await flushPromises();
+  const month = () => wrapper.get('[role="grid"]').attributes("data-month")!;
+  while (month() !== day.slice(0, 7)) {
+    const label = month() < day ? "Nächster Monat" : "Voriger Monat";
+    await wrapper.get(`button[aria-label="${label}"]`).trigger("click");
+  }
+  await wrapper.get(`[data-date="${day}"]`).trigger("click");
+  await flushPromises();
+}
+
+const button =(wrapper: Wrapper, text: string) =>
   wrapper.findAll("button").find((b) => b.text() === text)!;
 
 async function chooseFilter(
@@ -434,26 +447,27 @@ describe("CalendarView month", () => {
 });
 
 describe("CalendarView header", () => {
-  it("makes the title a date button that opens the hidden date field", async () => {
-    const wrapper = await render();
+  it("makes the title a date button that opens a month with the focus on the day", async () => {
+    const wrapper = mount(CalendarView, { attachTo: document.body });
+    await flushPromises();
     const title = wrapper.get("h1 button");
     expect(title.attributes("aria-label")).toBe("Datum wählen, Oktober 2026");
-    const input = wrapper.get('input[name="historyDate"]');
-    expect(input.classes()).toContain("visually-hidden");
-    const picker = vi.fn();
-    (input.element as HTMLInputElement).showPicker = picker;
+    expect(title.attributes("aria-haspopup")).toBe("dialog");
     await title.trigger("click");
-    expect(picker).toHaveBeenCalled();
-  });
-
-  it("falls back to a click when the browser has no picker", async () => {
-    const wrapper = await render();
-    const input = wrapper.get('input[name="historyDate"]')
-      .element as HTMLInputElement;
-    Object.defineProperty(input, "showPicker", { value: undefined });
-    const click = vi.spyOn(input, "click");
-    await wrapper.get("h1 button").trigger("click");
-    expect(click).toHaveBeenCalled();
+    await flushPromises();
+    expect(title.attributes("aria-expanded")).toBe("true");
+    const picker = wrapper.get('[role="dialog"][aria-label="Datum wählen"]');
+    expect(picker.get('[role="grid"]').attributes("data-month")).toBe("2026-10");
+    expect(document.activeElement).toBe(
+      picker.get(`[data-date="${TODAY}"]`).element,
+    );
+    await picker
+      .get(`[data-date="${TODAY}"]`)
+      .trigger("keydown", { key: "Escape" });
+    expect(wrapper.find('[aria-label="Datum wählen"][role="dialog"]').exists()).toBe(
+      false,
+    );
+    expect(document.activeElement).toBe(title.element);
   });
 
   it("keeps the head to two rows: title with filter, then mode and steps", async () => {
@@ -613,16 +627,6 @@ describe("CalendarView states", () => {
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
   });
 
-  it("handles an empty date without a request or render error", async () => {
-    const wrapper = await render();
-    const count = mock.mock.calls.length;
-    await wrapper.get('[name="historyDate"]').setValue("");
-    await flushPromises();
-    expect(mock).toHaveBeenCalledTimes(count);
-    expect(wrapper.get('[role="alert"]').text()).toContain("gültiges Datum");
-    expect(wrapper.get("h1").text()).toBe("Kalender");
-  });
-
   it("respects the filter in the empty state and can show everything again", async () => {
     const wrapper = await renderDay(dayResponse());
     await chooseFilter(wrapper, "Dailies");
@@ -702,7 +706,7 @@ describe("CalendarView day", () => {
 
   it("passes the selected filter and date", async () => {
     const wrapper = await renderDay(dayResponse());
-    await wrapper.get('[name="historyDate"]').setValue("2026-10-05");
+    await pickDate(wrapper, "2026-10-05");
     await chooseFilter(wrapper, "Dailies");
     expect(mock).toHaveBeenLastCalledWith(
       "2026-10-05",
@@ -714,7 +718,7 @@ describe("CalendarView day", () => {
 
   it("moves one day or seven days and returns to today", async () => {
     const wrapper = await renderDay(dayResponse());
-    await wrapper.get('[name="historyDate"]').setValue("2026-10-07");
+    await pickDate(wrapper, "2026-10-07");
     await wrapper.get('[aria-label="Voriger Zeitraum"]').trigger("click");
     await flushPromises();
     expect(mock).toHaveBeenLastCalledWith(
@@ -852,7 +856,7 @@ describe("CalendarView week", () => {
   it("renders seven day columns on one hour axis and opens a day from its head", async () => {
     const wrapper = await render();
     mock.mockResolvedValue(weekResponse());
-    await wrapper.get('[name="historyDate"]').setValue("2026-10-07");
+    await pickDate(wrapper, "2026-10-07");
     await chooseMode(wrapper, "Woche");
     expect(wrapper.get("h1").text()).toBe("5.–11. Okt.");
     const heads = wrapper.findAll(".week-head");

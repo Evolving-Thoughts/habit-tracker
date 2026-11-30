@@ -78,7 +78,7 @@ describe("AbsenceSection", () => {
     expect(
       (wrapper.get("input[name='absenceTo']").element as HTMLInputElement)
         .value,
-    ).toBe("2026-11-27");
+    ).toBe("27.11.2026");
     await box(wrapper, 1).setValue(false);
     await wrapper.get("input[name='absenceTo']").setValue("2026-11-29");
     await wrapper.get("form").trigger("submit");
@@ -95,9 +95,11 @@ describe("AbsenceSection", () => {
   it("allows up to 7 days back and refuses an empty choice in plain words", async () => {
     const wrapper = render();
     await button(wrapper, "Auszeit eintragen").trigger("click");
-    expect(wrapper.get("input[name='absenceFrom']").attributes("min")).toBe(
-      "2026-11-19",
-    );
+    // An earlier day is refused, and not offered in the month.
+    const from = wrapper.get("input[name='absenceFrom']");
+    await from.setValue("18.11.2026");
+    expect(wrapper.text()).toContain("Frühestens am 19.11.2026.");
+    await from.setValue("heute");
     expect(wrapper.text()).toContain("Bis zu 7 Tage im Nachhinein möglich.");
     await box(wrapper, 1).setValue(false);
     await wrapper.get("form").trigger("submit");

@@ -3,6 +3,7 @@ import { computed, ref, useId, watch } from "vue";
 import { getHabits } from "../api/day-planner.api";
 import type { HabitResponse } from "../types/habit";
 import ComboBox, { type ComboOption } from "./ComboBox.vue";
+import TimeField from "./TimeField.vue";
 import {
   chooseWhen,
   cueChoices,
@@ -110,12 +111,11 @@ const hint = computed(() => {
       </button>
     </div>
 
-    <input
+    <TimeField
       v-if="when.choice === 'time'"
       v-model="time"
       class="when-field__time"
       name="timeOfDay"
-      type="time"
       aria-label="Uhrzeit"
     />
     <div v-else-if="when.choice === 'habit'" class="when-field__sub">
@@ -167,6 +167,7 @@ const hint = computed(() => {
   padding: 0 var(--space-3);
 }
 .when-field__time {
+  width: 9rem;
   margin-top: var(--space-2);
 }
 .when-field__sub {

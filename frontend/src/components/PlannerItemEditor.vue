@@ -9,6 +9,7 @@ import TodoGoalFields from "./TodoGoalFields.vue";
 import CampaignFields from "./CampaignFields.vue";
 import CategoryPicker from "./CategoryPicker.vue";
 import CreateHabitForm from "./CreateHabitForm.vue";
+import DateField from "./DateField.vue";
 import FormDisclosure from "./FormDisclosure.vue";
 import FocusBlockOverride from "./FocusBlockOverride.vue";
 import ProgressFields from "./ProgressFields.vue";
@@ -708,11 +709,11 @@ onMounted(loadEntity);
 
             <div class="field">
               <label for="planner-edit-effective-from">Gültig ab</label>
-              <input
+              <DateField
                 id="planner-edit-effective-from"
                 v-model="effectiveFrom"
                 name="effectiveFrom"
-                type="date"
+                :today="today"
                 :min="today"
                 required
                 aria-describedby="planner-edit-effective-hint"

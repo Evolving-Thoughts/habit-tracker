@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, useId } from "vue";
 import ModalDialog from "./ModalDialog.vue";
+import TimeField from "./TimeField.vue";
 import {
   createWorkLog,
   updateWorkLog,
@@ -34,6 +35,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ close: []; remove: [log: HistoryWorkLog] }>();
 
+const id = useId();
 /* Saves inside the view's session; its refresh waits while this is open. */
 const error = ref<string | null>(null);
 const session = useParentSession();
@@ -129,14 +131,18 @@ function remove(): void {
           </option>
         </select>
       </label>
-      <label class="field">
-        {{ log ? "Start" : "Von" }}
-        <input v-model="start" :name="log ? 'start' : 'from'" type="time" />
-      </label>
-      <label class="field">
-        {{ log ? "Ende" : "Bis" }}
-        <input v-model="end" :name="log ? 'end' : 'to'" type="time" />
-      </label>
+      <div class="field">
+        <label :for="`${id}-start`">{{ log ? "Start" : "Von" }}</label>
+        <TimeField
+          :id="`${id}-start`"
+          v-model="start"
+          :name="log ? 'start' : 'from'"
+        />
+      </div>
+      <div class="field">
+        <label :for="`${id}-end`">{{ log ? "Ende" : "Bis" }}</label>
+        <TimeField :id="`${id}-end`" v-model="end" :name="log ? 'end' : 'to'" />
+      </div>
       <p v-if="error" class="form-error work-log-dialog__wide" role="alert">
         {{ error }}
       </p>
