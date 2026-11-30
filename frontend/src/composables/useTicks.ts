@@ -1,29 +1,37 @@
 import {
+  computed,
+  inject,
+  onDeactivated,
+  onScopeDispose,
+  shallowRef,
+  type InjectionKey,
+} from "vue";
+import {
   rescheduleOccurrence,
   rescheduleTodo,
   updateOccurrenceStatus,
   updateTodoCompletion,
 } from "../api/day-planner.api";
+import { getTodoHierarchy } from "../api/todo-hierarchy.api";
 import type { ItemTarget } from "../types/item-target";
+import { openBelow } from "../utils/todo-hierarchy";
 import { withActionSound } from "./action-sounds";
-import { useCampaignCompletion } from "./useCampaignCompletion";
 import { askBeforePostpone, mayAskBeforePostpone } from "./usePostponeQuestion";
 import { useUndo } from "./useUndo";
 
-type Write = (
+/** A caller's write: `useWrites().write`, or its own wrapper with the same contract. */
+export type TickWrite = (
   action: () => Promise<unknown>,
   options: { key?: string; fallbackError: string },
 ) => Promise<boolean>;
 
 /**
- * Ticks a target done or open again, through its own endpoint. Every
- * completion in the app runs through here (rings, X, the stopwatch bar,
- * the Fokus-Modus, the calendar), so this is where it sounds: "Erledigt",
- * or the milestone sound when it completed the Perfect Week or the
- * Monats-Challenge, or its stopwatch ended at the weekly quest-hours goal
- * (`action-sounds.ts`). Opening again, undo included, stays silent.
+ * Ticks a target done or open again, through its own endpoint. It sounds
+ * "Erledigt", or the milestone sound when it completed the Perfect Week or
+ * the Monats-Challenge, or its stopwatch ended at the weekly quest-hours
+ * goal (`action-sounds.ts`). Opening again, undo included, stays silent.
  */
-export function writeDone(target: ItemTarget, done: boolean): Promise<void> {
+function writeDone(target: ItemTarget, done: boolean): Promise<void> {
   if (!done)
     return target.kind === "todo"
       ? updateTodoCompletion(target.targetId, false)
@@ -58,7 +66,7 @@ export function writeMove(
 }
 
 /** The toast's line: a campaign with open quests is "abgeschlossen". */
-export function tickLabel(title: string, openQuests = 0): string {
+function tickLabel(title: string, openQuests = 0): string {
   return openQuests > 0 ? `„${title}“ abgeschlossen` : `„${title}“ erledigt`;
 }
 
@@ -89,24 +97,32 @@ function failedText(target: ItemTarget, verb: string): string {
     : `Das Daily konnte nicht ${verb} werden.`;
 }
 
-type HeldTick = {
-  kind: "tick";
-  target: ItemTarget;
-  key?: string;
-  onUndone?: () => void;
-};
 /** Something else behind the same toast, e.g. a held Logbuch delete. */
-type HeldOther = { kind: "log"; id: number };
-export type Held = HeldTick | HeldOther;
+export type HeldOther = { kind: "log"; id: number };
+
+/** Who ticked: its write, and where another held step goes back to. */
+type Owner = { write: TickWrite; onOtherUndo?: (held: HeldOther) => void };
+
+type Offer =
+  | {
+      kind: "tick";
+      owner: Owner;
+      target: ItemTarget;
+      key?: string;
+      onUndone?: () => void;
+    }
+  | { kind: "other"; owner: Owner; held: HeldOther };
+
+export type CampaignQuestion = { title: string; open: number };
 
 export type CompleteOptions = {
-  /** The view's busy key for this row. */
+  /** The caller's busy key for this row. */
   key?: string;
   fallbackError?: string;
   /**
-   * The target is a campaign: the number of its open quests when the view
-   * knows it, "lookup" to read the tree first. A campaign with open quests
-   * asks before it is completed.
+   * The target may be a campaign: the number of its open quests when the
+   * caller knows it, "lookup" to read the tree first. A campaign with open
+   * quests asks before it is completed.
    */
   campaign?: number | "lookup";
   /** Runs once it is decided to go ahead, right before the write. */
@@ -120,23 +136,110 @@ export type CompleteOptions = {
 };
 
 /**
+ * The app's one campaign question and one undo toast, behind every tick:
+ * `TicksProvider` creates it, shows `question` in its
+ * CampaignCompletionDialog and `undo` in its UndoToast. Callers reach it
+ * through `useTicks`, which also ends what they left open when they go.
+ */
+export function createTicksController() {
+  const question = shallowRef<CampaignQuestion | null>(null);
+  let answer: ((go: boolean) => void) | undefined;
+  let asker: Owner | undefined;
+  const { undo, offer, take, flush } = useUndo<Offer>();
+
+  /** Whether to go ahead: at once without open quests, else after a yes. */
+  function confirm(owner: Owner, title: string, open: number): Promise<boolean> {
+    if (open <= 0) return Promise.resolve(true);
+    answerCampaign(false);
+    question.value = { title, open };
+    asker = owner;
+    return new Promise((resolve) => (answer = resolve));
+  }
+
+  /** The dialog's answer. */
+  function answerCampaign(go: boolean): void {
+    const resolve = answer;
+    answer = undefined;
+    asker = undefined;
+    question.value = null;
+    resolve?.(go);
+  }
+
+  /**
+   * Open quests below a top-level todo, for callers without the tree at
+   * hand. A failed read asks nothing: the completion still offers its undo.
+   */
+  async function openQuestsBelow(todoId: number): Promise<number> {
+    try {
+      const todo = (await getTodoHierarchy()).find(({ id }) => id === todoId);
+      return todo && todo.parentId === null ? openBelow(todo.progress) : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  /** The toast's "Rückgängig": through the write of whoever ticked. */
+  async function undoLast(): Promise<void> {
+    const held = take();
+    if (!held) return;
+    if (held.kind === "other") return held.owner.onOtherUndo?.(held.held);
+    const { target } = held;
+    const done = await held.owner.write(() => writeDone(target, false), {
+      key: held.key ?? `undo-${target.kind}-${target.targetId}`,
+      fallbackError: UNDO_FAILED,
+    });
+    if (done) held.onUndone?.();
+  }
+
+  /** A caller goes: its question says no, its held offer goes through. */
+  function release(owner: Owner): void {
+    if (asker === owner) answerCampaign(false);
+    if (undo.value?.target.owner === owner) flush();
+  }
+
+  return {
+    question,
+    undo,
+    answerCampaign,
+    undoLast,
+    /** Ends the toast's offer; a held step runs now (the page goes). */
+    flush,
+    confirm,
+    openQuestsBelow,
+    offer,
+    release,
+  };
+}
+
+export type TicksController = ReturnType<typeof createTicksController>;
+
+export const TICKS: InjectionKey<TicksController> = Symbol("ticks");
+
+/**
  * Completing, reopening, skipping and moving a quest or a daily run, the
- * way every view with a ring does it: one write per row key, the campaign
- * question, the undo toast with its five seconds and the texts on failure.
+ * one way every caller does it (the views, the stopwatch bar, the
+ * Fokus-Modus): one write per row key, the campaign question, the undo
+ * toast with its five seconds and the texts on failure. The question and
+ * the toast are the app's (`TicksProvider`); leaving the caller (unmounted
+ * or, kept alive, deactivated) answers its question with no and lets its
+ * held offer go through.
  *
- * `write` is the view's write (`useWrites().write`, or a view's own wrapper
- * with the same contract). The view renders `undo` in its `UndoToast` and
- * `campaignQuestion` in its `CampaignCompletionDialog`, wired to `undoLast`
- * and `answerCampaign`. Other undoable steps share the toast through
- * `offerUndo` (a held Logbuch delete); `undoLast` hands those to
- * `onOtherUndo`.
+ * `write` is the caller's write, so busy keys, errors and reloads stay its
+ * own. Other undoable steps share the toast through `offerUndo` (a held
+ * Logbuch delete); "Rückgängig" hands those to `onOtherUndo`.
  */
 export function useTicks(
-  write: Write,
+  write: TickWrite,
   { onOtherUndo }: { onOtherUndo?: (held: HeldOther) => void } = {},
 ) {
-  const campaigns = useCampaignCompletion();
-  const { undo, offer: offerUndo, take, flush } = useUndo<Held>();
+  const controller = inject(TICKS, null);
+  if (!controller)
+    throw new Error(
+      "useTicks: no ticks controller; mount this inside TicksProvider.",
+    );
+  const owner: Owner = { write, onOtherUndo };
+  onDeactivated(() => controller.release(owner));
+  onScopeDispose(() => controller.release(owner));
 
   /** Resolves to whether it went through (false if a campaign said no). */
   async function complete(
@@ -148,17 +251,17 @@ export function useTicks(
       target.kind !== "todo" || campaign === undefined
         ? 0
         : campaign === "lookup"
-          ? await campaigns.openQuestsBelow(target.targetId)
+          ? await controller!.openQuestsBelow(target.targetId)
           : campaign;
-    if (!(await campaigns.confirm(target.title, open))) return false;
+    if (!(await controller!.confirm(owner, target.title, open))) return false;
     options.onConfirmed?.();
     const done = await write(() => writeDone(target, true), {
       key,
       fallbackError: options.fallbackError ?? failedText(target, "erledigt"),
     });
     if (done)
-      offerUndo(
-        { kind: "tick", target, key, onUndone },
+      controller!.offer(
+        { kind: "tick", owner, target, key, onUndone },
         doneLabel(target.title, open, options),
       );
     return done;
@@ -176,10 +279,14 @@ export function useTicks(
   }
 
   /** "Überspringen": this run is left out, the daily goes on. */
-  function skip(target: ItemTarget, key?: string): Promise<boolean> {
+  function skip(
+    target: ItemTarget,
+    key?: string,
+    fallbackError = "Das Daily konnte nicht übersprungen werden.",
+  ): Promise<boolean> {
     return write(() => updateOccurrenceStatus(target.targetId, "skipped"), {
       key,
-      fallbackError: "Das Daily konnte nicht übersprungen werden.",
+      fallbackError,
     });
   }
 
@@ -216,17 +323,9 @@ export function useTicks(
     });
   }
 
-  /** The toast's "Rückgängig". */
-  async function undoLast(): Promise<void> {
-    const held = take();
-    if (!held) return;
-    if (held.kind !== "tick") return onOtherUndo?.(held);
-    const { target } = held;
-    const done = await write(() => writeDone(target, false), {
-      key: held.key ?? `undo-${target.kind}-${target.targetId}`,
-      fallbackError: UNDO_FAILED,
-    });
-    if (done) held.onUndone?.();
+  /** Another step behind the toast; `commit` runs once the offer ends untaken. */
+  function offerUndo(held: HeldOther, label: string, commit?: () => void): void {
+    controller!.offer({ kind: "other", owner, held }, label, commit);
   }
 
   return {
@@ -234,11 +333,10 @@ export function useTicks(
     reopen,
     skip,
     move,
-    undo,
-    undoLast,
     offerUndo,
-    flushUndo: flush,
-    campaignQuestion: campaigns.question,
-    answerCampaign: campaigns.reply,
+    /** The campaign question is open: a caller holds its refresh meanwhile. */
+    asking: computed(() => controller.question.value !== null),
   };
 }
+
+export type Ticks = ReturnType<typeof useTicks>;

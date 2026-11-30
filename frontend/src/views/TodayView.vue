@@ -1,16 +1,14 @@
 <script setup lang="ts">
 import { deviceChoice, oneOf } from "../composables/device-choice";
-import { computed, nextTick, onDeactivated, ref, watch } from "vue";
+import { computed, onDeactivated, ref, watch } from "vue";
 import {
   getHabits,
   getToday,
   getTodos,
   reorderDay,
 } from "../api/day-planner.api";
-import { whileActive } from "../composables/useActive";
-import { useListFocus } from "../composables/useListFocus";
 import { useRowDialogs } from "../composables/useRowDialogs";
-import { useRowActions, type RowCall } from "../composables/useRowActions";
+import { useRowHost, type RowCall } from "../composables/useRowHost";
 import { useSortable } from "../composables/useSortable";
 import { useDayDrop } from "../composables/useDayDrop";
 import { useViewSession } from "../composables/useViewSession";
@@ -18,10 +16,7 @@ import { useTicks } from "../composables/useTicks";
 import { useLogRemoval } from "../composables/useLogRemoval";
 import { useMediaQuery } from "../composables/useMediaQuery";
 import { timedItemKey, timerStateOf, useTimer } from "../composables/useTimer";
-import {
-  focusWhenReady,
-  useShortcutHandlers,
-} from "../composables/useShortcuts";
+import { focusWhenReady } from "../composables/useShortcuts";
 import AdoptionQuestion from "../components/AdoptionQuestion.vue";
 import AppIcon from "../components/AppIcon.vue";
 import CreateButton from "../components/CreateButton.vue";
@@ -39,8 +34,6 @@ import TodayWelcome, {
 import { relationLabel } from "../utils/other-day";
 import RowDialogs from "../components/RowDialogs.vue";
 import ModalDialog from "../components/ModalDialog.vue";
-import UndoToast from "../components/UndoToast.vue";
-import CampaignCompletionDialog from "../components/CampaignCompletionDialog.vue";
 import type {
   DayPlannerHabitItem,
   DayPlannerItem,
@@ -72,7 +65,13 @@ import {
   type ItemEntry,
 } from "../utils/day-entry";
 import { movingLine, postponePlan, stayingLines } from "../utils/postpone";
-import { dropInDay, sortableRows, stepInDay } from "../utils/day-move";
+import {
+  sortableRows,
+  todayDrop,
+  todayStep,
+  type TodayDay,
+} from "../utils/day-move";
+import { useOrderChanges } from "../composables/useOrderChanges";
 import { tallyLine } from "../utils/day-tally";
 import { useDayClock } from "../composables/useDayClock";
 import { workLine } from "../utils/quest-hours";
@@ -81,7 +80,6 @@ import { useRoute, useRouter } from "vue-router";
 import { DAY_QUERY } from "../routes";
 import {
   entryRow,
-  rowControl,
   targetOf,
   type MenuEntry,
 } from "../utils/row-actions";
@@ -96,7 +94,6 @@ import {
 defineOptions({ name: "TodayView" });
 
 const page = ref<HTMLElement | null>(null);
-const listFocus = useListFocus(page);
 
 const postponeOpen = ref(false);
 const creationOpen = ref(false);
@@ -117,7 +114,7 @@ const session = useViewSession({
     postponeOpen.value ||
     creationOpen.value ||
     answering.value ||
-    !!ticks.campaignQuestion.value,
+    ticks.asking.value,
 });
 /* A card's editor, "Anderer Tag …", campaign move and delete; another day's too. */
 const rows = useRowDialogs({ root: page, session, today: () => today.value });
@@ -291,12 +288,6 @@ const openAppointments = computed(() =>
 const ticks = useTicks(session.write, {
   onOtherUndo: (held) => restoreLog(held.id),
 });
-const { undo, undoLast, flushUndo } = ticks;
-/* Closing or reloading the page sends a held delete on its way. */
-whileActive(
-  () => window.addEventListener("pagehide", flushUndo),
-  () => window.removeEventListener("pagehide", flushUndo),
-);
 const { hiddenLogs, removeLog, restoreLog } = useLogRemoval(
   ticks.offerUndo,
   session.write,
@@ -315,27 +306,52 @@ function entryOf(item: DayPlannerItem): ItemEntry {
 const getItemKey = (item: DayPlannerItem): string => entryKey(entryOf(item));
 
 /*
- * A card's steps, its ring, menu and keys: `useRowActions` performs them
- * (the campaign question, the focus wrap, the status line). What only
- * Heute has goes with each card (`callOf`).
+ * A card's steps, its ring, menu and keys (`useRowHost`: the campaign
+ * question, the focus wrap, the status line). What only Heute has goes
+ * with each card (`callOf`); N and "Auf morgen" in the command menu are
+ * Heute's own keys.
  */
-const rowActions = useRowActions({
+const host = useRowHost<DayPlannerItem>({
+  root: page,
   today: () => today.value,
   session,
   ticks,
-  focus: listFocus,
   dialogs: rows,
-  timer,
+  rows: () => planner.value?.items ?? [],
+  call: (item) => callOf(item),
   said: (line) => (orderMessage.value = line),
+  keys: {
+    handlers: {
+      "quest.new": () => {
+        if (!showsList.value) choosePane("list");
+        void focusWhenReady(() =>
+          page.value?.querySelector<HTMLElement>('input[name="quickTitle"]'),
+        );
+      },
+    },
+    // The same offer as "Alles Offene auf morgen" in the head's "…".
+    commands: () =>
+      postponable.value.length && !session.busy.value && !rows.busy.value
+        ? [
+            {
+              id: "today.postpone",
+              label: "Offenes auf morgen verschieben",
+              group: "Aktionen",
+              keywords: ["Auf morgen"],
+              run: () => (postponeOpen.value = true),
+            },
+          ]
+        : [],
+  },
 });
 
 function isUpdating(item: DayPlannerItem): boolean {
-  return rowActions.busy(getItemKey(item));
+  return host.busy(getItemKey(item));
 }
 
 /** The ring: done (a campaign with open quests asks first), or open again. */
 function toggleItem(item: DayPlannerItem): void {
-  void rowActions.tick(callOf(item));
+  void host.tick(item);
 }
 
 /**
@@ -373,7 +389,7 @@ function quickMovable(item: DayPlannerItem, date: string): boolean {
 
 /** A card's steps, for the chips of what was carried over. */
 function stepsOf(item: DayPlannerItem) {
-  return rowActions.of(callOf(item));
+  return host.of(item);
 }
 
 const quickToday = computed(() => {
@@ -398,7 +414,7 @@ async function catchUpAll(): Promise<void> {
 
 /** A card asked for its editor; a daily opens with the notes of this run. */
 function openEditing(item: DayPlannerItem): void {
-  rowActions.edit(callOf(item));
+  host.edit(item);
 }
 
 /* The order of the day: the focus card is its head, the rows follow. */
@@ -410,32 +426,6 @@ const sortables = computed(() =>
 const orderRefs = computed(() =>
   (agenda.value?.dayOrder ?? []).map((row) => orderRef(rowEntry(row))),
 );
-
-/** Resolves to whether a new order was stored. */
-async function moveInOrder(from: number, to: number): Promise<boolean> {
-  if (!planner.value || !agenda.value || session.isWriting("order"))
-    return false;
-  const move = dropInDay(planner.value, agenda.value, from, to);
-  if (!move) return false;
-  // Shown at once; a failure takes it back to the stored order.
-  const before = planner.value;
-  return session.writeShown(
-    () => {
-      planner.value = move.planner;
-      orderMessage.value = move.message;
-      return () => {
-        planner.value = before;
-        orderMessage.value = "";
-      };
-    },
-    () => reorderDay(move.order),
-    {
-      key: "order",
-      fallbackError: "Die Reihenfolge konnte nicht gespeichert werden.",
-      reloadOnFailure: false,
-    },
-  );
-}
 
 /*
  * A run right after its cue's run, or after another run of the same chain,
@@ -510,7 +500,11 @@ async function bringUp(key: string): Promise<boolean> {
   const from = sortables.value.findIndex(
     (row) => !isEventRow(row) && getItemKey(row) === key,
   );
-  return from > 0 ? moveInOrder(from, 0) : false;
+  if (from <= 0) return false;
+  return orderChanges.run((current) => {
+    const day = todayDay(current);
+    return day && todayDrop(day, from, 0);
+  });
 }
 function restoreOrder(order: OrderRef[]): Promise<boolean> {
   return session.write(() => reorderDay(order), {
@@ -519,31 +513,41 @@ function restoreOrder(order: OrderRef[]): Promise<boolean> {
   });
 }
 
-/** Where one step up or down lands; calendar events are stepped over. */
-function stepFrom(item: DayPlannerItem, direction: -1 | 1): number | null {
-  return agenda.value ? stepInDay(agenda.value, item, direction) : null;
-}
-
-/**
- * "Nach oben" and "Nach unten" in the menu: the keyboard's way to sort.
- * An appointment counts as one step. The focus stays on the moved card's
- * menu button.
+/*
+ * Every change of the day's order (a drag, "Nach oben" / "Nach unten")
+ * shows at once and is then written (`useOrderChanges`); Heute's own
+ * rules come with its day (`todayDrop`, `todayStep`).
  */
-async function shiftInOrder(
-  item: DayPlannerItem,
-  direction: -1 | 1,
-): Promise<void> {
-  const to = stepFrom(item, direction);
-  if (to === null) return;
-  await moveInOrder(sortables.value.indexOf(item), to);
-  await nextTick();
-  rowControl(page.value, getItemKey(item))?.focus();
+const orderChanges = useOrderChanges(planner, session, {
+  key: "order",
+  said: (line) => (orderMessage.value = line),
+  root: page,
+});
+function todayDay(current: DayPlannerResponse): TodayDay | null {
+  return agenda.value && { planner: current, agenda: agenda.value };
+}
+/** "Nach oben" / "Nach unten" in the menu; the focus stays on its menu button. */
+function stepOf(item: DayPlannerItem, direction: "up" | "down") {
+  const day = planner.value && todayDay(planner.value);
+  if (!day || !todayStep(day, item, direction)) return undefined;
+  return () =>
+    void orderChanges.run(
+      (current) => {
+        const shown = todayDay(current);
+        return shown && todayStep(shown, item, direction);
+      },
+      { key: getItemKey(item) },
+    );
 }
 
 /* The whole card drags: the focus card and every row of the order. */
 useSortable(order, {
   item: DRAGGABLE,
-  onMove: (from, to) => void moveInOrder(from, to),
+  onMove: (from, to) =>
+    void orderChanges.run((current) => {
+      const day = todayDay(current);
+      return day && todayDrop(day, from, to);
+    }),
   // A card dropped on "Auf morgen" in the head moves there, at once, an
   // appointment with its time; what may not move says why.
   dropTarget: useDayDrop({
@@ -551,7 +555,7 @@ useSortable(order, {
       sortables.value.map(rowEntry).find((entry) => isDragged(entry, drag)) ??
       null,
     today: () => today.value,
-    busy: (entry) => session.busy.value || rowActions.busy(entryKey(entry)),
+    busy: (entry) => session.busy.value || host.busy(entryKey(entry)),
     ticks,
     notice: (line) => notice(line),
   }),
@@ -680,66 +684,28 @@ function callOf(item: DayPlannerItem): RowCall {
         : undefined,
     // The challenge's own place is in the Dailies.
     openChallenge: () => void router.push(CHALLENGE_HREF.slice(1)),
-    step: (direction) => {
-      const by = direction === "up" ? -1 : 1;
-      return stepFrom(item, by) !== null
-        ? () => void shiftInOrder(item, by)
-        : undefined;
-    },
+    step: (direction) => stepOf(item, direction),
     ...routineStep(item),
   };
 }
 /** `past`: an appointment that is over but open leads with "Anderer Tag …". */
 function menuOf(item: DayPlannerItem, past = false): MenuEntry[] {
-  return planner.value ? rowActions.menu(callOf(item), { past }) : [];
+  return planner.value ? host.menu(item, { past }) : [];
 }
 
 /*
  * Leaving for another view ends what belongs to this one, as unmounting
- * did: an open dialog closes (its scroll lock with it), the campaign
- * question says no, a held undo goes through and old notices go.
+ * did: its dialogs close (their scroll lock with them; a card's dialog with
+ * `useRowHost`) and old notices go. The campaign question and a held undo
+ * end with `useTicks`.
  */
 onDeactivated(() => {
-  rows.close();
   postponeOpen.value = false;
   creationOpen.value = false;
   creationMessage.value = null;
   orderMessage.value = "";
-  ticks.answerCampaign(false);
-  flushUndo();
 });
 
-useShortcutHandlers(
-  {
-    "quest.new": () => {
-      if (!showsList.value) choosePane("list");
-      void focusWhenReady(() =>
-        page.value?.querySelector<HTMLElement>('input[name="quickTitle"]'),
-      );
-    },
-    ...rowActions.shortcuts((key) => {
-      const item = planner.value?.items.find(
-        (entry) => getItemKey(entry) === key,
-      );
-      return item ? callOf(item) : null;
-    }),
-  },
-  {
-    // The same offer as "Alles Offene auf morgen" in the head's "…".
-    commands: () =>
-      postponable.value.length && !session.busy.value && !rows.busy.value
-        ? [
-            {
-              id: "today.postpone",
-              label: "Offenes auf morgen verschieben",
-              group: "Aktionen",
-              keywords: ["Auf morgen"],
-              run: () => (postponeOpen.value = true),
-            },
-          ]
-        : [],
-  },
-);
 </script>
 
 <template>
@@ -1134,7 +1100,7 @@ useShortcutHandlers(
                   type="button"
                   :disabled="isUpdating(item)"
                   :aria-label="`${item.title} heute einplanen`"
-                  @click="stepsOf(item).move?.(planner.date)"
+                  @click="stepsOf(item)?.move?.(planner.date)"
                 >
                   Heute
                 </button>
@@ -1144,7 +1110,7 @@ useShortcutHandlers(
                   type="button"
                   :disabled="isUpdating(item)"
                   :aria-label="`${item.title} auf morgen`"
-                  @click="stepsOf(item).move?.(tomorrow)"
+                  @click="stepsOf(item)?.move?.(tomorrow)"
                 >
                   Morgen
                 </button>
@@ -1155,7 +1121,7 @@ useShortcutHandlers(
                   data-move-button
                   :disabled="isUpdating(item)"
                   :aria-label="`${item.title} auf einen anderen Tag`"
-                  @click="stepsOf(item).pickDay?.()"
+                  @click="stepsOf(item)?.pickDay?.()"
                 >
                   Anderer Tag
                 </button>
@@ -1165,7 +1131,7 @@ useShortcutHandlers(
                   type="button"
                   :disabled="isUpdating(item)"
                   :aria-label="`${item.title} überspringen`"
-                  @click="stepsOf(item).skip?.()"
+                  @click="stepsOf(item)?.skip?.()"
                 >
                   Überspringen
                 </button>
@@ -1246,18 +1212,6 @@ useShortcutHandlers(
       :disabled="creationBlocked"
       @click="openCreation()"
       @dictate="openCreation(true)"
-    />
-    <CampaignCompletionDialog
-      v-if="ticks.campaignQuestion.value"
-      :title="ticks.campaignQuestion.value.title"
-      :open="ticks.campaignQuestion.value.open"
-      @confirm="ticks.answerCampaign(true)"
-      @cancel="ticks.answerCampaign(false)"
-    />
-    <UndoToast
-      class="today-view__toast"
-      :label="undo?.label ?? null"
-      @undo="undoLast"
     />
   </main>
 </template>

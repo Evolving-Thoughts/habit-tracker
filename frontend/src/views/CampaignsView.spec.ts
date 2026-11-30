@@ -20,6 +20,7 @@ import { choose } from "../test/combobox";
 import { getCategories } from "../api/categories.api";
 import type { HierarchyTodo, TodoProgress } from "../types/todo-hierarchy";
 import { resetDeviceChoices } from "../composables/device-choice";
+import { provideTestTicks } from "../test/ticks";
 vi.mock("../api/todo-hierarchy.api", () => ({
   getTodoHierarchy: vi.fn(),
   getDeletionPreview: vi.fn(),
@@ -37,6 +38,7 @@ vi.mock("../api/day-planner.api", () => ({
   deleteTodo: vi.fn(),
   getBacklogTodos: vi.fn(),
 }));
+const ticks = provideTestTicks();
 enableAutoUnmount(afterEach);
 /** Quests of 30 minutes below a quest, never the quest itself. */
 const below = (todoCount: number, doneCount = 0): TodoProgress => ({
@@ -293,11 +295,11 @@ describe("CampaignsView", () => {
       await flushPromises();
       await w.findAll(".tree [role=checkbox]")[1]!.trigger("click");
       await flushPromises();
-      expect(w.get(".undo-toast").text()).toContain("„Quest 2“ erledigt");
-      await button(w, "Rückgängig").trigger("click");
+      expect(ticks.controller.undo.value?.label).toBe("„Quest 2“ erledigt");
+      await ticks.controller.undoLast();
       await flushPromises();
       expect(updateTodoCompletion).toHaveBeenLastCalledWith(2, false);
-      expect(w.get(".undo-toast").text()).toBe("");
+      expect(ticks.controller.undo.value).toBeNull();
     });
 
     it("excludes self and descendants from move choices", async () => {
@@ -563,22 +565,24 @@ describe("CampaignsView", () => {
       };
       await completeFromMenu();
       await flushPromises();
-      expect(w.get("[role=dialog]").text()).toContain(
-        "2 Quests in „Kampagne 1“ sind noch offen. Sie bleiben offen",
-      );
+      expect(ticks.controller.question.value).toEqual({
+        title: "Kampagne 1",
+        open: 2,
+      });
       expect(updateTodoCompletion).not.toHaveBeenCalled();
-      await button(w, "Abbrechen").trigger("click");
+      ticks.controller.answerCampaign(false);
       await flushPromises();
-      expect(w.find("[role=dialog]").exists()).toBe(false);
       expect(updateTodoCompletion).not.toHaveBeenCalled();
 
       await completeFromMenu();
       await flushPromises();
-      await w.get("[data-campaign-confirm]").trigger("click");
+      ticks.controller.answerCampaign(true);
       await flushPromises();
       expect(updateTodoCompletion).toHaveBeenCalledWith(1, true);
-      expect(w.get(".undo-toast").text()).toContain("„Kampagne 1“ abgeschlossen");
-      await button(w, "Rückgängig").trigger("click");
+      expect(ticks.controller.undo.value?.label).toBe(
+        "„Kampagne 1“ abgeschlossen",
+      );
+      await ticks.controller.undoLast();
       await flushPromises();
       expect(updateTodoCompletion).toHaveBeenLastCalledWith(1, false);
     });
@@ -589,9 +593,9 @@ describe("CampaignsView", () => {
       await button(w, "Abgeschlossen").trigger("click");
       await w.get('[aria-label="Kampagne 3 wieder öffnen"]').trigger("click");
       await flushPromises();
-      expect(w.find("[role=dialog]").exists()).toBe(false);
+      expect(ticks.controller.question.value).toBeNull();
       expect(updateTodoCompletion).toHaveBeenCalledWith(3, false);
-      expect(w.get(".undo-toast").text()).toBe("");
+      expect(ticks.controller.undo.value).toBeNull();
     });
 
     it("creates a campaign from the plus button and the dashed tile", async () => {
@@ -773,13 +777,16 @@ describe("CampaignsView", () => {
       );
       await menu.findAll("[role=menuitem]")[0]!.trigger("click");
       await flushPromises();
-      expect(w.get("[role=dialog]").text()).toContain(
-        "1 Quest in „Kampagne 1“ ist noch offen",
-      );
-      await w.get("[data-campaign-confirm]").trigger("click");
+      expect(ticks.controller.question.value).toEqual({
+        title: "Kampagne 1",
+        open: 1,
+      });
+      ticks.controller.answerCampaign(true);
       await flushPromises();
       expect(updateTodoCompletion).toHaveBeenCalledWith(1, true);
-      expect(w.get(".undo-toast").text()).toContain("„Kampagne 1“ abgeschlossen");
+      expect(ticks.controller.undo.value?.label).toBe(
+        "„Kampagne 1“ abgeschlossen",
+      );
       expect(
         w.get(".campaign-detail [data-edit-button]").attributes("aria-label"),
       ).toBe("Kampagne Kampagne 1 bearbeiten");

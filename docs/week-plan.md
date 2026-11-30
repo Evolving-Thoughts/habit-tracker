@@ -157,7 +157,7 @@ redirected by the router to the first day of that week still ahead
 
 - `components/PlanEntry.vue`: a compact card. A quest's title, or a tap
   anywhere else on it, opens `EditItemDialog`; the whole card drags; its
-  menu (`rowMenu`, performed by `useRowActions`; `PlanView` adds only the
+  menu (`rowMenu`, performed by `useRowHost`; `PlanView` adds only the
   card's place in its day and the board's own way onto a shown day) holds Morgen / Nächste Woche,
   "Anderer Tag …" (`MoveItemDialog`), Bearbeiten, Stoppuhr starten (a
   compact card has no ▶), "In Kampagne verschieben …"
@@ -225,26 +225,28 @@ redirected by the router to the first day of that week still ahead
   `data-event-id` or `data-forecast-id`).
 - `utils/day-move.ts`: "move this entry there" as one pure rule.
   `boardDrop` reads where a drag ended from the card (`dragOf`) and the
-  list's `data-date` / `data-questlog`; `planMove` says what any such move means,
+  list's `data-date` / `data-questlog` (set by `useBoardList`, which every
+  board list drags through); `planMove` says what any such move means,
   by kind (a quest from a day, left behind or from the Questlog column; a
   stored run within its window; an event or forecast within its day; a
   quest into the Questlog column): the plan (and column) as shown at once,
   the writes in their order, the status line and the error text, or why it
   may not land. `stepDrop` turns "Nach oben" / "Nach unten" and the arrow
-  keys into the same moves.
+  keys into the same moves (`boardStep`: the change it makes).
 - `utils/week-plan.ts`: the board's layout: a day's open and done
   entries, the Questlog quest as an entry (`questlogEntry`), the day's
   summary, plus the column and address rules above.
-- `composables/usePlanMove.ts` sends a move for the Plan and Heute's other
-  days alike, through the view's writes (`useViewSession`: one at a
-  time, then `notifyDataChanged` and a quiet reload). A failed write puts
-  the old plan (and column) back at once, shows the error and reloads
-  quietly to show what the server kept.
+- `composables/useOrderChanges.ts` applies a move for the Plan and Heute's
+  other days alike (as for every order, see `day-order.md`), through the
+  view's writes (`useViewSession`: one at a time, then
+  `notifyDataChanged` and a quiet reload). A failed write puts the old
+  plan (and column) back at once and shows the error; a move of several
+  writes also reloads quietly to show what the server kept.
 - `useSortable` takes an optional `group` (and `accepts`, and `sort: false`
   for a list whose items only leave it) so lists trade items; it reports
   the drop's target list and its index among all children.
 - Google events are entries of their days (`type: "event"`, see
   day-order.md › Google-Termine in der Reihenfolge). They drag within their
   own day from today on (`data-event-id`, `planMove`, written by the
-  shared `usePlanMove`), never to another day, open no editor and do not
+  shared `useOrderChanges`), never to another day, open no editor and do not
   count in a day's summary.

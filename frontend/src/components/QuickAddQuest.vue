@@ -7,7 +7,7 @@ import {
   ref,
   watch,
 } from "vue";
-import { reorderDay } from "../api/day-planner.api";
+import { sendOrderWrites } from "../composables/useOrderChanges";
 import { useInsertPlace } from "../composables/useInsertPlace";
 import {
   newPlaces,
@@ -17,6 +17,7 @@ import {
 } from "../composables/useQuestFromText";
 import { useQuestParseContext } from "../composables/useQuestParseContext";
 import { contentWidth, firstThatFits } from "../utils/fit-text";
+import { insertedOnTop } from "../utils/day-move";
 import type { OrderRef } from "../utils/day-order";
 import { parseQuest, type QuestParseKind } from "../utils/quest-parse";
 import InsertPlaceToggle from "./InsertPlaceToggle.vue";
@@ -203,13 +204,13 @@ async function add(): Promise<void> {
     title.value = "";
     ignored.value = [];
     // The quest exists either way; a failed sort only leaves it at the end.
-    if (
-      date !== null &&
-      date === props.date &&
-      place.value === "top" &&
-      props.order.length
-    )
-      await reorderDay([{ type: "todo", id: created.id }, ...props.order]);
+    if (date !== null && date === props.date && place.value === "top")
+      await sendOrderWrites(
+        insertedOnTop(props.order, {
+          ref: { type: "todo", id: created.id },
+          timeOfDay: created.timeOfDay,
+        }),
+      );
     if (date !== props.date && dateMatch)
       notice.value = `Für ${dateMatch.label} eingeplant.`;
     emit("created");

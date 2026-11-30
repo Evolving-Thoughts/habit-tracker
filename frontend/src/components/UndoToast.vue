@@ -3,12 +3,21 @@
  * The ink pill that confirms a tick and offers to take it back. The live
  * region stays mounted, so screen readers hear each new message.
  */
-defineProps<{ label: string | null }>();
+defineProps<{
+  label: string | null;
+  /** No tab bar, stopwatch bar or plus button below (the Fokus-Modus). */
+  bare?: boolean;
+}>();
 const emit = defineEmits<{ undo: [] }>();
 </script>
 
 <template>
-  <div class="undo-toast" role="status" aria-live="polite">
+  <div
+    class="undo-toast"
+    :class="{ 'undo-toast--bare': bare }"
+    role="status"
+    aria-live="polite"
+  >
     <div v-if="label" class="undo-toast__body">
       <span>{{ label }}</span>
       <button type="button" @click="emit('undo')">Rückgängig</button>
@@ -75,6 +84,10 @@ const emit = defineEmits<{ undo: [] }>();
     transform: translateY(0.75rem);
     opacity: 0;
   }
+}
+
+.undo-toast--bare {
+  bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 @media (min-width: 56rem), (hover: hover) and (pointer: fine) {

@@ -1,12 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { onBeforeRouteLeave, type RouteLocationNormalized } from "vue-router";
-import {
-  getToday,
-  reorderDay,
-  updateOccurrenceStatus,
-} from "../api/day-planner.api";
-import { writeDone } from "../composables/useTicks";
+import { getToday } from "../api/day-planner.api";
+import { useTicks } from "../composables/useTicks";
+import { useOrderChanges } from "../composables/useOrderChanges";
 import { postponedToEnd } from "../utils/day-move";
 import AppIcon from "../components/AppIcon.vue";
 import FocusSoundMenu from "../components/FocusSoundMenu.vue";
@@ -50,7 +47,12 @@ import {
  */
 const timer = useTimer();
 const actionError = ref<string | null>(null);
-const { resource, write, busy } = useViewSession({ writeError: actionError });
+// The campaign question holds the refresh until it is answered.
+const session = useViewSession({
+  writeError: actionError,
+  holding: () => ticks.asking.value,
+});
+const { resource, write, busy } = session;
 
 const {
   data: planner,
@@ -254,37 +256,50 @@ function toggleStopwatch(): boolean {
   );
 }
 
+/*
+ * Ticks as everywhere (`useTicks`): a campaign with open quests asks first,
+ * the toast offers the undo. Each write reads the stopwatch again too.
+ */
+const ticks = useTicks((action, options) =>
+  write(action, { ...options, alongside: () => timer?.refresh() }),
+);
+
 /** Done: the server ends its stopwatch, and the next quest comes into view. */
 async function complete(): Promise<void> {
   const item = current.value;
   if (!item) return;
-  await write(() => writeDone(targetOf(entryRow(plannerEntry(item))), true), {
+  const row = entryRow(plannerEntry(item));
+  await ticks.complete(targetOf(row), {
     fallbackError: "Das Erledigen hat nicht geklappt.",
-    alongside: () => timer?.refresh(),
+    campaign: row.type === "quest" && row.campaign ? "lookup" : undefined,
+    note: row.type === "run" ? row.doneNote : null,
   });
 }
 
 async function skip(): Promise<void> {
   const item = current.value;
   if (!item || item.type !== "habit") return;
-  await write(() => updateOccurrenceStatus(item.occurrenceId, "skipped"), {
-    fallbackError: "Das Überspringen hat nicht geklappt.",
-    alongside: () => timer?.refresh(),
-  });
+  await ticks.skip(
+    targetOf(entryRow(plannerEntry(item))),
+    undefined,
+    "Das Überspringen hat nicht geklappt.",
+  );
 }
 
-/** Not now: it goes to the end of the order, and its stopwatch ends. */
+/*
+ * Not now: its stopwatch ends, then it goes to the end of the order the way
+ * every order changes (`useOrderChanges`), so the next quest shows at once.
+ */
+const order = useOrderChanges(planner, session, {
+  key: "order",
+  said: () => undefined,
+});
 async function postpone(): Promise<void> {
   const item = current.value;
-  const sequence = agenda.value?.sequence;
-  if (!item || !sequence || !canPostpone.value) return;
-  await write(
-    async () => {
-      if (timed.value) await timer?.action("stop");
-      // Appointments keep their place; only this one goes to the end.
-      await reorderDay(postponedToEnd(sequence, item));
-    },
-    { fallbackError: "Das Verschieben hat nicht geklappt." },
+  if (!item || !canPostpone.value || busy.value) return;
+  if (timed.value) await timer?.action("stop");
+  await order.run(
+    (day) => agenda.value && postponedToEnd({ planner: day, agenda: agenda.value }, item),
   );
 }
 

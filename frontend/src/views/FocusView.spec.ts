@@ -34,6 +34,7 @@ import { getWeekReview } from "../api/week-review.api";
 import type { WeekReviewResponse } from "../types/week-review";
 import FocusView from "./FocusView.vue";
 import { resetDeviceChoices } from "../composables/device-choice";
+import { provideTestTicks } from "../test/ticks";
 
 vi.mock("../api/day-planner.api", () => ({
   getToday: vi.fn(),
@@ -57,6 +58,7 @@ vi.mock("../api/week-review.api", () => ({ getWeekReview: vi.fn() }));
 
 vi.mock("../components/QuestNotes.vue", () => import("../test/quest-notes-stub"));
 
+const ticks = provideTestTicks();
 enableAutoUnmount(afterEach);
 
 const todo = (overrides: Partial<DayPlannerTodoItem> = {}) =>
@@ -219,6 +221,10 @@ describe("FocusView", () => {
     expect(updateTodoCompletion).toHaveBeenCalledWith(1, true);
     expect(controller.refresh).toHaveBeenCalled();
     expect(wrapper.get("h1").text()).toBe("Einkaufen");
+    // The toast offers the undo, as on every view.
+    expect(ticks.controller.undo.value?.label).toBe(
+      "„Kapitel schreiben“ erledigt",
+    );
   });
 
   it("puts a quest behind the rest of the order and ends its stopwatch", async () => {

@@ -14,7 +14,6 @@ import MonthChallengeSection from "../components/MonthChallengeSection.vue";
 import PastChallenges from "../components/PastChallenges.vue";
 import CheckRing from "../components/CheckRing.vue";
 import ItemPlayButton from "../components/ItemPlayButton.vue";
-import UndoToast from "../components/UndoToast.vue";
 import { useViewSession } from "../composables/useViewSession";
 import { useTicks } from "../composables/useTicks";
 import CreateButton from "../components/CreateButton.vue";
@@ -165,7 +164,6 @@ const anyRun = computed(() =>
   listed.value.some((habit) => runToday(habit) !== null),
 );
 const ticks = useTicks(session.write);
-const { undo, undoLast } = ticks;
 const runKey = (habit: HabitResponse) => `run-${habit.id}`;
 async function toggleRun(habit: HabitResponse): Promise<void> {
   const run = runToday(habit);
@@ -695,7 +693,6 @@ async function onStarterCreated(): Promise<void> {
       @changed="onChallengeChanged"
       @active="pastActive = $event"
     />
-    <UndoToast :label="undo?.label ?? null" @undo="undoLast" />
     <!-- After the content in reading order; fixed in place, it looks the same. -->
     <CreateButton
       label="Daily erstellen"

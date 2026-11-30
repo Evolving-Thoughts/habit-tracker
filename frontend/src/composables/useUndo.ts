@@ -1,4 +1,4 @@
-import { onUnmounted, shallowRef } from "vue";
+import { onScopeDispose, shallowRef } from "vue";
 
 /**
  * The offer behind the undo toast: the last tick, kept for five seconds so a
@@ -39,6 +39,6 @@ export function useUndo<T>(duration = 5000) {
     return last.target;
   }
 
-  onUnmounted(flush);
+  onScopeDispose(flush);
   return { undo, offer, take, flush };
 }

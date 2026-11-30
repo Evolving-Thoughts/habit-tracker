@@ -6,6 +6,7 @@ import AppShortcuts from "./components/AppShortcuts.vue";
 import DayOffQuestion from "./components/DayOffQuestion.vue";
 import HeldSeriesQuestion from "./components/HeldSeriesQuestion.vue";
 import PostponeQuestion from "./components/PostponeQuestion.vue";
+import TicksProvider from "./components/TicksProvider.vue";
 import TimerProvider from "./components/TimerProvider.vue";
 import AuthView from "./views/AuthView.vue";
 import { useBackButton } from "./composables/useBackButton";
@@ -141,28 +142,30 @@ onUnmounted(() => {
     "
     @link-cleared="clearLink"
   />
-  <TimerProvider v-else :key="user.id" :hide-bar="route.meta.immersive">
-    <AppNavigation v-if="!route.meta.immersive" />
-    <AppShortcuts />
-    <PostponeQuestion />
-    <!-- „Heute frei“ on a nudge on the phone (docs/nudges.md). -->
-    <DayOffQuestion />
-    <!-- A series that would end: asked each time Heute opens. -->
-    <HeldSeriesQuestion :active="route.name === 'today'" />
+  <TicksProvider v-else :key="user.id" :immersive="route.meta.immersive">
+    <TimerProvider :hide-bar="route.meta.immersive">
+      <AppNavigation v-if="!route.meta.immersive" />
+      <AppShortcuts />
+      <PostponeQuestion />
+      <!-- „Heute frei“ on a nudge on the phone (docs/nudges.md). -->
+      <DayOffQuestion />
+      <!-- A series that would end: asked each time Heute opens. -->
+      <HeldSeriesQuestion :active="route.name === 'today'" />
 
-    <RouterView v-slot="{ Component }">
-      <KeepAlive :include="KEPT_ALIVE">
-        <component
-          :is="Component"
-          v-bind="
-            route.name === 'settings'
-              ? { email: user.email, onSignOut: signOut }
-              : {}
-          "
-        />
-      </KeepAlive>
-    </RouterView>
-  </TimerProvider>
+      <RouterView v-slot="{ Component }">
+        <KeepAlive :include="KEPT_ALIVE">
+          <component
+            :is="Component"
+            v-bind="
+              route.name === 'settings'
+                ? { email: user.email, onSignOut: signOut }
+                : {}
+            "
+          />
+        </KeepAlive>
+      </RouterView>
+    </TimerProvider>
+  </TicksProvider>
 </template>
 
 <style scoped>

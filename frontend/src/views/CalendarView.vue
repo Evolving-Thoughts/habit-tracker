@@ -5,7 +5,6 @@ import {
   inject,
   nextTick,
   onBeforeUnmount,
-  onMounted,
   ref,
   watch,
 } from "vue";
@@ -19,15 +18,12 @@ import CalendarWeek from "../components/CalendarWeek.vue";
 import DateCalendar from "../components/DateCalendar.vue";
 import type { PlannedActions } from "../components/HistoryPlannedItems.vue";
 import RowDialogs from "../components/RowDialogs.vue";
-import CampaignCompletionDialog from "../components/CampaignCompletionDialog.vue";
-import UndoToast from "../components/UndoToast.vue";
-import { useListFocus } from "../composables/useListFocus";
 import { usePopover } from "../composables/usePopover";
 import { useRowDialogs } from "../composables/useRowDialogs";
-import { useRowActions, type RowCall } from "../composables/useRowActions";
+import { useRowHost } from "../composables/useRowHost";
 import { useViewSession } from "../composables/useViewSession";
 import { useLogRemoval } from "../composables/useLogRemoval";
-import { tickLabel, useTicks, writeDone } from "../composables/useTicks";
+import { useTicks } from "../composables/useTicks";
 import type {
   HistoryFilter,
   HistoryPlannedItem,
@@ -63,7 +59,6 @@ const mode = ref<Mode>("month");
 const date = ref(getCurrentDateInTimeZone());
 const filter = ref<HistoryFilter>("all");
 const page = ref<HTMLElement | null>(null);
-const listFocus = useListFocus(page);
 
 /** A month loads once; picking another day inside it needs no request. */
 const requestDate = computed(() =>
@@ -133,10 +128,22 @@ function chooseDate(day: string): void {
   date.value = day;
   datePicker.close();
 }
-/* Leaving the title and its month (Tab, a tap elsewhere) closes the month. */
+/*
+ * Leaving the title and its month (Tab, a tap elsewhere) closes the month.
+ * A day redrawn under the focus (the range's data arrived) is no leaving:
+ * the month stays and its day takes the focus again.
+ */
 function onDateFocusOut(event: FocusEvent): void {
   const next = event.relatedTarget;
   if (next instanceof Node && dateAnchor.value?.contains(next)) return;
+  const left = event.target;
+  if (next === null && left instanceof Node) {
+    void nextTick(() => {
+      if (left.isConnected) datePicker.open.value = false;
+      else if (datePicker.open.value) dateCalendar.value?.focusDay();
+    });
+    return;
+  }
   datePicker.open.value = false;
 }
 
@@ -279,7 +286,7 @@ watch(
  * The planned rows follow the row contract: open quests get the ring (with
  * undo, as on Heute), the title opens the editor, and moving sits in the
  * menu "Aktionen für …", Heute's menu for the day the row was scheduled
- * for (`historyEntry`, `entryRow`, performed by `useRowActions`).
+ * for (`historyEntry`, `entryRow`, performed by `useRowHost`).
  *
  * Deleting a Logbuch stretch shares the toast; its DELETE waits until the
  * offer ends (`useLogRemoval`).
@@ -287,66 +294,64 @@ watch(
 const ticks = useTicks(session.write, {
   onOtherUndo: (held) => restoreLog(held.id),
 });
-const { undo, undoLast, flushUndo } = ticks;
 const { hiddenLogs, removeLog, restoreLog } = useLogRemoval(
   ticks.offerUndo,
   session.write,
 );
-/* Closing or reloading the page sends a held delete on its way. */
-onMounted(() => window.addEventListener("pagehide", flushUndo));
-onBeforeUnmount(() => window.removeEventListener("pagehide", flushUndo));
 const today = (): string => result.value?.today ?? getCurrentDateInTimeZone();
-const rowActions = useRowActions({
+/*
+ * A planned row as a day entry, under the read's own key: a row without its
+ * quest or daily still shows and keeps that key; it has no steps (null).
+ * The calendar takes no row keys.
+ */
+const host = useRowHost<HistoryPlannedItem>({
+  root: page,
   today,
   session,
   ticks,
-  focus: listFocus,
   dialogs: rows,
+  rows: () => result.value?.days.flatMap((day) => day.planned ?? []) ?? [],
+  call: (item) => {
+    const entry = historyEntry(item, today());
+    return entry && { key: item.key, row: entryRow(entry) };
+  },
   busy: () => session.busy.value,
+  keys: false,
 });
-/**
- * A planned row as a day entry, under the read's own key: a row without its
- * quest or daily still shows and keeps that key; it has no steps (null).
- */
-function callOf(item: HistoryPlannedItem): RowCall | null {
-  const entry = historyEntry(item, today());
-  return entry && { key: item.key, row: entryRow(entry) };
-}
 /*
  * A Daily run can be ticked where it is due: today (the server refuses
  * runs of later days). A forecast run has no stored occurrence yet; the
- * ring asks for today's runs first, so it runs the occurrence path Heute
- * runs, with the same undo.
+ * ring stores today's run first, then ticks it the way Heute does, with
+ * the same undo.
  */
+const RUN_FAILED = "Das Daily konnte nicht erledigt werden.";
+async function storedRun(
+  item: HistoryPlannedItem,
+  habitId: number,
+): Promise<number | null> {
+  if (item.id !== null) return item.id;
+  const found: { id: number | null } = { id: null };
+  const stored = await session.write(
+    async () => {
+      found.id = await openRunToday(habitId, item.scheduledDate);
+      if (found.id === null)
+        throw new Error("Dieses Daily ist heute nicht mehr fällig.");
+    },
+    { key: item.key, fallbackError: RUN_FAILED },
+  );
+  return stored ? found.id : null;
+}
 function completeRun(item: HistoryPlannedItem): void {
   const habitId = item.habitId;
   if (habitId === null) return;
-  void listFocus.around(item.key, async () => {
-    let id = item.id;
-    const done = await session.write(
-      async () => {
-        id ??= await openRunToday(habitId, item.scheduledDate);
-        if (id === null)
-          throw new Error("Dieses Daily ist heute nicht mehr fällig.");
-        await writeDone(
-          { kind: "occurrence", targetId: id, title: item.title },
-          true,
-        );
-      },
-      {
-        key: item.key,
-        fallbackError: "Das Daily konnte nicht erledigt werden.",
-      },
+  void (async () => {
+    const id = await storedRun(item, habitId);
+    if (id === null) return;
+    await ticks.complete(
+      { kind: "occurrence", targetId: id, title: item.title },
+      { key: item.key, fallbackError: RUN_FAILED },
     );
-    if (done && id !== null)
-      ticks.offerUndo(
-        {
-          kind: "tick",
-          target: { kind: "occurrence", targetId: id, title: item.title },
-        },
-        tickLabel(item.title),
-      );
-  });
+  })();
 }
 const plannedActions: PlannedActions = {
   checkable: (item) =>
@@ -355,21 +360,14 @@ const plannedActions: PlannedActions = {
       : item.habitId !== null && item.date === result.value?.today,
   complete: (item) => {
     if (item.type === "habit") return completeRun(item);
-    const call = callOf(item);
-    if (call) rowActions.of(call).complete?.();
+    host.complete(item);
   },
-  editable: (item) => callOf(item) !== null,
-  edit: (item) => {
-    const call = callOf(item);
-    if (call) rowActions.edit(call);
-  },
-  menu: (item) => {
-    const call = callOf(item);
-    return call ? rowActions.menu(call) : [];
-  },
+  editable: (item) => host.of(item) !== null,
+  edit: (item) => host.edit(item),
+  menu: (item) => host.menu(item),
   /* ▶ where the stopwatch may start: an open quest, a stored run due by today. */
   measure: (item) => {
-    const row = callOf(item)?.row;
+    const row = host.of(item)?.row;
     return (row?.type === "quest" || row?.type === "run") && row.timerEligible
       ? measureOf(row)
       : null;
@@ -579,14 +577,6 @@ const plannedActions: PlannedActions = {
 
       <RowDialogs :dialogs="rows" />
     </template>
-    <CampaignCompletionDialog
-      v-if="ticks.campaignQuestion.value"
-      :title="ticks.campaignQuestion.value.title"
-      :open="ticks.campaignQuestion.value.open"
-      @confirm="ticks.answerCampaign(true)"
-      @cancel="ticks.answerCampaign(false)"
-    />
-    <UndoToast :label="undo?.label ?? null" @undo="undoLast" />
   </main>
 </template>
 

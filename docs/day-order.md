@@ -195,14 +195,28 @@ and its tick live on the row; a sync never writes them.
   dragged card carries (`dragData`, read back by `dragOf`) and a Google
   event's tick shown at once (`withEventDone`). The row rules read an
   entry through `entryRow`.
-- `utils/day-move.ts` moves entries on a day, one engine for Heute, its
-  other days and the Plan: a place in the day held on the clock
-  (`placedAt`), a step (`stepNeighbour`), the status line (`placeLine`,
-  `movedLine`), a drop on a day pill (`pillDrop`) and the board's moves
-  (`planMove`, below in `week-plan.md`). Heute's own rules come as input:
-  the focus card and the evening's challenge run sort by what is on
-  screen (`dropInDay`), a step passes over events and that run
-  (`stepInDay`).
+- `utils/day-move.ts` owns every change to an order, one engine for
+  Heute, its other days, the Plan, the Questlog, the quick add and the
+  Fokus-Modus: a place in the day held on the clock (`placedAt`), a step
+  (`stepNeighbour`), the status line (`placeLine`, `movedLine`), a drop on
+  a day pill (`pillDrop`), the board's moves (`planMove`, `boardStep`,
+  below in `week-plan.md`), Heute's drag and step (`todayDrop`,
+  `todayStep`), "Nicht jetzt" (`postponedToEnd`), a quick add on top
+  (`insertedOnTop`: an appointment stays where the clock anchors it) and
+  the Questlog's own order (`backlogMove`, `backlogStep`, shared with the
+  Plan's column). Every change answers alike (`OrderOutcome`): what to
+  show at once, its writes in order, the status line and the error text,
+  or a refusal with its reason, or nothing. Heute's own rules come as
+  input (`TodayDay`): the focus card and the evening's challenge run sort
+  by what is on screen, a step passes over events and that run.
+- `composables/useOrderChanges.ts` applies a change the one way: it shows
+  it at once with its status line, sends its writes (`sendOrderWrites`),
+  takes it back on failure (a change of several writes also reloads, it
+  may have landed in part), says a refusal in sight, asks first before an
+  often postponed quest moves on, and after a step by key keeps the focus
+  on the moved row. Every view that sorts uses it; the board's lists drag
+  through `useBoardList` (the list names its day or the Questlog column
+  itself, `boardDrop` reads it back).
 - `utils/today-agenda.ts` arranges Heute. `currentItem` is the one rule for
   what is up now, shared by Heute's focus card and the Fokus-Modus. Once the
   day has a saved order (an open item carries a `dayPosition`), its first
@@ -261,7 +275,7 @@ and its tick live on the row; a sync never writes them.
 - Moving a single entry sits in its menu "Aktionen für …" (Morgen, Nächste
   Woche, "Anderer Tag …"; an appointment only "Termin verschieben …", where
   the move is confirmed; a past, still open one "Anderer Tag …" first). The quick days run the same step as D and W
-  (`utils/row-actions.ts` `movesOf` decides which days apply; `useRowActions`
+  (`utils/row-actions.ts` `movesOf` decides which days apply; `useRowHost`
   performs the step and says "„X“ steht jetzt bei morgen." in the status line).
 - `QuickAddQuest.vue`: type a title, press Enter, the quest is planned for
   today, at the end or at the head of the order. Two small toggles beside the
@@ -323,10 +337,10 @@ counts one.
 
 - A later day takes quests in its quick add, sorts its open quests and
   stored runs by dragging (the Plan's `planMove` in `utils/day-move.ts`,
-  sent by `usePlanMove`)
+  applied by `useOrderChanges`)
   and moves them with the quick moves of their menu.
 - A card's menu is Heute's where it means something on another day
-  (`rowMenu`, performed by `useRowActions` the same way, status line
+  (`rowMenu`, performed by `useRowHost` the same way, status line
   included): quick moves, "Anderer Tag …", Überspringen for a due run,
   Bearbeiten, "In Kampagne verschieben …", Löschen; not the order's steps,
   the Fokus-Modus or the stopwatch. Its dialogs are Heute's
@@ -431,9 +445,9 @@ around them. Their time and day never change.
   and the event itself drags among the untimed cards, stopping at the
   appointments and events before and after it on the clock
   (`clockBoundIndex` in `placedAt`, `utils/day-move.ts`, which Heute's
-  `dropInDay` and the Plan's `planMove` share). It opens no editor and
+  `todayDrop` and the Plan's `planMove` share). It opens no editor and
   counts in no tally. On Heute the keyboard's "Nach oben" / "Nach unten"
-  step over events (`stepInDay`); they have no menu.
+  step over events (`todayStep`); they have no menu.
 
 ## Migration
 

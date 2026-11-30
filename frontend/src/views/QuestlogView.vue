@@ -1,32 +1,27 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from "vue";
-import { getBacklogTodos, reorderBacklog } from "../api/day-planner.api";
-import { useListFocus } from "../composables/useListFocus";
+import { computed, ref } from "vue";
+import { getBacklogTodos } from "../api/day-planner.api";
 import { useRowDialogs, type RowDialog } from "../composables/useRowDialogs";
-import { useRowActions, type RowCall } from "../composables/useRowActions";
+import { useRowHost } from "../composables/useRowHost";
 import { useSortable } from "../composables/useSortable";
+import { useOrderChanges } from "../composables/useOrderChanges";
 import AppIcon from "../components/AppIcon.vue";
 import CardMeta from "../components/CardMeta.vue";
 import ItemRow from "../components/ItemRow.vue";
 import { useCategoryLabels } from "../composables/useCategoryLabels";
 import { useViewSession } from "../composables/useViewSession";
 import { useTicks } from "../composables/useTicks";
-import { useShortcutHandlers } from "../composables/useShortcuts";
-import { useTimer } from "../composables/useTimer";
 import { getCurrentDateInTimeZone } from "../utils/date";
 import CreateButton from "../components/CreateButton.vue";
 import QuickAddQuest from "../components/QuickAddQuest.vue";
 import CreateItemDialog from "../components/CreateItemDialog.vue";
 import RowDialogs from "../components/RowDialogs.vue";
-import CampaignCompletionDialog from "../components/CampaignCompletionDialog.vue";
-import UndoToast from "../components/UndoToast.vue";
 import type { TodoResponse } from "../types/todo";
 import { questFacts } from "../utils/card-facts";
-import { moved } from "../utils/today-agenda";
-import { measureOf, questRow, rowControl } from "../utils/row-actions";
+import { backlogMove, backlogStep } from "../utils/day-move";
+import { measureOf, questRow } from "../utils/row-actions";
 
 const page = ref<HTMLElement | null>(null);
-const listFocus = useListFocus(page);
 
 const successMessage = ref<string | null>(null);
 
@@ -102,7 +97,6 @@ function forgetDone(id: number): void {
 
 /* Rings and the undo toast: `useTicks`. */
 const ticks = useTicks(write);
-const { undo, undoLast } = ticks;
 
 /* Each quest with what its card says about itself. */
 const lists = computed(() =>
@@ -118,15 +112,15 @@ const lists = computed(() =>
   })),
 );
 
-/** The ring: done, or open again (`useRowActions`). */
+/** The ring: done, or open again (`useRowHost`). */
 function toggleTodo(todo: TodoResponse): void {
   successMessage.value = null;
-  void rowActions.tick(callOf(todo));
+  void host.tick(todo);
 }
 
 /** The editor of a quest. */
 function openEditing(todo: TodoResponse): void {
-  rowActions.edit(callOf(todo));
+  host.edit(todo);
 }
 
 function openCreation(dictate = false): void {
@@ -152,83 +146,65 @@ function listRef(key: string) {
     if (key === "open") openList.value = (element as HTMLElement | null) ?? null;
   };
 }
-async function moveInList(from: number, to: number): Promise<void> {
-  if (isBusy.value || dialogOpen.value) return;
-  const before = todos.value;
-  const order = moved(before, from, to);
-  const todo = order[to];
-  if (!todo || order[from] === todo) return;
-  todos.value = order;
-  successMessage.value = `„${todo.title}“ steht jetzt an Stelle ${to + 1} von ${order.length}.`;
-  const written = await write(
-    () => reorderBacklog(order.map(({ id }) => id)),
-    { fallbackError: "Die Reihenfolge konnte nicht gespeichert werden." },
-  );
-  if (written) return;
-  // Taken back at once; the error says why.
-  todos.value = before;
-  successMessage.value = null;
-}
+const order = useOrderChanges(todos, session, {
+  key: "order",
+  said: (line) => (successMessage.value = line || null),
+  root: page,
+});
 useSortable(openList, {
   item: "[data-todo-id]",
-  onMove: (from, to) => void moveInList(from, to),
+  onMove: (from, to) => {
+    const todo = todos.value[from];
+    if (todo && !dialogOpen.value && !isLoading.value)
+      void order.run((list) => backlogMove(list, todo, to));
+  },
 });
-async function shiftInList(todo: TodoResponse, direction: -1 | 1): Promise<void> {
-  const from = todos.value.indexOf(todo);
-  if (from === -1) return;
-  await moveInList(from, from + direction);
-  await nextTick();
-  rowControl(page.value, `todo-${todo.id}`)?.focus();
+function shiftInList(todo: TodoResponse, direction: "up" | "down"): void {
+  if (dialogOpen.value || isLoading.value) return;
+  void order.run((list) => backlogStep(list, todo, direction), {
+    key: `todo-${todo.id}`,
+  });
 }
 
 /*
- * What a quest of the list can do, its ring, menu and keys: `useRowActions`
- * performs them. Einplanen for today, tomorrow or next week is the same
- * step as T, D and W, with the editor's own save; "Anderer Tag …" opens
- * the editor at its day field. A quest ticked here stays in sight under
- * "N erledigt" until the view is left (`ticked`).
+ * What a quest of the list can do, its ring, menu and keys (`useRowHost`).
+ * Einplanen for today, tomorrow or next week is the same step as T, D and
+ * W, with the editor's own save; "Anderer Tag …" opens the editor at its
+ * day field. What only the Questlog has goes with each quest: its place in
+ * the order, and the done list, where a quest ticked here stays in sight
+ * under "N erledigt" until the view is left (`ticked`).
  */
-const rowActions = useRowActions({
+const host = useRowHost<TodoResponse>({
+  root: page,
   today: getCurrentDateInTimeZone,
   session,
   ticks,
-  focus: listFocus,
   dialogs: rows,
-  timer: useTimer(),
-  said: (line) => (successMessage.value = line),
-  busy: () => isBusy.value,
-});
-/** A quest with what only the Questlog has: its place in the order and the done list. */
-function callOf(todo: TodoResponse): RowCall {
-  const place = todos.value.indexOf(todo);
-  return {
+  rows: () => todos.value,
+  call: (todo) => ({
     key: `todo-${todo.id}`,
     row: questRow(todo),
     step: (direction) =>
-      direction === "up"
-        ? place > 0
-          ? () => void shiftInList(todo, -1)
-          : undefined
-        : place !== -1 && place < todos.value.length - 1
-          ? () => void shiftInList(todo, 1)
-          : undefined,
+      backlogStep(todos.value, todo, direction)
+        ? () => shiftInList(todo, direction)
+        : undefined,
     ticked: (done) => {
       forgetDone(todo.id);
       if (!done) return;
       successMessage.value = null;
       doneHere.value = [{ ...todo, completed: true }, ...doneHere.value];
     },
-  };
-}
-useShortcutHandlers({
-  "quest.new": () => {
-    if (isBusy.value || dialogOpen.value) return;
-    openCreation();
-  },
-  ...rowActions.shortcuts((key) => {
-    const todo = todos.value.find((item) => `todo-${item.id}` === key);
-    return todo ? callOf(todo) : null;
   }),
+  said: (line) => (successMessage.value = line),
+  busy: () => isBusy.value,
+  keys: {
+    handlers: {
+      "quest.new": () => {
+        if (isBusy.value || dialogOpen.value) return;
+        openCreation();
+      },
+    },
+  },
 });
 </script>
 
@@ -338,7 +314,7 @@ useShortcutHandlers({
               :draggable="!todo.completed"
               :campaign-mark="facts.mark"
               :measure="todo.completed ? null : measureOf(questRow(todo))"
-              :menu="rowActions.menu(callOf(todo))"
+              :menu="host.menu(todo)"
               @toggle="toggleTodo(todo)"
               @edit="openEditing(todo)"
             >
@@ -354,14 +330,6 @@ useShortcutHandlers({
       </template>
     </template>
 
-    <CampaignCompletionDialog
-      v-if="ticks.campaignQuestion.value"
-      :title="ticks.campaignQuestion.value.title"
-      :open="ticks.campaignQuestion.value.open"
-      @confirm="ticks.answerCampaign(true)"
-      @cancel="ticks.answerCampaign(false)"
-    />
-    <UndoToast :label="undo?.label ?? null" @undo="undoLast" />
     <!-- After the content in reading order; fixed in place, it looks the same. -->
     <CreateButton
       label="Quest erstellen"
