@@ -103,7 +103,7 @@ export async function saveQuest(
   assertQuestPlan(todo.scheduledDate, todo.timeOfDay);
   const saved = await manager.getRepository(TodoEntity).save(todo);
   // A completed quest is no stopwatch target any more, and its
-  // Fokus-Sperre ends, Hardcore included.
+  // Fokus-Sperre ends, Locked included.
   if (todo.completed) {
     await releaseTimers(manager, todo.userId, { todoIds: [todo.id] }, now);
     await endFocusBlocksOfDone(

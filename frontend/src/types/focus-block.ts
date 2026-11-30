@@ -1,5 +1,5 @@
 /** Fokus-Sperre (docs/focus-block.md). */
-export type FocusBlockMode = "soft" | "hardcore";
+export type FocusBlockMode = "soft" | "locked";
 /**
  * When a running stopwatch blocks: always (`stopwatch`, the default) or
  * only from a Soll of `thresholdMinutes` on (`threshold`).
@@ -38,8 +38,8 @@ export type FocusBlockSession = {
   listMode: FocusListMode;
   startedAt: string;
   /**
-   * Hardcore with the threshold trigger: the Soll moment it ends at. Null
-   * for Soft and for Hardcore that ends with its stopwatch.
+   * Locked with the threshold trigger: the Soll moment it ends at. Null
+   * for Soft and for Locked that ends with its stopwatch.
    */
   endsAt: string | null;
 };
@@ -61,5 +61,5 @@ export type AddFocusEntryInput = {
   label?: string;
 };
 
-/** Soft or Hardcore, picked in the Fokus-Modus before a start or resume. */
+/** Soft or Locked, picked in the Fokus-Modus before a start or resume. */
 export type FocusBlockRequest = { mode?: FocusBlockMode };

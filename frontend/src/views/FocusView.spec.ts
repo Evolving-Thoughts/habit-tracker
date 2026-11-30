@@ -525,12 +525,12 @@ describe("FocusView › Fokus-Sperre", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("offers Soft or Hardcore before a start that blocks and sends the choice along", async () => {
+  it("offers Soft or Locked before a start that blocks and sends the choice along", async () => {
     vi.mocked(getToday).mockResolvedValue(planner([todo()]));
     const { wrapper, start, button } = await mountWithFocus();
     const choice = wrapper.get("[data-test='focus-block-choice']");
     expect(choice.get("[aria-pressed='true']").text()).toBe("Soft");
-    await button("Hardcore")[0]!.trigger("click");
+    await button("Locked")[0]!.trigger("click");
     expect(choice.text()).toContain(
       "Die Sperre hält, bis die Quest erledigt oder das Soll erreicht ist.",
     );
@@ -539,7 +539,7 @@ describe("FocusView › Fokus-Sperre", () => {
       expect.objectContaining({
         kind: "todo",
         targetId: 1,
-        focusBlock: { mode: "hardcore" },
+        focusBlock: { mode: "locked" },
       }),
     );
   });
@@ -569,7 +569,7 @@ describe("FocusView › Fokus-Sperre", () => {
     expect(end).toHaveBeenCalledOnce();
   });
 
-  it("blocks with the stopwatch trigger also without a Soll, Hardcore until done or stopped", async () => {
+  it("blocks with the stopwatch trigger also without a Soll, Locked until done or stopped", async () => {
     vi.mocked(getToday).mockResolvedValue(
       planner([todo({ plannedDurationMinutes: null })]),
     );
@@ -578,13 +578,13 @@ describe("FocusView › Fokus-Sperre", () => {
     });
     const choice = wrapper.get("[data-test='focus-block-choice']");
     expect(choice.text()).toContain("Pausieren hebt sie auf.");
-    await button("Hardcore")[0]!.trigger("click");
+    await button("Locked")[0]!.trigger("click");
     expect(choice.text()).toContain(
       "Die Sperre hält auch in Pausen, bis die Quest erledigt ist oder du die Stoppuhr beendest.",
     );
   });
 
-  it("reads a Hardcore block that ends with the stopwatch", async () => {
+  it("reads a Locked block that ends with the stopwatch", async () => {
     vi.mocked(getToday).mockResolvedValue(planner([todo()]));
     const { wrapper, button } = await mountWithFocus(
       {
@@ -592,7 +592,7 @@ describe("FocusView › Fokus-Sperre", () => {
         title: "Kapitel schreiben",
         todoId: 1,
         occurrenceId: null,
-        mode: "hardcore",
+        mode: "locked",
         listMode: "blocklist",
         startedAt: new Date().toISOString(),
         endsAt: null,
@@ -601,7 +601,7 @@ describe("FocusView › Fokus-Sperre", () => {
       { trigger: "stopwatch" },
     );
     const state = wrapper.get("[data-test='focus-block-state']");
-    expect(state.get("[role='status']").text()).toBe("Sperre aktiv · Hardcore");
+    expect(state.get("[role='status']").text()).toBe("Sperre aktiv · Locked");
     expect(state.text()).toContain(
       "Endet, wenn die Quest erledigt ist oder du die Stoppuhr beendest.",
     );

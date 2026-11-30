@@ -241,7 +241,7 @@ export class TimersService {
   /**
    * This stopwatch started or resumed running, from wherever: a
    * Fokus-Sperre starts with it when the rule calls for one
-   * (`startFocusFor`). `request` carries Soft or Hardcore as picked in the
+   * (`startFocusFor`). `request` carries Soft or Locked as picked in the
    * Fokus-Modus; without it the default from Einstellungen applies.
    */
   private async startFocus(

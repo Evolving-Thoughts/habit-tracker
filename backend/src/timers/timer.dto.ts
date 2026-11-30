@@ -30,7 +30,7 @@ export class StartTimerDto {
   @Max(600)
   targetMinutes?: number;
   /**
-   * Sent by the Fokus-Modus: Soft or Hardcore for the Fokus-Sperre that
+   * Sent by the Fokus-Modus: Soft or Locked for the Fokus-Sperre that
    * starts with the stopwatch when the rule calls for one
    * (docs/focus-block.md). Without it the default from Einstellungen.
    */

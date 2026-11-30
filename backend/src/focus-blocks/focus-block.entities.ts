@@ -27,7 +27,7 @@ import {
 /**
  * Einstellungen › Fokus-Sperre: whether a running stopwatch blocks, always
  * (`trigger` = `stopwatch`) or from a Soll of `thresholdMinutes` on
- * (`threshold`), Soft or Hardcore by default, and which list decides. One
+ * (`threshold`), Soft or Locked by default, and which list decides. One
  * row per person, written on the first change; without one the defaults
  * hold (on, whenever the stopwatch runs, 15, Soft, Sperrliste).
  */
@@ -36,7 +36,7 @@ import {
   'CHK_focus_block_settings_threshold',
   '"thresholdMinutes" BETWEEN 1 AND 600',
 )
-@Check('CHK_focus_block_settings_mode', `"mode" IN ('soft', 'hardcore')`)
+@Check('CHK_focus_block_settings_mode', `"mode" IN ('soft', 'locked')`)
 @Check(
   'CHK_focus_block_settings_list_mode',
   `"listMode" IN ('blocklist', 'allowlist')`,
@@ -120,7 +120,7 @@ export class FocusBlockEntryEntity {
 /**
  * A block session: started with a running stopwatch, at most one open per
  * person. Soft ends when its stopwatch pauses or ends, or by hand;
- * Hardcore when its quest or run is done, and either when its stopwatch
+ * Locked when its quest or run is done, and either when its stopwatch
  * ends (no `endsAt`, stopwatch trigger) or at `endsAt` (the Soll moment,
  * threshold trigger). A block past its moment counts as over at once and
  * is closed on the next read, so no worker is needed. `title` keeps the quest's name for the block
@@ -131,9 +131,9 @@ export class FocusBlockEntryEntity {
   unique: true,
   where: `"endedAt" IS NULL`,
 })
-@Check('CHK_focus_blocks_mode', `"mode" IN ('soft', 'hardcore')`)
+@Check('CHK_focus_blocks_mode', `"mode" IN ('soft', 'locked')`)
 @Check('CHK_focus_blocks_list_mode', `"listMode" IN ('blocklist', 'allowlist')`)
-@Check('CHK_focus_blocks_ends_at', `"mode" = 'hardcore' OR "endsAt" IS NULL`)
+@Check('CHK_focus_blocks_ends_at', `"mode" = 'locked' OR "endsAt" IS NULL`)
 @Check(
   'CHK_focus_blocks_end_reason',
   `("endedAt" IS NULL) = ("endReason" IS NULL)`,
@@ -194,7 +194,7 @@ export class FocusBlockEntity {
   @Column({ type: 'timestamptz' })
   startedAt!: Date;
 
-  /** Hardcore with the threshold trigger: the Soll moment it ends at. */
+  /** Locked with the threshold trigger: the Soll moment it ends at. */
   @Column({ type: 'timestamptz', nullable: true })
   endsAt!: Date | null;
 

@@ -534,7 +534,7 @@ export class HabitSchedulingService {
 
     const saved = await repository.save(occurrence);
     // A resolved run is no stopwatch target any more; a done one also ends
-    // its Fokus-Sperre, Hardcore included.
+    // its Fokus-Sperre, Locked included.
     if (targetStatus !== HabitOccurrenceStatus.PENDING)
       await releaseTimers(manager, userId, { occurrenceIds: [id] }, now);
     if (targetStatus === HabitOccurrenceStatus.COMPLETED)

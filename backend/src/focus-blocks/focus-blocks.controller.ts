@@ -76,7 +76,7 @@ export class FocusBlocksController {
     return this.focus.start(user.id, dto);
   }
 
-  /** "Sperre aufheben": Soft only; Hardcore answers 409 until its Soll. */
+  /** "Sperre aufheben": Soft only; Locked answers 409 until its Soll. */
   @Post('end')
   @HttpCode(200)
   end(@CurrentUser() user: AuthUser): Promise<FocusBlockStateResponse> {

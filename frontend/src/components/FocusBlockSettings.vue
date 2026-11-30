@@ -16,7 +16,7 @@ import ModalDialog from "./ModalDialog.vue";
 
 /**
  * Einstellungen › Fokus-Sperre: when a running stopwatch blocks (always,
- * or from a Soll on), Soft or Hardcore by default, which list decides, the
+ * or from a Soll on), Soft or Locked by default, which list decides, the
  * Sperrliste and the Erlaubt-Liste, and the two permissions the phone
  * needs. Switched off, only the switch and its sentence stand. Settings and
  * lists live on the server, so they can be edited on every device; only the
@@ -29,7 +29,7 @@ const state = computed(() => focus?.state.value ?? null);
 const settings = computed(() => state.value?.settings ?? null);
 const native = focus?.native ?? null;
 const saved = ref("");
-const hardcoreActive = computed(() => focus?.block.value?.mode === "hardcore");
+const lockedActive = computed(() => focus?.block.value?.mode === "locked");
 
 async function save(
   change: Parameters<NonNullable<typeof focus>["saveSettings"]>[0],
@@ -60,7 +60,7 @@ function onMinutes(event: Event): void {
 
 const MODES: { value: FocusBlockMode; label: string }[] = [
   { value: "soft", label: "Soft" },
-  { value: "hardcore", label: "Hardcore" },
+  { value: "locked", label: "Locked" },
 ];
 const TRIGGERS: { value: FocusTrigger; label: string; text: string }[] = [
   {
@@ -103,12 +103,12 @@ const LIST_NAMES: Record<FocusList, string> = {
   block: "Sperrliste",
   allow: "Erlaubt-Liste",
 };
-/** During Hardcore only stricter: adding to the Sperrliste. */
+/** During Locked only stricter: adding to the Sperrliste. */
 function canRemove(): boolean {
-  return !hardcoreActive.value;
+  return !lockedActive.value;
 }
 function canAdd(list: FocusList): boolean {
-  return !hardcoreActive.value || list === "block";
+  return !lockedActive.value || list === "block";
 }
 
 /*
@@ -169,9 +169,9 @@ async function pick(app: InstalledApp): Promise<void> {
 <template>
   <div class="focus-settings">
     <p class="focus-settings__text">
-      Während eine Stoppuhr läuft, sperrt die Android-App Apps und Websites,
-      die ablenken. Einstellungen und Listen liegen auf deinem Server; nur
-      deine Geräte lesen sie.
+      Während eine Stoppuhr läuft, sperrt die Android-App Apps und Websites, die
+      ablenken. Einstellungen und Listen liegen auf deinem Server; nur deine
+      Geräte lesen sie.
     </p>
 
     <template v-if="settings">
@@ -269,16 +269,16 @@ async function pick(app: InstalledApp): Promise<void> {
               nach der Frage „Sperre aufheben?“.
             </template>
             <template v-else-if="settings.trigger === 'stopwatch'">
-              Hardcore: Die Sperre hält auch in Pausen, bis die Quest erledigt
-              ist oder du die Stoppuhr beendest. Es gibt keinen Knopf zum
-              Aufheben.
+              Locked: Die Sperre hält auch in Pausen, bis die Quest erledigt ist
+              oder du die Stoppuhr beendest. Es gibt keinen Knopf zum Aufheben.
             </template>
             <template v-else>
-              Hardcore: Die Sperre hält, bis die Quest erledigt ist oder die
-              Stoppuhr das Soll erreicht, auch in Pausen und nach dem Beenden. Es
-              gibt keinen Knopf zum Aufheben.
+              Locked: Die Sperre hält, bis die Quest erledigt ist oder die
+              Stoppuhr das Soll erreicht, auch in Pausen und nach dem Beenden.
+              Es gibt keinen Knopf zum Aufheben.
             </template>
-            Im Fokus-Modus lässt sich die Art vor dem Start mit einem Tipp ändern.
+            Im Fokus-Modus lässt sich die Art vor dem Start mit einem Tipp
+            ändern.
           </p>
         </fieldset>
 
@@ -308,8 +308,8 @@ async function pick(app: InstalledApp): Promise<void> {
           </p>
         </fieldset>
 
-        <p v-if="hardcoreActive" class="focus-settings__note" role="status">
-          Eine Hardcore-Sperre läuft: Bis sie endet, lassen sich die Listen nur
+        <p v-if="lockedActive" class="focus-settings__note" role="status">
+          Die Sperre steht auf Locked: Bis sie endet, lassen sich die Listen nur
           strenger machen.
         </p>
 
@@ -376,10 +376,7 @@ async function pick(app: InstalledApp): Promise<void> {
               Noch leer.
             </li>
           </ul>
-          <form
-            class="focus-settings__add"
-            @submit.prevent="addDomain(list)"
-          >
+          <form class="focus-settings__add" @submit.prevent="addDomain(list)">
             <label class="field">
               Website
               <input
@@ -390,14 +387,18 @@ async function pick(app: InstalledApp): Promise<void> {
                 autocomplete="off"
                 autocapitalize="off"
                 spellcheck="false"
-                :placeholder="list === 'allow' ? 'wikipedia.org' : 'youtube.com'"
+                :placeholder="
+                  list === 'allow' ? 'wikipedia.org' : 'youtube.com'
+                "
                 :disabled="!canAdd(list)"
               />
             </label>
             <button
               class="btn btn--ground"
               type="submit"
-              :disabled="focus?.busy.value || !canAdd(list) || !domains[list].trim()"
+              :disabled="
+                focus?.busy.value || !canAdd(list) || !domains[list].trim()
+              "
             >
               <AppIcon name="plus" />
               Hinzufügen
@@ -435,11 +436,12 @@ async function pick(app: InstalledApp): Promise<void> {
               <span class="focus-settings__entry-text">
                 <strong>Bedienungshilfe aktivieren</strong>
                 <small>
-                  Damit erkennt die App, welche App gerade vorne ist, und legt bei
-                  einer gesperrten ihren Sperrbildschirm darüber. Sie liest keine
-                  Inhalte von Bildschirmen. Ist der Schalter ausgegraut (Android 13
-                  und neuer): in den App-Infos von Habit Tracker über ⋮
-                  „Eingeschränkte Einstellungen zulassen“ tippen, dann noch einmal.
+                  Damit erkennt die App, welche App gerade vorne ist, und legt
+                  bei einer gesperrten ihren Sperrbildschirm darüber. Sie liest
+                  keine Inhalte von Bildschirmen. Ist der Schalter ausgegraut
+                  (Android 13 und neuer): in den App-Infos von Habit Tracker
+                  über ⋮ „Eingeschränkte Einstellungen zulassen“ tippen, dann
+                  noch einmal.
                 </small>
                 <span class="focus-settings__state">
                   <AppIcon v-if="status?.accessibilityEnabled" name="check" />
@@ -464,11 +466,12 @@ async function pick(app: InstalledApp): Promise<void> {
               <span class="focus-settings__entry-text">
                 <strong>VPN für Websites erlauben</strong>
                 <small>
-                  Android fragt einmal, ob die App ein VPN einrichten darf. Es ist
-                  ein lokales VPN nur für die Namensauflösung (DNS) in Browsern:
-                  Gesperrte Websites lösen nicht auf, alle anderen Anfragen gehen
-                  an den DNS-Server deines Netzes wie bisher. Es läuft nur während
-                  einer Sperre, und nichts wird mitgeschnitten.
+                  Android fragt einmal, ob die App ein VPN einrichten darf. Es
+                  ist ein lokales VPN nur für die Namensauflösung (DNS) in
+                  Browsern: Gesperrte Websites lösen nicht auf, alle anderen
+                  Anfragen gehen an den DNS-Server deines Netzes wie bisher. Es
+                  läuft nur während einer Sperre, und nichts wird
+                  mitgeschnitten.
                 </small>
                 <span class="focus-settings__state">
                   <AppIcon v-if="status?.vpnPrepared" name="check" />
@@ -492,9 +495,9 @@ async function pick(app: InstalledApp): Promise<void> {
             </li>
           </ul>
           <p class="focus-settings__text">
-            Ehrlich gesagt: Die Sperre ist eine Hürde gegen Ablenkung, kein Schloss.
-            Wer die Bedienungshilfe ausschaltet, das VPN trennt oder die App
-            deinstalliert, hebt sie auf, auch im Hardcore-Modus.
+            Ehrlich gesagt: Die Sperre ist eine Hürde gegen Ablenkung, kein
+            Schloss. Wer die Bedienungshilfe ausschaltet, das VPN trennt oder
+            die App deinstalliert, hebt sie auf, auch bei Locked.
           </p>
         </section>
       </template>

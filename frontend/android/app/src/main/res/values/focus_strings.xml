@@ -5,11 +5,11 @@
     <string name="focus_block_eyebrow">Fokus-Sperre</string>
     <string name="focus_block_title">Fokus läuft: %1$s</string>
     <plurals name="focus_block_minutes_left">
-        <item quantity="one">noch %1$d Min. · Hardcore</item>
-        <item quantity="other">noch %1$d Min. · Hardcore</item>
+        <item quantity="one">noch %1$d Min. · Locked</item>
+        <item quantity="other">noch %1$d Min. · Locked</item>
     </plurals>
-    <string name="focus_block_almost_done">Gleich vorbei · Hardcore</string>
-    <string name="focus_block_hardcore_until_stop">Hardcore: bis die Quest erledigt ist oder die Stoppuhr endet.</string>
+    <string name="focus_block_almost_done">Gleich vorbei · Locked</string>
+    <string name="focus_block_locked_until_stop">Locked: bis die Quest erledigt ist oder die Stoppuhr endet.</string>
     <string name="focus_block_soft">Soft: Pausierst du die Stoppuhr, ist die Sperre aus. Aufheben geht auch hier.</string>
     <string name="focus_block_back">Zurück zur Quest</string>
     <string name="focus_block_lift">Sperre aufheben</string>

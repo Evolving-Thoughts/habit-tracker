@@ -68,7 +68,7 @@ export function storedOpenFocusBlock(
 }
 
 /**
- * The person's open block, or null. A block past its moment (Hardcore at
+ * The person's open block, or null. A block past its moment (Locked at
  * its Soll moment, any other after 12 hours) is closed here with that moment, so every
  * reader sees it over as soon as the clock passes it. Under the user lock.
  */
@@ -95,7 +95,7 @@ export type FocusStart = {
   /** The stopwatch's Soll (`targetMinutes`) and the time it shows now. */
   targetMinutes: number | null;
   elapsedMilliseconds: number;
-  /** Soft or Hardcore as picked on the Fokus screen; else the default. */
+  /** Soft or Locked as picked on the Fokus screen; else the default. */
   mode?: FocusBlockMode;
   /** "Sperre starten" by hand: no trigger rule to pass. */
   force?: boolean;
@@ -104,7 +104,7 @@ export type FocusStart = {
 /**
  * Starts a block for a stopwatch that just started or resumed running,
  * wherever that happened, when the rule calls for one (`blockApplies`). An
- * open block stays as it is. Its end follows `blockShape`: Hardcore with
+ * open block stays as it is. Its end follows `blockShape`: Locked with
  * the threshold trigger needs a Soll still ahead, else it starts as Soft.
  */
 export async function startFocusBlock(
@@ -148,8 +148,8 @@ export async function startFocusBlock(
 
 /**
  * The stopwatch paused or ended. Pausing ends a Soft block (resuming starts
- * a new one); Hardcore holds through pauses. Ending the stopwatch also ends
- * Hardcore without a Soll moment (stopwatch trigger); Hardcore with one
+ * a new one); Locked holds through pauses. Ending the stopwatch also ends
+ * Locked without a Soll moment (stopwatch trigger); Locked with one
  * (threshold trigger) holds until that moment or until its quest or run is
  * done. A block started after `at` (a stretch cut in hindsight) ends at
  * its own start.
@@ -180,7 +180,7 @@ export async function focusBlockFollowsStopwatch(
 }
 
 /**
- * Quests or runs were completed: their open blocks end, Hardcore included.
+ * Quests or runs were completed: their open blocks end, Locked included.
  * Call it in the transaction that completes them.
  */
 export async function endFocusBlocksOfDone(

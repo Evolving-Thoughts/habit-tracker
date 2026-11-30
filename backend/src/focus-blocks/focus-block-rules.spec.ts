@@ -4,7 +4,7 @@ import {
   assertLiftable,
   blockApplies,
   blockShape,
-  hardcoreEndsAt,
+  lockedEndsAt,
   hostBlocked,
   hostMatches,
   lapsedReason,
@@ -69,42 +69,43 @@ describe('blockShape', () => {
     });
   });
 
-  it('binds Hardcore to the stopwatch with the stopwatch trigger, Soll or not', () => {
-    expect(blockShape('hardcore', 'stopwatch', null, 0, START)).toEqual({
-      mode: 'hardcore',
+  it('binds Locked to the stopwatch with the stopwatch trigger, Soll or not', () => {
+    expect(blockShape('locked', 'stopwatch', null, 0, START)).toEqual({
+      mode: 'locked',
       endsAt: null,
     });
-    expect(blockShape('hardcore', 'stopwatch', 30, 0, START)).toEqual({
-      mode: 'hardcore',
+    expect(blockShape('locked', 'stopwatch', 30, 0, START)).toEqual({
+      mode: 'locked',
       endsAt: null,
     });
   });
 
-  it('ends Hardcore at the Soll with the threshold trigger, else starts Soft', () => {
-    expect(blockShape('hardcore', 'threshold', 25, 10 * MINUTE, START)).toEqual(
-      { mode: 'hardcore', endsAt: at(15) },
-    );
-    expect(blockShape('hardcore', 'threshold', null, 0, START)).toEqual({
+  it('ends Locked at the Soll with the threshold trigger, else starts Soft', () => {
+    expect(blockShape('locked', 'threshold', 25, 10 * MINUTE, START)).toEqual({
+      mode: 'locked',
+      endsAt: at(15),
+    });
+    expect(blockShape('locked', 'threshold', null, 0, START)).toEqual({
       mode: 'soft',
       endsAt: null,
     });
   });
 });
 
-describe('Hardcore end', () => {
+describe('Locked end', () => {
   it('ends when the stopwatch reaches the Soll, counted from the start', () => {
-    expect(hardcoreEndsAt(25, 10 * MINUTE, START)).toEqual(at(15));
-    expect(hardcoreEndsAt(25, 0, START)).toEqual(at(25));
+    expect(lockedEndsAt(25, 10 * MINUTE, START)).toEqual(at(15));
+    expect(lockedEndsAt(25, 0, START)).toEqual(at(25));
   });
 
   it('has no end without a Soll still ahead', () => {
-    expect(hardcoreEndsAt(null, 0, START)).toBeNull();
-    expect(hardcoreEndsAt(25, 25 * MINUTE, START)).toBeNull();
-    expect(hardcoreEndsAt(25, 40 * MINUTE, START)).toBeNull();
+    expect(lockedEndsAt(null, 0, START)).toBeNull();
+    expect(lockedEndsAt(25, 25 * MINUTE, START)).toBeNull();
+    expect(lockedEndsAt(25, 40 * MINUTE, START)).toBeNull();
   });
 
-  const hardcore: BlockTiming = {
-    mode: 'hardcore',
+  const locked: BlockTiming = {
+    mode: 'locked',
     startedAt: START,
     endsAt: at(20),
     endedAt: null,
@@ -116,14 +117,14 @@ describe('Hardcore end', () => {
     endedAt: null,
   };
 
-  it('holds Hardcore until its moment, then counts it as reached', () => {
-    expect(lapsedReason(hardcore, at(19))).toBeNull();
-    expect(lapsedReason(hardcore, at(20))).toBe('target_reached');
-    expect(lapsesAt(hardcore)).toEqual(at(20));
+  it('holds Locked until its moment, then counts it as reached', () => {
+    expect(lapsedReason(locked, at(19))).toBeNull();
+    expect(lapsedReason(locked, at(20))).toBe('target_reached');
+    expect(lapsesAt(locked)).toEqual(at(20));
   });
 
-  it('holds Hardcore without a moment until twelve hours, never liftable', () => {
-    const bound: BlockTiming = { ...hardcore, endsAt: null };
+  it('holds Locked without a moment until twelve hours, never liftable', () => {
+    const bound: BlockTiming = { ...locked, endsAt: null };
     expect(lapsedReason(bound, at(600))).toBeNull();
     const late = new Date(START.getTime() + SOFT_BLOCK_MAX_MS);
     expect(lapsedReason(bound, late)).toBe('expired');
@@ -138,23 +139,23 @@ describe('Hardcore end', () => {
     expect(lapsesAt(soft)).toEqual(late);
   });
 
-  it('refuses to lift Hardcore early with 409 HARDCORE_BLOCK', () => {
+  it('refuses to lift Locked early with 409 LOCKED_BLOCK', () => {
     let error: unknown;
     try {
-      assertLiftable(hardcore, at(5));
+      assertLiftable(locked, at(5));
     } catch (cause) {
       error = cause;
     }
     expect(error).toBeInstanceOf(ConflictException);
     expect((error as ConflictException).getStatus()).toBe(409);
     expect((error as ConflictException).getResponse()).toMatchObject({
-      code: 'HARDCORE_BLOCK',
+      code: 'LOCKED_BLOCK',
     });
-    expect(() => assertLiftable(hardcore, at(20))).not.toThrow();
+    expect(() => assertLiftable(locked, at(20))).not.toThrow();
     expect(() => assertLiftable(soft, at(1))).not.toThrow();
   });
 
-  it('lets the lists only get stricter during Hardcore', () => {
+  it('lets the lists only get stricter during Locked', () => {
     expect(() =>
       assertListChangeAllowed(true, { list: 'block', action: 'add' }),
     ).not.toThrow();

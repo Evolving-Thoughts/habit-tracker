@@ -45,7 +45,7 @@ export function startFocusBlock(
   });
 }
 
-/** "Sperre aufheben": Soft only; Hardcore answers 409 until its Soll. */
+/** "Sperre aufheben": Soft only; Locked answers 409 until its Soll. */
 export function endFocusBlock(): Promise<FocusBlockState> {
   return request<FocusBlockState>("/focus-block/end", {
     method: "POST",

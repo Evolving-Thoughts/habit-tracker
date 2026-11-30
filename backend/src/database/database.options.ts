@@ -28,6 +28,7 @@ import { ExternalEventIdentity1797200000000 } from './migrations/1797200000000-E
 import { Dranbleiben1797300000000 } from './migrations/1797300000000-Dranbleiben';
 import { PostponedQuests1797400000000 } from './migrations/1797400000000-PostponedQuests';
 import { Nudges1797500000000 } from './migrations/1797500000000-Nudges';
+import { LockedFocusBlock1797600000000 } from './migrations/1797600000000-LockedFocusBlock';
 
 type PostgresOptions = Extract<DataSourceOptions, { type: 'postgres' }>;
 
@@ -78,6 +79,7 @@ export function databaseOptions(
       Dranbleiben1797300000000,
       PostponedQuests1797400000000,
       Nudges1797500000000,
+      LockedFocusBlock1797600000000,
     ],
   };
 }

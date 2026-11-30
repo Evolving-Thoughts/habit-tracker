@@ -115,7 +115,9 @@ const sound = useFocusSound({
 });
 
 /* What the stage says under the stopwatch, and the chip above the title. */
-const facts = computed(() => (current.value ? stageFacts(current.value) : null));
+const facts = computed(() =>
+  current.value ? stageFacts(current.value) : null,
+);
 
 const titleOf = (entry: AppointmentEntry): string =>
   entry.kind === "item" ? entry.item.title : entry.event.title;
@@ -153,7 +155,7 @@ const canPostpone = computed(
 /*
  * Fokus-Sperre: a stopwatch that starts or resumes running, here or
  * anywhere, starts a block when the rule calls for one; here Soft or
- * Hardcore is picked with one tap beforehand. The server applies the rule
+ * Locked is picked with one tap beforehand. The server applies the rule
  * (useFocusBlock); the screen shows it and what keeps it from working.
  */
 const focusBlock = useFocusBlock();
@@ -172,7 +174,7 @@ const blockWanted = computed(() => {
   );
 });
 /*
- * The choice of Soft or Hardcore only where a block would block something:
+ * The choice of Soft or Locked only where a block would block something:
  * a list to block and a phone that can. Otherwise one quiet line below the
  * buttons says why not (`blockQuiet`), instead of a choice that changes
  * nothing.
@@ -190,7 +192,7 @@ const blockQuiet = computed<"empty" | "browser" | null>(() => {
   return null;
 });
 const focusSettingsHref = `${hrefOf("settings")}?abschnitt=fokus-sperre`;
-/** Hardcore with the stopwatch trigger holds until done or stopped, not to the Soll. */
+/** Locked with the stopwatch trigger holds until done or stopped, not to the Soll. */
 const untilStopped = computed(
   () => focusBlock?.state.value?.settings.trigger !== "threshold",
 );
@@ -256,14 +258,10 @@ function toggleStopwatch(): boolean {
 async function complete(): Promise<void> {
   const item = current.value;
   if (!item) return;
-  await write(
-    () =>
-      writeDone(targetOf(entryRow(plannerEntry(item))), true),
-    {
-      fallbackError: "Das Erledigen hat nicht geklappt.",
-      alongside: () => timer?.refresh(),
-    },
-  );
+  await write(() => writeDone(targetOf(entryRow(plannerEntry(item))), true), {
+    fallbackError: "Das Erledigen hat nicht geklappt.",
+    alongside: () => timer?.refresh(),
+  });
 }
 
 async function skip(): Promise<void> {
@@ -326,7 +324,11 @@ useShortcutHandlers({
       </p>
     </header>
 
-    <p v-if="errorMessage || actionError" class="focus-view__error" role="alert">
+    <p
+      v-if="errorMessage || actionError"
+      class="focus-view__error"
+      role="alert"
+    >
       {{ errorMessage || actionError }}
     </p>
 
@@ -376,10 +378,7 @@ useShortcutHandlers({
         data-test="focus-block-state"
       >
         <p class="focus-view__block-line" role="status">{{ blockLine }}</p>
-        <p
-          v-if="activeBlock.mode === 'hardcore'"
-          class="focus-view__block-hint"
-        >
+        <p v-if="activeBlock.mode === 'locked'" class="focus-view__block-hint">
           {{
             activeBlock.endsAt
               ? "Endet mit dem Soll oder wenn die Quest erledigt ist. Pausieren hebt sie nicht auf."
@@ -414,10 +413,10 @@ useShortcutHandlers({
           </button>
           <button
             type="button"
-            :aria-pressed="blockMode === 'hardcore'"
-            @click="pickedMode = 'hardcore'"
+            :aria-pressed="blockMode === 'locked'"
+            @click="pickedMode = 'locked'"
           >
-            Hardcore
+            Locked
           </button>
         </div>
         <p class="focus-view__block-hint">
@@ -503,7 +502,9 @@ useShortcutHandlers({
           Fokus-Sperre: Sperrliste leer ·
           <a class="btn btn--link" :href="focusSettingsHref">Einrichten</a>
         </template>
-        <template v-else>Fokus-Sperre: wirkt auf dem Handy in der Android-App</template>
+        <template v-else
+          >Fokus-Sperre: wirkt auf dem Handy in der Android-App</template
+        >
       </p>
       <FocusBlockSetupHint v-if="activeBlock || blockChoice" where="focus" />
 
