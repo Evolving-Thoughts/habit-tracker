@@ -1,3 +1,6 @@
+// ".js": the backend's contract check resolves these files as Node modules.
+import type { CreateHabitInput } from "./habit.js";
+
 /**
  * A Monats-Challenge: one Daily held for a calendar month (see
  * docs/challenges.md). The counting is the server's; the views read it.
@@ -37,6 +40,37 @@ export type MonthChallenge = {
   todayRun: "open" | "done" | "none";
   /** The open run of today, for its check and ▶. */
   todayOccurrenceId: number | null;
+  /** The Daily was created for the challenge (only then it asks). */
+  createdHabit?: boolean;
+  /** The answer to "in den Alltag übernehmen?"; null while not given. */
+  adoption?: ChallengeAdoption | null;
+  /** Closed, its Daily created for it and still there, not answered yet. */
+  needsAnswer?: boolean;
+};
+
+/** "Als Daily behalten" or "Nicht übernehmen". */
+export type ChallengeAdoption = "kept" | "retired";
+
+/**
+ * The oldest closed challenge still waiting for "in den Alltag
+ * übernehmen?", for Heute's question card (`GET /day-planner/today`).
+ */
+export type ChallengeQuestion = {
+  id: number;
+  title: string;
+  /** "YYYY-MM". */
+  month: string;
+  /** Due runs done ... */
+  done: number;
+  /** ... of this many decided ones. */
+  due: number;
+  /** Whole percent of `due` done, rounded down. */
+  percent: number;
+};
+
+/** POST /month-challenges/:id/adoption */
+export type ChallengeAdoptionInput = {
+  adoption: ChallengeAdoption;
 };
 
 /** GET /month-challenges */
@@ -51,9 +85,17 @@ export type MonthChallenges = {
   past: MonthChallenge[];
 };
 
-/** POST /month-challenges: without a time the reminder comes at 19:00. */
-export type CreateMonthChallengeInput = {
-  habitId: number;
+/**
+ * POST /month-challenges: on an existing Daily (`habitId`) or on one
+ * created with it (`newHabit`, in one transaction; without its own
+ * `startDate` it starts where the challenge counts from, the month's first
+ * for next month's). Exactly one of the two. Without a time the reminder
+ * comes at 19:00.
+ */
+export type CreateMonthChallengeInput = (
+  | { habitId: number; newHabit?: never }
+  | { newHabit: CreateHabitInput; habitId?: never }
+) & {
   /** "YYYY-MM": this month or the next. */
   month: string;
   /** "HH:MM"; null for no reminder. */

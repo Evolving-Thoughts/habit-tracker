@@ -121,6 +121,13 @@ export class HabitEntity {
   @Column({ type: 'boolean', default: true })
   isActive!: boolean;
 
+  /**
+   * A Daily created for a Monats-Challenge and not taken over afterwards:
+   * paused and left out of every list; it lives on as the past challenge.
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  retiredAt!: Date | null;
+
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt!: Date;
 

@@ -99,6 +99,18 @@ export type HabitResponse = {
   };
   /** It carries this month's running Monats-Challenge (the rows' marker). */
   monthChallenge?: boolean;
+  /**
+   * The Monats-Challenge holding it: to come, running, or closed and still
+   * waiting for "in den Alltag übernehmen?". The Dailies show it only in
+   * that challenge's card then, not again in its group.
+   */
+  inChallenge?: {
+    id: number;
+    /** "YYYY-MM". */
+    month: string;
+    /** Closed and waiting for the answer. */
+    needsAnswer: boolean;
+  } | null;
 };
 
 export type UpdateHabitInput = {

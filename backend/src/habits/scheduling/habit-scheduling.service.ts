@@ -30,6 +30,7 @@ import { HabitOccurrenceStatus } from '../../habit-occurrences/enums/habit-occur
 import { runRefusal } from './run-actionability';
 import { ChangeHabitScheduleDto } from '../dto/change-habit-schedule.dto';
 import {
+  HabitChallenge,
   HabitResponseDto,
   ScheduleVersionResponse,
 } from '../dto/habit-response.dto';
@@ -55,6 +56,7 @@ import {
 } from '../progress/progress-store';
 import {
   challengeHabitIds,
+  challengeHolds,
   closeChallengesOfHabit,
 } from '../../month-challenges/challenge-store';
 import {
@@ -163,6 +165,7 @@ export class HabitSchedulingService {
       await this.carriesChallenge(manager, userId, habit.id, now),
       (await loadProgressHistory(manager, [habit.id])).get(habit.id),
       await loadCueHabits(manager, userId),
+      (await challengeHolds(manager, userId, dayOf(now))).get(habit.id),
     );
   }
 
@@ -191,6 +194,7 @@ export class HabitSchedulingService {
     progressHistory: ProgressChangeResponse[] = [],
     /** The user's Dailies, for the one it follows and those following it. */
     cueHabits: readonly CueHabit[] = [],
+    inChallenge: HabitChallenge | null = null,
   ): HabitResponseDto {
     const active = activeVersion(versions, at);
 
@@ -222,6 +226,7 @@ export class HabitSchedulingService {
       progressHistory,
       streak,
       monthChallenge,
+      inChallenge,
     };
   }
 

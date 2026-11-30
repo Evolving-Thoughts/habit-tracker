@@ -1,25 +1,43 @@
+import { Type } from 'class-transformer';
 import {
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
   Matches,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import {
   IsTimeOfDay,
+  OptionalNotNull,
   TIME_OF_DAY_MESSAGE,
 } from '../common/validation/field-rules';
-import type { ChallengeStatus } from './challenge-rules';
+import { CreateHabitDto } from '../habits/dto/create-habit.dto';
+import {
+  ADOPTIONS,
+  type Adoption,
+  type ChallengeStatus,
+} from './challenge-rules';
 
 /**
- * POST /month-challenges: a Daily for this month or the next. Without
- * `reminderTime` the reminder comes at 19:00; null switches it off.
+ * POST /month-challenges: a Daily for this month or the next, either one
+ * that exists (`habitId`) or a new one created with it (`newHabit`, the
+ * fields of POST /habits; without `startDate` it starts where the challenge
+ * begins counting). Without `reminderTime` the reminder comes at 19:00;
+ * null switches it off.
  */
 export class CreateMonthChallengeDto {
+  @OptionalNotNull()
   @IsInt()
   @Min(1)
-  readonly habitId!: number;
+  readonly habitId?: number;
+
+  @OptionalNotNull()
+  @ValidateNested()
+  @Type(() => CreateHabitDto)
+  readonly newHabit?: CreateHabitDto;
 
   /** "YYYY-MM": this month or the next one. */
   @IsString()
@@ -39,6 +57,12 @@ export class UpdateMonthChallengeDto {
   @IsString()
   @IsTimeOfDay({ message: TIME_OF_DAY_MESSAGE })
   readonly reminderTime!: string | null;
+}
+
+/** POST /month-challenges/:id/adoption: the answer to "in den Alltag übernehmen?". */
+export class ChallengeAdoptionDto {
+  @IsIn(ADOPTIONS, { message: 'Die Antwort ist „kept“ oder „retired“.' })
+  readonly adoption!: Adoption;
 }
 
 export type MonthChallengeResponse = {
@@ -76,6 +100,29 @@ export type MonthChallengeResponse = {
   todayRun: 'open' | 'done' | 'none';
   /** The open run of today, for its check and ▶. */
   todayOccurrenceId: number | null;
+  /** The Daily was created for the challenge (only then it asks). */
+  createdHabit: boolean;
+  /** The answer to "in den Alltag übernehmen?"; null while not given. */
+  adoption: Adoption | null;
+  /** Closed, its Daily created for it and still there, not answered yet. */
+  needsAnswer: boolean;
+};
+
+/**
+ * The oldest closed challenge still waiting for "in den Alltag
+ * übernehmen?", for Heute's question card.
+ */
+export type ChallengeQuestion = {
+  id: number;
+  title: string;
+  /** "YYYY-MM". */
+  month: string;
+  /** Due runs done ... */
+  done: number;
+  /** ... of this many decided ones. */
+  due: number;
+  /** Whole percent of `due` done, rounded down. */
+  percent: number;
 };
 
 /** GET /month-challenges. */

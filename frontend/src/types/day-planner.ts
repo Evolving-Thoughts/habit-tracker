@@ -1,5 +1,8 @@
 // ".js": the backend's contract check resolves these files as Node modules.
-import type { MonthChallenge } from "./month-challenge.js";
+import type {
+  ChallengeQuestion,
+  MonthChallenge,
+} from "./month-challenge.js";
 import type { Postponed } from "./postpone.js";
 import type { StreakProgress } from "./streak.js";
 import type { Cue } from "./cue.js";
@@ -108,4 +111,9 @@ export type DayPlannerResponse = {
    * meta line and its evening place below the focus card (`today-agenda.ts`).
    */
   monthChallenge?: MonthChallenge | null;
+  /**
+   * The oldest closed challenge whose Daily was created for it, still
+   * asking "in den Alltag übernehmen?" (Heute's question card).
+   */
+  challengeQuestion?: ChallengeQuestion | null;
 };

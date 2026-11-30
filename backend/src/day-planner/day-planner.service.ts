@@ -43,6 +43,7 @@ import { questSoFar } from '../quest-hours/quest-time';
 import { loadAgendaContext } from './agenda-context';
 import {
   findRunningChallenge,
+  openQuestion,
   runningChallengeResponse,
 } from '../month-challenges/challenge-store';
 import { monthEnd } from '../month-challenges/challenge-rules';
@@ -128,6 +129,7 @@ export class DayPlannerService {
     const { ancestry } = context;
     // Runs are as of now: the challenge counts today's as stored.
     const monthChallenge = await runningChallengeResponse(manager, userId, now);
+    const challengeQuestion = await openQuestion(manager, userId, now);
 
     // The week's stretches: today's work and the week's quest hours.
     const { startDate, endDate } = weekRange(today);
@@ -204,6 +206,7 @@ export class DayPlannerService {
         weeklyTargetMinutes: questTarget,
       },
       monthChallenge,
+      challengeQuestion,
     });
   }
 
