@@ -9,6 +9,7 @@ import {
 } from "../api/timers.api";
 import { updateTodoCompletion } from "../api/day-planner.api";
 import { getFocusBlock } from "../api/focus-block.api";
+import { getTodoHierarchy } from "../api/todo-hierarchy.api";
 import { getQuestHours } from "../api/quest-hours.api";
 import { getWeekReview } from "../api/week-review.api";
 import { getMonthChallenges } from "../api/month-challenges.api";
@@ -16,6 +17,7 @@ import { resetActionSounds } from "../composables/action-sounds";
 import { updateSoundEffects } from "../composables/useSoundEffects";
 import type { FocusBlockState } from "../types/focus-block";
 import type { QuestHoursResponse } from "../types/quest-hours";
+import { provideTestTicks } from "../test/ticks";
 vi.mock("../api/timers.api", () => ({
   getCurrentTimer: vi.fn(),
   startTimer: vi.fn(),
@@ -35,8 +37,10 @@ vi.mock("../api/focus-block.api", () => ({
   endFocusBlock: vi.fn(),
 }));
 vi.mock("../api/quest-hours.api", () => ({ getQuestHours: vi.fn() }));
+vi.mock("../api/todo-hierarchy.api", () => ({ getTodoHierarchy: vi.fn() }));
 vi.mock("../api/week-review.api", () => ({ getWeekReview: vi.fn() }));
 vi.mock("../api/month-challenges.api", () => ({ getMonthChallenges: vi.fn() }));
+const ticks = provideTestTicks();
 enableAutoUnmount(afterEach);
 const response = (
   state: "running" | "paused" = "running",
@@ -203,6 +207,25 @@ describe("global Timer bar", () => {
     await flushPromises();
     expect(updateTodoCompletion).toHaveBeenCalledWith(1, true);
     expect(w.find("aside").exists()).toBe(false);
+    expect(ticks.controller.undo.value?.label).toBe("„Schreiben“ erledigt");
+  });
+  it("ticks from the bar as a ring does: a campaign asks first", async () => {
+    vi.mocked(getTodoHierarchy).mockResolvedValue([
+      { id: 1, parentId: null, progress: { todoCount: 2, doneCount: 1 } },
+    ] as never);
+    const w = mount(TimerProvider);
+    await flushPromises();
+    await w.get('button[aria-label="Schreiben erledigen"]').trigger("click");
+    await flushPromises();
+    expect(ticks.controller.question.value).toEqual({
+      title: "Schreiben",
+      open: 1,
+    });
+    expect(updateTodoCompletion).not.toHaveBeenCalled();
+    ticks.controller.answerCampaign(true);
+    await flushPromises();
+    expect(updateTodoCompletion).toHaveBeenCalledWith(1, true);
+    expect(ticks.controller.undo.value?.label).toBe("„Schreiben“ abgeschlossen");
   });
   it("keeps Soll ändern, erledigen and beenden in the bar's menu for a phone", async () => {
     vi.mocked(timerAction).mockResolvedValue(none);

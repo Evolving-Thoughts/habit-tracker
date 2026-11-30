@@ -5,7 +5,6 @@ import {
   inject,
   nextTick,
   onBeforeUnmount,
-  onMounted,
   ref,
   watch,
 } from "vue";
@@ -18,14 +17,12 @@ import CalendarMonth from "../components/CalendarMonth.vue";
 import CalendarWeek from "../components/CalendarWeek.vue";
 import type { PlannedActions } from "../components/HistoryPlannedItems.vue";
 import RowDialogs from "../components/RowDialogs.vue";
-import CampaignCompletionDialog from "../components/CampaignCompletionDialog.vue";
-import UndoToast from "../components/UndoToast.vue";
 import { useListFocus } from "../composables/useListFocus";
 import { useRowDialogs } from "../composables/useRowDialogs";
 import { useRowActions, type RowCall } from "../composables/useRowActions";
 import { useViewSession } from "../composables/useViewSession";
 import { useLogRemoval } from "../composables/useLogRemoval";
-import { tickLabel, useTicks, writeDone } from "../composables/useTicks";
+import { useTicks } from "../composables/useTicks";
 import type {
   HistoryFilter,
   HistoryPlannedItem,
@@ -276,14 +273,10 @@ watch(
 const ticks = useTicks(session.write, {
   onOtherUndo: (held) => restoreLog(held.id),
 });
-const { undo, undoLast, flushUndo } = ticks;
 const { hiddenLogs, removeLog, restoreLog } = useLogRemoval(
   ticks.offerUndo,
   session.write,
 );
-/* Closing or reloading the page sends a held delete on its way. */
-onMounted(() => window.addEventListener("pagehide", flushUndo));
-onBeforeUnmount(() => window.removeEventListener("pagehide", flushUndo));
 const today = (): string => result.value?.today ?? getCurrentDateInTimeZone();
 const rowActions = useRowActions({
   today,
@@ -304,37 +297,36 @@ function callOf(item: HistoryPlannedItem): RowCall | null {
 /*
  * A Daily run can be ticked where it is due: today (the server refuses
  * runs of later days). A forecast run has no stored occurrence yet; the
- * ring asks for today's runs first, so it runs the occurrence path Heute
- * runs, with the same undo.
+ * ring stores today's run first, then ticks it the way Heute does, with
+ * the same undo.
  */
+const RUN_FAILED = "Das Daily konnte nicht erledigt werden.";
+async function storedRun(
+  item: HistoryPlannedItem,
+  habitId: number,
+): Promise<number | null> {
+  if (item.id !== null) return item.id;
+  const found: { id: number | null } = { id: null };
+  const stored = await session.write(
+    async () => {
+      found.id = await openRunToday(habitId, item.scheduledDate);
+      if (found.id === null)
+        throw new Error("Dieses Daily ist heute nicht mehr fällig.");
+    },
+    { key: item.key, fallbackError: RUN_FAILED },
+  );
+  return stored ? found.id : null;
+}
 function completeRun(item: HistoryPlannedItem): void {
   const habitId = item.habitId;
   if (habitId === null) return;
   void listFocus.around(item.key, async () => {
-    let id = item.id;
-    const done = await session.write(
-      async () => {
-        id ??= await openRunToday(habitId, item.scheduledDate);
-        if (id === null)
-          throw new Error("Dieses Daily ist heute nicht mehr fällig.");
-        await writeDone(
-          { kind: "occurrence", targetId: id, title: item.title },
-          true,
-        );
-      },
-      {
-        key: item.key,
-        fallbackError: "Das Daily konnte nicht erledigt werden.",
-      },
+    const id = await storedRun(item, habitId);
+    if (id === null) return;
+    await ticks.complete(
+      { kind: "occurrence", targetId: id, title: item.title },
+      { key: item.key, fallbackError: RUN_FAILED },
     );
-    if (done && id !== null)
-      ticks.offerUndo(
-        {
-          kind: "tick",
-          target: { kind: "occurrence", targetId: id, title: item.title },
-        },
-        tickLabel(item.title),
-      );
   });
 }
 const plannedActions: PlannedActions = {
@@ -550,14 +542,6 @@ const plannedActions: PlannedActions = {
 
       <RowDialogs :dialogs="rows" />
     </template>
-    <CampaignCompletionDialog
-      v-if="ticks.campaignQuestion.value"
-      :title="ticks.campaignQuestion.value.title"
-      :open="ticks.campaignQuestion.value.open"
-      @confirm="ticks.answerCampaign(true)"
-      @cancel="ticks.answerCampaign(false)"
-    />
-    <UndoToast :label="undo?.label ?? null" @undo="undoLast" />
   </main>
 </template>
 

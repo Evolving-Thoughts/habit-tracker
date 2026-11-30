@@ -13,6 +13,7 @@ import {
   setAsideTodo,
   startWorkOnTodo,
   setTodoBlocked,
+  updateTodoCompletion,
 } from "../api/day-planner.api";
 import { planQuest, unplanQuest } from "../api/questlog.api";
 import AppIcon from "./AppIcon.vue";
@@ -25,7 +26,7 @@ import { useLoader } from "../composables/useLoader";
 import { SHEET_QUERY, useMediaQuery } from "../composables/useMediaQuery";
 import { useShortcutHandlers } from "../composables/useShortcuts";
 import { useSnapColumns } from "../composables/useSnapColumns";
-import { writeDone, type useTicks } from "../composables/useTicks";
+import type { Ticks } from "../composables/useTicks";
 import { timerStateOf, useTimer } from "../composables/useTimer";
 import type { useWrites } from "../composables/useWrites";
 import type { RowDialogs } from "../composables/useRowDialogs";
@@ -70,11 +71,10 @@ import {
  * markieren?". Marked cards (Ctrl-click, a long press, then taps) travel
  * together, with each question asked once. Every move shows at once and
  * the reload confirms it, or takes it back. A card's editor, "In Kampagne
- * verschieben …" and Löschen are the view's row dialogs (`dialogs`); the
- * view also keeps the campaign question and the undo toast.
+ * verschieben …" and Löschen are the view's row dialogs (`dialogs`); its
+ * ticks are the view's (`useTicks`).
  */
 type Writes = Pick<ReturnType<typeof useWrites>, "writeShown">;
-type Ticks = Pick<ReturnType<typeof useTicks>, "complete" | "reopen">;
 
 const props = defineProps<{
   /** The loaded hierarchy, the same the list of the campaign shows. */
@@ -83,7 +83,7 @@ const props = defineProps<{
   /** A write or a dialog of the view runs: controls wait. */
   busy: boolean;
   writes: Writes;
-  ticks: Ticks;
+  ticks: Pick<Ticks, "complete" | "reopen">;
   /** The view's row dialogs: editor, campaign move, delete. */
   dialogs: Pick<RowDialogs, "edit" | "reparent" | "remove">;
 }>();
@@ -308,7 +308,7 @@ async function write(
 function send(todo: HierarchyTodo, call: BoardWrite): Promise<unknown> {
   switch (call.kind) {
     case "reopen":
-      return writeDone(targetOf(questRow(todo)), false);
+      return updateTodoCompletion(todo.id, false);
     case "setAside":
       return setAsideTodo(todo.id, call.blocked);
     case "unplan":

@@ -32,10 +32,14 @@ stopwatch runs on. Nothing is completed automatically.
   later) and not a Soll lowered below the time worked. With notification
   permission it also shows a system notification (see `timer-push.md` for the
   dedupe with Web Push); permission "default" is never prompted for here.
-- Completing by a ring offers the undo toast everywhere (Heute, Questlog, Plan,
-  Kalender, Kampagnen, Dailies); a campaign with open quests asks first (see
-  `todo-hierarchy.md`). The bar's "Erledigen" and the Fokus-Modus' "Erledigt"
-  have no toast: the stopwatch ends with it and the next quest follows.
+- Every completion ticks the same way (`useTicks`): by a ring on every view
+  (Heute, Questlog, Plan, Kalender, Kampagnen, Dailies), the bar's
+  "Erledigen" and the Fokus-Modus' "Erledigt". It offers the undo toast, and
+  a campaign with open quests asks first (see `todo-hierarchy.md`). The
+  toast and the question are the app's, one of each (`TicksProvider` in
+  `App.vue`, around the `TimerProvider`); leaving a view answers its open
+  question with no and lets its held offer go through, closing the page
+  (`pagehide`) does the same. The bar's offer outlives a change of view.
 - Daily runs are completed through `PATCH /habit-occurrences/:id/status`
   wherever they have a ring: Heute, Kalender › Tag (today's runs; a forecast
   run first looks up its stored occurrence via `GET /habit-occurrences/today`)

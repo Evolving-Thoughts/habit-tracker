@@ -19,6 +19,7 @@ import { choose } from "../test/combobox";
 import { aHierarchyTodo, aTodo, NO_PROGRESS } from "../test/builders";
 import QuestlogView from "./QuestlogView.vue";
 import { resetDeviceChoices } from "../composables/device-choice";
+import { provideTestTicks } from "../test/ticks";
 
 vi.mock("../api/categories.api", () => ({ getCategories: vi.fn() }));
 vi.mock("../components/QuestNotes.vue", () => import("../test/quest-notes-stub"));
@@ -36,6 +37,7 @@ vi.mock("../api/day-planner.api", () => ({
   deleteTodo: vi.fn(),
 }));
 
+const ticks = provideTestTicks();
 enableAutoUnmount(afterEach);
 
 const backlogMock = vi.mocked(getBacklogTodos);
@@ -113,7 +115,7 @@ describe("QuestlogView", () => {
       .trigger("click");
     await flushPromises();
     expect(wrapper.findAll("[data-todo-id]")).toHaveLength(0);
-    expect(wrapper.get(".undo-toast").text()).toContain(
+    expect(ticks.controller.undo.value?.label).toContain(
       "„NestJS lernen“ erledigt",
     );
   });
@@ -135,7 +137,7 @@ describe("QuestlogView", () => {
       .trigger("click");
     await flushPromises();
     expect(getTodoHierarchy).not.toHaveBeenCalled();
-    expect(wrapper.find(".campaign-completion__lead").exists()).toBe(false);
+    expect(ticks.controller.question.value).toBeNull();
     expect(completionMock).toHaveBeenCalledWith(1, true);
   });
 
@@ -154,12 +156,10 @@ describe("QuestlogView", () => {
       .get('button[aria-label="NestJS lernen erledigen"]')
       .trigger("click");
     await flushPromises();
-    expect(wrapper.get(".campaign-completion__lead").text()).toContain(
-      "2 Quests",
-    );
+    expect(ticks.controller.question.value?.open).toBe(2);
     expect(completionMock).not.toHaveBeenCalled();
 
-    await wrapper.get("[data-campaign-confirm]").trigger("click");
+    ticks.controller.answerCampaign(true);
     await flushPromises();
     expect(completionMock).toHaveBeenCalledWith(1, true);
   });
@@ -201,28 +201,12 @@ describe("QuestlogView", () => {
       .get('button[aria-label="NestJS lernen erledigen"]')
       .trigger("click");
     await flushPromises();
-    await wrapper.get(".undo-toast button").trigger("click");
+    await ticks.controller.undoLast();
     await flushPromises();
     expect(completionMock).toHaveBeenLastCalledWith(1, false);
-    expect(wrapper.find(".undo-toast button").exists()).toBe(false);
+    expect(ticks.controller.undo.value).toBeNull();
     expect(wrapper.find(".dump-done__toggle").exists()).toBe(false);
     expect(wrapper.findAll("[data-todo-id]")).toHaveLength(1);
-    vi.useRealTimers();
-  });
-
-  it("hides the undo toast after five seconds", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    backlogMock.mockResolvedValueOnce([makeTodo()]).mockResolvedValueOnce([]);
-    const wrapper = mountView();
-    await flushPromises();
-    await wrapper
-      .get('button[aria-label="NestJS lernen erledigen"]')
-      .trigger("click");
-    await flushPromises();
-    expect(wrapper.find(".undo-toast button").exists()).toBe(true);
-    vi.advanceTimersByTime(5000);
-    await flushPromises();
-    expect(wrapper.find(".undo-toast button").exists()).toBe(false);
     vi.useRealTimers();
   });
 
@@ -519,12 +503,12 @@ describe("QuestlogView keyboard shortcuts", () => {
   }
 
   it("ticks the hovered quest with X and offers undo", async () => {
-    const wrapper = await mountAttached();
+    await mountAttached();
     hover("todo-2");
     press("x");
     await flushPromises();
     expect(completionMock).toHaveBeenCalledWith(2, true);
-    expect(wrapper.get(".undo-toast").text()).toContain("„Fahrrad“ erledigt");
+    expect(ticks.controller.undo.value?.label).toContain("„Fahrrad“ erledigt");
   });
 
   it("plans the hovered quest for tomorrow with D, as saving a day would", async () => {

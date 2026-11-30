@@ -27,8 +27,6 @@ import RowDialogs from "../components/RowDialogs.vue";
 import GoalBurnup from "../components/GoalBurnup.vue";
 import CampaignTiles from "../components/CampaignTiles.vue";
 import CampaignStats from "../components/CampaignStats.vue";
-import CampaignCompletionDialog from "../components/CampaignCompletionDialog.vue";
-import UndoToast from "../components/UndoToast.vue";
 import QuestTrend from "../components/QuestTrend.vue";
 import CampaignBoard from "../components/CampaignBoard.vue";
 import { useListFocus } from "../composables/useListFocus";
@@ -69,14 +67,13 @@ const busy = computed(
 const ticks = useTicks((action, { fallbackError }) =>
   run(action, "", { fallbackError }),
 );
-const { undo, undoLast } = ticks;
 // Refreshes after timer and other views' changes, unless a dialog is open.
 const session = useViewSession({
   holding: () =>
     formBusy.value ||
     creating.value !== null ||
     rows.holding() ||
-    ticks.campaignQuestion.value !== null,
+    ticks.asking.value,
   writeError: error,
 });
 const {
@@ -852,14 +849,6 @@ useShortcutHandlers({
       />
     </ModalDialog>
     <RowDialogs :dialogs="rows" />
-    <CampaignCompletionDialog
-      v-if="ticks.campaignQuestion.value"
-      :title="ticks.campaignQuestion.value.title"
-      :open="ticks.campaignQuestion.value.open"
-      @confirm="ticks.answerCampaign(true)"
-      @cancel="ticks.answerCampaign(false)"
-    />
-    <UndoToast :label="undo?.label ?? null" @undo="undoLast" />
     <!-- After the content in reading order; fixed in place, it looks the same. -->
     <CreateButton
       :label="

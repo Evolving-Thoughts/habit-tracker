@@ -20,6 +20,7 @@ import type {
 } from "../types/history";
 import { createMemoryHistory, createRouter } from "vue-router";
 import CalendarView from "./CalendarView.vue";
+import { provideTestTicks } from "../test/ticks";
 
 vi.mock("../api/history.api", () => ({ getHistory: vi.fn() }));
 vi.mock("../api/day-planner.api", () => ({
@@ -42,6 +43,7 @@ vi.mock("../api/reflections.api", () => ({
   getReflection: vi.fn().mockResolvedValue({ date: "", text: "" }),
   saveReflection: vi.fn(),
 }));
+const ticks = provideTestTicks();
 enableAutoUnmount(afterEach);
 afterEach(() => vi.useRealTimers());
 
@@ -302,8 +304,8 @@ describe("CalendarView month", () => {
     await wrapper.get('[aria-label="Saugen erledigen"]').trigger("click");
     await flushPromises();
     expect(updateTodoCompletion).toHaveBeenCalledWith(1, true);
-    expect(wrapper.text()).toContain("„Saugen“ erledigt");
-    await button(wrapper, "Rückgängig").trigger("click");
+    expect(ticks.controller.undo.value?.label).toBe("„Saugen“ erledigt");
+    await ticks.controller.undoLast();
     await flushPromises();
     expect(updateTodoCompletion).toHaveBeenLastCalledWith(1, false);
   });
@@ -1053,7 +1055,7 @@ describe("CalendarView Logbuch", () => {
       expect(wrapper.find('input[name="start"]').exists()).toBe(false);
       // The server's total still counts it: no figure rather than a wrong one.
       expect(wrapper.get(".day-calendar__title").text()).toBe("Logbuch");
-      expect(wrapper.get(".undo-toast").text()).toContain(
+      expect(ticks.controller.undo.value?.label).toBe(
         "Abschnitt „Kapitel“ gelöscht",
       );
       expect(deleteWorkLog).not.toHaveBeenCalled();
@@ -1063,10 +1065,7 @@ describe("CalendarView Logbuch", () => {
       const wrapper = await renderDay(twoLogs());
       await remove(wrapper, "Kapitel");
       await flushPromises();
-      await wrapper
-        .findAll("button")
-        .find((button) => button.text() === "Rückgängig")!
-        .trigger("click");
+      await ticks.controller.undoLast();
       await flushPromises();
       expect(rows(wrapper)).toEqual(["Kapitel", "Lesen"]);
       expect(wrapper.get(".day-calendar__title").text()).toBe("Logbuch 35 Min.");
@@ -1075,11 +1074,11 @@ describe("CalendarView Logbuch", () => {
       expect(deleteWorkLog).not.toHaveBeenCalled();
     });
 
-    it("sends a held delete when the page closes or the view goes", async () => {
+    it("sends a held delete when the offer ends or the view goes", async () => {
       vi.mocked(deleteWorkLog).mockResolvedValue();
       const wrapper = await renderDay(twoLogs());
       await remove(wrapper, "Kapitel");
-      window.dispatchEvent(new Event("pagehide"));
+      ticks.controller.flush();
       await flushPromises();
       expect(deleteWorkLog).toHaveBeenCalledWith(1);
 
@@ -1098,7 +1097,7 @@ describe("CalendarView Logbuch", () => {
       );
       const wrapper = await renderDay(twoLogs());
       await remove(wrapper, "Kapitel");
-      window.dispatchEvent(new Event("pagehide"));
+      ticks.controller.flush();
       await flushPromises();
       expect(rows(wrapper)).toEqual(["Kapitel", "Lesen"]);
       expect(wrapper.get('[role="alert"]').text()).toContain(
@@ -1112,7 +1111,7 @@ describe("CalendarView Logbuch", () => {
       );
       const wrapper = await renderDay(twoLogs());
       await remove(wrapper, "Kapitel");
-      window.dispatchEvent(new Event("pagehide"));
+      ticks.controller.flush();
       await flushPromises();
       expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     });
@@ -1218,8 +1217,8 @@ describe("CalendarView: Daily runs, counting and order of a day", () => {
     await flushPromises();
     expect(updateOccurrenceStatus).toHaveBeenCalledWith(5, "completed");
     expect(openRunToday).not.toHaveBeenCalled();
-    expect(wrapper.get(".undo-toast").text()).toContain("„Lesen“ erledigt");
-    await button(wrapper, "Rückgängig").trigger("click");
+    expect(ticks.controller.undo.value?.label).toBe("„Lesen“ erledigt");
+    await ticks.controller.undoLast();
     await flushPromises();
     expect(updateOccurrenceStatus).toHaveBeenLastCalledWith(5, "pending");
   });

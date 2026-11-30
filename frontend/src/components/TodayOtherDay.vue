@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { computed, onDeactivated, ref } from "vue";
-import CampaignCompletionDialog from "./CampaignCompletionDialog.vue";
+import { computed, ref } from "vue";
 import DayBestDay from "./DayBestDay.vue";
 import DayReflection from "./DayReflection.vue";
 import PlannerItem from "./PlannerItem.vue";
 import QuickAddQuest from "./QuickAddQuest.vue";
 import AppIcon from "./AppIcon.vue";
 import CalendarEventRow from "./CalendarEventRow.vue";
-import UndoToast from "./UndoToast.vue";
 import { getPlan } from "../api/day-planner.api";
 import { useViewSession } from "../composables/useViewSession";
 import { useListFocus } from "../composables/useListFocus";
@@ -76,11 +74,6 @@ const {
 );
 /* Ticks and moves off this day: the paths today's cards take. */
 const ticks = useTicks(session.write);
-/* Leaving the view: the campaign question says no, a held undo goes through. */
-onDeactivated(() => {
-  ticks.answerCampaign(false);
-  ticks.flushUndo();
-});
 
 const day = computed(() =>
   plan.value?.days.find((entry) => entry.date === props.date) ?? null,
@@ -297,18 +290,6 @@ function menu(entry: DayEntry): MenuEntry[] {
 
     <p class="visually-hidden" role="status">{{ status }}</p>
 
-    <CampaignCompletionDialog
-      v-if="ticks.campaignQuestion.value"
-      :title="ticks.campaignQuestion.value.title"
-      :open="ticks.campaignQuestion.value.open"
-      @confirm="ticks.answerCampaign(true)"
-      @cancel="ticks.answerCampaign(false)"
-    />
-    <UndoToast
-      class="other-day__toast"
-      :label="ticks.undo.value?.label ?? null"
-      @undo="ticks.undoLast"
-    />
   </div>
 </template>
 

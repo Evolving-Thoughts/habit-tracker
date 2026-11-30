@@ -26,6 +26,7 @@ import type { HistoryResponse } from "../types/history";
 import { aHabit, aHistoryItem, aPlannedItem } from "../test/builders";
 import HabitsView from "./HabitsView.vue";
 import { getAbsences } from "../api/absences.api";
+import { provideTestTicks } from "../test/ticks";
 vi.mock("../api/absences.api", () => ({
   getAbsences: vi.fn(async () => []),
   createAbsence: vi.fn(),
@@ -56,6 +57,7 @@ vi.mock("../api/day-planner.api", () => ({
   deleteTodo: vi.fn(),
   updateOccurrenceStatus: vi.fn(),
 }));
+const ticks = provideTestTicks();
 enableAutoUnmount(afterEach);
 afterEach(() => vi.useRealTimers());
 /* The filter lives in the address: every mount gets a router at #/dailies. */
@@ -351,11 +353,8 @@ describe("HabitsView", () => {
         .trigger("click");
       await flushPromises();
       expect(updateOccurrenceStatus).toHaveBeenCalledWith(31, "completed");
-      expect(wrapper.get(".undo-toast").text()).toContain("„Joggen“ erledigt");
-      await wrapper
-        .findAll("button")
-        .find((button) => button.text() === "Rückgängig")!
-        .trigger("click");
+      expect(ticks.controller.undo.value?.label).toContain("„Joggen“ erledigt");
+      await ticks.controller.undoLast();
       await flushPromises();
       expect(updateOccurrenceStatus).toHaveBeenLastCalledWith(31, "pending");
 

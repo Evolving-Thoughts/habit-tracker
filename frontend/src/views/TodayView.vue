@@ -7,7 +7,6 @@ import {
   getTodos,
   reorderDay,
 } from "../api/day-planner.api";
-import { whileActive } from "../composables/useActive";
 import { useListFocus } from "../composables/useListFocus";
 import { useRowDialogs } from "../composables/useRowDialogs";
 import { useRowActions, type RowCall } from "../composables/useRowActions";
@@ -38,8 +37,6 @@ import TodayWelcome, {
 import { relationLabel } from "../utils/other-day";
 import RowDialogs from "../components/RowDialogs.vue";
 import ModalDialog from "../components/ModalDialog.vue";
-import UndoToast from "../components/UndoToast.vue";
-import CampaignCompletionDialog from "../components/CampaignCompletionDialog.vue";
 import type {
   DayPlannerHabitItem,
   DayPlannerItem,
@@ -109,7 +106,7 @@ const session = useViewSession({
     rows.holding() ||
     postponeOpen.value ||
     creationOpen.value ||
-    !!ticks.campaignQuestion.value,
+    ticks.asking.value,
 });
 /* A card's editor, "Anderer Tag …", campaign move and delete; another day's too. */
 const rows = useRowDialogs({ root: page, session, today: () => today.value });
@@ -283,12 +280,6 @@ const openAppointments = computed(() =>
 const ticks = useTicks(session.write, {
   onOtherUndo: (held) => restoreLog(held.id),
 });
-const { undo, undoLast, flushUndo } = ticks;
-/* Closing or reloading the page sends a held delete on its way. */
-whileActive(
-  () => window.addEventListener("pagehide", flushUndo),
-  () => window.removeEventListener("pagehide", flushUndo),
-);
 const { hiddenLogs, removeLog, restoreLog } = useLogRemoval(
   ticks.offerUndo,
   session.write,
@@ -597,8 +588,8 @@ function menuOf(item: DayPlannerItem, past = false): MenuEntry[] {
 
 /*
  * Leaving for another view ends what belongs to this one, as unmounting
- * did: an open dialog closes (its scroll lock with it), the campaign
- * question says no, a held undo goes through and old notices go.
+ * did: an open dialog closes (its scroll lock with it) and old notices go.
+ * The campaign question and a held undo end with `useTicks`.
  */
 onDeactivated(() => {
   rows.close();
@@ -606,8 +597,6 @@ onDeactivated(() => {
   creationOpen.value = false;
   creationMessage.value = null;
   orderMessage.value = "";
-  ticks.answerCampaign(false);
-  flushUndo();
 });
 
 useShortcutHandlers(
@@ -1135,18 +1124,6 @@ useShortcutHandlers(
       :disabled="creationBlocked"
       @click="openCreation()"
       @dictate="openCreation(true)"
-    />
-    <CampaignCompletionDialog
-      v-if="ticks.campaignQuestion.value"
-      :title="ticks.campaignQuestion.value.title"
-      :open="ticks.campaignQuestion.value.open"
-      @confirm="ticks.answerCampaign(true)"
-      @cancel="ticks.answerCampaign(false)"
-    />
-    <UndoToast
-      class="today-view__toast"
-      :label="undo?.label ?? null"
-      @undo="undoLast"
     />
   </main>
 </template>

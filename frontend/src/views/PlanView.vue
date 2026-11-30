@@ -17,8 +17,6 @@ import PlanDay from "../components/PlanDay.vue";
 import PlanOverdue from "../components/PlanOverdue.vue";
 import PlanQuestlog from "../components/PlanQuestlog.vue";
 import ColumnChips from "../components/ColumnChips.vue";
-import UndoToast from "../components/UndoToast.vue";
-import CampaignCompletionDialog from "../components/CampaignCompletionDialog.vue";
 import { useListFocus } from "../composables/useListFocus";
 import { useRowDialogs } from "../composables/useRowDialogs";
 import { useRowActions, type RowCall } from "../composables/useRowActions";
@@ -355,7 +353,6 @@ watch(phone, () => openOnToday(board.value), { flush: "post" });
 
 /* Ticking with X, its undo toast and the campaign question: `useTicks`. */
 const ticks = useTicks(session.write);
-const { undo, undoLast } = ticks;
 /** A quest of the Questlog column by its row key. */
 function questlogQuest(key: string | null): QuestlogQuest | null {
   return backlog.value.find((todo) => `todo-${todo.id}` === key) ?? null;
@@ -630,14 +627,6 @@ useShortcutHandlers({
       {{ backlogError }}
     </p>
 
-    <CampaignCompletionDialog
-      v-if="ticks.campaignQuestion.value"
-      :title="ticks.campaignQuestion.value.title"
-      :open="ticks.campaignQuestion.value.open"
-      @confirm="ticks.answerCampaign(true)"
-      @cancel="ticks.answerCampaign(false)"
-    />
-    <UndoToast :label="undo?.label ?? null" @undo="undoLast" />
   </main>
 </template>
 

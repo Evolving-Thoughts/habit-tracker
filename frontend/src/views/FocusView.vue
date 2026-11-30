@@ -1,12 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { onBeforeRouteLeave, type RouteLocationNormalized } from "vue-router";
-import {
-  getToday,
-  reorderDay,
-  updateOccurrenceStatus,
-} from "../api/day-planner.api";
-import { writeDone } from "../composables/useTicks";
+import { getToday, reorderDay } from "../api/day-planner.api";
+import { useTicks } from "../composables/useTicks";
 import { postponedToEnd } from "../utils/day-move";
 import AppIcon from "../components/AppIcon.vue";
 import FocusSoundMenu from "../components/FocusSoundMenu.vue";
@@ -50,7 +46,11 @@ import {
  */
 const timer = useTimer();
 const actionError = ref<string | null>(null);
-const { resource, write, busy } = useViewSession({ writeError: actionError });
+// The campaign question holds the refresh until it is answered.
+const { resource, write, busy } = useViewSession({
+  writeError: actionError,
+  holding: () => ticks.asking.value,
+});
 
 const {
   data: planner,
@@ -254,23 +254,34 @@ function toggleStopwatch(): boolean {
   );
 }
 
+/*
+ * Ticks as everywhere (`useTicks`): a campaign with open quests asks first,
+ * the toast offers the undo. Each write reads the stopwatch again too.
+ */
+const ticks = useTicks((action, options) =>
+  write(action, { ...options, alongside: () => timer?.refresh() }),
+);
+
 /** Done: the server ends its stopwatch, and the next quest comes into view. */
 async function complete(): Promise<void> {
   const item = current.value;
   if (!item) return;
-  await write(() => writeDone(targetOf(entryRow(plannerEntry(item))), true), {
+  const row = entryRow(plannerEntry(item));
+  await ticks.complete(targetOf(row), {
     fallbackError: "Das Erledigen hat nicht geklappt.",
-    alongside: () => timer?.refresh(),
+    campaign: row.type === "quest" && row.campaign ? "lookup" : undefined,
+    note: row.type === "run" ? row.doneNote : null,
   });
 }
 
 async function skip(): Promise<void> {
   const item = current.value;
   if (!item || item.type !== "habit") return;
-  await write(() => updateOccurrenceStatus(item.occurrenceId, "skipped"), {
-    fallbackError: "Das Überspringen hat nicht geklappt.",
-    alongside: () => timer?.refresh(),
-  });
+  await ticks.skip(
+    targetOf(entryRow(plannerEntry(item))),
+    undefined,
+    "Das Überspringen hat nicht geklappt.",
+  );
 }
 
 /** Not now: it goes to the end of the order, and its stopwatch ends. */
