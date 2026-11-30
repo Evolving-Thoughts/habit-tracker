@@ -72,8 +72,8 @@ later (`asks`).
 - **The gate** (`composables/usePostponeQuestion.ts`): every move reaches
   the server through one of three doors, and each asks
   `askBeforePostpone(target, date)` first: `useTicks().move` (Heute's menu,
-  D and W, the day pills, "Auf morgen"), `usePlanMove().move` (the Plan's
-  board, drag and keys, Heute's other days) and `MoveItemDialog` ("Anderer
+  D and W, the day pills, "Auf morgen"), `useOrderChanges().run` (the
+  Plan's board, drag and keys, Heute's other days) and `MoveItemDialog` ("Anderer
   Tag …"). The row hands its `postponed` along through `entryRow` and
   `targetOf`; a move that cannot ask (`mayAskBeforePostpone`) goes on at
   once without waiting. The setting is read once and kept.

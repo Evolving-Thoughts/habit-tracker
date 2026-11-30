@@ -1,6 +1,6 @@
-import { mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { defineComponent, h } from "vue";
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defineComponent, h, KeepAlive, ref, type Ref } from "vue";
 import {
   rescheduleOccurrence,
   rescheduleTodo,
@@ -8,10 +8,11 @@ import {
   updateTodoCompletion,
 } from "../api/day-planner.api";
 import { getTodoHierarchy } from "../api/todo-hierarchy.api";
+import TicksProvider from "../components/TicksProvider.vue";
 import { withActionSound } from "./action-sounds";
 import type { ItemTarget } from "../types/item-target";
 import { usePostponeQuestion } from "./usePostponeQuestion";
-import { useTicks, writeDone } from "./useTicks";
+import { useTicks, type TickWrite } from "./useTicks";
 
 vi.mock("../api/day-planner.api", () => ({
   rescheduleOccurrence: vi.fn(),
@@ -30,105 +31,208 @@ vi.mock("./action-sounds", () => ({
   withActionSound: vi.fn((action: () => Promise<unknown>) => action()),
 }));
 
+enableAutoUnmount(afterEach);
+
 const quest: ItemTarget = { kind: "todo", targetId: 7, title: "Steuer" };
 const run: ItemTarget = { kind: "occurrence", targetId: 3, title: "Laufen" };
 
-type Write = Parameters<typeof useTicks>[0];
-
-function setup(onOtherUndo?: (held: { kind: "log"; id: number }) => void) {
+/** A caller's write that records its options and can be made to fail. */
+function fakeWriter() {
   const calls: { key?: string; fallbackError: string }[] = [];
   let failing = false;
-  const write: Write = async (action, options) => {
+  const write: TickWrite = async (action, options) => {
     calls.push(options);
     if (failing) return false;
     await action();
     return true;
   };
-  let api!: ReturnType<typeof useTicks>;
-  mount(
-    defineComponent({
-      setup() {
-        api = useTicks(write, { onOtherUndo });
-        return () => h("div");
-      },
-    }),
-  );
-  return { api, calls, fail: () => (failing = true) };
+  return { write, calls, fail: () => (failing = true) };
 }
 
-describe("useTicks", () => {
+type Api = ReturnType<typeof useTicks>;
+
+/** The provider with one caller below it; `shown` takes the caller away. */
+function setup(onOtherUndo?: (held: { kind: "log"; id: number }) => void) {
+  const writer = fakeWriter();
+  let api!: Api;
+  const Caller = defineComponent({
+    name: "Caller",
+    setup() {
+      api = useTicks(writer.write, { onOtherUndo });
+      return () => h("p", "caller");
+    },
+  });
+  const shown = ref(true);
+  const wrapper = mount(
+    defineComponent({
+      setup: () => () =>
+        h(TicksProvider, null, () => (shown.value ? h(Caller) : null)),
+    }),
+    { attachTo: document.body },
+  );
+  return { api: () => api, wrapper, shown, ...writer };
+}
+
+const toast = (wrapper: ReturnType<typeof mount>) =>
+  wrapper.find(".undo-toast__body");
+const dialog = () => document.querySelector("[data-campaign-confirm]");
+
+describe("useTicks under TicksProvider", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("completes a quest and a run through their own endpoints", async () => {
     const { api } = setup();
-    expect(await api.complete(quest, { key: "q" })).toBe(true);
+    expect(await api().complete(quest, { key: "q" })).toBe(true);
     expect(updateTodoCompletion).toHaveBeenCalledWith(7, true);
-    expect(await api.complete(run)).toBe(true);
+    expect(await api().complete(run)).toBe(true);
     expect(updateOccurrenceStatus).toHaveBeenCalledWith(3, "completed");
   });
 
-  it("offers the undo, and taking it opens the target again", async () => {
-    const { api, calls } = setup();
+  it("asks before a campaign, writes after a yes, then offers the undo", async () => {
+    const { api, wrapper, calls } = setup();
+    const onConfirmed = vi.fn();
     const onUndone = vi.fn();
-    await api.complete(run, { key: "row-3", onUndone });
-    expect(api.undo.value?.label).toBe("„Laufen“ erledigt");
-    await api.undoLast();
-    expect(updateOccurrenceStatus).toHaveBeenLastCalledWith(3, "pending");
+    const pending = api().complete(quest, {
+      key: "row-7",
+      campaign: 2,
+      onConfirmed,
+      onUndone,
+    });
+    await flushPromises();
+    expect(dialog()).not.toBeNull();
+    expect(updateTodoCompletion).not.toHaveBeenCalled();
+
+    (dialog() as HTMLButtonElement).click();
+    expect(await pending).toBe(true);
+    await flushPromises();
+    expect(onConfirmed).toHaveBeenCalledTimes(1);
+    expect(updateTodoCompletion).toHaveBeenCalledWith(7, true);
+    expect(toast(wrapper).text()).toContain("„Steuer“ abgeschlossen");
+
+    await toast(wrapper).get("button").trigger("click");
+    await flushPromises();
+    expect(updateTodoCompletion).toHaveBeenLastCalledWith(7, false);
     expect(calls.at(-1)).toEqual({
-      key: "row-3",
+      key: "row-7",
       fallbackError: "Das Rückgängigmachen hat nicht geklappt.",
     });
     expect(onUndone).toHaveBeenCalledTimes(1);
-    expect(api.undo.value).toBeNull();
+    expect(toast(wrapper).exists()).toBe(false);
   });
 
-  it("offers no undo when the write failed", async () => {
-    const { api, fail } = setup();
-    fail();
-    expect(await api.complete(quest)).toBe(false);
-    expect(api.undo.value).toBeNull();
-  });
-
-  it("asks before a campaign with open quests and stops on no", async () => {
-    const { api } = setup();
-    const onConfirmed = vi.fn();
-    const pending = api.complete(quest, { campaign: 2, onConfirmed });
-    await Promise.resolve();
-    expect(api.campaignQuestion.value).toEqual({ title: "Steuer", open: 2 });
-    api.answerCampaign(false);
+  it("stops on no, and offers no undo when the write failed", async () => {
+    const { api, wrapper, fail } = setup();
+    const pending = api().complete(quest, { campaign: 2 });
+    await flushPromises();
+    await wrapper.findComponent({ name: "CampaignCompletionDialog" }).vm.$emit(
+      "cancel",
+    );
     expect(await pending).toBe(false);
-    expect(onConfirmed).not.toHaveBeenCalled();
+    expect(updateTodoCompletion).not.toHaveBeenCalled();
+
+    fail();
+    expect(await api().complete(run)).toBe(false);
+    await flushPromises();
+    expect(toast(wrapper).exists()).toBe(false);
+  });
+
+  it("looks a top-level todo's open quests up; a failed read asks nothing", async () => {
+    vi.mocked(getTodoHierarchy).mockResolvedValueOnce([
+      { id: 7, parentId: null, progress: { todoCount: 3, doneCount: 1 } },
+    ] as never);
+    const { api, wrapper } = setup();
+    const pending = api().complete(quest, { campaign: "lookup" });
+    await flushPromises();
+    expect(dialog()?.closest("dialog, [role=dialog]")?.textContent).toContain(
+      "2 Quests in „Steuer“",
+    );
+    await wrapper.findComponent({ name: "CampaignCompletionDialog" }).vm.$emit(
+      "confirm",
+    );
+    expect(await pending).toBe(true);
+
+    vi.mocked(getTodoHierarchy).mockResolvedValueOnce([
+      { id: 7, parentId: 2, progress: { todoCount: 3, doneCount: 1 } },
+    ] as never);
+    expect(await api().complete(quest, { campaign: "lookup" })).toBe(true);
+    vi.mocked(getTodoHierarchy).mockRejectedValueOnce(new Error("Offline"));
+    expect(await api().complete(quest, { campaign: "lookup" })).toBe(true);
+    expect(dialog()).toBeNull();
+  });
+
+  it("answers no and lets the offer go when the caller leaves", async () => {
+    const { api, wrapper, shown } = setup();
+    await api().complete(run);
+    await flushPromises();
+    expect(toast(wrapper).exists()).toBe(true);
+    const pending = api().complete(quest, { campaign: 1 });
+    await flushPromises();
+    shown.value = false;
+    expect(await pending).toBe(false);
+    await flushPromises();
+    expect(toast(wrapper).exists()).toBe(false);
+    expect(dialog()).toBeNull();
+  });
+
+  it("ends a kept-alive caller's question and offer when it is put away", async () => {
+    const writer = fakeWriter();
+    let api!: Api;
+    const Kept = defineComponent({
+      name: "Kept",
+      setup() {
+        api = useTicks(writer.write);
+        return () => h("p", "kept");
+      },
+    });
+    const Other = defineComponent({ name: "Other", render: () => h("p") });
+    const showsKept: Ref<boolean> = ref(true);
+    const wrapper = mount(
+      defineComponent({
+        setup: () => () =>
+          h(TicksProvider, null, () =>
+            h(KeepAlive, null, [showsKept.value ? h(Kept) : h(Other)]),
+          ),
+      }),
+    );
+    await api.complete(run);
+    await flushPromises();
+    expect(toast(wrapper).exists()).toBe(true);
+    showsKept.value = false;
+    await flushPromises();
+    expect(toast(wrapper).exists()).toBe(false);
+  });
+
+  it("sends a held step on its way when the page goes", async () => {
+    const { api } = setup();
+    const commit = vi.fn();
+    api().offerUndo({ kind: "log", id: 9 }, "Abschnitt gelöscht", commit);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(commit).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands another held step back to its caller", async () => {
+    const onOtherUndo = vi.fn();
+    const { api, wrapper } = setup(onOtherUndo);
+    const commit = vi.fn();
+    api().offerUndo({ kind: "log", id: 9 }, "Abschnitt gelöscht", commit);
+    await flushPromises();
+    await toast(wrapper).get("button").trigger("click");
+    expect(onOtherUndo).toHaveBeenCalledWith({ kind: "log", id: 9 });
+    expect(commit).not.toHaveBeenCalled();
     expect(updateTodoCompletion).not.toHaveBeenCalled();
   });
 
-  it("looks the open quests up and says “abgeschlossen” after a yes", async () => {
-    vi.mocked(getTodoHierarchy).mockResolvedValue([
-      { id: 7, progress: { todoCount: 3, doneCount: 1 } },
-    ] as never);
-    const { api } = setup();
-    const pending = api.complete(quest, { campaign: "lookup" });
-    await vi.waitFor(() => expect(api.campaignQuestion.value).not.toBeNull());
-    api.answerCampaign(true);
-    expect(await pending).toBe(true);
-    expect(api.undo.value?.label).toBe("„Steuer“ abgeschlossen");
-  });
-
-  it("goes ahead at once for a campaign without open quests", async () => {
-    const { api } = setup();
-    expect(await api.complete(quest, { campaign: 0 })).toBe(true);
-    expect(api.campaignQuestion.value).toBeNull();
-  });
-
   it("reopens without a toast, skips and moves by kind", async () => {
-    const { api, calls } = setup();
-    await api.reopen(quest);
+    const { api, wrapper, calls } = setup();
+    await api().reopen(quest);
     expect(updateTodoCompletion).toHaveBeenCalledWith(7, false);
-    expect(api.undo.value).toBeNull();
-    await api.skip(run, "row-3");
+    await flushPromises();
+    expect(toast(wrapper).exists()).toBe(false);
+    await api().skip(run, "row-3");
     expect(updateOccurrenceStatus).toHaveBeenCalledWith(3, "skipped");
-    await api.move(quest, "2026-11-24");
+    await api().move(quest, "2026-11-24");
     expect(rescheduleTodo).toHaveBeenCalledWith(7, "2026-11-24", false);
-    await api.move(run, "2026-11-24");
+    await api().move(run, "2026-11-24");
     expect(rescheduleOccurrence).toHaveBeenCalledWith(3, "2026-11-24");
     expect(calls.at(-1)?.fallbackError).toBe(
       "Das Daily konnte nicht verschoben werden.",
@@ -140,15 +244,14 @@ describe("useTicks", () => {
     const question = usePostponeQuestion();
     const postponed = { count: 2, since: "2020-01-01", question: 3 };
     const kept = vi.fn();
-    const moving = api.move({ ...quest, postponed }, "2999-01-01", { kept });
+    const moving = api().move({ ...quest, postponed }, "2999-01-01", { kept });
     await vi.waitFor(() => expect(question.asking.value?.count).toBe(3));
     expect(rescheduleTodo).not.toHaveBeenCalled();
     question.close();
     expect(await moving).toBe(false);
     expect(kept).toHaveBeenCalledTimes(1);
-    expect(rescheduleTodo).not.toHaveBeenCalled();
 
-    const going = api.move({ ...quest, postponed }, "2999-01-01");
+    const going = api().move({ ...quest, postponed }, "2999-01-01");
     await vi.waitFor(() => expect(question.asking.value).not.toBeNull());
     question.settle(true);
     expect(await going).toBe(true);
@@ -156,49 +259,25 @@ describe("useTicks", () => {
     question.close();
   });
 
-  it("hands another held step back to the view", async () => {
-    const onOtherUndo = vi.fn();
-    const { api } = setup(onOtherUndo);
-    api.offerUndo({ kind: "log", id: 9 }, "Abschnitt gelöscht", vi.fn());
-    await api.undoLast();
-    expect(onOtherUndo).toHaveBeenCalledWith({ kind: "log", id: 9 });
-    expect(updateTodoCompletion).not.toHaveBeenCalled();
-  });
-
-  describe("the Erledigt sound", () => {
-    it("sounds every completion through writeDone, with the milestones it can reach", async () => {
-      const { api } = setup();
-      await api.complete(quest);
-      await api.complete(run);
-      await writeDone(quest, true);
-      expect(vi.mocked(withActionSound).mock.calls.map(([, options]) => options)).toEqual([
-        {
-          sound: "chime-done",
-          kinds: ["perfect-week", "quest-hours"],
-        },
-        {
-          sound: "chime-done",
-          kinds: ["perfect-week", "month-challenge", "quest-hours"],
-        },
-        {
-          sound: "chime-done",
-          kinds: ["perfect-week", "quest-hours"],
-        },
-      ]);
-      expect(updateTodoCompletion).toHaveBeenCalledTimes(2);
-      expect(updateOccurrenceStatus).toHaveBeenCalledWith(3, "completed");
-    });
-
-    it("stays silent for opening again, undo and skipping", async () => {
-      const { api } = setup();
-      await api.complete(run);
-      vi.mocked(withActionSound).mockClear();
-      await api.undoLast();
-      await api.reopen(quest);
-      await api.skip(run);
-      await writeDone(run, false);
-      expect(withActionSound).not.toHaveBeenCalled();
-      expect(updateOccurrenceStatus).toHaveBeenLastCalledWith(3, "pending");
-    });
+  it("sounds every completion, with the milestones it can reach, and stays silent otherwise", async () => {
+    const { api, wrapper } = setup();
+    await api().complete(quest);
+    await api().complete(run);
+    expect(
+      vi.mocked(withActionSound).mock.calls.map(([, options]) => options),
+    ).toEqual([
+      { sound: "chime-done", kinds: ["perfect-week", "quest-hours"] },
+      {
+        sound: "chime-done",
+        kinds: ["perfect-week", "month-challenge", "quest-hours"],
+      },
+    ]);
+    vi.mocked(withActionSound).mockClear();
+    await flushPromises();
+    await toast(wrapper).get("button").trigger("click");
+    await api().reopen(quest);
+    await api().skip(run);
+    expect(withActionSound).not.toHaveBeenCalled();
+    expect(updateOccurrenceStatus).toHaveBeenLastCalledWith(3, "skipped");
   });
 });

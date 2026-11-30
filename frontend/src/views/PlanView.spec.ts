@@ -26,6 +26,7 @@ import type {
 import PlanView from "./PlanView.vue";
 import { createAppRouter } from "../router";
 import { resetDeviceChoices } from "../composables/device-choice";
+import { provideTestTicks } from "../test/ticks";
 
 vi.mock("../api/day-planner.api", () => ({
   getPlan: vi.fn(),
@@ -44,6 +45,7 @@ vi.mock("../utils/date", async (original) => ({
   getCurrentDateInTimeZone: () => "2026-11-17",
 }));
 
+const ticks = provideTestTicks();
 enableAutoUnmount(afterEach);
 
 const MONDAY = "2026-11-16";
@@ -938,8 +940,8 @@ describe("PlanView dailies", () => {
     );
     await flushPromises();
     expect(updateOccurrenceStatus).toHaveBeenCalledWith(9, "completed");
-    expect(wrapper.get(".undo-toast").text()).toContain("„Laufen“ erledigt");
-    await wrapper.get(".undo-toast button").trigger("click");
+    expect(ticks.controller.undo.value?.label).toContain("„Laufen“ erledigt");
+    await ticks.controller.undoLast();
     await flushPromises();
     expect(updateOccurrenceStatus).toHaveBeenLastCalledWith(9, "pending");
   });

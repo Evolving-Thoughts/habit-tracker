@@ -241,9 +241,12 @@ test("a remote replacement closes an old local target dialog", async ({
       exact: true,
     })
     .click();
-  // A click can finish before the start POST has committed. Wait for the
-  // authoritative response to render before reading its replacement ID.
+  // The bar shows a start before its POST has committed: wait for the
+  // stored stopwatch before reading its replacement ID.
   await expect(page.getByRole("complementary")).toContainText("Erster Timer");
+  await expect
+    .poll(async () => (await read(request)).timer?.title)
+    .toBe("Erster Timer");
   const old = (await read(request)).timer!;
   await timerBarAction(page, "Soll ändern");
   await expect(page.getByRole("dialog")).toBeVisible();

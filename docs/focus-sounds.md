@@ -110,7 +110,7 @@ Short sounds all over the app, independent of the Fokus-Klänge:
 - Not for opening again (undo included), skipping, or anything that
   arrives from another device by polling: only actions of this tab are
   wrapped (`withActionSound` in `action-sounds.ts`). Every completion runs
-  through `writeDone` in `useTicks.ts`, so that one place sounds it; the
+  through `useTicks().complete` (its `writeDone`), so that one place sounds it; the
   stopwatch's pause, stop and replacing start (`useTimer.ts`) and a
   stretch logged or changed by hand (`WorkLogDialog`, the calendar's drag)
   can sound the quest-hours milestone.

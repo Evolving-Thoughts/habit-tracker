@@ -40,7 +40,9 @@ import type { HistoryWorkLog } from "../types/history";
 import { getTodoHierarchy } from "../api/todo-hierarchy.api";
 import { createTimerController, timerKey } from "../composables/useTimer";
 import { resetDeviceChoices } from "../composables/device-choice";
+import { provideTestTicks } from "../test/ticks";
 
+const ticks = provideTestTicks();
 const routerPush = vi.hoisted(() => vi.fn());
 const routerReplace = vi.hoisted(() => vi.fn());
 /** The address Heute reads its day from (`?tag=`). */
@@ -484,17 +486,14 @@ describe("TodayView", () => {
     expect(bar.get("span").attributes("style")).toContain("width: 22%");
   });
 
-  it("sorts with Nach oben in the menu, shows it at once and stores it", async () => {
+  /* The order's rules: day-move.spec.ts; showing and taking back: useOrderChanges.spec.ts. */
+  it("sorts with Nach oben in the menu and keeps the focus on its menu button", async () => {
     const anchor = aPlannerTodo({ todoId: 3, title: "Zahnarzt", timeOfDay: "14:00" });
     const first = aPlannerTodo();
     const second = aPlannerTodo({ todoId: 2, title: "Bewerbung" });
     const third = aPlannerHabit({ title: "Lesen" });
-    getTodayMock
-      .mockResolvedValueOnce(aDayPlanner({ items: [anchor, first, second, third] }))
-      .mockResolvedValue(aDayPlanner({ items: [anchor, first, third, second] }));
-    let stored = (): void => undefined;
-    vi.mocked(reorderDay).mockReturnValueOnce(
-      new Promise<void>((resolve) => (stored = resolve)),
+    getTodayMock.mockResolvedValue(
+      aDayPlanner({ items: [anchor, first, second, third] }),
     );
     const wrapper = mount(TodayView, { attachTo: document.body });
     await flushPromises();
@@ -503,43 +502,15 @@ describe("TodayView", () => {
       wrapper.get(`button[aria-label="Aktionen für ${title}"]`);
     await trigger("Lesen").trigger("click");
     await wrapper.get('[aria-label="Lesen nach oben"]').trigger("click");
+    await flushPromises();
 
-    // Before the server has answered, the new order already shows.
-    expect(
-      wrapper.findAll(".order .planner-item h3").map((row) => row.text()),
-    ).toEqual(["NestJS lernen", "Lesen", "Bewerbung"]);
-    expect(wrapper.get("#focus-title").text()).toBe("Zahnarzt");
     expect(reorderDay).toHaveBeenCalledWith([
       { type: "todo", id: 3 },
       { type: "todo", id: 1 },
       { type: "habit", id: 20 },
       { type: "todo", id: 2 },
     ]);
-    expect(wrapper.get('[role="status"].visually-hidden').text()).toBe(
-      "„Lesen“ steht jetzt an Stelle 3 von 4.",
-    );
-
-    stored();
-    await flushPromises();
-    // The keyboard stays on the moved card's menu button.
     expect(document.activeElement).toBe(trigger("Lesen").element);
-  });
-
-  it("goes back to the stored order when saving it fails", async () => {
-    const first = aPlannerTodo();
-    const second = aPlannerTodo({ todoId: 2, title: "Bewerbung" });
-    const third = aPlannerTodo({ todoId: 3, title: "Einkaufen" });
-    getTodayMock.mockResolvedValue(aDayPlanner({ items: [first, second, third] }));
-    vi.mocked(reorderDay).mockRejectedValueOnce(new Error("Offline"));
-    const wrapper = mount(TodayView);
-    await flushPromises();
-
-    await wrapper.get('[aria-label="Aktionen für Einkaufen"]').trigger("click");
-    await wrapper.get('[aria-label="Einkaufen nach oben"]').trigger("click");
-    await flushPromises();
-
-    expect(wrapper.get('[role="alert"]').text()).toBe("Offline");
-    await wrapper.vm.$nextTick();
   });
 
   it("moves everything open to tomorrow after asking and names what stays", async () => {
@@ -624,7 +595,7 @@ describe("TodayView", () => {
     const book = { id: 1, title: "NestJS lernen", color: null, icon: null };
     getTodayMock.mockResolvedValue(aDayPlanner({ items: [aPlannerTodo({ campaign: book })] }));
     vi.mocked(getTodoHierarchy).mockResolvedValue([
-      { id: 1, progress: { todoCount: 2, doneCount: 0 } } as never,
+      { id: 1, parentId: null, progress: { todoCount: 2, doneCount: 0 } } as never,
     ]);
     const wrapper = mount(TodayView);
     await flushPromises();
@@ -632,14 +603,15 @@ describe("TodayView", () => {
       .get('button[aria-label="NestJS lernen erledigen"]')
       .trigger("click");
     await flushPromises();
-    expect(wrapper.get(".campaign-completion__lead").text()).toContain(
-      "2 Quests in „NestJS lernen“ sind noch offen. Sie bleiben offen",
-    );
+    expect(ticks.controller.question.value).toEqual({
+      title: "NestJS lernen",
+      open: 2,
+    });
     expect(updateTodoMock).not.toHaveBeenCalled();
-    await wrapper.get("[data-campaign-confirm]").trigger("click");
+    ticks.controller.answerCampaign(true);
     await flushPromises();
     expect(updateTodoMock).toHaveBeenCalledWith(1, true);
-    expect(wrapper.get(".today-view__toast").text()).toContain(
+    expect(ticks.controller.undo.value?.label).toBe(
       "„NestJS lernen“ abgeschlossen",
     );
   });
@@ -683,11 +655,9 @@ describe("TodayView", () => {
     expect(updateTodoMock).toHaveBeenCalledWith(1, true);
     expect(getTodayMock).toHaveBeenCalledTimes(2);
     expect(wrapper.text()).toContain("Alles für heute erledigt.");
-    expect(wrapper.get(".today-view__toast").text()).toContain(
-      "„NestJS lernen“ erledigt",
-    );
+    expect(ticks.controller.undo.value?.label).toBe("„NestJS lernen“ erledigt");
 
-    await wrapper.get(".today-view__toast button").trigger("click");
+    await ticks.controller.undoLast();
     await flushPromises();
     expect(updateTodoMock).toHaveBeenLastCalledWith(1, false);
   });
@@ -711,7 +681,7 @@ describe("TodayView", () => {
     expect(getTodayMock).toHaveBeenCalledTimes(1);
     expect(wrapper.get("#focus-title").text()).toBe("NestJS lernen");
     expect(done.element.disabled).toBe(false);
-    expect(wrapper.find(".today-view__toast button").exists()).toBe(false);
+    expect(ticks.controller.undo.value).toBeNull();
   });
 
   it("disables an item while its update is pending", async () => {
@@ -962,14 +932,12 @@ describe("TodayView keyboard shortcuts", () => {
   }
 
   it("ticks the hovered row with X, like its ring, and offers undo", async () => {
-    const wrapper = await mountToday();
+    await mountToday();
     hover("todo-2");
     expect(press("x").defaultPrevented).toBe(true);
     await flushPromises();
     expect(updateTodoMock).toHaveBeenCalledWith(2, true);
-    expect(wrapper.get(".today-view__toast").text()).toContain(
-      "„Zweitens“ erledigt",
-    );
+    expect(ticks.controller.undo.value?.label).toBe("„Zweitens“ erledigt");
   });
 
   it("moves the focus on to the next row when the focused row is ticked", async () => {
@@ -1498,13 +1466,10 @@ describe("TodayView on wide screens", () => {
       .trigger("click");
     await flushPromises();
     expect(wrapper.find("button.log-block").exists()).toBe(false);
-    expect(wrapper.get(".undo-toast").text()).toContain(
+    expect(ticks.controller.undo.value?.label).toContain(
       "Abschnitt „Kapitel“ gelöscht",
     );
-    await wrapper
-      .findAll("button")
-      .find((button) => button.text() === "Rückgängig")!
-      .trigger("click");
+    await ticks.controller.undoLast();
     await flushPromises();
     expect(wrapper.find("button.log-block").exists()).toBe(true);
     wrapper.unmount();
@@ -1772,14 +1737,9 @@ describe("TodayView kept alive behind other views", () => {
     const wrapper = await mountHost();
     await wrapper.get('[aria-label="Erstens erledigen"]').trigger("click");
     await flushPromises();
-    expect(wrapper.get(".today-view__toast").text()).toContain(
-      "„Erstens“ erledigt",
-    );
+    expect(ticks.controller.undo.value?.label).toBe("„Erstens“ erledigt");
     await show(wrapper, false);
-    await show(wrapper, true);
-    expect(wrapper.get(".today-view__toast").text()).not.toContain(
-      "„Erstens“ erledigt",
-    );
+    expect(ticks.controller.undo.value).toBeNull();
   });
 });
 
@@ -1905,7 +1865,7 @@ describe("TodayView on other days", () => {
       dayPlan("2026-10-03", [{ ...plannedQuest, campaign }]),
     );
     vi.mocked(getTodoHierarchy).mockResolvedValue([
-      { id: 41, progress: { todoCount: 2, doneCount: 0 } } as never,
+      { id: 41, parentId: null, progress: { todoCount: 2, doneCount: 0 } } as never,
     ]);
     const wrapper = mount(TodayView);
     await flushPromises();
@@ -1914,21 +1874,19 @@ describe("TodayView on other days", () => {
       .get('button[aria-label="Steuer vorbereiten erledigen"]')
       .trigger("click");
     await flushPromises();
-    expect(wrapper.get(".campaign-completion__lead").text()).toContain(
-      "2 Quests in „Steuer vorbereiten“ sind noch offen.",
-    );
+    expect(ticks.controller.question.value?.open).toBe(2);
     expect(updateTodoMock).not.toHaveBeenCalled();
-    await wrapper.get("[data-campaign-confirm]").trigger("click");
+    ticks.controller.answerCampaign(true);
     await flushPromises();
     expect(updateTodoMock).toHaveBeenCalledWith(41, true);
-    expect(wrapper.get(".other-day__toast").text()).toContain(
+    expect(ticks.controller.undo.value?.label).toBe(
       "„Steuer vorbereiten“ abgeschlossen",
     );
 
-    await wrapper.get(".other-day__toast button").trigger("click");
+    await ticks.controller.undoLast();
     await flushPromises();
     expect(updateTodoMock).toHaveBeenLastCalledWith(41, false);
-    expect(wrapper.get(".other-day__toast").text()).toBe("");
+    expect(ticks.controller.undo.value).toBeNull();
   });
 
   it("opens a quest of another day in the same editor as today's", async () => {

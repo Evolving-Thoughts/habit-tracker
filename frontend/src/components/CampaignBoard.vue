@@ -13,6 +13,7 @@ import {
   setAsideTodo,
   startWorkOnTodo,
   setTodoBlocked,
+  updateTodoCompletion,
 } from "../api/day-planner.api";
 import { planQuest, unplanQuest } from "../api/questlog.api";
 import AppIcon from "./AppIcon.vue";
@@ -23,13 +24,12 @@ import MoveItemDialog from "./MoveItemDialog.vue";
 import QuickAddQuest from "./QuickAddQuest.vue";
 import { useLoader } from "../composables/useLoader";
 import { SHEET_QUERY, useMediaQuery } from "../composables/useMediaQuery";
-import { useShortcutHandlers } from "../composables/useShortcuts";
 import { useSnapColumns } from "../composables/useSnapColumns";
-import { writeDone, type useTicks } from "../composables/useTicks";
+import type { Ticks } from "../composables/useTicks";
 import { timerStateOf, useTimer } from "../composables/useTimer";
 import type { useWrites } from "../composables/useWrites";
 import type { RowDialogs } from "../composables/useRowDialogs";
-import { useRowActions, type RowCall } from "../composables/useRowActions";
+import { useRowHost } from "../composables/useRowHost";
 import type { TodoResponse } from "../types/todo";
 import type { HierarchyTodo } from "../types/todo-hierarchy";
 import {
@@ -70,11 +70,13 @@ import {
  * markieren?". Marked cards (Ctrl-click, a long press, then taps) travel
  * together, with each question asked once. Every move shows at once and
  * the reload confirms it, or takes it back. A card's editor, "In Kampagne
- * verschieben …" and Löschen are the view's row dialogs (`dialogs`); the
- * view also keeps the campaign question and the undo toast.
+ * verschieben …" and Löschen are the view's row dialogs (`dialogs`); its
+ * ticks are the view's (`useTicks`).
  */
-type Writes = Pick<ReturnType<typeof useWrites>, "writeShown">;
-type Ticks = Pick<ReturnType<typeof useTicks>, "complete" | "reopen">;
+type Writes = Pick<
+  ReturnType<typeof useWrites>,
+  "writeShown" | "write" | "isWriting"
+>;
 
 const props = defineProps<{
   /** The loaded hierarchy, the same the list of the campaign shows. */
@@ -83,9 +85,12 @@ const props = defineProps<{
   /** A write or a dialog of the view runs: controls wait. */
   busy: boolean;
   writes: Writes;
-  ticks: Ticks;
+  ticks: Pick<Ticks, "complete" | "reopen" | "skip" | "move">;
   /** The view's row dialogs: editor, campaign move, delete. */
-  dialogs: Pick<RowDialogs, "edit" | "reparent" | "remove">;
+  dialogs: Pick<
+    RowDialogs,
+    "edit" | "pickDay" | "reparent" | "remove" | "busy" | "close"
+  >;
 }>();
 
 const emit = defineEmits<{
@@ -308,7 +313,7 @@ async function write(
 function send(todo: HierarchyTodo, call: BoardWrite): Promise<unknown> {
   switch (call.kind) {
     case "reopen":
-      return writeDone(targetOf(questRow(todo)), false);
+      return updateTodoCompletion(todo.id, false);
     case "setAside":
       return setAsideTodo(todo.id, call.blocked);
     case "unplan":
@@ -494,45 +499,42 @@ function onDrop(todoId: number, to: BoardColumn): void {
  * What a card can do: its "…" and its keys. Its column steps are the
  * board's own: each runs the same move as a drop, and Geplant asks the day
  * unless the step names it. The editor, the campaign move, Löschen and the
- * stopwatch are every row's (`useRowActions`).
+ * stopwatch are every row's (`useRowHost`); the keys work on the card
+ * under the pointer or focus.
  */
-const rowActions = useRowActions({
+const host = useRowHost<BoardCard>({
+  root,
   today,
+  session: props.writes,
+  ticks: props.ticks,
   dialogs: props.dialogs,
-  timer,
+  rows: () => cards.value,
+  call: (card) => {
+    const { todo } = card;
+    return {
+      key: `todo-${todo.id}`,
+      row: questRow(todo, {
+        board: { column: columnOf(todo), blocked: todo.blocked },
+      }),
+      boardSteps: {
+        move: (date) =>
+          startMove({ via: "menu", card, to: "planned", date }, true),
+        pickDay: () =>
+          void startMove({ via: "menu", card, to: "planned" }, true),
+        unplan: () => void startMove({ via: "menu", card, to: "todo" }, true),
+        complete: () => void complete(card, { fromMenu: true }),
+        startWork: () =>
+          void startMove({ via: "menu", card, to: "working" }, true),
+        setAside: () => void startMove({ via: "setAside", card }, true),
+        toggleBlocked: () => void toggleBlocked(card),
+      },
+    };
+  },
   busy: () => props.busy,
 });
-function callOf(card: BoardCard): RowCall {
-  const { todo } = card;
-  return {
-    key: `todo-${todo.id}`,
-    row: questRow(todo, {
-      board: { column: columnOf(todo), blocked: todo.blocked },
-    }),
-    boardSteps: {
-      move: (date) =>
-        startMove({ via: "menu", card, to: "planned", date }, true),
-      pickDay: () => void startMove({ via: "menu", card, to: "planned" }, true),
-      unplan: () => void startMove({ via: "menu", card, to: "todo" }, true),
-      complete: () => void complete(card, { fromMenu: true }),
-      startWork: () =>
-        void startMove({ via: "menu", card, to: "working" }, true),
-      setAside: () => void startMove({ via: "setAside", card }, true),
-      toggleBlocked: () => void toggleBlocked(card),
-    },
-  };
-}
 function menuOf(card: BoardCard): MenuEntry[] {
-  return rowActions.menu(callOf(card));
+  return host.menu(card);
 }
-
-/* The keys work on the card under the pointer or focus. */
-useShortcutHandlers(
-  rowActions.shortcuts((key) => {
-    const card = cards.value.find((item) => `todo-${item.todo.id}` === key);
-    return card ? callOf(card) : null;
-  }),
-);
 
 /** The quest a question is asked about. */
 const asked = computed(() => {
@@ -617,7 +619,7 @@ const asked = computed(() => {
         @move="onDrop"
         @select="toggleSelected"
         @toggle="toggle"
-        @edit="(card) => rowActions.edit(callOf(card))"
+        @edit="(card) => host.edit(card)"
       >
         <template
           v-if="column.key === 'todo' || column.key === 'planned'"

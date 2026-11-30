@@ -1,27 +1,23 @@
 <script setup lang="ts">
-import { computed, onDeactivated, ref } from "vue";
-import CampaignCompletionDialog from "./CampaignCompletionDialog.vue";
+import { computed, ref } from "vue";
 import DayBestDay from "./DayBestDay.vue";
 import DayReflection from "./DayReflection.vue";
 import PlannerItem from "./PlannerItem.vue";
 import QuickAddQuest from "./QuickAddQuest.vue";
 import AppIcon from "./AppIcon.vue";
 import CalendarEventRow from "./CalendarEventRow.vue";
-import UndoToast from "./UndoToast.vue";
 import { getPlan } from "../api/day-planner.api";
 import { useViewSession } from "../composables/useViewSession";
-import { useListFocus } from "../composables/useListFocus";
 import type { RowDialogs } from "../composables/useRowDialogs";
-import { useRowActions, type RowCall } from "../composables/useRowActions";
-import { useSortable } from "../composables/useSortable";
+import { useRowHost } from "../composables/useRowHost";
+import { useBoardList } from "../composables/useBoardList";
 import { useDayDrop } from "../composables/useDayDrop";
 import { useEventTick } from "../composables/useEventTick";
-import { usePlanMove } from "../composables/usePlanMove";
+import { useOrderChanges } from "../composables/useOrderChanges";
 import { useTicks } from "../composables/useTicks";
 import {
   dragData,
   drags,
-  DRAGGABLE,
   entryKey,
   isDragged,
   orderRef,
@@ -29,7 +25,7 @@ import {
   type DayEntry,
   type PlanRead,
 } from "../utils/day-entry";
-import { boardDrop } from "../utils/day-move";
+import { planMove, type Board } from "../utils/day-move";
 import { dayRelation, tallyLine } from "../utils/day-tally";
 import { dayLabel } from "../utils/history";
 import { relationLabel, tallyOfEntries } from "../utils/other-day";
@@ -76,11 +72,6 @@ const {
 );
 /* Ticks and moves off this day: the paths today's cards take. */
 const ticks = useTicks(session.write);
-/* Leaving the view: the campaign question says no, a held undo goes through. */
-onDeactivated(() => {
-  ticks.answerCampaign(false);
-  ticks.flushUndo();
-});
 
 const day = computed(() =>
   plan.value?.days.find((entry) => entry.date === props.date) ?? null,
@@ -112,35 +103,36 @@ const status = ref("");
 
 /*
  * A card's steps, its ring and menu: Heute's, performed the same way
- * (`useRowActions`), through Heute's dialogs. The order of the day, the
- * Fokus-Modus and the stopwatch belong to today, so their steps stay away.
+ * (`useRowHost`), through Heute's dialogs; Heute keeps the keys. The order
+ * of the day, the Fokus-Modus and the stopwatch belong to today, so their
+ * steps stay away.
  */
-const rowActions = useRowActions({
+const host = useRowHost<DayEntry>({
+  root,
   today: () => props.today,
   session,
   ticks,
-  focus: useListFocus(root),
   dialogs: props.dialogs,
+  rows: () => day.value?.entries ?? [],
+  call: (entry) => ({ key: entryKey(entry), row: entryRow(entry) }),
   said: (line) => (status.value = line),
   busy: () => busy.value,
+  keys: false,
 });
-function callOf(entry: DayEntry): RowCall {
-  return { key: entryKey(entry), row: entryRow(entry) };
-}
 /* Sorting within the day, by every kind of card: the Plan's move. */
-const moves = usePlanMove({ plan }, session, {
+const board = computed<Board | null>({
+  get: () => plan.value && { plan: plan.value, backlog: [] },
+  set: (shown) => (plan.value = shown?.plan ?? null),
+});
+const order = useOrderChanges(board, session, {
   key: "day",
   said: (line) => (status.value = line),
   refused: (line) => emit("notice", line),
 });
-useSortable(list, {
-  item: DRAGGABLE,
-  accepts: () => !busy.value,
-  onMove: (_from, _to, { item, list: target, index }) => {
-    const drop = boardDrop(item, target, index);
-    if (!drop || busy.value) return;
-    void moves.move(drop);
-  },
+useBoardList(list, {
+  place: () => ({ date: props.date }),
+  busy: () => busy.value,
+  onDrop: (drop) => void order.run((current) => planMove(current, drop)),
   // A card dropped on "Heute" in the head moves to today.
   dropTarget: useDayDrop({
     entryOf: (drag) => open.value.find((entry) => isDragged(entry, drag)) ?? null,
@@ -156,7 +148,7 @@ const tickEvent = useEventTick(plan, session, (line) => (status.value = line));
 
 /** A tap on a card opens Heute's editor; a run with the notes of its own run. */
 function edit(entry: DayEntry): void {
-  if (!busy.value) rowActions.edit(callOf(entry));
+  if (!busy.value) host.edit(entry);
 }
 
 /**
@@ -165,12 +157,12 @@ function edit(entry: DayEntry): void {
  * today; done, it opens again without a toast.
  */
 function toggle(entry: DayEntry): void {
-  if (entry.kind === "quest") void rowActions.tick(callOf(entry));
+  if (entry.kind === "quest") void host.tick(entry);
 }
 
 /** A card's menu; a Google event changes in Google only and has none. */
 function menu(entry: DayEntry): MenuEntry[] {
-  return rowActions.menu(callOf(entry));
+  return host.menu(entry);
 }
 
 </script>
@@ -231,7 +223,6 @@ function menu(entry: DayEntry): MenuEntry[] {
         v-if="open.length"
         ref="list"
         class="other-day__list"
-        :data-date="date"
       >
         <template v-for="entry in open" :key="entryKey(entry)">
           <CalendarEventRow
@@ -297,18 +288,6 @@ function menu(entry: DayEntry): MenuEntry[] {
 
     <p class="visually-hidden" role="status">{{ status }}</p>
 
-    <CampaignCompletionDialog
-      v-if="ticks.campaignQuestion.value"
-      :title="ticks.campaignQuestion.value.title"
-      :open="ticks.campaignQuestion.value.open"
-      @confirm="ticks.answerCampaign(true)"
-      @cancel="ticks.answerCampaign(false)"
-    />
-    <UndoToast
-      class="other-day__toast"
-      :label="ticks.undo.value?.label ?? null"
-      @undo="ticks.undoLast"
-    />
   </div>
 </template>
 

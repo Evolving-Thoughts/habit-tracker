@@ -14,7 +14,6 @@ import {
   formatDayHeading,
   formatDuration,
   formatWindow,
-  moved,
   nextChangeAt,
   soonAppointment,
   withQueueOrder,
@@ -533,13 +532,6 @@ describe("soonAppointment: an appointment named ahead", () => {
 });
 
 describe("sorting the order of the day", () => {
-  it("moves one entry and leaves bad moves alone", () => {
-    expect(moved(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
-    expect(moved(["a", "b", "c"], 0, 1)).toEqual(["b", "a", "c"]);
-    expect(moved(["a", "b", "c"], 0, 3)).toEqual(["a", "b", "c"]);
-    expect(moved(["a", "b", "c"], -1, 1)).toEqual(["a", "b", "c"]);
-  });
-
   it("reorders only the queue and keeps everything else in place", () => {
     const meeting = todo({ todoId: 1, timeOfDay: "09:00" });
     const first = todo({ todoId: 2 });

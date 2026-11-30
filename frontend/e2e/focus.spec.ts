@@ -112,13 +112,15 @@ test("Fokus-Modus: 'Später' puts a quest behind the rest; keys start it and lea
   await expect(heading).toHaveText("Erstes");
 
   await page.getByRole("button", { name: "Später", exact: true }).click();
+  // Shown at once; the server has the new order once its write is through.
   await expect(heading).toHaveText("Zweites");
-  const order = (
-    (await (await request.get(`${API_URL}/day-planner/today`)).json()) as {
-      items: { title: string }[];
-    }
-  ).items.map(({ title }) => title);
-  expect(order).toEqual(["Zweites", "Drittes", "Erstes"]);
+  const order = async () =>
+    (
+      (await (await request.get(`${API_URL}/day-planner/today`)).json()) as {
+        items: { title: string }[];
+      }
+    ).items.map(({ title }) => title);
+  await expect.poll(order).toEqual(["Zweites", "Drittes", "Erstes"]);
 
   // Space starts the stopwatch when no control has the focus.
   await page.locator("main").focus();

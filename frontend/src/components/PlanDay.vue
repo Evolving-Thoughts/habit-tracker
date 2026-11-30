@@ -2,18 +2,17 @@
 import { computed, ref } from "vue";
 import PlanEntry from "./PlanEntry.vue";
 import QuickAddQuest from "./QuickAddQuest.vue";
-import { useSortable } from "../composables/useSortable";
+import { useBoardList } from "../composables/useBoardList";
 import {
   dragData,
   drags,
-  DRAGGABLE,
   entryKey,
   isOpenItem,
   orderRef,
   type DayEntry,
   type EntryDay,
 } from "../utils/day-entry";
-import { boardDrop, type BoardDrop } from "../utils/day-move";
+import type { BoardDrop } from "../utils/day-move";
 import { dayLabel, shortDate, weekdayName } from "../utils/history";
 import type { MenuEntry } from "../utils/row-actions";
 import { doneEntries, openEntries, openSummary } from "../utils/week-plan";
@@ -49,14 +48,11 @@ const isToday = computed(() => props.day.date === props.today);
 const headingId = computed(() => `plan-day-${props.day.date}`);
 
 const list = ref<HTMLElement | null>(null);
-useSortable(list, {
-  item: DRAGGABLE,
+useBoardList(list, {
+  place: () => ({ date: props.day.date }),
   group: "week-plan",
-  accepts: () => !props.busy,
-  onMove: (_from, _to, { item, list: target, index }) => {
-    const drop = boardDrop(item, target, index);
-    if (drop && !props.busy) emit("move", drop);
-  },
+  busy: () => props.busy,
+  onDrop: (drop) => emit("move", drop),
 });
 </script>
 
@@ -96,7 +92,6 @@ useSortable(list, {
     <ol
       ref="list"
       class="plan-day__list"
-      :data-date="day.date"
       :aria-label="`Offen am ${dayLabel(day.date)}`"
     >
       <li

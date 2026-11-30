@@ -1,16 +1,14 @@
-import { flushPromises } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import { ref } from "vue";
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { defineComponent, h, KeepAlive, ref } from "vue";
 import { planQuest } from "../api/questlog.api";
-import type {
-  ActionRow,
-  QuestRow,
-  RunRow,
-} from "../utils/row-actions";
-import { useRowActions, type RowCall } from "./useRowActions";
-import type { TimerController } from "./useTimer";
+import type { ActionRow, QuestRow, RunRow } from "../utils/row-actions";
+import { useRowHost, type RowCall } from "./useRowHost";
+import { timerKey, type TimerController } from "./useTimer";
 
 vi.mock("../api/questlog.api", () => ({ planQuest: vi.fn() }));
+
+enableAutoUnmount(afterEach);
 
 // 18 Nov 2026 is a Wednesday; next week's Monday is the 23rd.
 const TODAY = "2026-11-18";
@@ -44,10 +42,23 @@ const run = (changes: Partial<RunRow> = {}): RunRow => ({
 const QUEST = { kind: "todo", targetId: 3, title: "Lesen" } as const;
 const RUN = { kind: "occurrence", targetId: 7, title: "Joggen" } as const;
 
-/** A view with every means, all fakes: what runs is the composable's choice alone. */
+/** A plain list's entry: the row call is the entry itself. */
+const call = (row: ActionRow, changes: Partial<RowCall> = {}): RowCall => ({
+  key: "row-1",
+  row,
+  ...changes,
+});
+
+type HostOptions = Parameters<typeof useRowHost<RowCall>>[0];
+
+/**
+ * A view with a plain list of entries and every means faked: what runs is
+ * the host's choice alone. `kept` mounts it behind a KeepAlive with
+ * another view to switch to.
+ */
 function view(
-  changes: Partial<Parameters<typeof useRowActions>[0]> = {},
-  { writing = [] as string[] } = {},
+  changes: Partial<HostOptions> = {},
+  { writing = [] as string[], entries = [call(quest())] } = {},
 ) {
   const ticks = {
     complete: vi.fn(async () => true),
@@ -62,16 +73,12 @@ function view(
     }),
     isWriting: vi.fn((key: string) => writing.includes(key)),
   };
-  const focus = {
-    around: vi.fn(async (_key: string, action: () => Promise<unknown>) => {
-      await action();
-    }),
-  };
   const dialogs = {
     edit: vi.fn(),
     pickDay: vi.fn(),
     reparent: vi.fn(),
     remove: vi.fn(),
+    close: vi.fn(),
     busy: ref(false),
   };
   const timer = {
@@ -81,30 +88,62 @@ function view(
     action: vi.fn(),
   } as unknown as TimerController & { start: Mock };
   const said = vi.fn();
-  const actions = useRowActions({
-    today: () => TODAY,
-    session,
-    ticks,
-    focus,
-    dialogs,
-    timer,
-    said,
-    ...changes,
+  const list = ref(entries);
+  let host!: ReturnType<typeof useRowHost<RowCall>>;
+  const List = defineComponent({
+    name: "List",
+    setup() {
+      const root = ref<HTMLElement | null>(null);
+      host = useRowHost<RowCall>({
+        root,
+        today: () => TODAY,
+        session,
+        ticks,
+        dialogs,
+        rows: () => list.value,
+        call: (entry) => entry,
+        said,
+        ...changes,
+      });
+      return () =>
+        h(
+          "div",
+          { ref: root },
+          list.value.map((entry) =>
+            h("div", { key: entry.key, "data-focus-key": entry.key }, [
+              h("button", { "data-edit-button": "" }, entry.row.title),
+            ]),
+          ),
+        );
+    },
   });
-  return { actions, ticks, session, focus, dialogs, timer, said };
+  const Other = defineComponent({ name: "Other", render: () => h("p") });
+  const shows = ref(true);
+  const wrapper = mount(
+    defineComponent({
+      setup: () => () => h(KeepAlive, null, [shows.value ? h(List) : h(Other)]),
+    }),
+    { attachTo: document.body, global: { provide: { [timerKey as symbol]: timer } } },
+  );
+  return { host: () => host, ticks, session, dialogs, timer, said, list, shows, wrapper };
 }
 
-const call = (row: ActionRow, changes: Partial<RowCall> = {}): RowCall => ({
-  key: "row-1",
-  row,
-  ...changes,
-});
+function press(key: string): KeyboardEvent {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+  document.body.dispatchEvent(event);
+  return event;
+}
+function hover(key: string): void {
+  document
+    .querySelector(`[data-focus-key="${key}"]`)!
+    .dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+}
 
 beforeEach(() => {
   vi.mocked(planQuest).mockReset().mockResolvedValue({} as never);
 });
 
-describe("useRowActions: each step takes its path", () => {
+describe("useRowHost: each step takes its path", () => {
   it.each<[string, ActionRow, unknown]>([
     ["a quest", quest(), [QUEST, { key: "row-1", campaign: undefined }]],
     [
@@ -113,11 +152,10 @@ describe("useRowActions: each step takes its path", () => {
       [QUEST, { key: "row-1", campaign: "lookup" }],
     ],
     ["a run", run(), [RUN, { key: "row-1", campaign: undefined }]],
-  ])("completes %s through useTicks, inside the focus wrap", async (_name, row, args) => {
-    const { actions, ticks, focus } = view();
-    actions.of(call(row)).complete!();
+  ])("completes %s through useTicks", async (_name, row, args) => {
+    const { host, ticks } = view();
+    host().complete(call(row));
     await flushPromises();
-    expect(focus.around).toHaveBeenCalledWith("row-1", expect.any(Function));
     expect(ticks.complete).toHaveBeenCalledWith(
       ...(args as [unknown, unknown]).map((arg, index) =>
         index ? expect.objectContaining(arg as object) : arg,
@@ -125,19 +163,18 @@ describe("useRowActions: each step takes its path", () => {
     );
   });
 
-  it("ticks with the ring: done when open, open again when done, no focus wrap", async () => {
-    const { actions, ticks, focus } = view();
-    await actions.tick(call(quest()));
+  it("ticks with the ring: done when open, open again when done", async () => {
+    const { host, ticks } = view();
+    await host().tick(call(quest()));
     expect(ticks.complete).toHaveBeenCalledTimes(1);
-    await actions.tick(call(quest({ open: false })));
+    await host().tick(call(quest({ open: false })));
     expect(ticks.reopen).toHaveBeenCalledWith(QUEST, { key: "row-1" });
-    expect(focus.around).not.toHaveBeenCalled();
   });
 
   it("tells the view a tick went through, and when it was taken back", async () => {
-    const { actions, ticks } = view();
+    const { host, ticks } = view();
     const ticked = vi.fn();
-    await actions.tick(call(quest(), { ticked }));
+    await host().tick(call(quest(), { ticked }));
     expect(ticked).toHaveBeenLastCalledWith(true);
     const [, options] = ticks.complete.mock.calls[0] as unknown as [
       unknown,
@@ -145,16 +182,15 @@ describe("useRowActions: each step takes its path", () => {
     ];
     options.onUndone();
     expect(ticked).toHaveBeenLastCalledWith(false);
-    await actions.tick(call(quest({ open: false }), { ticked }));
+    await host().tick(call(quest({ open: false }), { ticked }));
     expect(ticked).toHaveBeenCalledTimes(3);
     expect(ticked).toHaveBeenLastCalledWith(false);
   });
 
   it("skips a run and says so", async () => {
-    const { actions, ticks, focus, said } = view();
-    actions.of(call(run())).skip!();
+    const { host, ticks, said } = view();
+    host().of(call(run()))!.skip!();
     await flushPromises();
-    expect(focus.around).toHaveBeenCalledWith("row-1", expect.any(Function));
     expect(ticks.skip).toHaveBeenCalledWith(RUN, "row-1");
     expect(said).toHaveBeenCalledWith("„Joggen“ übersprungen.");
   });
@@ -166,10 +202,9 @@ describe("useRowActions: each step takes its path", () => {
     ["a run", run(), NEXT_WEEK, "reschedule", "„Joggen“ steht jetzt am Montag, 23. Nov."],
     ["a quest without a day", quest({ date: null }), TOMORROW, "plan", "„Lesen“ steht jetzt bei morgen."],
   ])("moves %s to %s by %s", async (_name, row, date, path, line) => {
-    const { actions, ticks, focus, said } = view();
-    expect(actions.of(call(row)).move!(date)).toBe(true);
+    const { host, ticks, said } = view();
+    expect(host().of(call(row))!.move!(date)).toBe(true);
     await flushPromises();
-    expect(focus.around).toHaveBeenCalledWith("row-1", expect.any(Function));
     if (path === "plan") {
       expect(planQuest).toHaveBeenCalledWith(
         { id: 3, title: "Lesen", plannedDurationMinutes: 25 },
@@ -187,9 +222,9 @@ describe("useRowActions: each step takes its path", () => {
   });
 
   it("says nothing when a move fails", async () => {
-    const { actions, ticks, said } = view();
+    const { host, ticks, said } = view();
     ticks.move.mockResolvedValue(false);
-    actions.of(call(quest())).move!(TOMORROW);
+    host().of(call(quest()))!.move!(TOMORROW);
     await flushPromises();
     expect(said).not.toHaveBeenCalled();
   });
@@ -199,14 +234,14 @@ describe("useRowActions: each step takes its path", () => {
     const moveWithin = vi.fn((_row: QuestRow | RunRow, date: string) =>
       date === TOMORROW ? own : null,
     );
-    const { actions, ticks, said } = view({ moveWithin });
-    actions.of(call(quest())).move!(TOMORROW);
+    const { host, ticks, said } = view({ moveWithin });
+    host().of(call(quest()))!.move!(TOMORROW);
     await flushPromises();
     expect(moveWithin).toHaveBeenCalledWith(quest(), TOMORROW);
     expect(own).toHaveBeenCalled();
     expect(ticks.move).not.toHaveBeenCalled();
     expect(said).not.toHaveBeenCalled();
-    actions.of(call(quest())).move!(NEXT_WEEK);
+    host().of(call(quest()))!.move!(NEXT_WEEK);
     await flushPromises();
     expect(ticks.move).toHaveBeenCalledWith(QUEST, NEXT_WEEK, { key: "row-1" });
   });
@@ -234,8 +269,8 @@ describe("useRowActions: each step takes its path", () => {
       [{ kind: "todo", id: 3, focus: 'input[name="scheduledDate"]' }],
     ],
   ])("picks another day for %s", (_name, row, dialog, args) => {
-    const { actions, dialogs } = view();
-    actions.of(call(row)).pickDay!();
+    const { host, dialogs } = view();
+    host().of(call(row))!.pickDay!();
     expect(dialogs[dialog as "pickDay" | "edit"]).toHaveBeenCalledWith(
       "row-1",
       ...(args as unknown[]),
@@ -263,72 +298,103 @@ describe("useRowActions: each step takes its path", () => {
       { kind: "habit", id: 2, title: "Joggen" },
     ],
   ])("opens the editor and Löschen of %s", (_name, row, editTarget, deleteTarget) => {
-    const { actions, dialogs } = view();
-    const steps = actions.of(call(row));
+    const { host, dialogs } = view();
+    const steps = host().of(call(row))!;
     steps.edit!();
     steps.remove!();
     expect(dialogs.edit).toHaveBeenCalledWith("row-1", editTarget);
     expect(dialogs.remove).toHaveBeenCalledWith("row-1", deleteTarget);
   });
+});
 
-  it("moves a quest into a campaign, and nothing of an event", () => {
-    const { actions, dialogs } = view();
-    actions.of(call(quest())).reparent!();
+describe("useRowHost: the menu", () => {
+  it("moves a quest into a campaign, and offers nothing for an event or a row without steps", () => {
+    const { host, dialogs } = view({ call: (entry) => (entry.key === "none" ? null : entry) });
+    host().of(call(quest()))!.reparent!();
     expect(dialogs.reparent).toHaveBeenCalledWith("row-1", {
       todoId: 3,
       title: "Lesen",
     });
     expect(
-      actions.menu(call({ type: "event", title: "Zahnarzt", open: true })),
+      host().menu(call({ type: "event", title: "Zahnarzt", open: true })),
     ).toEqual([]);
+    expect(host().menu(call(quest(), { key: "none" }))).toEqual([]);
+    expect(host().of(call(quest(), { key: "none" }))).toBeNull();
   });
 
   it("puts the stopwatch in the menu of a card without ▶ only", () => {
-    const { actions, timer } = view();
+    const { host, timer } = view();
     const labels = (changes: Partial<RowCall>) =>
-      actions.menu(call(quest(), changes)).map((entry) => entry.label);
+      host().menu(call(quest(), changes)).map((entry) => entry.label);
     expect(labels({})).not.toContain("Stoppuhr starten");
-    const entry = actions
+    const entry = host()
       .menu(call(quest(), { menuTimer: true }))
       .find((item) => item.id === "timer")!;
     entry.run();
     expect(timer.start).toHaveBeenCalledWith(QUEST);
-  });
-});
-
-describe("useRowActions: what the view has", () => {
-  it("offers no tick, skip or move without ticks, and no dialog without dialogs", () => {
-    const steps = view({ ticks: undefined }).actions.of(call(run()));
-    expect([steps.complete, steps.skip, steps.move, steps.pickDay]).toEqual([
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-    ]);
-    expect(steps.edit).toBeDefined();
-    const bare = view({ dialogs: undefined }).actions.of(call(quest()));
-    expect([bare.edit, bare.pickDay, bare.reparent, bare.remove]).toEqual([
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-    ]);
   });
 
   it("hands over the view's own steps, and the board's column steps in place of the plain ones", () => {
     const step = () => undefined;
     const focusMode = vi.fn();
     const move = vi.fn();
-    const steps = view().actions.of(
+    const steps = view().host().of(
       call(quest(), { step, focusMode, boardSteps: { move } }),
-    );
+    )!;
     expect(steps.step).toBe(step);
     expect(steps.focusMode).toBe(focusMode);
     expect(steps.move).toBe(move);
   });
+
+  it("plans a row of a campaign's tree in its editor: no quick moves, no other day", () => {
+    const labels = view()
+      .host()
+      .menu(call(quest({ tree: true })))
+      .map((entry) => entry.label);
+    expect(labels).not.toContain("Morgen");
+    expect(labels).not.toContain("Anderer Tag …");
+    expect(labels).toContain("Bearbeiten");
+  });
 });
 
-describe("useRowActions: a busy row waits", () => {
+describe("useRowHost: the keys and the lifecycle", () => {
+  it("acts on the row under the pointer, found by its key, beside the view's own keys", async () => {
+    const newQuest = vi.fn();
+    const { ticks } = view(
+      { keys: { handlers: { "quest.new": newQuest } } },
+      { entries: [call(quest(), { key: "todo-3" }), call(run(), { key: "run-7" })] },
+    );
+    hover("run-7");
+    expect(press("x").defaultPrevented).toBe(true);
+    await flushPromises();
+    expect(ticks.complete).toHaveBeenCalledWith(RUN, expect.anything());
+    press("n");
+    expect(newQuest).toHaveBeenCalled();
+  });
+
+  it("takes no keys where the view has none", () => {
+    const { ticks } = view({ keys: false }, { entries: [call(quest(), { key: "todo-3" })] });
+    hover("todo-3");
+    expect(press("x").defaultPrevented).toBe(false);
+    expect(ticks.complete).not.toHaveBeenCalled();
+  });
+
+  it("closes its dialog and rests its keys while put away", async () => {
+    const { dialogs, shows, ticks } = view({}, { entries: [call(quest(), { key: "todo-3" })] });
+    shows.value = false;
+    await flushPromises();
+    expect(dialogs.close).toHaveBeenCalled();
+    expect(press("x").defaultPrevented).toBe(false);
+    shows.value = true;
+    await flushPromises();
+    hover("todo-3");
+    press("x");
+    await flushPromises();
+    expect(ticks.complete).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useRowHost: a busy row waits", () => {
   it.each<[string, Parameters<typeof view>]>([
     ["for the view's own reason", [{ busy: () => true }]],
     ["while a dialog saves", [{}]],
@@ -337,34 +403,34 @@ describe("useRowActions: a busy row waits", () => {
   ])("%s", async (name, args) => {
     const fakes = view(...args);
     if (name === "while a dialog saves") fakes.dialogs.busy.value = true;
-    const { actions, ticks } = fakes;
-    const steps = actions.of(call(quest()));
+    const { host, ticks } = fakes;
+    const steps = host().of(call(quest()))!;
     expect(steps.busy).toBe(true);
-    expect(await actions.tick(call(quest()))).toBe(false);
+    expect(await host().tick(call(quest()))).toBe(false);
     expect(steps.move!(TOMORROW)).toBe(false);
     steps.complete!();
-    actions.of(call(run())).skip!();
+    host().of(call(run()))!.skip!();
     await flushPromises();
     expect(ticks.complete).not.toHaveBeenCalled();
     expect(ticks.move).not.toHaveBeenCalled();
     expect(ticks.skip).not.toHaveBeenCalled();
     // Space as well: every key passes.
-    const keys = actions.shortcuts(() => call(quest()));
-    expect(keys["row.timer"]!({ row: null, key: "row-1" })).toBe(false);
+    hover("row-1");
+    expect(press(" ").defaultPrevented).toBe(false);
     expect(fakes.timer.start).not.toHaveBeenCalled();
   });
 
   it("writes under the view's one key where it has one", async () => {
-    const { actions, ticks } = view({ writeKey: "plan" });
-    actions.of(call(quest())).move!(TOMORROW);
+    const { host, ticks } = view({ writeKey: "plan" });
+    host().of(call(quest()))!.move!(TOMORROW);
     await flushPromises();
     expect(ticks.move).toHaveBeenCalledWith(QUEST, TOMORROW, { key: "plan" });
   });
 
   it("starts the stopwatch with Space once the row is free", () => {
-    const { actions, timer } = view();
-    const keys = actions.shortcuts(() => call(quest()));
-    expect(keys["row.timer"]!({ row: null, key: "row-1" })).toBe(true);
+    const { timer } = view();
+    hover("row-1");
+    expect(press(" ").defaultPrevented).toBe(true);
     expect(timer.start).toHaveBeenCalledWith(QUEST);
   });
 });

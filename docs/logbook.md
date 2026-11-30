@@ -148,11 +148,12 @@ and other calendars are only read.
 "Löschen" in a stretch's dialog does not send the `DELETE` at once. The
 stretch leaves the day calendar immediately (`useLogRemoval` keeps a set of
 held-back ids and `DayCalendar` filters them), the focus goes to the head
-of the column, and the view's `UndoToast` offers "Rückgängig" for five
-seconds. The `DELETE` goes out when that offer ends without being
-taken: the time is up, the next offer replaces it (another delete, a tick),
-the view is left (unmount) or the page closes (`pagehide`; the request uses
-`keepalive` so it outlives the page). This is `useUndo`'s `commit` step.
+of the column, and the app's `UndoToast` (`TicksProvider`, through the
+view's `useTicks().offerUndo`) offers "Rückgängig" for five seconds. The
+`DELETE` goes out when that offer ends without being taken: the time is up,
+the next offer replaces it (another delete, a tick), the view is left
+(unmounted, or Heute put away) or the page closes (`pagehide`; the request
+uses `keepalive` so it outlives the page). This is `useUndo`'s `commit` step.
 
 - **Why held back, not deleted and created again:** re-creating through
   `POST /work-logs` would make a different log: a new id, `source: 'manual'`

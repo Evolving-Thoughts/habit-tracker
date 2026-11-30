@@ -27,9 +27,12 @@ import {
 } from "./day-entry";
 import type { OrderRef } from "./day-order";
 import {
+  backlogMove,
+  backlogStep,
   boardDrop,
+  boardStep,
   dropAt,
-  dropInDay,
+  insertedOnTop,
   pillDrop,
   placedAt,
   placeLine,
@@ -37,12 +40,15 @@ import {
   postponedToEnd,
   sortableRows,
   stepDrop,
-  stepInDay,
   stepNeighbour,
+  todayDrop,
+  todayStep,
   type Board,
   type BoardDrop,
-  type Landing,
   type MoveWrite,
+  type OrderChange,
+  type OrderOutcome,
+  type TodayDay,
 } from "./day-move";
 import { entryRow } from "./row-actions";
 import { arrangeToday } from "./today-agenda";
@@ -163,6 +169,27 @@ const heute = (items: DayPlannerResponse["items"]) => aDayPlanner({ items });
 const nine = 9 * 60;
 const ids = (order: { id: number }[]) => order.map(({ id }) => id);
 
+/** A change of Heute's order as its written order, line and planner shown. */
+function landed(change: OrderOutcome<DayPlannerResponse>) {
+  if (!change || "refused" in change) return null;
+  const [write] = change.writes;
+  expect(change.writes).toHaveLength(1);
+  expect(change.fallbackError).toBe(
+    "Die Reihenfolge konnte nicht gespeichert werden.",
+  );
+  return {
+    order: write!.type === "order-day" ? write!.order : [],
+    message: change.line,
+    planner: change.shown,
+  };
+}
+const dropInDay = (
+  planner: DayPlannerResponse,
+  agenda: TodayDay["agenda"],
+  from: number,
+  to: number,
+) => landed(todayDrop({ planner, agenda }, from, to));
+
 /* The Monats-Challenge's run (occurrence 70), stored third; 20:00 is evening. */
 const evening = 20 * 60;
 const challengeRun = (dayPosition: number) =>
@@ -245,11 +272,12 @@ describe("the evening's challenge run in the order", () => {
   });
 
   it("only steps up, and the other rows step over it", () => {
+    const day = { planner, agenda };
     const [, run, second, last] = sortableRows(agenda);
-    expect(stepInDay(agenda, run!, 1)).toBeNull();
-    expect(stepInDay(agenda, run!, -1)).toBe(0);
-    expect(stepInDay(agenda, second!, -1)).toBe(0);
-    expect(stepInDay(agenda, last!, -1)).toBe(2);
+    expect(todayStep(day, run!, "down")).toBeNull();
+    expect(todayStep(day, run!, "up")).toEqual(todayDrop(day, 1, 0));
+    expect(todayStep(day, second!, "up")).toEqual(todayDrop(day, 2, 0));
+    expect(todayStep(day, last!, "up")).toEqual(todayDrop(day, 3, 2));
   });
 });
 
@@ -261,43 +289,117 @@ describe("the evening's challenge run carried over from an earlier day", () => {
   it("stands below the focus card but does not move", () => {
     const rows = sortableRows(agenda);
     expect(rows[1]).toBe(earlier);
+    const day = { planner, agenda };
     expect(dropInDay(planner, agenda, 1, 2)).toBeNull();
-    expect(stepInDay(agenda, earlier, -1)).toBeNull();
-    expect(stepInDay(agenda, earlier, 1)).toBeNull();
+    expect(todayStep(day, earlier, "up")).toBeNull();
+    expect(todayStep(day, earlier, "down")).toBeNull();
     // The rows below still step over it onto the focus card's place, and
     // the order written leaves it out.
-    expect(stepInDay(agenda, rows[2]!, -1)).toBe(0);
-    expect(ids(dropInDay(planner, agenda, 2, 0)!.order)).toEqual([2, 1]);
+    expect(ids(landed(todayStep(day, rows[2]!, "up"))!.order)).toEqual([2, 1]);
     // Dropped onto it alone, a row has crossed nothing with a place.
     expect(dropInDay(planner, agenda, 2, 1)).toBeNull();
   });
 });
 
-describe("stepInDay", () => {
-  it("steps one row and never past an appointment on the clock", () => {
-    const planner = heute([
-      item(1, 0),
-      item(2, 1, "10:00"),
-      item(3, 2, "14:00"),
-      item(4, 3),
-    ]);
-    const agenda = arrangeToday(planner, nine);
-    const [first, early, late, last] = sortableRows(agenda);
-    expect(stepInDay(agenda, last!, -1)).toBe(2);
-    expect(stepInDay(agenda, late!, -1)).toBeNull();
-    expect(stepInDay(agenda, early!, 1)).toBeNull();
-    expect(stepInDay(agenda, first!, -1)).toBeNull();
+describe("todayStep: Nach oben, Nach unten", () => {
+  const planner = heute([
+    item(1, 0),
+    item(2, 1, "10:00"),
+    item(3, 2, "14:00"),
+    item(4, 3),
+  ]);
+  const agenda = arrangeToday(planner, nine);
+  const day = { planner, agenda };
+  const [first, early, late, last] = sortableRows(agenda);
+
+  it("steps one row, shows it at once and says where it stands", () => {
+    const step = landed(todayStep(day, last!, "up"))!;
+    expect(ids(step.order)).toEqual([1, 2, 4, 3]);
+    expect(step.message).toBe("„Q4“ steht jetzt an Stelle 3 von 4.");
+    expect(
+      arrangeToday(step.planner, nine).sequence.map((row) => row.title),
+    ).toEqual(["Q1", "Q2", "Q4", "Q3"]);
+  });
+
+  it("never steps past an appointment on the clock, nor past the ends", () => {
+    expect(todayStep(day, late!, "up")).toBeNull();
+    expect(todayStep(day, early!, "down")).toBeNull();
+    expect(todayStep(day, first!, "up")).toBeNull();
+    expect(todayStep(day, last!, "down")).toBeNull();
   });
 });
 
-describe("postponedToEnd", () => {
-  it("sends one item to the end and keeps the rest in order", () => {
-    const items = [item(1, 0), item(2, 1), item(3, 2)];
-    expect(postponedToEnd(items, items[0]!)).toEqual([
-      { type: "todo", id: 2 },
-      { type: "todo", id: 3 },
-      { type: "todo", id: 1 },
+describe("postponedToEnd: Nicht jetzt in the Fokus-Modus", () => {
+  const planner = heute([item(1, 0), item(2, 1), item(3, 2, "14:00"), item(4, 3)]);
+  const agenda = arrangeToday(planner, nine);
+  const day = { planner, agenda };
+
+  it("sends one item to the end; the appointment keeps its place", () => {
+    const change = landed(postponedToEnd(day, planner.items[0]!))!;
+    expect(ids(change.order)).toEqual([2, 3, 4, 1]);
+    expect(change.message).toBe("„Q1“ steht jetzt am Ende des Tages.");
+    expect(arrangeToday(change.planner, nine).focus?.title).toBe("Q2");
+  });
+
+  it("leaves an appointment and a day of one item alone", () => {
+    expect(postponedToEnd(day, planner.items[2]!)).toBeNull();
+    const single = heute([item(1, 0)]);
+    expect(
+      postponedToEnd(
+        { planner: single, agenda: arrangeToday(single, nine) },
+        single.items[0]!,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("insertedOnTop: a quick add on top", () => {
+  const order: OrderRef[] = [
+    { type: "todo", id: 1 },
+    { type: "event", id: 9 },
+  ];
+
+  it("writes the day's order with the new quest first", () => {
+    expect(
+      insertedOnTop(order, { ref: { type: "todo", id: 5 }, timeOfDay: null }),
+    ).toEqual([
+      { type: "order-day", order: [{ type: "todo", id: 5 }, ...order] },
     ]);
+  });
+
+  it("leaves an appointment on the clock and an empty day alone", () => {
+    expect(
+      insertedOnTop(order, { ref: { type: "todo", id: 5 }, timeOfDay: "09:00" }),
+    ).toEqual([]);
+    expect(
+      insertedOnTop([], { ref: { type: "todo", id: 5 }, timeOfDay: null }),
+    ).toEqual([]);
+  });
+});
+
+describe("backlogMove and backlogStep: the Questlog's own order", () => {
+  const list = [
+    { id: 1, title: "Eins" },
+    { id: 2, title: "Zwei" },
+    { id: 3, title: "Drei" },
+  ];
+
+  it("puts a quest at its new place and writes the whole order", () => {
+    expect(backlogMove(list, list[2]!, 0)).toEqual({
+      shown: [list[2], list[0], list[1]],
+      writes: [{ type: "order-questlog", order: [3, 1, 2] }],
+      line: "„Drei“ steht jetzt im Questlog an Stelle 1 von 3.",
+      fallbackError: "Die Reihenfolge konnte nicht gespeichert werden.",
+    });
+    expect(backlogMove(list, list[1]!, 1)).toBeNull();
+  });
+
+  it("steps one place, and nothing past its ends", () => {
+    expect(backlogStep(list, list[1]!, "down")).toEqual(
+      backlogMove(list, list[1]!, 2),
+    );
+    expect(backlogStep(list, list[0]!, "up")).toBeNull();
+    expect(backlogStep(list, list[2]!, "down")).toBeNull();
   });
 });
 
@@ -354,9 +456,10 @@ describe("a Google event in the order of the day", () => {
   it("is stepped over by the keyboard", () => {
     const planner = { ...heute([item(1, 0), item(2, 2)]), externalEvents: [event(9, 11, 1)] };
     const agenda = arrangeToday(planner, nine);
+    const day = { planner, agenda };
     const rows = sortableRows(agenda);
-    expect(stepInDay(agenda, rows[1]!, -1)).toBeNull();
-    expect(stepInDay(agenda, rows[2]!, -1)).toBe(0);
+    expect(todayStep(day, rows[1]!, "up")).toBeNull();
+    expect(todayStep(day, rows[2]!, "up")).toEqual(todayDrop(day, 2, 0));
   });
 });
 
@@ -472,7 +575,7 @@ describe("planMove: a move that lands", () => {
     writes: MoveWrite[];
     line: string;
     fallbackError: string;
-    shown?: (landing: Landing, board: Board) => void;
+    shown?: (landing: OrderChange<Board>, board: Board) => void;
   }[] = [
     {
       name: "a quest sorted within its day",
@@ -481,9 +584,9 @@ describe("planMove: a move that lands", () => {
       writes: [order(todo(3), todo(1), todo(2))],
       line: "„Quest 3“ steht jetzt an Stelle 1 von 3.",
       fallbackError: ORDER_FAILED,
-      shown: (landing) => {
-        expect(titles(landing.plan, TODAY)).toEqual(["Quest 3", "Quest 1", "Quest 2"]);
-        expect(landing.backlog).toBeNull();
+      shown: (landing, board) => {
+        expect(titles(landing.shown.plan, TODAY)).toEqual(["Quest 3", "Quest 1", "Quest 2"]);
+        expect(landing.shown.backlog).toBe(board.backlog);
       },
     },
     {
@@ -502,8 +605,8 @@ describe("planMove: a move that lands", () => {
       line: "„Quest 2“ steht jetzt bei morgen.",
       fallbackError: QUEST_FAILED,
       shown: (landing) => {
-        expect(titles(landing.plan, TODAY)).toEqual(["Quest 1"]);
-        expect(titles(landing.plan, WEDNESDAY)).toEqual(["Quest 3", "Quest 2", "Laufen"]);
+        expect(titles(landing.shown.plan, TODAY)).toEqual(["Quest 1"]);
+        expect(titles(landing.shown.plan, WEDNESDAY)).toEqual(["Quest 3", "Quest 2", "Laufen"]);
       },
     },
     {
@@ -519,7 +622,7 @@ describe("planMove: a move that lands", () => {
       line: "„Quest 1“ steht jetzt bei morgen.",
       fallbackError: QUEST_FAILED,
       shown: (landing) =>
-        expect(titles(landing.plan, WEDNESDAY)).toEqual(["Quest 2", "Quest 1"]),
+        expect(titles(landing.shown.plan, WEDNESDAY)).toEqual(["Quest 2", "Quest 1"]),
     },
     {
       name: "a quest left behind, planned for the day it is dropped on",
@@ -529,9 +632,9 @@ describe("planMove: a move that lands", () => {
       line: "„Quest 1“ steht jetzt bei heute.",
       fallbackError: QUEST_FAILED,
       shown: (landing) => {
-        expect(landing.plan.overdue.map(({ title }) => title)).toEqual(["Laufen"]);
-        expect(titles(landing.plan, TODAY)).toEqual(["Quest 2", "Quest 1"]);
-        expect(landing.plan.days[1]!.entries[1]).toMatchObject({
+        expect(landing.shown.plan.overdue.map(({ title }) => title)).toEqual(["Laufen"]);
+        expect(titles(landing.shown.plan, TODAY)).toEqual(["Quest 2", "Quest 1"]);
+        expect(landing.shown.plan.days[1]!.entries[1]).toMatchObject({
           isOverdue: false,
           date: TODAY,
         });
@@ -548,8 +651,8 @@ describe("planMove: a move that lands", () => {
       line: "„Neu“ steht jetzt bei morgen.",
       fallbackError: "Die Quest konnte nicht eingeplant werden.",
       shown: (landing) => {
-        expect(titles(landing.plan, WEDNESDAY)).toEqual(["Quest 2", "Neu"]);
-        expect(landing.backlog!.map(({ id }) => id)).toEqual([8]);
+        expect(titles(landing.shown.plan, WEDNESDAY)).toEqual(["Quest 2", "Neu"]);
+        expect(landing.shown.backlog.map(({ id }) => id)).toEqual([8]);
       },
     },
     {
@@ -560,7 +663,7 @@ describe("planMove: a move that lands", () => {
       line: "„Laufen“ steht jetzt an Stelle 1 von 2.",
       fallbackError: ORDER_FAILED,
       shown: (landing) =>
-        expect(titles(landing.plan, TODAY)).toEqual(["Laufen", "Quest 1"]),
+        expect(titles(landing.shown.plan, TODAY)).toEqual(["Laufen", "Quest 1"]),
     },
     {
       name: "a run moved within its window",
@@ -577,7 +680,7 @@ describe("planMove: a move that lands", () => {
       writes: [moveRun(TODAY), order(habit(9))],
       line: "„Laufen“ steht jetzt bei heute.",
       fallbackError: RUN_FAILED,
-      shown: (landing) => expect(landing.plan.overdue).toEqual([]),
+      shown: (landing) => expect(landing.shown.plan.overdue).toEqual([]),
     },
     {
       name: "a Google event sorted among the cards without a time",
@@ -595,7 +698,7 @@ describe("planMove: a move that lands", () => {
       line: "Termin einsortiert, seine Uhrzeit bleibt.",
       fallbackError: "Der Termin konnte nicht einsortiert werden.",
       shown: (landing) =>
-        expect(titles(landing.plan, WEDNESDAY)).toEqual(["Quest 1", "Quest 2", "Termin 9"]),
+        expect(titles(landing.shown.plan, WEDNESDAY)).toEqual(["Quest 1", "Quest 2", "Termin 9"]),
     },
     {
       name: "a Google event that never passes an appointment",
@@ -613,7 +716,7 @@ describe("planMove: a move that lands", () => {
       line: "Termin einsortiert, seine Uhrzeit bleibt.",
       fallbackError: "Der Termin konnte nicht einsortiert werden.",
       shown: (landing) =>
-        expect(titles(landing.plan, WEDNESDAY)).toEqual(["Quest 1", "Termin 9", "Quest 3"]),
+        expect(titles(landing.shown.plan, WEDNESDAY)).toEqual(["Quest 1", "Termin 9", "Quest 3"]),
     },
     {
       name: "a forecast run sorted within its day, its place written with the day",
@@ -633,7 +736,7 @@ describe("planMove: a move that lands", () => {
       line: "Daily einsortiert.",
       fallbackError: ORDER_FAILED,
       shown: (landing) =>
-        expect(titles(landing.plan, WEDNESDAY)).toEqual(["Quest 1", "Lesen", "Quest 2"]),
+        expect(titles(landing.shown.plan, WEDNESDAY)).toEqual(["Quest 1", "Lesen", "Quest 2"]),
     },
     {
       name: "the Questlog column sorted, its whole order stored",
@@ -643,8 +746,8 @@ describe("planMove: a move that lands", () => {
       line: "„Questlog 3“ steht jetzt im Questlog an Stelle 1 von 3.",
       fallbackError: ORDER_FAILED,
       shown: (landing, board) => {
-        expect(landing.plan).toBe(board.plan);
-        expect(landing.backlog!.map(({ id }) => id)).toEqual([3, 1, 2]);
+        expect(landing.shown.plan).toBe(board.plan);
+        expect(landing.shown.backlog.map(({ id }) => id)).toEqual([3, 1, 2]);
       },
     },
     {
@@ -658,8 +761,8 @@ describe("planMove: a move that lands", () => {
       line: "„Quest 5“ steht jetzt im Questlog an Stelle 2 von 3.",
       fallbackError: "Die Quest konnte nicht zurück in den Questlog.",
       shown: (landing) => {
-        expect(landing.backlog![1]).toMatchObject({ id: 5, title: "Quest 5" });
-        expect(titles(landing.plan, WEDNESDAY)).toEqual([]);
+        expect(landing.shown.backlog[1]).toMatchObject({ id: 5, title: "Quest 5" });
+        expect(titles(landing.shown.plan, WEDNESDAY)).toEqual([]);
       },
     },
     {
@@ -672,12 +775,12 @@ describe("planMove: a move that lands", () => {
       ],
       line: "„Quest 6“ steht jetzt im Questlog an Stelle 1 von 1.",
       fallbackError: "Die Quest konnte nicht zurück in den Questlog.",
-      shown: (landing) => expect(landing.plan.overdue).toEqual([]),
+      shown: (landing) => expect(landing.shown.plan.overdue).toEqual([]),
     },
   ];
 
   it.each(cases)("$name", ({ board, move, writes, line, fallbackError, shown }) => {
-    const landing = planMove(board, move) as Landing;
+    const landing = planMove(board, move) as OrderChange<Board>;
     expect(landing).not.toBeNull();
     expect("refused" in landing).toBe(false);
     expect(landing.writes).toEqual(writes);
@@ -794,15 +897,23 @@ describe("stepDrop", () => {
     expect(stepDrop(plan, plan.days[1]!.entries[2]!, "up")).toBeNull();
   });
 
-  it("gives the order the step lands on", () => {
-    const up = stepDrop(sorted, entry(sorted, 3), "up")!;
-    expect((planMove(on(sorted), up) as Landing).writes).toEqual([
+  it("gives the order the step lands on (boardStep)", () => {
+    const up = boardStep(on(sorted), sorted, entry(sorted, 3), "up");
+    expect((up as OrderChange<Board>).writes).toEqual([
       order(todo(1), todo(3), todo(2)),
     ]);
-    const past = stepDrop(sorted, entry(sorted, 2), "up")!;
-    expect((planMove(on(sorted), past) as Landing).writes).toEqual([
+    const past = boardStep(on(sorted), sorted, entry(sorted, 2), "up");
+    expect((past as OrderChange<Board>).writes).toEqual([
       order(todo(2), todo(1), todo(3)),
     ]);
+    expect(boardStep(on(sorted), sorted, entry(sorted, 3), "down")).toBeNull();
+  });
+
+  it("says how far a run may go when stepped sideways out of its window", () => {
+    const late = week({ [WEDNESDAY]: [run()] });
+    expect(boardStep(on(late), late, entry(late, "run"), "right")).toEqual({
+      refused: "„Laufen“ lässt sich nur bis Mittwoch, 18. Nov. verschieben.",
+    });
   });
 });
 

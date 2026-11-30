@@ -35,14 +35,42 @@ import {
 } from "./week-plan";
 
 /*
- * Moving entries on a day, one engine for Heute, its other days and the
- * Plan: the order within a day (`placedAt`, the step `stepNeighbour`), a
- * drop onto another day and the window of a daily's run (`withinWindow`),
- * a drop on a day pill (`pillDrop`) and the status lines. Heute adds its
- * own product rules as input: the focus card and the evening's challenge
- * run stand apart from their stored place, carried-over items have none,
- * and a step passes over Google events. See docs/day-order.md.
+ * Every change to an order, one engine for Heute, its other days, the Plan,
+ * the Questlog, the quick add and the Fokus-Modus: a drag, a keyboard step,
+ * a new quest on top, "Nicht jetzt" to the end of the day and the
+ * Questlog's own order. Each change answers the same way (`OrderOutcome`):
+ * what to show at once, its writes in order, the status line and the error
+ * text; or a refusal with its reason; or null when nothing changes.
+ * `useOrderChanges` shows, writes and takes back. Heute adds its own
+ * product rules as input: the focus card and the evening's challenge run
+ * stand apart from their stored place, carried-over items have none, and a
+ * step passes over Google events. See docs/day-order.md.
  */
+
+/** One write of a change; `sendOrderWrites` sends them in the order given. */
+export type MoveWrite =
+  /** Reschedules a quest or run (`writeMove`); `confirmFixed` keeps an appointment's time. */
+  | { type: "move"; target: ItemTarget; date: string; confirmFixed: boolean }
+  /** Gives a quest of the Questlog its day, with the Questlog's own save. */
+  | { type: "plan"; quest: QuestlogQuest; date: string }
+  /** Takes a quest's day away: it goes back into the Questlog. */
+  | { type: "unplan"; todoId: number }
+  | { type: "order-day"; order: OrderRef[] }
+  | { type: "order-questlog"; order: number[] };
+
+/** A change that lands: `shown` at once, then written; a failure takes it back. */
+export type OrderChange<S> = {
+  shown: S;
+  writes: MoveWrite[];
+  /** The status line, read out since the card itself moved. */
+  line: string;
+  fallbackError: string;
+};
+
+/** A change, one that may not land and why, or null when nothing changes. */
+export type OrderOutcome<S> = OrderChange<S> | { refused: string } | null;
+
+const ORDER_FAILED = "Die Reihenfolge konnte nicht gespeichert werden.";
 
 /* The order within a day */
 
@@ -123,15 +151,24 @@ export function sortableRows(agenda: TodayAgenda): OrderRow[] {
   ];
 }
 
-/** A move within today: shown at once, then written. */
-export type TodayMove = {
-  /** The planner as it reads after the move, for showing it right away. */
-  planner: DayPlannerResponse;
-  /** The whole order of the day for the server. */
-  order: OrderRef[];
-  /** What a screen reader hears. */
-  message: string;
-};
+/** Heute's day: the planner as read and as arranged on screen. */
+export type TodayDay = { planner: DayPlannerResponse; agenda: TodayAgenda };
+
+/** The day's new order of `sequence`, shown at once and written whole. */
+function todayChange(
+  { planner }: TodayDay,
+  sequence: readonly OrderRow[],
+  line: string,
+): OrderChange<DayPlannerResponse> {
+  return {
+    shown: withDayOrder(planner, sequence),
+    writes: [
+      { type: "order-day", order: sequence.map((row) => orderRef(rowEntry(row))) },
+    ],
+    line,
+    fallbackError: ORDER_FAILED,
+  };
+}
 
 /**
  * Drags the row at `from` onto `to` (indices into `sortableRows`). The
@@ -146,13 +183,13 @@ export type TodayMove = {
  * over from an earlier day has no place in today's order and does not move.
  * Null when nothing would change.
  */
-export function dropInDay(
-  planner: DayPlannerResponse,
-  agenda: TodayAgenda,
+export function todayDrop(
+  day: TodayDay,
   from: number,
   to: number,
-): TodayMove | null {
+): OrderOutcome<DayPlannerResponse> {
   if (from === to) return null;
+  const { agenda } = day;
   const rows = sortableRows(agenda);
   const item = rows[from];
   if (!item || (!isEventRow(item) && item.isOverdue)) return null;
@@ -180,47 +217,110 @@ export function dropInDay(
     item,
     others.indexOf(neighbour) + Number(down),
   );
-  const entries = sequence.map(rowEntry);
-  return {
-    planner: withDayOrder(planner, sequence),
-    order: entries.map(orderRef),
-    message: placeLine(entries, sequence.indexOf(item)),
-  };
+  return todayChange(
+    day,
+    sequence,
+    placeLine(sequence.map(rowEntry), sequence.indexOf(item)),
+  );
 }
 
 /**
- * Where one step up (-1) or down (1) from `item` lands among the sortable
- * rows: events are stepped over, and an appointment never passes another
- * one on the clock. The evening's challenge run keeps its place below the
- * focus card: it only steps up (onto the focus card's place; not when it
- * was carried over from an earlier day), and the other rows step over it.
- * Null when it cannot move that way.
+ * "Nach oben" / "Nach unten" on Heute: one step, as a drop on the row it
+ * lands on. Events are stepped over, and an appointment never passes
+ * another one on the clock. The evening's challenge run keeps its place
+ * below the focus card: it only steps up (onto the focus card's place; not
+ * when it was carried over from an earlier day), and the other rows step
+ * over it. Null when it cannot move that way.
  */
-export function stepInDay(
-  agenda: TodayAgenda,
+export function todayStep(
+  day: TodayDay,
   item: OrderRow,
-  direction: -1 | 1,
-): number | null {
+  direction: "up" | "down",
+): OrderOutcome<DayPlannerResponse> {
+  const { agenda } = day;
   // A card carried over from an earlier day has no place in today's order.
   if (isEventRow(item) || item.isOverdue) return null;
   const pinned = agenda.eveningChallenge;
-  if (item === pinned && direction === 1) return null;
-  return stepNeighbour(
-    sortableRows(agenda),
+  if (item === pinned && direction === "down") return null;
+  const rows = sortableRows(agenda);
+  const to = stepNeighbour(
+    rows,
     item,
-    direction,
+    direction === "up" ? -1 : 1,
     (row) => isEventRow(row) || row === pinned,
+  );
+  return to === null ? null : todayDrop(day, rows.indexOf(item), to);
+}
+
+/**
+ * "Nicht jetzt" in the Fokus-Modus: `item` goes to the end of today's
+ * order; appointments keep their place. Null for an appointment or a day
+ * with nothing after it.
+ */
+export function postponedToEnd(
+  day: TodayDay,
+  item: DayPlannerItem,
+): OrderOutcome<DayPlannerResponse> {
+  const { sequence } = day.agenda;
+  if (item.timeOfDay || !sequence.includes(item) || sequence.length < 2)
+    return null;
+  return todayChange(
+    day,
+    [...sequence.filter((entry) => entry !== item), item],
+    `„${item.title}“ steht jetzt am Ende des Tages.`,
   );
 }
 
-/** "Nicht jetzt": `item` goes to the end of the day; appointments keep their place. */
-export function postponedToEnd(
-  sequence: readonly DayPlannerItem[],
-  item: DayPlannerItem,
-): OrderRef[] {
-  return [...sequence.filter((entry) => entry !== item), item].map((entry) =>
-    orderRef(rowEntry(entry)),
-  );
+/**
+ * A quest just added "on top" (`useInsertPlace`): the day's order with it
+ * first. An appointment stays where the server anchors it on the clock,
+ * and an empty day needs no order: both write nothing.
+ */
+export function insertedOnTop(
+  order: readonly OrderRef[],
+  added: { ref: OrderRef; timeOfDay: string | null },
+): MoveWrite[] {
+  if (added.timeOfDay !== null || !order.length) return [];
+  return [{ type: "order-day", order: [added.ref, ...order] }];
+}
+
+/* The Questlog's own order */
+
+/**
+ * `item` put at `index` of the Questlog's order (the Questlog view and the
+ * Plan's column): the list as shown, its whole new order written, and its
+ * place said. Null when nothing changes.
+ */
+export function backlogMove<T extends { id: number; title: string }>(
+  list: readonly T[],
+  item: T,
+  index: number,
+): OrderChange<T[]> | null {
+  const rows = list.filter((entry) => entry !== item);
+  rows.splice(Math.max(0, Math.min(index, rows.length)), 0, item);
+  if (rows.every((entry, at) => list[at] === entry)) return null;
+  const order = rows.map(({ id }) => id);
+  return {
+    shown: rows,
+    writes: [{ type: "order-questlog", order }],
+    line: `„${item.title}“ steht jetzt im Questlog an Stelle ${
+      order.indexOf(item.id) + 1
+    } von ${order.length}.`,
+    fallbackError: ORDER_FAILED,
+  };
+}
+
+/** "Nach oben" / "Nach unten" in the Questlog: one place; null at its ends. */
+export function backlogStep<T extends { id: number; title: string }>(
+  list: readonly T[],
+  item: T,
+  direction: "up" | "down",
+): OrderChange<T[]> | null {
+  const at = list.indexOf(item);
+  const to = at + (direction === "up" ? -1 : 1);
+  return at === -1 || to < 0 || to >= list.length
+    ? null
+    : backlogMove(list, item, to);
 }
 
 /* A day pill */
@@ -292,30 +392,8 @@ export type Board = {
   backlog: readonly QuestlogQuest[];
 };
 
-/** One write of a move; `usePlanMove` sends them in the order given. */
-export type MoveWrite =
-  /** Reschedules a quest or run (`writeMove`); `confirmFixed` keeps an appointment's time. */
-  | { type: "move"; target: ItemTarget; date: string; confirmFixed: boolean }
-  /** Gives a quest of the Questlog its day, with the Questlog's own save. */
-  | { type: "plan"; quest: QuestlogQuest; date: string }
-  /** Takes a quest's day away: it goes back into the Questlog. */
-  | { type: "unplan"; todoId: number }
-  | { type: "order-day"; order: OrderRef[] }
-  | { type: "order-questlog"; order: number[] };
-
-/** A move that lands: shown at once, then written; a failure takes it back. */
-export type Landing = {
-  plan: PlanRead;
-  /** The Questlog column as shown; null when the move leaves it as it is. */
-  backlog: QuestlogQuest[] | null;
-  writes: MoveWrite[];
-  /** The status line, read out since the card itself moved. */
-  line: string;
-  fallbackError: string;
-};
-
-/** A landing, a move that may not land and why, or null when nothing changes. */
-export type MoveOutcome = Landing | { refused: string } | null;
+/** A change of the board: the plan and the Questlog column as shown. */
+export type MoveOutcome = OrderOutcome<Board>;
 
 /** The move that puts a quest or stored run at `index` of the day `toDate`. */
 export function dropAt(
@@ -499,10 +577,12 @@ function onDay(board: Board, move: OnDay): MoveOutcome {
   if (result.order) writes.push({ type: "order-day", order: result.order });
 
   return {
-    plan: result.plan,
-    backlog: queued
-      ? board.backlog.filter((quest) => quest !== queued)
-      : null,
+    shown: {
+      plan: result.plan,
+      backlog: queued
+        ? board.backlog.filter((quest) => quest !== queued)
+        : board.backlog,
+    },
     writes,
     ...wordsOf(move, {
       queued: !!queued,
@@ -596,31 +676,27 @@ function shelve(board: Board, drop: ShelfDrop): MoveOutcome {
       timerEligible: true,
     });
   if (!quest) return null;
-  const rows = backlog.filter((item) => item !== quest);
-  rows.splice(Math.max(0, Math.min(drop.index, rows.length)), 0, quest);
-  const order = rows.map(({ id }) => id);
-  if (queued && order.every((id, index) => backlog[index]?.id === id))
-    return null;
-  const at = order.indexOf(quest.id);
+  const sorted = backlogMove(backlog, quest, drop.index);
+  if (!sorted) return null;
   return {
-    plan: queued ? plan : withoutQuest(plan, quest.id),
-    backlog: rows,
-    writes: [
-      ...(queued ? [] : [{ type: "unplan" as const, todoId: quest.id }]),
-      { type: "order-questlog", order },
-    ],
-    line: `„${quest.title}“ steht jetzt im Questlog an Stelle ${at + 1} von ${
-      order.length
-    }.`,
+    ...sorted,
+    shown: {
+      plan: queued ? plan : withoutQuest(plan, quest.id),
+      backlog: sorted.shown,
+    },
+    // From a day it loses its day first, then takes its place.
+    writes: queued
+      ? sorted.writes
+      : [{ type: "unplan", todoId: quest.id }, ...sorted.writes],
     fallbackError: queued
-      ? "Die Reihenfolge konnte nicht gespeichert werden."
+      ? sorted.fallbackError
       : "Die Quest konnte nicht zurück in den Questlog.",
   };
 }
 
 /**
- * What a move does on the board: the plan data shown at once, the writes in
- * their order, the status line and the error text (`Landing`); a refusal
+ * What a move does on the board: the board shown at once, the writes in
+ * their order, the status line and the error text; a refusal
  * with the words the view says in sight (a forecast dropped on another day,
  * a run beyond its window); or null when nothing changes.
  */
@@ -685,6 +761,28 @@ export function stepDrop(
   )
     return null;
   return dropAt(row, step.toDate, step.index);
+}
+
+/**
+ * A step on the board (`stepDrop`) as the change it makes, within `shown`
+ * (the days in view): a run stepped sideways out of its window stays and
+ * says how far it may go; null where there is no step.
+ */
+export function boardStep(
+  board: Board,
+  shown: PlanRead,
+  entry: DayEntry,
+  direction: "up" | "down" | "left" | "right",
+): MoveOutcome {
+  const drop = stepDrop(shown, entry, direction);
+  if (drop) return planMove(board, drop);
+  if (
+    entry.kind === "run" &&
+    entry.status === "pending" &&
+    (direction === "left" || direction === "right")
+  )
+    return { refused: runWindowLine(entry.title, entry.moveUntil, shown.today) };
+  return null;
 }
 
 /**

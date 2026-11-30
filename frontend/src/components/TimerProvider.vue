@@ -15,7 +15,7 @@ import {
 } from "../composables/useFocusBlock";
 import { hrefOf } from "../routes";
 import { useTargetNotice } from "../composables/useTargetNotice";
-import { writeDone } from "../composables/useTicks";
+import { useTicks } from "../composables/useTicks";
 import { startMilestonePriming } from "../composables/action-sounds";
 import { formatStopwatch } from "../utils/stopwatch";
 import { controlHit } from "../utils/card-click";
@@ -127,23 +127,35 @@ async function replace(): Promise<void> {
   const choice = switching.value;
   if (choice) await controller.start(choice.target, choice.previousId);
 }
-async function complete(): Promise<void> {
-  const target = timer.value;
-  if (!target || completing.value || busy.value) return;
+/*
+ * "Erledigen" ticks the way every ring does (`useTicks`): a campaign with
+ * open quests asks first, and the toast offers the undo. Its write reads
+ * the stopwatch again and reports into the bar.
+ */
+const ticks = useTicks(async (action, { fallbackError }) => {
   completing.value = true;
   try {
-    await writeDone(
-      { kind: target.kind, targetId: target.targetId, title: target.title },
-      true,
-    );
+    await action();
     notifyDataChanged();
     await controller.refresh();
+    return true;
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Erledigung fehlgeschlagen.";
+    error.value = cause instanceof Error ? cause.message : fallbackError;
+    return false;
   } finally {
     completing.value = false;
   }
+});
+async function complete(): Promise<void> {
+  const target = timer.value;
+  if (!target || completing.value || busy.value) return;
+  await ticks.complete(
+    { kind: target.kind, targetId: target.targetId, title: target.title },
+    {
+      campaign: target.kind === "todo" ? "lookup" : undefined,
+      fallbackError: "Erledigung fehlgeschlagen.",
+    },
+  );
 }
 /* The phone's menu: the same steps as the round buttons beside the time. */
 const moreActions = computed<MenuEntry[]>(() => {

@@ -75,12 +75,17 @@ const TODOS = [
 const ticks = {
   complete: vi.fn(),
   reopen: vi.fn(),
+  skip: vi.fn(),
+  move: vi.fn(),
 };
 /* The view's row dialogs: the board only asks for them. */
 const dialogs = {
   edit: vi.fn(),
+  pickDay: vi.fn(),
   reparent: vi.fn(),
   remove: vi.fn(),
+  close: vi.fn(),
+  busy: ref(false),
 };
 const ModalStub = {
   name: "ModalDialog",
