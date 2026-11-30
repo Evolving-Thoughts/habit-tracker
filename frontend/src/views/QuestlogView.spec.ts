@@ -16,7 +16,7 @@ import {
 import type { TodoResponse } from "../types/todo";
 import { getCategories } from "../api/categories.api";
 import { choose } from "../test/combobox";
-import { aHierarchyTodo, aTodo } from "../test/builders";
+import { aHierarchyTodo, aTodo, NO_PROGRESS } from "../test/builders";
 import QuestlogView from "./QuestlogView.vue";
 import { resetDeviceChoices } from "../composables/device-choice";
 
@@ -136,6 +136,31 @@ describe("QuestlogView", () => {
     await flushPromises();
     expect(getTodoHierarchy).not.toHaveBeenCalled();
     expect(wrapper.find(".campaign-completion__lead").exists()).toBe(false);
+    expect(completionMock).toHaveBeenCalledWith(1, true);
+  });
+
+  it("asks before completing a campaign whose quests are still open", async () => {
+    const campaign = { id: 1, title: "NestJS lernen", color: null, icon: null };
+    backlogMock.mockResolvedValue([makeTodo({ campaign })]);
+    vi.mocked(getTodoHierarchy).mockResolvedValue([
+      aHierarchyTodo({
+        campaign,
+        progress: { ...NO_PROGRESS, todoCount: 3, doneCount: 1 },
+      }),
+    ]);
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper
+      .get('button[aria-label="NestJS lernen erledigen"]')
+      .trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".campaign-completion__lead").text()).toContain(
+      "2 Quests",
+    );
+    expect(completionMock).not.toHaveBeenCalled();
+
+    await wrapper.get("[data-campaign-confirm]").trigger("click");
+    await flushPromises();
     expect(completionMock).toHaveBeenCalledWith(1, true);
   });
 
