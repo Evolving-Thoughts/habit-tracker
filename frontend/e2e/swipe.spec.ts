@@ -52,10 +52,14 @@ test("Plan: a swipe between the columns only scrolls, one on past the last day s
   await swipe(page, { x: width - 80, y }, { x: 80, y });
   await expect(page).toHaveURL(/#\/plan$/);
 
-  await board.evaluate((element) => {
-    element.scrollLeft = element.scrollWidth;
-  });
-  await expect(page.locator(".plan-day").last()).toBeInViewport({ ratio: 1 });
+  // The swipe's snap can still be gliding and would undo a jump made now.
+  const last = page.locator(".plan-day").last();
+  await expect(async () => {
+    await board.evaluate((element) =>
+      element.scrollTo({ left: element.scrollWidth, behavior: "instant" }),
+    );
+    await expect(last).toBeInViewport({ ratio: 1, timeout: 1_000 });
+  }).toPass();
   await swipe(page, { x: width - 80, y }, { x: 60, y });
   const next = daysAfter(date, 7);
   await expect(page).toHaveURL(new RegExp(`ab=${next}$`));
