@@ -160,7 +160,9 @@ Beside its own routes:
   on Heute, and every habit item says `monthChallenge: true` when its Daily
   carries it (the marker);
 - `GET /day-planner/plan` marks runs of that Daily within its month, `GET
-  /habits` and `GET /habits/:id` mark the Daily;
+  /habits` and `GET /habits/:id` mark the Daily; one rule decides it for
+  all of them (`HabitStandings.carriesChallengeOn` in
+  `habits/habit-standing.ts`);
 - `GET /week-review` answers `monthChallenge: { title, done, due }`: the
   challenge of the month of the week's last day (today in the running
   week), counted as of the end of that day: done of the decided runs. Null

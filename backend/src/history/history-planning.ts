@@ -3,15 +3,11 @@ import { endOfDay } from '../common/date/local-day';
 import { HabitEntity } from '../habits/entities/habit.entity';
 import { HabitScheduleVersionEntity } from '../habits/entities/habit-schedule-version.entity';
 import { HabitScheduleType } from '../habits/enums/habit-schedule-type.enum';
-import {
-  effectiveDuration,
-  HabitOccurrenceEntity,
-} from '../habit-occurrences/entities/habit-occurrence.entity';
+import { HabitOccurrenceEntity } from '../habit-occurrences/entities/habit-occurrence.entity';
 import { HabitOccurrenceStatus as Status } from '../habit-occurrences/enums/habit-occurrence-status.enum';
 import {
   expiresAt,
   isScheduledOn,
-  lastMovableDate,
   latestSlotOnOrBefore,
   slotStartsAt,
 } from '../habits/scheduling/schedule-rules';
@@ -19,22 +15,7 @@ import {
   completedBetween,
   isCompletedOn,
 } from '../habits/scheduling/occurrence-lifecycle';
-import { HistoryPlannedItem, HistoryWeeklyTarget } from './history.dto';
-import { sortInDay } from '../day-planner/day-order';
-
-/** What a planned run shows beside its own fields, resolved by the caller. */
-export type PlannedContext = Pick<
-  HistoryPlannedItem,
-  'categoryName' | 'categoryColor' | 'why' | 'campaign'
->;
-
-/** Without a caller's lookups: no category or campaign, the habit's own reason. */
-const ownContext = (habit: HabitEntity): PlannedContext => ({
-  categoryName: null,
-  categoryColor: null,
-  why: habit.why ?? null,
-  campaign: null,
-});
+import { HistoryWeeklyTarget } from './history.dto';
 
 export type ForecastSlot = {
   version: HabitScheduleVersionEntity;
@@ -97,13 +78,28 @@ export function movedSlots(
     return [{ version, date: movedToDate, scheduledDate }];
   });
 }
+/**
+ * A run the schedule plans on a day: the stored one where it exists, else
+ * the forecast of its slot (`run` undefined).
+ */
+export type PlannedRun = {
+  key: string;
+  habit: HabitEntity;
+  version: HabitScheduleVersionEntity;
+  run: HabitOccurrenceEntity | undefined;
+  /** The day it stands on: the day a stored run was moved to, else its slot's. */
+  date: string;
+  /** The slot's day. */
+  scheduledDate: string;
+};
+
+/** The open runs of the slots, without resolved ones and what is done today. */
 export function plannedHabits(
   habits: HabitEntity[],
   slots: ForecastSlot[],
   occurrences: HabitOccurrenceEntity[],
   today: string,
-  context: (habit: HabitEntity) => PlannedContext = ownContext,
-): HistoryPlannedItem[] {
+): PlannedRun[] {
   const byId = new Map(habits.map((habit) => [habit.id, habit]));
   const existing = new Map(
     occurrences.map((item) => [
@@ -130,22 +126,11 @@ export function plannedHabits(
     return [
       {
         key: `habit:${slot.version.id}:${slot.scheduledDate}`,
-        type: 'habit' as const,
-        id: stored?.id ?? null,
-        habitId: habit.id,
-        title: habit.title,
-        ...context(habit),
+        habit,
+        version: slot.version,
+        run: stored,
         date: stored?.movedToDate ?? slot.date,
         scheduledDate: slot.scheduledDate,
-        isOverdue: (stored?.movedToDate ?? slot.scheduledDate) < today,
-        timeOfDay: habit.timeOfDay ?? null,
-        moveUntil: stored
-          ? lastMovableDate(slot.version, slot.scheduledDate)
-          : null,
-        plannedDurationMinutes: stored
-          ? effectiveDuration(stored, habit)
-          : habit.plannedDurationMinutes,
-        postponed: null,
       },
     ];
   });
@@ -162,8 +147,7 @@ export function openTargetRuns(
   versions: HabitScheduleVersionEntity[],
   occurrences: HabitOccurrenceEntity[],
   today: string,
-  context: (habit: HabitEntity) => PlannedContext = ownContext,
-): HistoryPlannedItem[] {
+): PlannedRun[] {
   return occurrences.flatMap((occurrence) => {
     const habit = habits.find((item) => item.id === occurrence.habitId);
     const version = versions.find(
@@ -184,18 +168,11 @@ export function openTargetRuns(
     return [
       {
         key: `habit:${version.id}:${occurrence.scheduledDate}`,
-        type: 'habit' as const,
-        id: occurrence.id,
-        habitId: habit.id,
-        title: habit.title,
-        ...context(habit),
+        habit,
+        version,
+        run: occurrence,
         date: today,
         scheduledDate: occurrence.scheduledDate,
-        isOverdue: false,
-        timeOfDay: habit.timeOfDay ?? null,
-        moveUntil: lastMovableDate(version, occurrence.scheduledDate),
-        plannedDurationMinutes: effectiveDuration(occurrence, habit),
-        postponed: null,
       },
     ];
   });
@@ -254,30 +231,4 @@ export function weeklyTargets(
     });
   }
   return result;
-}
-/**
- * Open entries sorted the way Heute and the Plan sort a day (day-order.ts):
- * what waits from an earlier day first, then the order the user sorted
- * the day into, appointments anchored in it by clock. Forecast runs are
- * never sorted: untimed ones come last by title, timed ones stand right
- * after the appointment before them on the clock. Completed and skipped
- * entries keep their own order, the time they were resolved.
- */
-export function sortedLikeToday(
-  items: HistoryPlannedItem[],
-  positions: ReadonlyMap<string, number | null>,
-): HistoryPlannedItem[] {
-  const order = (item: HistoryPlannedItem) => ({
-    scheduledDate: item.isOverdue ? item.scheduledDate : item.date,
-    timeOfDay: item.timeOfDay,
-    dayPosition: positions.get(item.key) ?? null,
-    id: item.id ?? Number.MAX_SAFE_INTEGER,
-  });
-  return sortInDay(
-    items,
-    order,
-    (first, second) =>
-      first.title.localeCompare(second.title, 'de') ||
-      first.key.localeCompare(second.key),
-  );
 }

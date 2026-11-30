@@ -26,42 +26,42 @@ async function changesOf(
   return result;
 }
 
-/** The habits' histories for the series rule, oldest first, on Berlin days. */
-export async function loadSeriesChanges(
+/**
+ * The habits' histories from one read, oldest first: for the series rule
+ * (on Berlin days) and as their responses answer them.
+ */
+export async function loadProgressChanges(
   manager: EntityManager,
   habitIds: number[],
-): Promise<Map<number, SeriesChange[]>> {
-  const rows = await changesOf(manager, habitIds);
-  return new Map(
-    [...rows].map(([habitId, list]) => [
-      habitId,
-      list.map(({ mode, difficulty, reason, changedAt }) => ({
-        mode,
-        difficulty,
-        reason,
-        day: dayOf(changedAt),
-      })),
-    ]),
-  );
-}
-
-/** The habits' histories for their responses, oldest first. */
-export async function loadProgressHistory(
-  manager: EntityManager,
-  habitIds: number[],
-): Promise<Map<number, ProgressChangeResponse[]>> {
-  const rows = await changesOf(manager, habitIds);
-  return new Map(
-    [...rows].map(([habitId, list]) => [
-      habitId,
-      list.map(({ mode, difficulty, reason, changedAt }) => ({
-        mode,
-        difficulty,
-        reason,
-        changedAt: changedAt.toISOString(),
-      })),
-    ]),
-  );
+): Promise<{
+  series: Map<number, SeriesChange[]>;
+  history: Map<number, ProgressChangeResponse[]>;
+}> {
+  const rows = [...(await changesOf(manager, habitIds))];
+  return {
+    series: new Map(
+      rows.map(([habitId, list]) => [
+        habitId,
+        list.map(({ mode, difficulty, reason, changedAt }) => ({
+          mode,
+          difficulty,
+          reason,
+          day: dayOf(changedAt),
+        })),
+      ]),
+    ),
+    history: new Map(
+      rows.map(([habitId, list]) => [
+        habitId,
+        list.map(({ mode, difficulty, reason, changedAt }) => ({
+          mode,
+          difficulty,
+          reason,
+          changedAt: changedAt.toISOString(),
+        })),
+      ]),
+    ),
+  };
 }
 
 /**

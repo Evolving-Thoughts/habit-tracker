@@ -22,11 +22,9 @@ import { HabitEntity } from './entities/habit.entity';
 import { HabitScheduleVersionEntity } from './entities/habit-schedule-version.entity';
 import { HabitSchedulingService } from './scheduling/habit-scheduling.service';
 import { runRefusal } from './scheduling/run-actionability';
-import { loadTodoAncestry } from '../todos/todo-ancestry';
 import { buildVersion, normalizeSchedule } from './scheduling/schedule-rules';
 import { assertCampaignTarget } from './habit-campaign';
-import { loadStreaks } from './streaks';
-import { challengeHabitIds } from '../month-challenges/challenge-store';
+import { loadHabitStandings } from './habit-standing';
 import { HeldSeriesDecisionDto } from './dto/held-series-decision.dto';
 import {
   DEFAULT_PROGRESS,
@@ -34,7 +32,7 @@ import {
   progressEdit,
   type ProgressChange,
 } from './progress/progress-rules';
-import { loadProgressHistory, recordProgress } from './progress/progress-store';
+import { recordProgress } from './progress/progress-store';
 import { isRefusal, refuseIf, type Refusal } from '../common/refusal';
 
 @Injectable()
@@ -53,7 +51,6 @@ export class HabitsService {
    */
   findAll(userId: string): Promise<HabitResponseDto[]> {
     return this.scheduling.answerAsOfNow(userId, async (manager, now) => {
-      const today = dayOf(now);
       const due = await this.scheduling.todayRuns(manager, userId, now);
       const habits = await manager.getRepository(HabitEntity).find({
         where: { userId },
@@ -67,33 +64,25 @@ export class HabitsService {
             order: { effectiveAt: 'ASC', id: 'ASC' },
           })
         : [];
-      const ancestry = await loadTodoAncestry(manager, userId, today);
-      const streaks = await loadStreaks(
+      const standings = await loadHabitStandings(
         manager,
+        userId,
         habits.map((habit) => habit.id),
         now,
-        true,
-      );
-      const challenged = await challengeHabitIds(manager, userId, today);
-      const histories = await loadProgressHistory(
-        manager,
-        habits.map((habit) => habit.id),
+        { recentDays: true },
       );
 
       return habits.map((habit) =>
         this.scheduling.habitResponse(
           habit,
           versions.filter((version) => version.habitId === habit.id),
-          ancestry,
+          standings.of(habit.id),
           now,
           due.find(
             (item) =>
               item.habitId === habit.id &&
               item.status === HabitOccurrenceStatus.PENDING,
           ),
-          streaks.get(habit.id),
-          challenged.has(habit.id),
-          histories.get(habit.id),
         ),
       );
     });
@@ -236,7 +225,9 @@ export class HabitsService {
         (habit) => this.applyUpdate(manager, userId, habit, dto),
       );
       // Judged once its runs are up to date, so a series that just broke is held.
-      const standing = await this.scheduling.streakOf(manager, id, now);
+      const { streak: standing } = (
+        await loadHabitStandings(manager, userId, [id], now)
+      ).of(id);
       await this.applyProgress(
         manager,
         habit,
@@ -275,7 +266,9 @@ export class HabitsService {
         id,
         now,
       );
-      const standing = await this.scheduling.streakOf(manager, id, now);
+      const { streak: standing } = (
+        await loadHabitStandings(manager, userId, [id], now)
+      ).of(id);
       await this.applyProgress(
         manager,
         habit,

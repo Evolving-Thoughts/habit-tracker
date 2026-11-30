@@ -1,0 +1,195 @@
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import type { Server } from 'node:http';
+import { DataSource } from 'typeorm';
+import { AppModule } from '../src/app.module';
+import { Clock } from '../src/common/clock';
+import { atWallClockMinutes, dayOf } from '../src/common/date/local-day';
+import { configureApp } from '../src/configure-app';
+import type { DayPlannerResponseDto } from '../src/day-planner/dto/day-planner-response.dto';
+import type {
+  WeekPlanEntryDto,
+  WeekPlanResponseDto,
+} from '../src/day-planner/dto/week-plan.dto';
+import type { HistoryResponse } from '../src/history/history.dto';
+import {
+  authenticatedRequest as request,
+  SEEDED_AUTH_TABLES,
+  seedAuth,
+} from './auth-fixture';
+import { resetDatabase } from './reset-database';
+
+/**
+ * Tageseinträge Stand jetzt: Heute, the Plan and the Kalender's planned rows
+ * are projections of one answer, so they list a day alike.
+ */
+describe('Day entries as of now (e2e)', () => {
+  let app: INestApplication, server: Server, db: DataSource;
+  // Friday, 27 November 2026, 10:00 in Berlin; Sunday is the 29th.
+  const now = atWallClockMinutes('2026-11-27', 10 * 60);
+  const today = dayOf(now);
+  const sunday = '2026-11-29';
+  const december = '2026-12-01';
+
+  const quest = async (title: string, body: object = {}): Promise<number> =>
+    (
+      (
+        await request(server)
+          .post('/todos')
+          .send({ title, scheduledDate: today, ...body })
+          .expect(201)
+      ).body as { id: number }
+    ).id;
+  const daily = async (title: string): Promise<number> =>
+    (
+      (
+        await request(server)
+          .post('/habits')
+          .send({ title, schedule: { type: 'interval', intervalDays: 1 } })
+          .expect(201)
+      ).body as { id: number }
+    ).id;
+  const heute = async () =>
+    (await request(server).get('/day-planner/today').expect(200))
+      .body as DayPlannerResponseDto;
+  const plan = async (from: string, days: number) =>
+    (
+      await request(server)
+        .get(`/day-planner/plan?from=${from}&days=${days}`)
+        .expect(200)
+    ).body as WeekPlanResponseDto;
+  const kalender = async (date: string) =>
+    (await request(server).get(`/history?date=${date}&view=day`).expect(200))
+      .body as HistoryResponse;
+  const order = (items: object[]) =>
+    request(server).put('/day-planner/order').send({ items }).expect(204);
+  const open = (entries: WeekPlanEntryDto[]) =>
+    entries.filter(({ status }) => status === 'pending');
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(Clock)
+      .useValue({ now: () => new Date(now), today: () => today })
+      .compile();
+    app = module.createNestApplication();
+    configureApp(app);
+    await app.init();
+    await seedAuth(app);
+    server = app.getHttpServer() as Server;
+    db = app.get(DataSource);
+  });
+  beforeEach(() => resetDatabase(db, { keep: SEEDED_AUTH_TABLES }));
+  afterAll(async () => {
+    await resetDatabase(db);
+    await app.close();
+  });
+
+  it('lists today alike in Heute, the Plan and the Kalender, with the same flags', async () => {
+    const first = await quest('Erstes');
+    const second = await quest('Zweites');
+    await quest('Zahnarzt', { timeOfDay: '09:30' });
+    await quest('Liegen geblieben', { scheduledDate: '2026-11-25' });
+    const habitId = await daily('Lesen');
+    const run = (await heute()).items.find((item) => item.type === 'habit')!;
+    if (run.type !== 'habit') throw new Error('Expected the run');
+    await order([
+      { type: 'todo', id: second },
+      { type: 'habit', id: run.occurrenceId },
+      { type: 'todo', id: first },
+    ]);
+    await request(server)
+      .post('/month-challenges')
+      .send({ habitId, month: '2026-11' })
+      .expect(201);
+
+    const heuteNow = await heute();
+    const board = await plan(today, 5);
+    const history = await kalender(today);
+    const expected = [
+      'Liegen geblieben',
+      'Zahnarzt',
+      'Zweites',
+      'Lesen',
+      'Erstes',
+    ];
+    expect(heuteNow.items.map(({ title }) => title)).toEqual(expected);
+    expect(
+      [...board.overdue, ...open(board.days[0].entries)].map(
+        ({ title }) => title,
+      ),
+    ).toEqual(expected);
+    expect(history.days[0].planned!.map(({ title }) => title)).toEqual(
+      expected,
+    );
+
+    // One rule for every flag: the stopwatch, the series, the marker.
+    const heuteRun = heuteNow.items.find((item) => item.type === 'habit')!;
+    const planRun = board.days[0].entries.find(
+      (entry) => entry.type === 'habit',
+    )!;
+    expect(heuteRun).toMatchObject({
+      timerEligible: true,
+      monthChallenge: true,
+    });
+    expect(planRun).toMatchObject({
+      occurrenceId: run.occurrenceId,
+      timerEligible: true,
+      monthChallenge: true,
+      streak: heuteRun.type === 'habit' ? heuteRun.streak : null,
+    });
+    expect(
+      board.days[0].entries.find((entry) => entry.type === 'todo'),
+    ).toMatchObject({ timerEligible: true });
+    // The marker belongs to the challenge's month.
+    const decemberRun = board.days
+      .find(({ date }) => date === december)!
+      .entries.find((entry) => entry.type === 'habit');
+    expect(decemberRun).toMatchObject({
+      occurrenceId: null,
+      timerEligible: false,
+      monthChallenge: false,
+    });
+
+    // Done, a quest leaves the open order everywhere and stays done today.
+    await request(server)
+      .patch(`/todos/${first}`)
+      .send({ completed: true })
+      .expect(200);
+    const done = (await heute()).items.find(({ title }) => title === 'Erstes');
+    expect(done).toMatchObject({ status: 'completed', timerEligible: false });
+    const after = await plan(today, 1);
+    expect(after.days[0].entries.at(-1)).toMatchObject({
+      title: 'Erstes',
+      status: 'completed',
+      timerEligible: false,
+    });
+    expect(
+      (await kalender(today)).days[0].planned!.map(({ title }) => title),
+    ).not.toContain('Erstes');
+  });
+
+  it('puts a sorted forecast run at its place in the Plan and the Kalender alike', async () => {
+    const habitId = await daily('Laufen');
+    const first = await quest('Erstes', { scheduledDate: sunday });
+    const second = await quest('Zweites', { scheduledDate: sunday });
+    await order([
+      { type: 'todo', id: first },
+      { type: 'forecast', id: habitId, date: sunday },
+      { type: 'todo', id: second },
+    ]);
+
+    const board = (await plan(sunday, 1)).days[0].entries;
+    const planned = (await kalender(sunday)).days[0].planned!;
+    expect(board.map(({ title }) => title)).toEqual([
+      'Erstes',
+      'Laufen',
+      'Zweites',
+    ]);
+    expect(planned.map(({ title }) => title)).toEqual([
+      'Erstes',
+      'Laufen',
+      'Zweites',
+    ]);
+    expect(planned[1]).toMatchObject({ type: 'habit', id: null, habitId });
+  });
+});

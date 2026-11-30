@@ -34,7 +34,6 @@ import {
   ScheduleVersionResponse,
 } from '../dto/habit-response.dto';
 import { HabitEntity } from '../entities/habit.entity';
-import { loadTodoAncestry, TodoAncestry } from '../../todos/todo-ancestry';
 import { HabitScheduleVersionEntity } from '../entities/habit-schedule-version.entity';
 import {
   buildVersion,
@@ -48,15 +47,8 @@ import {
   isCompletedOn,
   lifecycleChanges,
 } from './occurrence-lifecycle';
-import { loadStreaks, NO_STREAK, Streak } from '../streaks';
-import {
-  loadProgressHistory,
-  ProgressChangeResponse,
-} from '../progress/progress-store';
-import {
-  challengeHabitIds,
-  closeChallengesOfHabit,
-} from '../../month-challenges/challenge-store';
+import { HabitStanding, loadHabitStandings } from '../habit-standing';
+import { closeChallengesOfHabit } from '../../month-challenges/challenge-store';
 
 /** A run opened for a change (`HabitSchedulingService.openRun`). */
 export type OpenRun = {
@@ -113,31 +105,10 @@ export class HabitSchedulingService {
     });
   }
 
-  /** The series of one habit as of `now`. */
-  async streakOf(
-    manager: EntityManager,
-    habitId: number,
-    now: Date,
-  ): Promise<Streak> {
-    return (
-      (await loadStreaks(manager, [habitId], now)).get(habitId) ?? NO_STREAK
-    );
-  }
-
-  /** Whether the habit carries today's running Monats-Challenge (its marker). */
-  async carriesChallenge(
-    manager: EntityManager,
-    userId: string,
-    habitId: number,
-    now: Date,
-  ): Promise<boolean> {
-    return (await challengeHabitIds(manager, userId, dayOf(now))).has(habitId);
-  }
-
   /**
-   * One habit's whole response as of `now`: its campaign, series, history
-   * and challenge marker read here. `pending` is the run the stopwatch can
-   * start on, when the caller knows it.
+   * One habit's whole response as of `now`, with its standing
+   * (`loadHabitStandings`). `pending` is the run the stopwatch can start
+   * on, when the caller knows it.
    */
   async respond(
     manager: EntityManager,
@@ -147,15 +118,18 @@ export class HabitSchedulingService {
     now: Date,
     pending?: HabitOccurrenceEntity,
   ): Promise<HabitResponseDto> {
+    const standings = await loadHabitStandings(
+      manager,
+      userId,
+      [habit.id],
+      now,
+    );
     return this.habitResponse(
       habit,
       versions,
-      await loadTodoAncestry(manager, userId, dayOf(now)),
+      standings.of(habit.id),
       now,
       pending,
-      await this.streakOf(manager, habit.id, now),
-      await this.carriesChallenge(manager, userId, habit.id, now),
-      (await loadProgressHistory(manager, [habit.id])).get(habit.id),
     );
   }
 
@@ -176,12 +150,9 @@ export class HabitSchedulingService {
   habitResponse(
     habit: HabitEntity,
     versions: HabitScheduleVersionEntity[],
-    ancestry: TodoAncestry,
-    at = this.clock.now(),
+    standing: HabitStanding,
+    at: Date,
     pending?: HabitOccurrenceEntity,
-    streak: Streak = NO_STREAK,
-    monthChallenge = false,
-    progressHistory: ProgressChangeResponse[] = [],
   ): HabitResponseDto {
     const active = activeVersion(versions, at);
 
@@ -195,8 +166,8 @@ export class HabitSchedulingService {
       categoryId: habit.categoryId ?? null,
       why: habit.why ?? null,
       campaignId: habit.campaignId ?? null,
-      campaign: ancestry.habitCampaign(habit.id),
-      inheritedWhy: ancestry.inheritedHabitWhy(habit.id),
+      campaign: standing.campaign,
+      inheritedWhy: standing.inheritedWhy,
       isActive: habit.isActive,
       plannedDurationMinutes: habit.plannedDurationMinutes,
       timeOfDay: habit.timeOfDay ?? null,
@@ -207,9 +178,9 @@ export class HabitSchedulingService {
       upcomingSchedule: upcoming ? this.versionResponse(upcoming) : null,
       progressMode: habit.progressMode ?? 'streak',
       difficulty: habit.difficulty ?? 'adventure',
-      progressHistory,
-      streak,
-      monthChallenge,
+      progressHistory: standing.progressHistory,
+      streak: standing.streak,
+      monthChallenge: standing.monthChallenge,
     };
   }
 
