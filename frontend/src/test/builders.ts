@@ -88,6 +88,10 @@ export function aHabit(overrides: Partial<HabitResponse> = {}): HabitResponse {
     campaignId: null,
     campaign: null,
     inheritedWhy: null,
+    cueHabitId: null,
+    cueText: null,
+    cueHabit: null,
+    followers: [],
     isActive: true,
     plannedDurationMinutes: null,
     timeOfDay: null,
@@ -138,6 +142,7 @@ export function aPlannerHabit(
     type: "habit",
     occurrenceId: 20,
     habitId: 10,
+    cue: null,
     title: "Joggen",
     status: "pending",
     scheduledDate: "2026-10-02",
@@ -209,6 +214,7 @@ export function aWeekHabitEntry(
     moveUntil: null,
     timerEligible: false,
     streak: NO_STREAK,
+    cue: null,
     ...overrides,
   };
 }
@@ -236,6 +242,7 @@ const HISTORY_CONTEXT = {
   why: null,
   campaign: null,
   timeOfDay: null,
+  cue: null,
   plannedDurationMinutes: null,
 };
 

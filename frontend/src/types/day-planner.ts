@@ -2,6 +2,7 @@
 import type { MonthChallenge } from "./month-challenge.js";
 import type { Postponed } from "./postpone.js";
 import type { StreakProgress } from "./streak.js";
+import type { Cue } from "./cue.js";
 
 export type TodoStatus = "pending" | "completed";
 
@@ -75,6 +76,8 @@ export type DayPlannerHabitItem = {
   monthChallenge?: boolean;
   /** Fokus-Sperre: the daily's own choice (see focus-block.ts). */
   focusBlock?: "default" | "always" | "never";
+  /** When the Daily happens as a situation (see cue.ts); null for none. */
+  cue: Cue | null;
 } & DayPlannerItemContext;
 
 export type DayPlannerItem = DayPlannerTodoItem | DayPlannerHabitItem;
