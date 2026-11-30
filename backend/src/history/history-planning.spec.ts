@@ -226,6 +226,7 @@ describe('Read-only weekly forecasts', () => {
         categoryColor: 'plum',
         why: entry.why ?? null,
         campaign,
+        cue: null,
       }))[0],
     ).toMatchObject({
       categoryName: 'Musik',
@@ -355,6 +356,7 @@ describe('Open weekly target runs and the order of a day', () => {
       categoryColor: null,
       why: null,
       campaign: null,
+      cue: null,
       date: today,
       scheduledDate: today,
       isOverdue: false,

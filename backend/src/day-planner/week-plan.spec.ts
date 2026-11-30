@@ -51,6 +51,7 @@ const planned = (
       categoryColor: null,
       why: null,
       campaign: null,
+      cue: null,
       date: '2026-11-18',
       scheduledDate: '2026-11-18',
       isOverdue: false,

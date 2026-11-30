@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import { IsInt, IsString, Max, Min } from 'class-validator';
 import { IsDay } from '../../common/validation/field-rules';
 import type { Streak } from '../../habits/streaks';
+import type { Cue } from '../../habits/cue';
 import type { Campaign } from '../../todos/todo-ancestry';
 import type { Postponed } from '../../todos/postpone-count';
 import { MAX_PLAN_DAYS } from '../week-plan';
@@ -55,6 +56,8 @@ export type WeekPlanHabitEntryDto = {
   streak: Streak;
   /** A run of the Daily carrying the running Monats-Challenge, in its month. */
   monthChallenge: boolean;
+  /** When the Daily happens as a situation (routine-cues.md); null for none. */
+  cue: Cue | null;
 } & WeekPlanEntryContext;
 
 /**

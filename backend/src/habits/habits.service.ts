@@ -35,7 +35,13 @@ import {
   type ProgressChange,
 } from './progress/progress-rules';
 import { loadProgressHistory, recordProgress } from './progress/progress-store';
-import { isRefusal, refuseIf, type Refusal } from '../common/refusal';
+import {
+  isRefusal,
+  refuseIf,
+  unlessRefused,
+  type Refusal,
+} from '../common/refusal';
+import { assertCue, nextWhen, NO_WHEN } from './cue';
 
 @Injectable()
 export class HabitsService {
@@ -94,6 +100,7 @@ export class HabitsService {
           streaks.get(habit.id),
           challenged.has(habit.id),
           histories.get(habit.id),
+          habits,
         ),
       );
     });
@@ -172,6 +179,10 @@ export class HabitsService {
       await assertOwnedCategory(manager, userId, categoryId);
       const campaignId = dto.campaignId ?? null;
       await assertCampaignTarget(manager, userId, campaignId);
+      const { timeOfDay, cueHabitId, cueText } = unlessRefused(
+        nextWhen(NO_WHEN, dto),
+      );
+      await assertCue(manager, userId, null, cueHabitId);
 
       const habit = await repository.save(
         repository.create({
@@ -179,7 +190,9 @@ export class HabitsService {
           campaignId,
           why: normalizeWhy(dto.why),
           plannedDurationMinutes: dto.plannedDurationMinutes ?? null,
-          timeOfDay: dto.timeOfDay ?? null,
+          timeOfDay,
+          cueHabitId,
+          cueText,
           focusBlock: dto.focusBlock ?? 'default',
           userId,
           title: dto.title,
@@ -215,6 +228,8 @@ export class HabitsService {
       dto.isActive === undefined &&
       dto.plannedDurationMinutes === undefined &&
       dto.timeOfDay === undefined &&
+      dto.cueHabitId === undefined &&
+      dto.cueText === undefined &&
       dto.categoryId === undefined &&
       dto.campaignId === undefined &&
       dto.why === undefined &&
@@ -318,19 +333,24 @@ export class HabitsService {
     if (dto.why !== undefined) habit.why = normalizeWhy(dto.why);
     if (dto.plannedDurationMinutes !== undefined)
       habit.plannedDurationMinutes = dto.plannedDurationMinutes;
-    const timeChanged =
-      dto.timeOfDay !== undefined && dto.timeOfDay !== habit.timeOfDay;
-    if (dto.timeOfDay !== undefined) habit.timeOfDay = dto.timeOfDay;
-    if (dto.focusBlock !== undefined) habit.focusBlock = dto.focusBlock;
-    if (timeChanged)
+    const when = unlessRefused(nextWhen(habit, dto));
+    if (when.cueHabitId !== habit.cueHabitId)
+      await assertCue(manager, userId, habit, when.cueHabitId);
+    const placeChanged =
+      when.timeOfDay !== habit.timeOfDay ||
+      when.cueHabitId !== habit.cueHabitId;
+    Object.assign(habit, when);
+    if (placeChanged)
       // Like a quest with a new time: its open runs take their place anew,
-      // right after the appointment before them on the clock (day-order.ts).
+      // after the appointment before them on the clock or their cue's run
+      // (day-order.ts).
       await manager
         .getRepository(HabitOccurrenceEntity)
         .update(
           { habitId: habit.id, status: HabitOccurrenceStatus.PENDING },
           { dayPosition: null },
         );
+    if (dto.focusBlock !== undefined) habit.focusBlock = dto.focusBlock;
     if (dto.title !== undefined) {
       habit.title = dto.title;
     }

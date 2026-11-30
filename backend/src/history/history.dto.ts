@@ -1,6 +1,7 @@
 import { IsIn, IsOptional, IsString } from 'class-validator';
 import type { CampaignColor } from '../todos/campaign-style';
 import type { Campaign } from '../todos/todo-ancestry';
+import type { Cue } from '../habits/cue';
 import type { Postponed } from '../todos/postpone-count';
 import type { WorkLogSource } from '../work-logs/work-log.entity';
 import type { PerfectWeek } from './perfect-week';
@@ -30,6 +31,8 @@ export type HistoryItem = {
   plannedDurationMinutes: number | null;
   /** HH:mm of an appointment or timed habit, as it was planned. */
   timeOfDay: string | null;
+  /** A run: when its Daily happens as a situation (routine-cues.md); null for a quest. */
+  cue: Cue | null;
   deleted: boolean;
 };
 export type HistoryPlannedItem = {
@@ -48,6 +51,8 @@ export type HistoryPlannedItem = {
   plannedDurationMinutes: number | null;
   /** HH:mm of an appointment or timed habit; an appointment only moves after a confirmation. */
   timeOfDay: string | null;
+  /** A run: when its Daily happens as a situation (routine-cues.md); null for a quest. */
+  cue: Cue | null;
   /** Last day a stored occurrence can be moved to; null for a forecast or todo. */
   moveUntil: string | null;
   /** A quest: how often it was put off (postpone-count.ts); null while never and for a run. */

@@ -14,3 +14,9 @@ export function refuseIf(refusal: Refusal | null): void {
     ? new BadRequestException(refusal.message)
     : new ConflictException(refusal.message);
 }
+
+/** The value a pure rule answered, or its refusal thrown as its HTTP error. */
+export function unlessRefused<T>(answer: T | Refusal): T {
+  if (isRefusal(answer)) refuseIf(answer);
+  return answer as T;
+}

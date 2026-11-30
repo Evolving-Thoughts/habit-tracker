@@ -25,6 +25,7 @@ import { eventsOfDays } from '../calendar/day-events';
 import { CategoryEntity } from '../categories/category.entity';
 import { categoryLabels } from '../categories/category-lookup';
 import { AgendaContext } from '../day-planner/agenda-context';
+import { loadCues } from '../habits/cue';
 import { perfectWeekOf } from './perfect-week';
 import { loadWeekQuota } from './week-quota';
 import {
@@ -60,6 +61,7 @@ export class HistoryService {
       const context = new AgendaContext(
         categoryLabels(categories),
         await loadTodoAncestry(manager, userId, today),
+        await loadCues(manager, userId),
       );
       const { ancestry } = context;
       const todos =
@@ -91,6 +93,7 @@ export class HistoryService {
           resolvedAt: todo.completedAt!.toISOString(),
           plannedDurationMinutes: todo.plannedDurationMinutes,
           timeOfDay: todo.timeOfDay ?? null,
+          cue: null,
           deleted: todo.deletedAt !== null,
         })),
         ...occurrences.map((occurrence) => ({
@@ -220,6 +223,7 @@ export class HistoryService {
             isOverdue,
             plannedDurationMinutes: todo.plannedDurationMinutes,
             timeOfDay: todo.timeOfDay ?? null,
+            cue: null,
             moveUntil: null,
             postponed: postponedOf(todo, today),
           });

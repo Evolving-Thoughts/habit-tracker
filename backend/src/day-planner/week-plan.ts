@@ -8,6 +8,7 @@ import {
 } from '../common/date/local-day';
 import type { ExternalEventEntity } from '../calendar/calendar.entities';
 import { NO_STREAK, Streak } from '../habits/streaks';
+import { type Cue, followedHabit } from '../habits/cue';
 import { HistoryPlannedItem } from '../history/history.dto';
 import { historyRange } from '../history/history-range';
 import { placeOpenTodo } from '../todos/todo-agenda';
@@ -121,6 +122,7 @@ export function plannedHabitCandidate(
     timeOfDay: item.timeOfDay,
     plannedDurationMinutes: item.plannedDurationMinutes,
     campaign,
+    cue: item.cue,
   };
   return {
     date,
@@ -131,6 +133,8 @@ export function plannedHabitCandidate(
       // A forecast run's place waits until its day stores it.
       dayPosition,
       id: item.id ?? Number.MAX_SAFE_INTEGER,
+      habitId: item.habitId,
+      cueHabitId: followedHabit(item.cue),
     },
   };
 }
@@ -150,6 +154,7 @@ export function resolvedHabitCandidate(
   campaign: Campaign | null,
   streak: Streak = NO_STREAK,
   monthChallenge = false,
+  cue: Cue | null = null,
 ): WeekCandidate {
   const date =
     occurrence.status === 'completed'
@@ -169,6 +174,7 @@ export function resolvedHabitCandidate(
     timeOfDay: habit.timeOfDay ?? null,
     plannedDurationMinutes,
     campaign,
+    cue,
   };
   return {
     date,
@@ -178,6 +184,8 @@ export function resolvedHabitCandidate(
       timeOfDay: entry.timeOfDay,
       dayPosition: occurrence.dayPosition,
       id: occurrence.id,
+      habitId: occurrence.habitId,
+      cueHabitId: followedHabit(cue),
     },
   };
 }

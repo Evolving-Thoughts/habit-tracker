@@ -21,19 +21,21 @@ import {
 } from '../habits/scheduling/occurrence-lifecycle';
 import { HistoryPlannedItem, HistoryWeeklyTarget } from './history.dto';
 import { sortInDay } from '../day-planner/day-order';
+import { followedHabit } from '../habits/cue';
 
 /** What a planned run shows beside its own fields, resolved by the caller. */
 export type PlannedContext = Pick<
   HistoryPlannedItem,
-  'categoryName' | 'categoryColor' | 'why' | 'campaign'
+  'categoryName' | 'categoryColor' | 'why' | 'campaign' | 'cue'
 >;
 
-/** Without a caller's lookups: no category or campaign, the habit's own reason. */
+/** Without a caller's lookups: no category, campaign or cue, the habit's own reason. */
 const ownContext = (habit: HabitEntity): PlannedContext => ({
   categoryName: null,
   categoryColor: null,
   why: habit.why ?? null,
   campaign: null,
+  cue: null,
 });
 
 export type ForecastSlot = {
@@ -260,7 +262,8 @@ export function weeklyTargets(
  * what waits from an earlier day first, then the order the user sorted
  * the day into, appointments anchored in it by clock. Forecast runs are
  * never sorted: untimed ones come last by title, timed ones stand right
- * after the appointment before them on the clock. Completed and skipped
+ * after the appointment before them on the clock, and a follower right
+ * after its cue's run. Completed and skipped
  * entries keep their own order, the time they were resolved.
  */
 export function sortedLikeToday(
@@ -272,6 +275,8 @@ export function sortedLikeToday(
     timeOfDay: item.timeOfDay,
     dayPosition: positions.get(item.key) ?? null,
     id: item.id ?? Number.MAX_SAFE_INTEGER,
+    habitId: item.habitId,
+    cueHabitId: followedHabit(item.cue),
   });
   return sortInDay(
     items,

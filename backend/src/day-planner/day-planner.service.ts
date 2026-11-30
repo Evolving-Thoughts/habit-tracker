@@ -27,7 +27,6 @@ import { lastMovableDate } from '../habits/scheduling/schedule-rules';
 import { loadStreaks, NO_STREAK } from '../habits/streaks';
 import { TodoEntity } from '../todos/entities/todo.entity';
 import { habitGoals } from '../todos/habit-goal';
-import { loadTodoAncestry } from '../todos/todo-ancestry';
 import { logsOfDays, withCampaigns } from '../work-logs/day-logs';
 import { workedMinutes } from '../work-logs/work-time';
 import {
@@ -48,6 +47,7 @@ import {
 } from '../month-challenges/challenge-store';
 import { monthEnd } from '../month-challenges/challenge-rules';
 import { sortInDay } from './day-order';
+import { followedHabit } from '../habits/cue';
 import { postponedOf } from '../todos/postpone-count';
 import {
   DayPlannerGoalDto,
@@ -75,7 +75,8 @@ type ContextField =
   | 'campaign'
   | 'workedMinutes'
   | 'streak'
-  | 'monthChallenge';
+  | 'monthChallenge'
+  | 'cue';
 
 @Injectable()
 export class DayPlannerService {
@@ -176,6 +177,8 @@ export class DayPlannerService {
     const items = sortInDay(entries, (entry) => ({
       ...entry,
       ...entry.item,
+      cueHabitId:
+        entry.item.type === 'habit' ? followedHabit(entry.item.cue) : null,
     })).map(({ item, dayPosition }) => ({ ...item, dayPosition }));
 
     const externalEvents = await eventsOfDays(manager, { userId }, today);
@@ -226,7 +229,9 @@ export class DayPlannerService {
       const ahead = dates.filter((date) => date >= today);
       // Today is always forecast: its carried-over runs are overdue.
       const forecastDates = [today, ...ahead.filter((date) => date !== today)];
-      const ancestry = await loadTodoAncestry(manager, userId, today);
+      const context = await loadAgendaContext(manager, userId, today);
+      const { ancestry } = context;
+      const labels = (habit: HabitEntity) => context.habit(habit);
       const open = ahead.length
         ? await openScheduledTodos(manager, userId, {
             firstDay: ahead[0],
@@ -281,6 +286,7 @@ export class DayPlannerService {
           forecast.slots,
           forecast.occurrences,
           today,
+          labels,
         ),
         // Today's run of a weekly target, as Heute lists it.
         ...(dates.includes(today)
@@ -289,6 +295,7 @@ export class DayPlannerService {
               forecast.versions,
               forecast.occurrences,
               today,
+              labels,
             )
           : []),
       ]
@@ -328,6 +335,7 @@ export class DayPlannerService {
               occurrence.habitId,
               occurrence.resolvedDate ?? occurrence.scheduledDate,
             ),
+            labels(occurrence.habit).cue,
           ),
         ),
       ];

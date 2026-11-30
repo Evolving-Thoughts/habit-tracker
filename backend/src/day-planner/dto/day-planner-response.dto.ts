@@ -4,6 +4,7 @@ import type { QuestHoursToday } from '../../quest-hours/quest-hours.dto';
 import type { CampaignColor } from '../../todos/campaign-style';
 import type { Campaign } from '../../todos/todo-ancestry';
 import type { Streak } from '../../habits/streaks';
+import type { Cue } from '../../habits/cue';
 import type { MonthChallengeResponse } from '../../month-challenges/month-challenge.dto';
 import type { FocusBlockOverride } from '../../focus-blocks/focus-block-rules';
 import type { Postponed } from '../../todos/postpone-count';
@@ -75,6 +76,8 @@ export type DayPlannerHabitItemDto = {
   monthChallenge: boolean;
   /** Fokus-Sperre: the daily's own choice (focus-block-rules.ts). */
   focusBlock: FocusBlockOverride;
+  /** When the Daily happens as a situation (routine-cues.md); null for none. */
+  cue: Cue | null;
 } & DayPlannerItemContext;
 
 export type DayPlannerItemDto = DayPlannerTodoItemDto | DayPlannerHabitItemDto;

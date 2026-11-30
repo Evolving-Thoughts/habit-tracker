@@ -57,6 +57,12 @@ import {
   challengeHabitIds,
   closeChallengesOfHabit,
 } from '../../month-challenges/challenge-store';
+import {
+  cueLinks,
+  loadCueHabits,
+  releaseFollowers,
+  type CueHabit,
+} from '../cue';
 
 /** A run opened for a change (`HabitSchedulingService.openRun`). */
 export type OpenRun = {
@@ -156,6 +162,7 @@ export class HabitSchedulingService {
       await this.streakOf(manager, habit.id, now),
       await this.carriesChallenge(manager, userId, habit.id, now),
       (await loadProgressHistory(manager, [habit.id])).get(habit.id),
+      await loadCueHabits(manager, userId),
     );
   }
 
@@ -182,6 +189,8 @@ export class HabitSchedulingService {
     streak: Streak = NO_STREAK,
     monthChallenge = false,
     progressHistory: ProgressChangeResponse[] = [],
+    /** The user's Dailies, for the one it follows and those following it. */
+    cueHabits: readonly CueHabit[] = [],
   ): HabitResponseDto {
     const active = activeVersion(versions, at);
 
@@ -200,6 +209,9 @@ export class HabitSchedulingService {
       isActive: habit.isActive,
       plannedDurationMinutes: habit.plannedDurationMinutes,
       timeOfDay: habit.timeOfDay ?? null,
+      cueHabitId: habit.cueHabitId ?? null,
+      cueText: habit.cueText ?? null,
+      ...cueLinks(habit, cueHabits),
       focusBlock: habit.focusBlock ?? 'default',
       timerOccurrenceId: pending?.id ?? null,
       timerDurationMinutes: pending ? effectiveDuration(pending, habit) : null,
@@ -389,7 +401,8 @@ export class HabitSchedulingService {
   /**
    * Deletes a habit (softly, its runs stay) and ends the stopwatch of its
    * runs. Its Monats-Challenges stay in the history under its title, with
-   * their result frozen.
+   * their result frozen; the Dailies following it keep "nach <title>" as
+   * their own words.
    */
   async removeHabit(
     manager: EntityManager,
@@ -398,6 +411,7 @@ export class HabitSchedulingService {
     now: Date,
   ): Promise<void> {
     const habit = await this.ownedHabit(manager, userId, habitId);
+    await releaseFollowers(manager, habit);
     await closeChallengesOfHabit(manager, habit, now);
     await manager.getRepository(HabitEntity).softRemove(habit);
     await releaseTimers(manager, userId, { habitId: habit.id }, now);

@@ -5,6 +5,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Length,
   Matches,
   Max,
   MaxLength,
@@ -74,6 +75,23 @@ export const IsHabitTitle = (): PropertyDecorator =>
     IsString(),
     IsNotEmpty({ message: INVALID_HABIT_TITLE }),
     MaxLength(MAX_TITLE_LENGTH),
+  );
+
+/** The answer to own words for a Daily's "Wann?" that are empty or too long. */
+export const INVALID_CUE_TEXT = 'Eigene Worte brauchen 1 bis 80 Zeichen.';
+
+/**
+ * A Daily's own words for when it happens (docs/routine-cues.md): trimmed,
+ * then 1 to 80 characters; null clears them.
+ */
+export const IsCueText = (): PropertyDecorator =>
+  stacked(
+    IsOptional(),
+    Transform(({ value }: { value: unknown }) =>
+      typeof value === 'string' ? value.trim() : value,
+    ),
+    IsString({ message: INVALID_CUE_TEXT }),
+    Length(1, 80, { message: INVALID_CUE_TEXT }),
   );
 
 /** The "why" of a quest or Daily; null clears it. */

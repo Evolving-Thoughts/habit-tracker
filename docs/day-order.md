@@ -31,6 +31,9 @@ is the one sorting rule:
    open runs (`HabitsService.update` clears their `dayPosition`). Migration
    `1796200000000-AnchoredAppointments` cleared the places timed todos
    carried from before, when they meant nothing; habit runs kept theirs.
+4. A run of a Daily that follows another (its cue) and was never sorted
+   stands right after that Daily's run of the day; see
+   [routine-cues.md](routine-cues.md) › Order of the day.
 
 The time-based replanner ("Neu planen"), the day-end setting and the per-calendar
 "blocks planning" switch are gone: there are no time slots to redistribute.
