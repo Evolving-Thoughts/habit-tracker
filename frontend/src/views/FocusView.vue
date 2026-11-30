@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { onBeforeRouteLeave, type RouteLocationNormalized } from "vue-router";
-import { getToday, reorderDay } from "../api/day-planner.api";
+import { getToday } from "../api/day-planner.api";
 import { useTicks } from "../composables/useTicks";
+import { useOrderChanges } from "../composables/useOrderChanges";
 import { postponedToEnd } from "../utils/day-move";
 import AppIcon from "../components/AppIcon.vue";
 import FocusSoundMenu from "../components/FocusSoundMenu.vue";
@@ -47,10 +48,11 @@ import {
 const timer = useTimer();
 const actionError = ref<string | null>(null);
 // The campaign question holds the refresh until it is answered.
-const { resource, write, busy } = useViewSession({
+const session = useViewSession({
   writeError: actionError,
   holding: () => ticks.asking.value,
 });
+const { resource, write, busy } = session;
 
 const {
   data: planner,
@@ -284,18 +286,20 @@ async function skip(): Promise<void> {
   );
 }
 
-/** Not now: it goes to the end of the order, and its stopwatch ends. */
+/*
+ * Not now: its stopwatch ends, then it goes to the end of the order the way
+ * every order changes (`useOrderChanges`), so the next quest shows at once.
+ */
+const order = useOrderChanges(planner, session, {
+  key: "order",
+  said: () => undefined,
+});
 async function postpone(): Promise<void> {
   const item = current.value;
-  const sequence = agenda.value?.sequence;
-  if (!item || !sequence || !canPostpone.value) return;
-  await write(
-    async () => {
-      if (timed.value) await timer?.action("stop");
-      // Appointments keep their place; only this one goes to the end.
-      await reorderDay(postponedToEnd(sequence, item));
-    },
-    { fallbackError: "Das Verschieben hat nicht geklappt." },
+  if (!item || !canPostpone.value || busy.value) return;
+  if (timed.value) await timer?.action("stop");
+  await order.run(
+    (day) => agenda.value && postponedToEnd({ planner: day, agenda: agenda.value }, item),
   );
 }
 

@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { deviceChoice, oneOf } from "../composables/device-choice";
-import { computed, nextTick, onDeactivated, ref, watch } from "vue";
+import { computed, onDeactivated, ref, watch } from "vue";
 import {
   getHabits,
   getToday,
   getTodos,
-  reorderDay,
 } from "../api/day-planner.api";
 import { useListFocus } from "../composables/useListFocus";
 import { useRowDialogs } from "../composables/useRowDialogs";
@@ -64,7 +63,13 @@ import {
   type ItemEntry,
 } from "../utils/day-entry";
 import { movingLine, postponePlan, stayingLines } from "../utils/postpone";
-import { dropInDay, sortableRows, stepInDay } from "../utils/day-move";
+import {
+  sortableRows,
+  todayDrop,
+  todayStep,
+  type TodayDay,
+} from "../utils/day-move";
+import { useOrderChanges } from "../composables/useOrderChanges";
 import { tallyLine } from "../utils/day-tally";
 import { useDayClock } from "../composables/useDayClock";
 import { workLine } from "../utils/quest-hours";
@@ -73,7 +78,6 @@ import { useRoute, useRouter } from "vue-router";
 import { DAY_QUERY } from "../routes";
 import {
   entryRow,
-  rowControl,
   targetOf,
   type MenuEntry,
 } from "../utils/row-actions";
@@ -394,55 +398,41 @@ const orderRefs = computed(() =>
   (agenda.value?.dayOrder ?? []).map((row) => orderRef(rowEntry(row))),
 );
 
-async function moveInOrder(from: number, to: number): Promise<void> {
-  if (!planner.value || !agenda.value || session.isWriting("order")) return;
-  const move = dropInDay(planner.value, agenda.value, from, to);
-  if (!move) return;
-  // Shown at once; a failure takes it back to the stored order.
-  const before = planner.value;
-  await session.writeShown(
-    () => {
-      planner.value = move.planner;
-      orderMessage.value = move.message;
-      return () => {
-        planner.value = before;
-        orderMessage.value = "";
-      };
-    },
-    () => reorderDay(move.order),
-    {
-      key: "order",
-      fallbackError: "Die Reihenfolge konnte nicht gespeichert werden.",
-      reloadOnFailure: false,
-    },
-  );
-}
-
-/** Where one step up or down lands; calendar events are stepped over. */
-function stepFrom(item: DayPlannerItem, direction: -1 | 1): number | null {
-  return agenda.value ? stepInDay(agenda.value, item, direction) : null;
-}
-
-/**
- * "Nach oben" and "Nach unten" in the menu: the keyboard's way to sort.
- * An appointment counts as one step. The focus stays on the moved card's
- * menu button.
+/*
+ * Every change of the day's order (a drag, "Nach oben" / "Nach unten")
+ * shows at once and is then written (`useOrderChanges`); Heute's own
+ * rules come with its day (`todayDrop`, `todayStep`).
  */
-async function shiftInOrder(
-  item: DayPlannerItem,
-  direction: -1 | 1,
-): Promise<void> {
-  const to = stepFrom(item, direction);
-  if (to === null) return;
-  await moveInOrder(sortables.value.indexOf(item), to);
-  await nextTick();
-  rowControl(page.value, getItemKey(item))?.focus();
+const orderChanges = useOrderChanges(planner, session, {
+  key: "order",
+  said: (line) => (orderMessage.value = line),
+  root: page,
+});
+function todayDay(current: DayPlannerResponse): TodayDay | null {
+  return agenda.value && { planner: current, agenda: agenda.value };
+}
+/** "Nach oben" / "Nach unten" in the menu; the focus stays on its menu button. */
+function stepOf(item: DayPlannerItem, direction: "up" | "down") {
+  const day = planner.value && todayDay(planner.value);
+  if (!day || !todayStep(day, item, direction)) return undefined;
+  return () =>
+    void orderChanges.run(
+      (current) => {
+        const shown = todayDay(current);
+        return shown && todayStep(shown, item, direction);
+      },
+      { key: getItemKey(item) },
+    );
 }
 
 /* The whole card drags: the focus card and every row of the order. */
 useSortable(order, {
   item: DRAGGABLE,
-  onMove: (from, to) => void moveInOrder(from, to),
+  onMove: (from, to) =>
+    void orderChanges.run((current) => {
+      const day = todayDay(current);
+      return day && todayDrop(day, from, to);
+    }),
   // A card dropped on "Auf morgen" in the head moves there, at once, an
   // appointment with its time; what may not move says why.
   dropTarget: useDayDrop({
@@ -573,12 +563,7 @@ function callOf(item: DayPlannerItem): RowCall {
         : undefined,
     // The challenge's own place is in the Dailies.
     openChallenge: () => void router.push(CHALLENGE_HREF.slice(1)),
-    step: (direction) => {
-      const by = direction === "up" ? -1 : 1;
-      return stepFrom(item, by) !== null
-        ? () => void shiftInOrder(item, by)
-        : undefined;
-    },
+    step: (direction) => stepOf(item, direction),
   };
 }
 /** `past`: an appointment that is over but open leads with "Anderer Tag …". */

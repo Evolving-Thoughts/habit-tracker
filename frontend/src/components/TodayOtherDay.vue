@@ -11,15 +11,14 @@ import { useViewSession } from "../composables/useViewSession";
 import { useListFocus } from "../composables/useListFocus";
 import type { RowDialogs } from "../composables/useRowDialogs";
 import { useRowActions, type RowCall } from "../composables/useRowActions";
-import { useSortable } from "../composables/useSortable";
+import { useBoardList } from "../composables/useBoardList";
 import { useDayDrop } from "../composables/useDayDrop";
 import { useEventTick } from "../composables/useEventTick";
-import { usePlanMove } from "../composables/usePlanMove";
+import { useOrderChanges } from "../composables/useOrderChanges";
 import { useTicks } from "../composables/useTicks";
 import {
   dragData,
   drags,
-  DRAGGABLE,
   entryKey,
   isDragged,
   orderRef,
@@ -27,7 +26,7 @@ import {
   type DayEntry,
   type PlanRead,
 } from "../utils/day-entry";
-import { boardDrop } from "../utils/day-move";
+import { planMove, type Board } from "../utils/day-move";
 import { dayRelation, tallyLine } from "../utils/day-tally";
 import { dayLabel } from "../utils/history";
 import { relationLabel, tallyOfEntries } from "../utils/other-day";
@@ -121,19 +120,19 @@ function callOf(entry: DayEntry): RowCall {
   return { key: entryKey(entry), row: entryRow(entry) };
 }
 /* Sorting within the day, by every kind of card: the Plan's move. */
-const moves = usePlanMove({ plan }, session, {
+const board = computed<Board | null>({
+  get: () => plan.value && { plan: plan.value, backlog: [] },
+  set: (shown) => (plan.value = shown?.plan ?? null),
+});
+const order = useOrderChanges(board, session, {
   key: "day",
   said: (line) => (status.value = line),
   refused: (line) => emit("notice", line),
 });
-useSortable(list, {
-  item: DRAGGABLE,
-  accepts: () => !busy.value,
-  onMove: (_from, _to, { item, list: target, index }) => {
-    const drop = boardDrop(item, target, index);
-    if (!drop || busy.value) return;
-    void moves.move(drop);
-  },
+useBoardList(list, {
+  place: () => ({ date: props.date }),
+  busy: () => busy.value,
+  onDrop: (drop) => void order.run((current) => planMove(current, drop)),
   // A card dropped on "Heute" in the head moves to today.
   dropTarget: useDayDrop({
     entryOf: (drag) => open.value.find((entry) => isDragged(entry, drag)) ?? null,
@@ -224,7 +223,6 @@ function menu(entry: DayEntry): MenuEntry[] {
         v-if="open.length"
         ref="list"
         class="other-day__list"
-        :data-date="date"
       >
         <template v-for="entry in open" :key="entryKey(entry)">
           <CalendarEventRow

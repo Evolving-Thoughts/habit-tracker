@@ -410,22 +410,6 @@ export function soonAppointment(
   return entry && entry.minutes - now <= leadMinutes ? entry : null;
 }
 
-/** `list` with the entry at `from` moved to `to`; out-of-range moves change nothing. */
-export function moved<T>(list: readonly T[], from: number, to: number): T[] {
-  const result = [...list];
-  if (
-    from === to ||
-    from < 0 ||
-    to < 0 ||
-    from >= result.length ||
-    to >= result.length
-  )
-    return result;
-  const [entry] = result.splice(from, 1);
-  result.splice(to, 0, entry!);
-  return result;
-}
-
 /**
  * The planner with today's open items and events in the order `sequence`
  * gives, appointments and events kept on the clock. Everything else keeps

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from "vue";
-import { getBacklogTodos, reorderBacklog } from "../api/day-planner.api";
+import { computed, ref } from "vue";
+import { getBacklogTodos } from "../api/day-planner.api";
 import { useListFocus } from "../composables/useListFocus";
 import { useRowDialogs, type RowDialog } from "../composables/useRowDialogs";
 import { useRowActions, type RowCall } from "../composables/useRowActions";
 import { useSortable } from "../composables/useSortable";
+import { useOrderChanges } from "../composables/useOrderChanges";
 import AppIcon from "../components/AppIcon.vue";
 import CardMeta from "../components/CardMeta.vue";
 import ItemRow from "../components/ItemRow.vue";
@@ -20,8 +21,8 @@ import CreateItemDialog from "../components/CreateItemDialog.vue";
 import RowDialogs from "../components/RowDialogs.vue";
 import type { TodoResponse } from "../types/todo";
 import { questFacts } from "../utils/card-facts";
-import { moved } from "../utils/today-agenda";
-import { measureOf, questRow, rowControl } from "../utils/row-actions";
+import { backlogMove, backlogStep } from "../utils/day-move";
+import { measureOf, questRow } from "../utils/row-actions";
 
 const page = ref<HTMLElement | null>(null);
 const listFocus = useListFocus(page);
@@ -149,33 +150,24 @@ function listRef(key: string) {
     if (key === "open") openList.value = (element as HTMLElement | null) ?? null;
   };
 }
-async function moveInList(from: number, to: number): Promise<void> {
-  if (isBusy.value || dialogOpen.value) return;
-  const before = todos.value;
-  const order = moved(before, from, to);
-  const todo = order[to];
-  if (!todo || order[from] === todo) return;
-  todos.value = order;
-  successMessage.value = `„${todo.title}“ steht jetzt an Stelle ${to + 1} von ${order.length}.`;
-  const written = await write(
-    () => reorderBacklog(order.map(({ id }) => id)),
-    { fallbackError: "Die Reihenfolge konnte nicht gespeichert werden." },
-  );
-  if (written) return;
-  // Taken back at once; the error says why.
-  todos.value = before;
-  successMessage.value = null;
-}
+const order = useOrderChanges(todos, session, {
+  key: "order",
+  said: (line) => (successMessage.value = line || null),
+  root: page,
+});
 useSortable(openList, {
   item: "[data-todo-id]",
-  onMove: (from, to) => void moveInList(from, to),
+  onMove: (from, to) => {
+    const todo = todos.value[from];
+    if (todo && !dialogOpen.value && !isLoading.value)
+      void order.run((list) => backlogMove(list, todo, to));
+  },
 });
-async function shiftInList(todo: TodoResponse, direction: -1 | 1): Promise<void> {
-  const from = todos.value.indexOf(todo);
-  if (from === -1) return;
-  await moveInList(from, from + direction);
-  await nextTick();
-  rowControl(page.value, `todo-${todo.id}`)?.focus();
+function shiftInList(todo: TodoResponse, direction: "up" | "down"): void {
+  if (dialogOpen.value || isLoading.value) return;
+  void order.run((list) => backlogStep(list, todo, direction), {
+    key: `todo-${todo.id}`,
+  });
 }
 
 /*
@@ -197,18 +189,13 @@ const rowActions = useRowActions({
 });
 /** A quest with what only the Questlog has: its place in the order and the done list. */
 function callOf(todo: TodoResponse): RowCall {
-  const place = todos.value.indexOf(todo);
   return {
     key: `todo-${todo.id}`,
     row: questRow(todo),
     step: (direction) =>
-      direction === "up"
-        ? place > 0
-          ? () => void shiftInList(todo, -1)
-          : undefined
-        : place !== -1 && place < todos.value.length - 1
-          ? () => void shiftInList(todo, 1)
-          : undefined,
+      backlogStep(todos.value, todo, direction)
+        ? () => shiftInList(todo, direction)
+        : undefined,
     ticked: (done) => {
       forgetDone(todo.id);
       if (!done) return;

@@ -3,9 +3,9 @@ import { computed, ref } from "vue";
 import AppIcon from "./AppIcon.vue";
 import PlanEntry from "./PlanEntry.vue";
 import QuickAddQuest from "./QuickAddQuest.vue";
-import { useSortable } from "../composables/useSortable";
-import { dragData, drags, DRAGGABLE, entryKey } from "../utils/day-entry";
-import { boardDrop, type BoardDrop } from "../utils/day-move";
+import { useBoardList } from "../composables/useBoardList";
+import { dragData, drags, entryKey } from "../utils/day-entry";
+import type { BoardDrop } from "../utils/day-move";
 import type { MenuEntry } from "../utils/row-actions";
 import { questlogEntry, type QuestlogQuest } from "../utils/week-plan";
 
@@ -37,14 +37,12 @@ const emit = defineEmits<{
 }>();
 
 const list = ref<HTMLElement | null>(null);
-useSortable(list, {
-  item: DRAGGABLE,
+useBoardList(list, {
+  place: () => "questlog",
   group: "week-plan",
-  accepts: () => props.open && !props.busy,
-  onMove: (_from, _to, { item, list: target, index }) => {
-    const drop = boardDrop(item, target, index);
-    if (drop && !props.busy) emit("move", drop);
-  },
+  busy: () => props.busy,
+  takes: () => props.open,
+  onDrop: (drop) => emit("move", drop),
 });
 
 /* Shown like the board's rows; the day is only set once it lands. */
@@ -92,7 +90,6 @@ const entries = computed(() =>
         ref="list"
         class="plan-questlog__list"
         aria-label="Quests ohne Tag"
-        data-questlog
       >
         <li
           v-for="{ todo, entry } in entries"

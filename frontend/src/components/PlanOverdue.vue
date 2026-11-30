@@ -2,15 +2,14 @@
 import { ref } from "vue";
 import AppIcon from "./AppIcon.vue";
 import PlanEntry from "./PlanEntry.vue";
-import { useSortable } from "../composables/useSortable";
+import { useBoardList } from "../composables/useBoardList";
 import {
   dragData,
   drags,
-  DRAGGABLE,
   entryKey,
   type DayEntry,
 } from "../utils/day-entry";
-import { boardDrop, type BoardDrop } from "../utils/day-move";
+import type { BoardDrop } from "../utils/day-move";
 import type { MenuEntry } from "../utils/row-actions";
 
 /**
@@ -37,15 +36,11 @@ const emit = defineEmits<{
 }>();
 
 const list = ref<HTMLElement | null>(null);
-useSortable(list, {
-  item: DRAGGABLE,
+useBoardList(list, {
+  place: () => "source",
   group: "week-plan",
-  accepts: () => false,
-  sort: false,
-  onMove: (_from, _to, { item, list: target, index }) => {
-    const drop = boardDrop(item, target, index);
-    if (drop && !props.busy) emit("move", drop);
-  },
+  busy: () => props.busy,
+  onDrop: (drop) => emit("move", drop),
 });
 </script>
 

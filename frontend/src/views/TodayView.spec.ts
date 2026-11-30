@@ -486,17 +486,14 @@ describe("TodayView", () => {
     expect(bar.get("span").attributes("style")).toContain("width: 22%");
   });
 
-  it("sorts with Nach oben in the menu, shows it at once and stores it", async () => {
+  /* The order's rules: day-move.spec.ts; showing and taking back: useOrderChanges.spec.ts. */
+  it("sorts with Nach oben in the menu and keeps the focus on its menu button", async () => {
     const anchor = aPlannerTodo({ todoId: 3, title: "Zahnarzt", timeOfDay: "14:00" });
     const first = aPlannerTodo();
     const second = aPlannerTodo({ todoId: 2, title: "Bewerbung" });
     const third = aPlannerHabit({ title: "Lesen" });
-    getTodayMock
-      .mockResolvedValueOnce(aDayPlanner({ items: [anchor, first, second, third] }))
-      .mockResolvedValue(aDayPlanner({ items: [anchor, first, third, second] }));
-    let stored = (): void => undefined;
-    vi.mocked(reorderDay).mockReturnValueOnce(
-      new Promise<void>((resolve) => (stored = resolve)),
+    getTodayMock.mockResolvedValue(
+      aDayPlanner({ items: [anchor, first, second, third] }),
     );
     const wrapper = mount(TodayView, { attachTo: document.body });
     await flushPromises();
@@ -505,43 +502,15 @@ describe("TodayView", () => {
       wrapper.get(`button[aria-label="Aktionen für ${title}"]`);
     await trigger("Lesen").trigger("click");
     await wrapper.get('[aria-label="Lesen nach oben"]').trigger("click");
+    await flushPromises();
 
-    // Before the server has answered, the new order already shows.
-    expect(
-      wrapper.findAll(".order .planner-item h3").map((row) => row.text()),
-    ).toEqual(["NestJS lernen", "Lesen", "Bewerbung"]);
-    expect(wrapper.get("#focus-title").text()).toBe("Zahnarzt");
     expect(reorderDay).toHaveBeenCalledWith([
       { type: "todo", id: 3 },
       { type: "todo", id: 1 },
       { type: "habit", id: 20 },
       { type: "todo", id: 2 },
     ]);
-    expect(wrapper.get('[role="status"].visually-hidden').text()).toBe(
-      "„Lesen“ steht jetzt an Stelle 3 von 4.",
-    );
-
-    stored();
-    await flushPromises();
-    // The keyboard stays on the moved card's menu button.
     expect(document.activeElement).toBe(trigger("Lesen").element);
-  });
-
-  it("goes back to the stored order when saving it fails", async () => {
-    const first = aPlannerTodo();
-    const second = aPlannerTodo({ todoId: 2, title: "Bewerbung" });
-    const third = aPlannerTodo({ todoId: 3, title: "Einkaufen" });
-    getTodayMock.mockResolvedValue(aDayPlanner({ items: [first, second, third] }));
-    vi.mocked(reorderDay).mockRejectedValueOnce(new Error("Offline"));
-    const wrapper = mount(TodayView);
-    await flushPromises();
-
-    await wrapper.get('[aria-label="Aktionen für Einkaufen"]').trigger("click");
-    await wrapper.get('[aria-label="Einkaufen nach oben"]').trigger("click");
-    await flushPromises();
-
-    expect(wrapper.get('[role="alert"]').text()).toBe("Offline");
-    await wrapper.vm.$nextTick();
   });
 
   it("moves everything open to tomorrow after asking and names what stays", async () => {

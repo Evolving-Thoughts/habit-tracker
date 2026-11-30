@@ -634,7 +634,7 @@ describe("QuestlogView Einplanen", () => {
       wrapper.findAll("[data-todo-id]").map((row) => row.attributes("data-todo-id")),
     ).toEqual(["2", "1"]);
     expect(wrapper.get(".questlog__status").text()).toBe(
-      "„Steuer“ steht jetzt an Stelle 2 von 2.",
+      "„Steuer“ steht jetzt im Questlog an Stelle 2 von 2.",
     );
     expect(document.activeElement).toBe(
       wrapper.get('[aria-label="Aktionen für Steuer"]').element,
