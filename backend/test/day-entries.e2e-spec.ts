@@ -16,7 +16,9 @@ import {
   authenticatedRequest as request,
   SEEDED_AUTH_TABLES,
   seedAuth,
+  TEST_USER,
 } from './auth-fixture';
+import { ExternalEventEntity } from '../src/calendar/calendar.entities';
 import { resetDatabase } from './reset-database';
 
 /**
@@ -121,6 +123,11 @@ describe('Day entries as of now (e2e)', () => {
     expect(history.days[0].planned!.map(({ title }) => title)).toEqual(
       expected,
     );
+    // Overdue, a quest stands on today and keeps the day it was planned for.
+    const left = { isOverdue: true, scheduledDate: '2026-11-25' };
+    expect(heuteNow.items[0]).toMatchObject(left);
+    expect(board.overdue[0]).toMatchObject(left);
+    expect(history.days[0].planned![0]).toMatchObject({ ...left, date: today });
 
     // One rule for every flag: the stopwatch, the series, the marker.
     const heuteRun = heuteNow.items.find((item) => item.type === 'habit')!;
@@ -166,6 +173,50 @@ describe('Day entries as of now (e2e)', () => {
     expect(
       (await kalender(today)).days[0].planned!.map(({ title }) => title),
     ).not.toContain('Erstes');
+  });
+
+  it('puts Google events on every day they occupy, at their Berlin start, among the appointments', async () => {
+    const saturday = '2026-11-28';
+    const events = db.getRepository(ExternalEventEntity);
+    const night = await events.save({
+      userId: TEST_USER,
+      title: 'Nachtzug',
+      start: atWallClockMinutes(saturday, 22 * 60),
+      end: atWallClockMinutes(sunday, 60),
+    });
+    const cinema = await events.save({
+      userId: TEST_USER,
+      title: 'Kino',
+      start: atWallClockMinutes(sunday, 14 * 60),
+      end: atWallClockMinutes(sunday, 16 * 60),
+    });
+    await quest('Einkaufen', { scheduledDate: sunday });
+    await quest('Zahnarzt', { scheduledDate: sunday, timeOfDay: '10:00' });
+
+    const [sat, sun] = (await plan(saturday, 2)).days;
+    expect(sat.entries).toEqual([
+      expect.objectContaining({
+        type: 'event',
+        eventId: night.id,
+        timeOfDay: '22:00',
+        start: night.start.toISOString(),
+      }),
+    ]);
+    // Begun the day before, it stands at midnight; the clock anchors the
+    // events and the appointment, what has only its day follows.
+    expect(
+      sun.entries.map(({ title, timeOfDay }) => [title, timeOfDay]),
+    ).toEqual([
+      ['Nachtzug', '00:00'],
+      ['Zahnarzt', '10:00'],
+      ['Kino', '14:00'],
+      ['Einkaufen', null],
+    ]);
+    expect(sun.entries[2]).toMatchObject({
+      type: 'event',
+      eventId: cinema.id,
+      status: 'pending',
+    });
   });
 
   it('puts a sorted forecast run at its place in the Plan and the Kalender alike', async () => {

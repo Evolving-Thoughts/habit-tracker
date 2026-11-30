@@ -7,6 +7,7 @@ import {
   endOfDay,
   startOfDay,
   timeOfDayOf,
+  weekRange,
 } from '../common/date/local-day';
 import {
   effectiveDuration,
@@ -181,15 +182,18 @@ export async function readDayEntries(
   const runs: Omit<RunEntry, 'streak' | 'monthChallenge'>[] = [];
   if (scope.runs !== false) {
     if (ahead.length || scope.overdue) {
-      // Today is forecast whenever overdue runs count: its carried-over runs are.
-      const forecastDates =
-        scope.overdue && !shown.has(today) ? [today, ...dates] : [...dates];
+      // Today comes first whenever overdue runs count: its carried-over
+      // runs are, and what is done today never shows again as planned.
+      const forecastDates = scope.overdue
+        ? [today, ...ahead.filter((date) => date !== today)]
+        : ahead;
       forecast = await loadHabitForecast(
         manager,
         userId,
         forecastDates,
         today,
         now,
+        weekRange(firstDay),
       );
       const places = await forecastPlaces(manager, userId, firstDay, lastDay);
       const planned = [

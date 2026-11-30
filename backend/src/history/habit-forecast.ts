@@ -1,5 +1,5 @@
 import { EntityManager } from 'typeorm';
-import { weekRange } from '../common/date/local-day';
+import type { DateRange } from '../common/date/local-day';
 import { HabitEntity } from '../habits/entities/habit.entity';
 import { HabitScheduleVersionEntity } from '../habits/entities/habit-schedule-version.entity';
 import { HabitOccurrenceEntity } from '../habit-occurrences/entities/habit-occurrence.entity';
@@ -9,7 +9,7 @@ import { ForecastSlot, forecastSlots, movedSlots } from './history-planning';
 export type HabitForecast = {
   habits: HabitEntity[];
   versions: HabitScheduleVersionEntity[];
-  /** Stored runs on or near the days, plus everything resolved that week. */
+  /** Stored runs on or near the days, plus what was resolved in `countWeek` or today. */
   occurrences: HabitOccurrenceEntity[];
   /** The runs due on the days, including runs moved into them. */
   slots: ForecastSlot[];
@@ -27,6 +27,8 @@ export async function loadHabitForecast(
   dates: string[],
   today: string,
   now: Date,
+  /** The week whose completions weekly targets count. */
+  countWeek: DateRange,
 ): Promise<HabitForecast> {
   const habits = await manager
     .getRepository(HabitEntity)
@@ -47,20 +49,19 @@ export async function loadHabitForecast(
     (date, slot) => (slot.scheduledDate < date ? slot.scheduledDate : date),
     dates[0],
   );
-  // Target progress is scoped to the calendar week of the first day.
-  const { startDate: weekStart, endDate: weekEnd } = weekRange(dates[0]);
   const occurrences = await manager
     .getRepository(HabitOccurrenceEntity)
     .createQueryBuilder('occurrence')
     .where('"occurrence"."habitId" IN (:...ids)', { ids })
     .andWhere(
-      '("occurrence"."scheduledDate" BETWEEN :earliest AND :end OR "occurrence"."movedToDate" BETWEEN :first AND :end OR "occurrence"."resolvedDate" BETWEEN :weekStart AND :weekEnd)',
+      '("occurrence"."scheduledDate" BETWEEN :earliest AND :end OR "occurrence"."movedToDate" BETWEEN :first AND :end OR "occurrence"."resolvedDate" BETWEEN :weekStart AND :weekEnd OR "occurrence"."resolvedDate" = :today)',
       {
         earliest,
         first: dates[0],
         end: dates[dates.length - 1],
-        weekStart,
-        weekEnd,
+        weekStart: countWeek.startDate,
+        weekEnd: countWeek.endDate,
+        today,
       },
     )
     .getMany();

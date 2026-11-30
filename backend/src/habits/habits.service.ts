@@ -142,7 +142,10 @@ export class HabitsService {
     if (!habit)
       throw new NotFoundException(`Habit with ID ${id} was not found`);
 
-    const versions = await this.versionsOf(this.dataSource.manager, id);
+    const versions = await this.scheduling.versionsOf(
+      this.dataSource.manager,
+      id,
+    );
     return versions.map(versionResponse);
   }
 
@@ -460,15 +463,5 @@ export class HabitsService {
       now,
     );
     return habitResponse(habit, versions, standings.of(habit.id), now, pending);
-  }
-
-  private versionsOf(
-    manager: EntityManager,
-    habitId: number,
-  ): Promise<HabitScheduleVersionEntity[]> {
-    return manager.getRepository(HabitScheduleVersionEntity).find({
-      where: { habitId },
-      order: { effectiveAt: 'ASC', id: 'ASC' },
-    });
   }
 }

@@ -73,6 +73,17 @@ export class HabitSchedulingService {
     return this.reconcile(manager, habit, now);
   }
 
+  /** A habit's schedule versions, oldest first; reads only. */
+  versionsOf(
+    manager: EntityManager,
+    habitId: number,
+  ): Promise<HabitScheduleVersionEntity[]> {
+    return manager.getRepository(HabitScheduleVersionEntity).find({
+      where: { habitId },
+      order: { effectiveAt: 'ASC', id: 'ASC' },
+    });
+  }
+
   /**
    * Stores what has to change so the habit's runs match `now` (resolving
    * runs that ran out, creating due ones) and ends the stopwatch of every
@@ -98,11 +109,7 @@ export class HabitSchedulingService {
         order: { scheduledDate: 'ASC', id: 'ASC' },
       }));
     const versions =
-      loaded?.versions ??
-      (await manager.getRepository(HabitScheduleVersionEntity).find({
-        where: { habitId: habit.id },
-        order: { effectiveAt: 'ASC', id: 'ASC' },
-      }));
+      loaded?.versions ?? (await this.versionsOf(manager, habit.id));
     const { resolve, create } = lifecycleChanges(
       habit,
       versions,

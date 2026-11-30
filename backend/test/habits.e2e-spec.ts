@@ -527,7 +527,7 @@ describe('Habit domain and day planner (e2e)', () => {
       const other = await create({ title: 'Other' });
       const sweep = jest.spyOn(scheduling, 'getToday');
       const open = jest.spyOn(scheduling, 'openHabit');
-      const catchUp = jest.spyOn(scheduling, 'catchUpRuns');
+      const versions = jest.spyOn(scheduling, 'versionsOf');
       try {
         const response = await request(server)
           .get(`/habits/${target.id}/schedule-versions`)
@@ -535,13 +535,14 @@ describe('Habit domain and day planner (e2e)', () => {
         expect(response.body as unknown[]).toHaveLength(1);
         expect(sweep).not.toHaveBeenCalled();
         expect(open).not.toHaveBeenCalled();
-        expect(catchUp).not.toHaveBeenCalled();
+        expect(versions).toHaveBeenCalledTimes(1);
+        expect(versions.mock.calls[0]?.[1]).toBe(target.id);
         expect(await pendingCount(target.id)).toBe(0);
         expect(await pendingCount(other.id)).toBe(0);
       } finally {
         sweep.mockRestore();
         open.mockRestore();
-        catchUp.mockRestore();
+        versions.mockRestore();
       }
     });
 
@@ -570,7 +571,7 @@ describe('Habit domain and day planner (e2e)', () => {
       },
     );
 
-    it('checks ownership and soft-deletion before any reconciliation', async () => {
+    it('checks ownership and soft-deletion before any reconciliation or version read', async () => {
       const hidden = await create();
       await request(server).delete(`/habits/${hidden.id}`).expect(204);
       const foreignUser = await dataSource.getRepository(UserEntity).save({
@@ -582,7 +583,7 @@ describe('Habit domain and day planner (e2e)', () => {
         .getRepository(HabitEntity)
         .save({ userId: foreignUser.id, title: 'Private', isActive: true });
       const sweep = jest.spyOn(scheduling, 'getToday');
-      const catchUp = jest.spyOn(scheduling, 'catchUpRuns');
+      const versions = jest.spyOn(scheduling, 'versionsOf');
       try {
         for (const id of [hidden.id, foreign.id, 999999]) {
           await request(server).get(`/habits/${id}`).expect(404);
@@ -591,12 +592,12 @@ describe('Habit domain and day planner (e2e)', () => {
             .expect(404);
         }
         expect(sweep).not.toHaveBeenCalled();
-        expect(catchUp).not.toHaveBeenCalled();
+        expect(versions).not.toHaveBeenCalled();
         expect(await pendingCount(hidden.id)).toBe(0);
         expect(await pendingCount(foreign.id)).toBe(0);
       } finally {
         sweep.mockRestore();
-        catchUp.mockRestore();
+        versions.mockRestore();
         await dataSource.getRepository(HabitEntity).delete({ id: foreign.id });
         await dataSource
           .getRepository(UserEntity)
