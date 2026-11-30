@@ -7,10 +7,7 @@ import {
 import type { ItemTarget } from "../types/item-target";
 import { withActionSound } from "./action-sounds";
 import { useCampaignCompletion } from "./useCampaignCompletion";
-import {
-  askBeforePostpone,
-  mayAskBeforePostpone,
-} from "./usePostponeQuestion";
+import { askBeforePostpone, mayAskBeforePostpone } from "./usePostponeQuestion";
 import { useUndo } from "./useUndo";
 
 type Write = (
@@ -97,6 +94,8 @@ export type CompleteOptions = {
   onConfirmed?: () => void;
   /** Runs after the toast took the completion back. */
   onUndone?: () => void;
+  /** Said after the toast's text: a run's Level, "Level 66 → 69". */
+  note?: string | null;
 };
 
 /**
@@ -139,7 +138,9 @@ export function useTicks(
     if (done)
       offerUndo(
         { kind: "tick", target, key, onUndone },
-        tickLabel(target.title, open),
+        options.note
+          ? `${tickLabel(target.title, open)} · ${options.note}`
+          : tickLabel(target.title, open),
       );
     return done;
   }

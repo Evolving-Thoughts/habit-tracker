@@ -11,6 +11,7 @@ import { plannerEntry, type DayEntry } from "./day-entry";
 import { formatHabitSchedule } from "./habit";
 import { shortDate } from "./history";
 import type { StreakProgress } from "../types/streak";
+import { levelDrop, levelDropText } from "./level";
 import { progressParts, type ProgressMark } from "./streak";
 import {
   appointmentWindow,
@@ -51,7 +52,7 @@ export type CardFact =
   | { kind: "postponed"; text: string }
   /**
    * A Daily's progress: the series with its level's icon ("12 in Folge",
-   * "23 in Folge · Streng") or the strength ("Stärke 72"); never broken.
+   * "23 in Folge · Streng") or the strength ("Level 72"); never broken.
    */
   | { kind: "progress"; mark: ProgressMark; text: string }
   /** Normal's jokers beside the series: "1 Joker". */
@@ -223,7 +224,8 @@ export function stageFacts(item: DayPlannerItem): CardFacts {
  * own there, so it is not part of the line; the Plan shows no Warum.
  */
 export function planFacts(entry: DayEntry): CardFacts {
-  const daily = entry.kind === "run" || entry.kind === "forecast" ? entry : null;
+  const daily =
+    entry.kind === "run" || entry.kind === "forecast" ? entry : null;
   return {
     line: line(
       !!daily && { kind: "daily" },
@@ -269,7 +271,8 @@ export function historyFacts(item: HistoryPlannedItem): CardFacts {
         mark: categoryMark(item.categoryName, item.categoryColor),
       },
       item.id === null && text("voraussichtlich"),
-      item.isOverdue && text(`noch offen seit ${shortDate(item.scheduledDate)}`),
+      item.isOverdue &&
+        text(`noch offen seit ${shortDate(item.scheduledDate)}`),
       item.type === "todo" && postponedFacts(item.postponed),
       item.type === "todo" &&
         !!item.timeOfDay &&
@@ -402,13 +405,21 @@ export function dailyFacts(
   {
     category,
     status,
-  }: { category: CategoryLabel | null; status: string | null },
+    today = null,
+  }: {
+    category: CategoryLabel | null;
+    status: string | null;
+    /** For the Level's fall: "−14 seit Mittwoch". */
+    today?: string | null;
+  },
 ): CardFacts {
+  const drop = today ? levelDrop(habit.streak) : null;
   return {
     line: line(
       !!habit.monthChallenge && { kind: "challenge", line: null },
       !!status && text(status, { ink: true }),
       progressFacts(habit.streak, { record: true }),
+      !!drop && text(levelDropText(drop, today!), { whole: true }),
       !!category && { kind: "category", ...category },
       text(scheduleOf(habit)),
       !!habit.timeOfDay && text(`${habit.timeOfDay.slice(0, 5)} Uhr`),

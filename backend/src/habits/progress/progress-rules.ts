@@ -79,9 +79,7 @@ export function progressEdit(
       return refusal(
         409,
         `Zurück auf Normal geht es nach 14 Tagen ohne Ausfall${
-          standing.raiseFrom
-            ? `, ab dem ${germanDate(standing.raiseFrom)}`
-            : ''
+          standing.raiseFrom ? `, ab dem ${germanDate(standing.raiseFrom)}` : ''
         }.`,
       );
     return { mode, level, reason: 'chosen' };
@@ -115,7 +113,7 @@ export function heldDecision(
       return held.keepLevel
         ? refusal(
             409,
-            'Zu Stärke geht es nur, wenn keine leichtere Stufe die Serie hält.',
+            'Zu Level geht es nur, wenn keine leichtere Stufe die Serie hält.',
           )
         : { mode: 'strength', level: current.level, reason: 'ended' };
   }

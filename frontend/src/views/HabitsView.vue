@@ -20,6 +20,8 @@ import CreateButton from "../components/CreateButton.vue";
 import CreateHabitForm from "../components/CreateHabitForm.vue";
 import CreateItemDialog from "../components/CreateItemDialog.vue";
 import ModalDialog from "../components/ModalDialog.vue";
+import LevelSheet from "../components/LevelSheet.vue";
+import { levelDrop, levelGainNote, levelRowNote } from "../utils/level";
 import RowDialogs from "../components/RowDialogs.vue";
 import { getHistory } from "../api/history.api";
 import { getAbsences } from "../api/absences.api";
@@ -172,6 +174,7 @@ async function toggleRun(habit: HabitResponse): Promise<void> {
   const options = {
     key: runKey(habit),
     fallbackError: "Das Daily konnte nicht aktualisiert werden.",
+    note: levelGainNote(habit.streak),
   };
   await (run.done
     ? ticks.reopen(target, options)
@@ -245,11 +248,15 @@ const progressDetails = computed(
         {
           week: lockerWeekLine(habit, week.value, today.value),
           strength: strengthOf(habit),
+          drop: levelDrop(habit.streak),
+          rowNote: levelRowNote(habit.streak),
           history: progressHistoryLine(habit.progressHistory),
         },
       ]),
     ),
 );
+/** The Daily whose Level sheet is open. */
+const levelOf = ref<HabitResponse | null>(null);
 const detailsOf = (habit: HabitResponse) =>
   progressDetails.value.get(habit.id)!;
 
@@ -267,6 +274,7 @@ const facts = computed(
             habit.currentSchedule?.schedule.type === "weekly_target"
               ? null
               : dailyWeekStatus(habit, week.value, today.value),
+          today: today.value,
         }),
       ]),
     ),
@@ -369,6 +377,13 @@ async function onStarterCreated(): Promise<void> {
       @created="onCreated"
     />
     <!-- A starter idea: the Daily form at once, its title filled in. -->
+    <LevelSheet
+      v-if="levelOf"
+      :title="levelOf.title"
+      :streak="levelOf.streak"
+      :today="today"
+      @close="levelOf = null"
+    />
     <ModalDialog
       v-if="starterTitle !== null"
       title="Neues Daily"
@@ -376,7 +391,12 @@ async function onStarterCreated(): Promise<void> {
       @close="closeStarter"
     >
       <CreateHabitForm
-        :initial="{ title: starterTitle, why: '', categoryId: null, campaignId: null }"
+        :initial="{
+          title: starterTitle,
+          why: '',
+          categoryId: null,
+          campaignId: null,
+        }"
         @busy="starterBusy = $event"
         @created="onStarterCreated"
         @cancel="closeStarter"
@@ -425,10 +445,14 @@ async function onStarterCreated(): Promise<void> {
         Dein erstes Daily
       </h2>
       <p class="habits-start__lead">
-        Etwas, das du regelmäßig tun willst, in deinem Rhythmus. Heute zeigt
-        dir jeden fälligen Lauf.
+        Etwas, das du regelmäßig tun willst, in deinem Rhythmus. Heute zeigt dir
+        jeden fälligen Lauf.
       </p>
-      <div class="habits-start__ideas" role="group" aria-label="Ideen zum Anfangen">
+      <div
+        class="habits-start__ideas"
+        role="group"
+        aria-label="Ideen zum Anfangen"
+      >
         <button
           v-for="idea in STARTERS"
           :key="idea"
@@ -573,17 +597,37 @@ async function onStarterCreated(): Promise<void> {
                 <p class="habit-card__details">
                   <CardMeta :line="factsOf(habit).line" />
                 </p>
-                <span
+                <button
                   v-if="detailsOf(habit).strength !== null"
-                  class="habit-card__strength"
-                  role="progressbar"
-                  :aria-label="`Stärke von ${habit.title}`"
-                  :aria-valuenow="detailsOf(habit).strength!"
-                  aria-valuemin="0"
-                  aria-valuemax="100"
+                  type="button"
+                  class="habit-card__level"
+                  data-test="level-button"
+                  :aria-label="`Level von ${habit.title}: ${detailsOf(habit).strength} von 100. Verlauf ansehen`"
+                  :disabled="isBusy"
+                  @click="levelOf = habit"
                 >
-                  <span :style="{ width: `${detailsOf(habit).strength}%` }" />
-                </span>
+                  <span class="habit-card__strength" aria-hidden="true">
+                    <span
+                      class="habit-card__strength-fill"
+                      :style="{ width: `${detailsOf(habit).strength}%` }"
+                    />
+                    <span
+                      v-if="detailsOf(habit).drop"
+                      class="habit-card__strength-lost"
+                      :style="{
+                        left: `${detailsOf(habit).strength}%`,
+                        width: `${detailsOf(habit).drop!.points}%`,
+                      }"
+                    />
+                  </span>
+                </button>
+                <p
+                  v-if="detailsOf(habit).rowNote"
+                  class="habit-card__next"
+                  data-test="level-row-note"
+                >
+                  {{ detailsOf(habit).rowNote }}
+                </p>
                 <p
                   v-if="detailsOf(habit).week"
                   class="habit-card__next habit-card__week"
@@ -829,20 +873,49 @@ async function onStarterCreated(): Promise<void> {
 }
 
 /* The strength as the shared progress bar: flat ink on deep apricot. */
-.habit-card__strength {
-  display: block;
+.habit-card__level {
+  display: flex;
+  align-items: center;
   width: min(100%, 12rem);
+  min-height: 2.75rem;
+  margin-block: calc(-1 * var(--space-2)) calc(-1 * var(--space-3));
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  cursor: pointer;
+}
+
+.habit-card__level:disabled {
+  cursor: default;
+}
+
+.habit-card__strength {
+  position: relative;
+  display: block;
+  width: 100%;
   height: 0.375rem;
-  margin-top: var(--space-2);
   overflow: hidden;
   border-radius: var(--radius-pill);
   background: var(--color-ground-deep);
 }
 
-.habit-card__strength > span {
-  display: block;
-  height: 100%;
+.habit-card__strength-fill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
   border-radius: inherit;
   background: var(--color-ink);
+}
+
+/* What the current row of misses took: still there, hatched. */
+.habit-card__strength-lost {
+  position: absolute;
+  inset-block: 0;
+  background: repeating-linear-gradient(
+    135deg,
+    var(--color-line-strong) 0 2px,
+    transparent 2px 5px
+  );
 }
 </style>

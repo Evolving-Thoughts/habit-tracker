@@ -39,7 +39,10 @@ vi.mock("../api/history.api", () => ({ getHistory: vi.fn() }));
 vi.mock("../api/todo-hierarchy.api", () => ({
   getTodoHierarchy: vi.fn(async () => []),
 }));
-vi.mock("../components/QuestNotes.vue", () => import("../test/quest-notes-stub"));
+vi.mock(
+  "../components/QuestNotes.vue",
+  () => import("../test/quest-notes-stub"),
+);
 vi.mock("../api/day-planner.api", () => ({
   getHabits: vi.fn(),
   getHabit: vi.fn(),
@@ -692,9 +695,9 @@ describe("HabitsView", () => {
         "Lernen 1",
         "Ohne Kategorie 1",
       ]);
-      expect(
-        groups[0]!.get("h2 .category-mark").attributes("style"),
-      ).toContain("var(--color-mark-pine)");
+      expect(groups[0]!.get("h2 .category-mark").attributes("style")).toContain(
+        "var(--color-mark-pine)",
+      );
       expect(groups[2]!.find("h2 .category-mark").exists()).toBe(false);
     });
 
@@ -704,9 +707,9 @@ describe("HabitsView", () => {
       await wrapper.get('select[name="filterCategory"]').setValue("2");
       await flushPromises();
       expect(router.currentRoute.value.query).toEqual({ kategorie: "2" });
-      expect(wrapper.findAll("[data-habit-id]").map((row) => row.text())).toEqual([
-        expect.stringContaining("Laufen"),
-      ]);
+      expect(
+        wrapper.findAll("[data-habit-id]").map((row) => row.text()),
+      ).toEqual([expect.stringContaining("Laufen")]);
 
       await router.replace({ query: { kampagne: "ohne" } });
       await flushPromises();
@@ -755,7 +758,14 @@ describe("HabitsView", () => {
           items: [],
           planned:
             day === "10-04"
-              ? [aPlannedItem({ type: "habit", id: null, habitId: 2, date: "2026-10-04" })]
+              ? [
+                  aPlannedItem({
+                    type: "habit",
+                    id: null,
+                    habitId: 2,
+                    date: "2026-10-04",
+                  }),
+                ]
               : [],
           work: { minutes: 0 },
         }),
@@ -771,7 +781,11 @@ describe("HabitsView", () => {
         habit({
           id: 2,
           title: "Lesen",
-          currentSchedule: version({ type: "interval", intervalDays: 1, missedOccurrencePolicy: "skip" }),
+          currentSchedule: version({
+            type: "interval",
+            intervalDays: 1,
+            missedOccurrencePolicy: "skip",
+          }),
           streak: {
             mode: "streak",
             level: "easy",
@@ -781,14 +795,31 @@ describe("HabitsView", () => {
             recentDays: days(["done", "done", "free", "done", "done", "done"]),
           },
           progressHistory: [
-            { mode: "streak", level: "normal", changedAt: "2026-09-01T08:00:00Z", reason: "chosen" },
-            { mode: "streak", level: "easy", changedAt: "2026-09-20T08:00:00Z", reason: "kept_by_easier" },
+            {
+              mode: "streak",
+              level: "normal",
+              changedAt: "2026-09-01T08:00:00Z",
+              reason: "chosen",
+            },
+            {
+              mode: "streak",
+              level: "easy",
+              changedAt: "2026-09-20T08:00:00Z",
+              reason: "kept_by_easier",
+            },
           ],
         }),
         habit({
           id: 3,
           title: "Krafttraining",
-          streak: { mode: "strength", level: "normal", current: 0, best: 0, unit: "runs", strength: 72 },
+          streak: {
+            mode: "strength",
+            level: "normal",
+            current: 0,
+            best: 0,
+            unit: "runs",
+            strength: 72,
+          },
         }),
       ]);
       const wrapper = mount(HabitsView);
@@ -802,14 +833,26 @@ describe("HabitsView", () => {
         "Seit 20. Sept. Locker, vorher Normal",
       );
       expect(card(2).find(".day-mark.away").exists()).toBe(true);
-      expect(wrapper.find(".history-legend [data-state='away']").text()).toContain("Auszeit");
+      expect(
+        wrapper.find(".history-legend [data-state='away']").text(),
+      ).toContain("Auszeit");
 
-      expect(card(3).text()).toContain("Stärke 72");
-      expect(card(3).get("[role='progressbar']").attributes("aria-valuenow")).toBe("72");
-      expect(card(3).find("[data-test='progress-history']").exists()).toBe(false);
+      expect(card(3).text()).toContain("Level 72");
+      const level = card(3).get("[data-test='level-button']");
+      expect(level.attributes("aria-label")).toContain("72 von 100");
+      await level.trigger("click");
+      await flushPromises();
+      expect(wrapper.text()).toContain(
+        "Einmal verpassen ist kein Scheitern.",
+      );
+      expect(card(3).find("[data-test='progress-history']").exists()).toBe(
+        false,
+      );
 
       // The Auszeit section lists the recent one.
-      expect(wrapper.text()).toContain("Für Krankheit, Urlaub oder freie Tage.");
+      expect(wrapper.text()).toContain(
+        "Für Krankheit, Urlaub oder freie Tage.",
+      );
       expect(wrapper.text()).toContain("30. Sept.");
     });
   });

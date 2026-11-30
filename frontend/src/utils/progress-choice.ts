@@ -42,12 +42,12 @@ export type ModeChoice = {
   mark: ProgressMark | null;
 };
 
-/** „Fortschritt anzeigen“: Stärke, Serie (by its level's icon), Nichts davon. */
+/** „Fortschritt anzeigen“: Level, Serie (by its level's icon), Nichts davon. */
 export function modeChoices(level: StreakLevel): ModeChoice[] {
   return [
     {
       mode: "strength",
-      name: "Stärke",
+      name: "Level",
       text: "Eine Zahl von 0 bis 100, die mit jeder Erledigung steigt. Ein einzelner Ausfall kostet wenig, mehrere in Folge kosten mehr.",
       mark: "strength",
     },
@@ -130,12 +130,12 @@ export function offersNewStrict(standing: ProgressStanding | null): boolean {
   return !!standing && standing.level !== "strict";
 }
 
-/** What the disclosure names while closed: „Serie · Normal“, „Stärke“. */
+/** What the disclosure names while closed: „Serie · Normal“, „Level“. */
 export function progressSummary(
   mode: ProgressMode,
   level: StreakLevel,
 ): string {
-  if (mode === "strength") return "Stärke";
+  if (mode === "strength") return "Level";
   if (mode === "none") return "Nichts davon";
   return `Serie · ${PROGRESS_MARKS[level].name}`;
 }

@@ -12,7 +12,7 @@ import {
 import { PROGRESS_MARKS } from "../utils/streak";
 
 /**
- * „Fortschritt“ in a Daily's editor and creation form: Stärke, Serie or
+ * „Fortschritt“ in a Daily's editor and creation form: Level, Serie or
  * Nichts davon, and for the series its level, each with its icon in its
  * colour and its name (never the colour alone). An existing Daily
  * (`standing`) offers only what the rules allow and says why the rest

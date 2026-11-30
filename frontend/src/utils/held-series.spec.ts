@@ -99,7 +99,7 @@ describe("heldResult", () => {
       "„Lesen“ fängt eine neue Serie an. Deine beste bleibt bei 30.",
     );
     expect(heldResult("strength", answer({ mode: "strength", strength: 64 }))).toBe(
-      "„Lesen“ zeigt jetzt die Stärke: 64.",
+      "„Lesen“ zeigt jetzt das Level: 64.",
     );
   });
 });

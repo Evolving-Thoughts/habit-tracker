@@ -126,7 +126,7 @@ function close(): void {
           :disabled="busy"
           @click="answer('strength')"
         >
-          Zu Stärke wechseln
+          Zu Level wechseln
         </button>
         <button
           class="btn"

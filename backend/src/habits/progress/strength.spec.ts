@@ -1,5 +1,5 @@
 import type { SeriesUnit } from './series';
-import { strength } from './strength';
+import { strength, strengthTrail } from './strength';
 
 const run = (
   at: string,
@@ -132,6 +132,33 @@ describe('strength', () => {
     },
   ])('$name', ({ units, expected }) => {
     expect(strength(units, '2026-09-01')).toBe(expected);
+  });
+
+  it('keeps each counted unit with the level before and after', () => {
+    expect(
+      strengthTrail(
+        [
+          ...days(13, 'done'),
+          run('2026-10-20', 'missed'),
+          run('2026-10-21', 'neutral'),
+          run('2026-10-22', 'missed'),
+        ],
+        '2026-09-01',
+      ),
+    ).toMatchObject({
+      value: 40,
+      missesInARow: 2,
+      steps: expect.arrayContaining([
+        { at: '2026-10-20', outcome: 'missed', before: 50, after: 47 },
+        { at: '2026-10-22', outcome: 'missed', before: 47, after: 40 },
+      ]) as unknown,
+    });
+  });
+
+  it('calls a week at half its goal partial', () => {
+    expect(strengthTrail([week('2026-10-04', 2)], null).steps).toEqual([
+      { at: '2026-10-04', outcome: 'partial', before: 0, after: 12 },
+    ]);
   });
 
   it('leaves a hand skip from before the history out', () => {

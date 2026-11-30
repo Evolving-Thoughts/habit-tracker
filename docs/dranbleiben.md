@@ -11,7 +11,7 @@ Every Daily has its own **progress mode** (`progressMode`):
 | Mode | Shows |
 |---|---|
 | `streak` (default for existing Dailies) | the series ("Serie") by its level |
-| `strength` | a strength value 0–100 ("Stärke") |
+| `strength` | a level value 0–100 ("Level") |
 | `none` | nothing: no number, no history strip counts, only done/open |
 
 With `streak` the Daily also has a **level** (`streakLevel`): `strict`
@@ -21,7 +21,7 @@ creating a Daily. Cards in Heute, Plan, Fokus and the Dailies list show only
 what the mode uses (series with its level icon, or strength, or nothing).
 Every level has its own colour **and** icon **and** name (user is
 colour-blind; never colour alone): Streng shield, Normal flame, Locker leaf,
-Stärke bars (see the prototype).
+Level bars (see the prototype).
 
 ### History of modes and levels
 
@@ -68,7 +68,7 @@ per Daily, oldest first), worded without blame:
   lost; only a new series brings it back) or „Serie enden lassen, neu
   anfangen“;
 - from Normal: „Auf Locker weitermachen, Serie behalten“ or end;
-- from Locker: end, or „Zu Stärke wechseln“.
+- from Locker: end, or „Zu Level wechseln“.
 
 Keeping by an easier level recomputes the series under the new level from
 the start of the old one (it must then not be broken; if it still is, the
@@ -81,7 +81,7 @@ Normal, and only after 14 days without a missed unit; Normal → Streng only
 as a new series. Mode changes between streak, strength and none are always
 allowed and keep the stored history.
 
-### Strength (Loop Habit Tracker's pace, per unit)
+### Level (`strength`; Loop Habit Tracker's pace, per unit)
 
 Per unit, in order: `s = s·f + d·(1−f)`, `d = 1` done, `0` missed; weekly
 goals use `d = completions/goal` (capped at 1) per week. `f` keeps Loop's
@@ -96,7 +96,17 @@ or a week below half its goal; a done unit (a met week) ends the row, a
 week at half its goal or more neither adds to it nor ends it.
 
 Neutral units leave `s` unchanged. Starts at 0, shown rounded 0–100
-(„Stärke 72“) with a bar in the Dailies list. Without a miss a daily rhythm
+(„Level 72“) with a bar in the Dailies list. The UI calls it „Level“; code
+and API keep `strength`.
+
+The streak also carries `strengthSteps` (the last 14 counted units with the
+level before and after), `missesInARow` and `strengthIfDone` (the level once
+today's open run, or this week's, is done). The Dailies card shows the fall
+since the current row of misses began („−14 seit Mittwoch“, hatched in the
+bar) and, from the second miss in a row, a short note; tapping the bar opens
+the Level sheet (every unit as a point, the last steps, the rule). Heute
+says after a miss that it goes up again once done, and the completion toast
+names the gain („Level 66 → 69“). No exact shares appear in the UI. Without a miss a daily rhythm
 is at about 31 after a week, 80 after 30 days and 97 after 66 days.
 
 ## 2. Auszeit (absence)

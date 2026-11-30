@@ -85,9 +85,9 @@ export function strengthOf(habit: Pick<HabitResponse, "streak">): number | null 
 
 type HistoryEntry = NonNullable<HabitResponse["progressHistory"]>[number];
 
-/** „Normal“, „Stärke“, „ohne Zahlen“: a history entry's name. */
+/** „Normal“, „Level“, „ohne Zahlen“: a history entry's name. */
 function entryName(entry: HistoryEntry): string {
-  if (entry.mode === "strength") return "Stärke";
+  if (entry.mode === "strength") return "Level";
   if (entry.mode === "none") return "ohne Zahlen";
   return PROGRESS_MARKS[entry.level].name;
 }

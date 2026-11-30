@@ -54,7 +54,7 @@ export const PROGRESS_MARKS: Record<
   strict: { name: "Streng", icon: "level-strict" },
   normal: { name: "Normal", icon: "level-normal" },
   easy: { name: "Locker", icon: "level-easy" },
-  strength: { name: "Stärke", icon: "strength" },
+  strength: { name: "Level", icon: "strength" },
 };
 
 /** The mode and level a streak carries; older answers mean the series on Normal. */
@@ -76,7 +76,7 @@ export type ProgressParts = {
 /**
  * What the Daily's mode uses, and nothing else: the series by its level
  * ("12 in Folge", Locker "6 Wochen in Folge", Streng "23 in Folge ·
- * Streng", Normal with "1 Joker"), the strength ("Stärke 72"), or nothing
+ * Streng", Normal with "1 Joker"), the strength ("Level 72"), or nothing
  * for the mode none. `record` adds the best series, for the Dailies list.
  */
 export function progressParts(
@@ -89,7 +89,7 @@ export function progressParts(
   if (mode === "strength")
     return streak.strength == null
       ? null
-      : { mark: "strength", text: `Stärke ${streak.strength}`, jokers: null };
+      : { mark: "strength", text: `Level ${streak.strength}`, jokers: null };
   const series = record ? streakSummary(streak) : streakLine(streak);
   if (!series) return null;
   const jokers = level === "normal" ? (streak.jokers ?? 0) : 0;

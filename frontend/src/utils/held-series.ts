@@ -35,12 +35,12 @@ export type HeldQuestion = {
   note: string;
   /** „Auf Normal weitermachen, Serie behalten“; null when no level keeps it. */
   keep: { level: StreakLevel; label: string } | null;
-  /** „Zu Stärke wechseln“ instead, when no easier level keeps it. */
+  /** „Zu Level wechseln“ instead, when no easier level keeps it. */
   strength: boolean;
 };
 
 const STRENGTH_NOTE =
-  "Willst du lieber die Stärke sehen? Die sinkt bei einem Ausfall nur ein Stück und fällt nicht auf null.";
+  "Willst du lieber das Level sehen? Das sinkt bei einem Ausfall nur ein Stück und fällt nicht auf null.";
 
 /** „gestern“, „heute“, „am Mo., 23. Nov.“; a week: „in der Woche 16.–22. Nov.“. */
 function when(since: string, weeks: boolean, today: string): string {
@@ -98,7 +98,7 @@ export function heldResult(
   const name = `„${habit.title}“`;
   const streak = habit.streak;
   if (decision === "strength")
-    return `${name} zeigt jetzt die Stärke: ${streak.strength ?? 0}.`;
+    return `${name} zeigt jetzt das Level: ${streak.strength ?? 0}.`;
   if (decision === "keep") {
     const level = PROGRESS_MARKS[streak.level ?? "normal"].name;
     const series = streakLine(streak);

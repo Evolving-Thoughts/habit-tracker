@@ -191,6 +191,9 @@ describe('habitStreak', () => {
       jokers: 0,
       held: null,
       strength: null,
+      strengthSteps: null,
+      missesInARow: 0,
+      strengthIfDone: null,
       raiseFrom: null,
     });
   });
@@ -427,6 +430,38 @@ describe('habitStreak', () => {
       });
       expect(strength).toMatchObject({ current: 0, best: 0, mode: 'strength' });
       expect(strength.strength).toBeGreaterThan(0);
+    });
+
+    it('gives the level its steps, the misses in a row and the value once done', () => {
+      expect(
+        habitStreak(
+          [daily()],
+          [
+            done('2026-11-18'),
+            missed('2026-11-19', '2026-11-20'),
+            run('2026-11-20', Status.PENDING),
+          ],
+          NOW,
+          {
+            changes: [
+              {
+                day: '2026-11-01',
+                mode: 'strength',
+                level: 'normal',
+                reason: 'chosen',
+              },
+            ],
+          },
+        ),
+      ).toMatchObject({
+        strength: 5,
+        strengthSteps: [
+          { at: '2026-11-18', outcome: 'done', before: 0, after: 5 },
+          { at: '2026-11-19', outcome: 'missed', before: 5, after: 5 },
+        ],
+        missesInARow: 1,
+        strengthIfDone: 10,
+      });
     });
   });
 });

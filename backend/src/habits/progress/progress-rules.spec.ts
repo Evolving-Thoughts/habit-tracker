@@ -61,7 +61,8 @@ describe('progressEdit', () => {
       wanted: { level: 'strict' },
       expected: {
         status: 409,
-        message: 'Streng beginnt immer mit einer neuen Serie, die bei 0 anfängt.',
+        message:
+          'Streng beginnt immer mit einer neuen Serie, die bei 0 anfängt.',
       },
     },
     {
@@ -153,7 +154,7 @@ describe('heldDecision', () => {
       expected: {
         status: 409,
         message:
-          'Zu Stärke geht es nur, wenn keine leichtere Stufe die Serie hält.',
+          'Zu Level geht es nur, wenn keine leichtere Stufe die Serie hält.',
       },
     },
     {

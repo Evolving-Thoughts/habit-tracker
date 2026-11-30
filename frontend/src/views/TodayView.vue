@@ -17,11 +17,7 @@ import { useViewSession } from "../composables/useViewSession";
 import { useTicks } from "../composables/useTicks";
 import { useLogRemoval } from "../composables/useLogRemoval";
 import { useMediaQuery } from "../composables/useMediaQuery";
-import {
-  timedItemKey,
-  timerStateOf,
-  useTimer,
-} from "../composables/useTimer";
+import { timedItemKey, timerStateOf, useTimer } from "../composables/useTimer";
 import {
   focusWhenReady,
   useShortcutHandlers,
@@ -49,10 +45,7 @@ import type {
   DayPlannerItem,
   DayPlannerResponse,
 } from "../types/day-planner";
-import {
-  addDays,
-  getCurrentDateInTimeZone,
-} from "../utils/date";
+import { addDays, getCurrentDateInTimeZone } from "../utils/date";
 import {
   arrangeToday,
   eventTime,
@@ -153,9 +146,7 @@ const agenda = computed(() =>
  * address holds the day, so the tab bar always leads back to today.
  */
 const route = useRoute() as ReturnType<typeof useRoute> | undefined;
-const today = computed(
-  () => planner.value?.date ?? getCurrentDateInTimeZone(),
-);
+const today = computed(() => planner.value?.date ?? getCurrentDateInTimeZone());
 const otherDay = computed(() => {
   const tag = route?.query[DAY_QUERY];
   return typeof tag === "string" &&
@@ -179,9 +170,7 @@ function stepDay(by: -1 | 1): void {
   showDay(addDays(shownDate.value, by));
 }
 const heading = computed(() =>
-  otherDay.value || planner.value
-    ? formatDayHeading(shownDate.value)
-    : "Heute",
+  otherDay.value || planner.value ? formatDayHeading(shownDate.value) : "Heute",
 );
 /* Counted like every view counts a day: "1 von 7 erledigt · 1 von früher". */
 const progress = computed(() =>
@@ -520,11 +509,15 @@ async function postponeAll(): Promise<void> {
   for (const item of items) {
     // An often postponed quest asks first; one it keeps stays, the rest go.
     let kept = false;
-    const moved = await ticks.move(targetOf(entryRow(entryOf(item))), tomorrow.value, {
-      key: getItemKey(item),
-      confirmFixed: true,
-      kept: () => (kept = true),
-    });
+    const moved = await ticks.move(
+      targetOf(entryRow(entryOf(item))),
+      tomorrow.value,
+      {
+        key: getItemKey(item),
+        confirmFixed: true,
+        kept: () => (kept = true),
+      },
+    );
     if (moved) movedCount += 1;
     else if (!kept) return;
   }
@@ -535,10 +528,7 @@ async function postponeAll(): Promise<void> {
 }
 
 const creationBlocked = computed(
-  () =>
-    isLoading.value ||
-    session.busy.value ||
-    rows.holding(),
+  () => isLoading.value || session.busy.value || rows.holding(),
 );
 function openCreation(
   dictate = false,
@@ -873,9 +863,14 @@ useShortcutHandlers(
           @start="startWith"
           @create="openCreation()"
         />
-        <section v-else-if="!hasItems && !errorMessage" class="today-view__empty">
+        <section
+          v-else-if="!hasItems && !errorMessage"
+          class="today-view__empty"
+        >
           <h2>Für heute ist nichts geplant.</h2>
-          <p>Genieße den freien Raum oder schreib oben auf, was heute ansteht.</p>
+          <p>
+            Genieße den freien Raum oder schreib oben auf, was heute ansteht.
+          </p>
         </section>
 
         <template v-else-if="agenda && hasItems">
@@ -929,6 +924,7 @@ useShortcutHandlers(
               "
             >
               <PlannerItem
+                level-hint
                 v-if="entry.kind === 'item'"
                 class="today-view__appointment"
                 :class="{ 'today-view__appointment--past': entry.past }"
@@ -958,6 +954,7 @@ useShortcutHandlers(
                 @toggle="tickEvent(entry.event, true)"
               />
               <PlannerItem
+                level-hint
                 v-else
                 :data-focus-key="getItemKey(entry.item)"
                 v-bind="dragData(entryOf(entry.item), today)"
@@ -1006,6 +1003,7 @@ useShortcutHandlers(
                 Alle {{ quickToday.length }} heute einplanen
               </button>
               <PlannerItem
+                level-hint
                 v-for="item in agenda.carriedOver"
                 :key="getItemKey(item)"
                 class="catch-up__row"
@@ -1040,9 +1038,7 @@ useShortcutHandlers(
                   Morgen
                 </button>
                 <button
-                  v-if="
-                    item.type === 'todo' || !!item.moveUntil
-                  "
+                  v-if="item.type === 'todo' || !!item.moveUntil"
                   class="catch-up__chip"
                   type="button"
                   data-move-button
@@ -1079,6 +1075,7 @@ useShortcutHandlers(
             </button>
             <div v-if="resolvedOpen" id="resolved-list" class="resolved__list">
               <PlannerItem
+                level-hint
                 v-for="item in agenda.resolved"
                 :key="getItemKey(item)"
                 :data-focus-key="getItemKey(item)"
@@ -1327,10 +1324,6 @@ useShortcutHandlers(
   transition: width 240ms var(--ease-out);
 }
 
-
-
-
-
 .today-view__notice,
 .today-view__error {
   margin: 0 0 var(--space-4);
@@ -1352,7 +1345,6 @@ useShortcutHandlers(
 .order > .focus {
   margin-bottom: var(--space-1);
 }
-
 
 .postpone__stay {
   margin: 0 0 var(--space-3);

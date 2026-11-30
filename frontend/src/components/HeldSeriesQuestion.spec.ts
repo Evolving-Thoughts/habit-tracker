@@ -118,7 +118,7 @@ describe("HeldSeriesQuestion", () => {
     await decide(wrapper, "strength");
     await flushPromises();
     expect(decideHeldSeries).toHaveBeenCalledWith(5, "strength");
-    expect(wrapper.text()).toContain("„Lesen“ zeigt jetzt die Stärke: 64.");
+    expect(wrapper.text()).toContain("„Lesen“ zeigt jetzt das Level: 64.");
   });
 
   it("asks nothing away from Heute; closing waits for the next time Heute opens", async () => {

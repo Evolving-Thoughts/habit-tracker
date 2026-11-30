@@ -177,7 +177,7 @@ habits at once; the readers call it once per request.
 
 - `utils/streak.ts` words it: `progressParts` gives what a card shows for
   the Daily's mode only (series by level with Normal's jokers and Streng's
-  „· Streng“, „Stärke 72“, nothing for `none`); `card-facts.ts` turns it
+  „· Streng“, „Level 72“, nothing for `none`); `card-facts.ts` turns it
   into the meta line's `progress` and `joker` parts, `CardMeta` draws
   them with the level's icon in its colour (`--color-level-*`).
 - `utils/daily-progress.ts`, only in the Dailies list: the Locker week

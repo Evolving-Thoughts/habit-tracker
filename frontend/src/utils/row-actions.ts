@@ -3,6 +3,7 @@ import {
   toggleTimer,
   type TimerController,
 } from "../composables/useTimer";
+import { levelGainNote } from "./level";
 import type { ShortcutHandler } from "../composables/useShortcuts";
 import type { ItemTarget } from "../types/item-target";
 import type { Postponed } from "../types/postpone";
@@ -103,6 +104,8 @@ export type RunRow = {
   timerEligible: boolean;
   /** A run of the Daily carrying the running Monats-Challenge. */
   monthChallenge: boolean;
+  /** What a completion does to its Level, for the toast: "Level 66 → 69". */
+  doneNote?: string | null;
 };
 
 /**
@@ -130,7 +133,12 @@ export function entryRow(entry: DayEntry): ActionRow {
     case "event":
       return { type: "event", title: entry.title, open };
     case "forecast":
-      return { type: "forecast", habitId: entry.habitId, title: entry.title, open };
+      return {
+        type: "forecast",
+        habitId: entry.habitId,
+        title: entry.title,
+        open,
+      };
     case "quest":
       return {
         type: "quest",
@@ -155,6 +163,9 @@ export function entryRow(entry: DayEntry): ActionRow {
         moveUntil: entry.moveUntil,
         timerEligible: entry.timerEligible,
         monthChallenge: entry.monthChallenge,
+        ...(levelGainNote(entry.streak)
+          ? { doneNote: levelGainNote(entry.streak) }
+          : {}),
       };
   }
 }

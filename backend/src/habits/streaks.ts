@@ -14,7 +14,11 @@ import {
   type SeriesChange,
   type SeriesUnit,
 } from './progress/series';
-import { strength } from './progress/strength';
+import {
+  strengthTrail,
+  type StrengthStep,
+  type StrengthTrail,
+} from './progress/strength';
 import { expiresAt } from './scheduling/schedule-rules';
 
 /**
@@ -34,8 +38,14 @@ export type Streak = {
   jokers: number;
   /** A series that would end and awaits a decision. */
   held: HeldSeries | null;
-  /** 0–100 while the mode is `strength`, else null. */
+  /** The level, 0–100, while the mode is `strength`, else null. */
   strength: number | null;
+  /** The level's last 14 counted units, oldest first; null outside it. */
+  strengthSteps: StrengthStep[] | null;
+  /** Misses in a row at the end of the level's units; 0 outside it. */
+  missesInARow: number;
+  /** The level once today's run (or this week's) is done; null if none is open. */
+  strengthIfDone: number | null;
   /** The first day Locker may go up to Normal; null while not Locker. */
   raiseFrom: string | null;
   recentDays?: { date: string; state: DayState }[];
@@ -51,8 +61,14 @@ export const NO_STREAK: Streak = {
   jokers: 0,
   held: null,
   strength: null,
+  strengthSteps: null,
+  missesInARow: 0,
+  strengthIfDone: null,
   raiseFrom: null,
 };
+
+/** Level steps a card shows: the last two weeks of a daily rhythm. */
+const SHOWN_STEPS = 14;
 
 type StreakOccurrence = Pick<
   HabitOccurrenceEntity,
@@ -250,13 +266,17 @@ export function habitStreak(
   units.push(...weekUnits(weekly, today, absences));
 
   const progress = series(units, changes, today);
+  const level =
+    progress.mode === 'strength'
+      ? levelOf(units, changes[0]?.day ?? null, today)
+      : null;
   const streak: Streak = {
     ...progress,
     unit: progress.level === 'easy' ? 'weeks' : streakUnit(versions, now),
-    strength:
-      progress.mode === 'strength'
-        ? strength(units, changes[0]?.day ?? null)
-        : null,
+    strength: level?.value ?? null,
+    strengthSteps: level?.steps.slice(-SHOWN_STEPS) ?? null,
+    missesInARow: level?.missesInARow ?? 0,
+    strengthIfDone: level?.ifDone ?? null,
   };
   if (includeRecentDays)
     streak.recentDays = Array.from(recent, ([date, state]) => ({
@@ -264,6 +284,30 @@ export function habitStreak(
       state,
     }));
   return streak;
+}
+
+/** The level and what it would be once today's open run (or week) is done. */
+function levelOf(
+  units: SeriesUnit[],
+  legacyBefore: string | null,
+  today: string,
+): StrengthTrail & { ifDone: number | null } {
+  const trail = strengthTrail(units, legacyBefore);
+  const open = units.findIndex((unit) =>
+    unit.kind === 'run'
+      ? unit.at === today && unit.outcome === 'neutral'
+      : addDays(unit.at, -6) <= today &&
+        today <= unit.at &&
+        unit.completions < unit.target,
+  );
+  if (open < 0) return { ...trail, ifDone: null };
+  const done = units.map((unit, index): SeriesUnit => {
+    if (index !== open) return unit;
+    return unit.kind === 'run'
+      ? { ...unit, outcome: 'done' }
+      : { ...unit, completions: unit.completions + 1 };
+  });
+  return { ...trail, ifDone: strengthTrail(done, legacyBefore).value };
 }
 
 /**

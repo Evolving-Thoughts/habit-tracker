@@ -581,7 +581,7 @@ describe("a Daily's progress on its cards", () => {
       { level: "easy", current: 6, unit: "weeks" },
       ["[easy] 6 Wochen in Folge"],
     ],
-    ["the strength", { mode: "strength", current: 0, strength: 72 }, ["[strength] Stärke 72"]],
+    ["the strength", { mode: "strength", current: 0, strength: 72 }, ["[strength] Level 72"]],
     ["the mode none shows no number", { mode: "none", current: 0, strength: null }, []],
     ["no running series says no zero", { current: 0 }, []],
   ])("%s on Heute, in the Fokus-Modus and the Plan", (_, over, expected) => {
@@ -608,7 +608,7 @@ describe("a Daily's progress on its cards", () => {
       daily(series({ level: "easy", current: 6, best: 9, unit: "weeks" })),
     ).toEqual(["[easy] 6 Wochen in Folge · Rekord 9 Wochen"]);
     expect(daily(series({ mode: "strength", strength: 41 }))).toEqual([
-      "[strength] Stärke 41",
+      "[strength] Level 41",
     ]);
     expect(daily(series({ mode: "none" }))).toEqual([]);
   });

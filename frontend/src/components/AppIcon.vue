@@ -91,7 +91,7 @@ defineProps<{
     | "map"
     | "drop"
     // A Daily's progress (Dranbleiben), each with its own colour token:
-    // Streng a shield with a check, Normal a flame, Locker a leaf, Stärke
+    // Streng a shield with a check, Normal a flame, Locker a leaf, Level
     // three rising bars; a joker is a ring with a plus.
     | "level-strict"
     | "level-normal"

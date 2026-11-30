@@ -175,7 +175,7 @@ describe("progressHistoryLine", () => {
         entry("2026-10-01T08:00:00Z", "easy"),
         entry("2026-11-03T08:00:00Z", "easy", "ended", "strength"),
       ]),
-    ).toBe("Seit 3. Nov. Stärke, vorher Locker");
+    ).toBe("Seit 3. Nov. Level, vorher Locker");
   });
 
   it("says nothing while nothing changed", () => {
