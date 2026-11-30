@@ -73,8 +73,9 @@ kinds. It decides
   a completed run on the day it was done, a skipped one on its due day;
   Google events on every day they occupy (at 00:00 on a day they began
   before);
-- every flag: `timerEligible` (a quest while open, `isTodoTimerEligible`; a
-  run by `runRefusal`, a forecast never), `postponed`, `moveUntil`, the
+- every flag: `timerEligible` (`stopwatchRefusal` in
+  `timers/stopwatch-target.ts`: a quest while open, a run by `runRefusal`,
+  a forecast never), `postponed`, `moveUntil`, the
   labels (`agenda-context.ts`) and the Daily's standing
   (`habits/habit-standing.ts`: series and the Monats-Challenge marker, only
   within the challenge's month);

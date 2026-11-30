@@ -20,7 +20,10 @@ import { dayOf } from '../../common/date/local-day';
 import { Clock } from '../../common/clock';
 import { lockUser, UserUnitOfWork } from '../../common/user-unit-of-work';
 import { ownedOccurrences } from '../../habit-occurrences/owned-occurrences';
-import { hasOpenTimer, releaseTimers } from '../../timers/timer-target';
+import {
+  hasOpenStopwatch,
+  targetsBecameIneligible,
+} from '../../timers/stopwatch-target';
 import { endFocusBlocksOfDone } from '../../focus-blocks/focus-block-store';
 import {
   effectiveDuration,
@@ -288,7 +291,7 @@ export class HabitSchedulingService {
     for (const { occurrence, resolution } of resolve) {
       await repository.save(Object.assign(occurrence, resolution));
       // A resolved occurrence is no timer target any more.
-      await releaseTimers(
+      await targetsBecameIneligible(
         manager,
         habit.userId,
         { occurrenceIds: [occurrence.id] },
@@ -352,7 +355,12 @@ export class HabitSchedulingService {
     await edit(habit);
     await manager.getRepository(HabitEntity).save(habit);
     if (!habit.isActive)
-      await releaseTimers(manager, userId, { habitId: habit.id }, now);
+      await targetsBecameIneligible(
+        manager,
+        userId,
+        { habitId: habit.id },
+        now,
+      );
     const versions = await this.reconcile(manager, habit, now);
     return { habit, versions };
   }
@@ -371,7 +379,7 @@ export class HabitSchedulingService {
     const habit = await this.ownedHabit(manager, userId, habitId);
     await closeChallengesOfHabit(manager, habit, now);
     await manager.getRepository(HabitEntity).softRemove(habit);
-    await releaseTimers(manager, userId, { habitId: habit.id }, now);
+    await targetsBecameIneligible(manager, userId, { habitId: habit.id }, now);
   }
 
   /**
@@ -507,7 +515,12 @@ export class HabitSchedulingService {
     // A resolved run is no stopwatch target any more; a done one also ends
     // its Fokus-Sperre, Locked included.
     if (targetStatus !== HabitOccurrenceStatus.PENDING)
-      await releaseTimers(manager, userId, { occurrenceIds: [id] }, now);
+      await targetsBecameIneligible(
+        manager,
+        userId,
+        { occurrenceIds: [id] },
+        now,
+      );
     if (targetStatus === HabitOccurrenceStatus.COMPLETED)
       await endFocusBlocksOfDone(manager, userId, { occurrenceIds: [id] }, now);
     return saved;
@@ -566,7 +579,7 @@ export class HabitSchedulingService {
       );
     }
 
-    if (await hasOpenTimer(manager, userId, { occurrenceId: id })) {
+    if (await hasOpenStopwatch(manager, userId, { kind: 'occurrence', id })) {
       throw new ConflictException(
         'Beende zuerst die Stoppuhr, bevor du das Daily verschiebst.',
       );

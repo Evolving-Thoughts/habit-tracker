@@ -26,7 +26,7 @@ export type TodoResponseDtoProperties = {
   timeOfDay: string | null;
   plannedDurationMinutes: number | null;
   focusBlock?: FocusBlockOverride;
-  /** Whether a timer may be started for this todo (see timer-target). */
+  /** Whether a timer may be started for this todo (`stopwatchRefusal` in timers/stopwatch-target.ts). */
   timerEligible: boolean;
   blocked: boolean;
   setAsideAt: string | null;

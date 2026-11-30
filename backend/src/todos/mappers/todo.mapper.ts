@@ -1,6 +1,6 @@
 import { TodoResponseDto } from '../dto/todo-response.dto';
 import { TodoEntity } from '../entities/todo.entity';
-import { isTodoTimerEligible } from '../../timers/timer-target';
+import { stopwatchRefusal } from '../../timers/stopwatch-target';
 import { TodoAncestry } from '../todo-ancestry';
 import { postponedOf } from '../postpone-count';
 
@@ -31,7 +31,7 @@ export class TodoMapper {
       timeOfDay: todo.timeOfDay ?? null,
       plannedDurationMinutes: todo.plannedDurationMinutes,
       focusBlock: todo.focusBlock,
-      timerEligible: isTodoTimerEligible(todo),
+      timerEligible: stopwatchRefusal({ kind: 'todo', todo }) === null,
       blocked: todo.blocked,
       setAsideAt: todo.setAsideAt?.toISOString() ?? null,
       postponed: postponedOf(todo, today),

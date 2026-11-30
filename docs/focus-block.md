@@ -55,7 +55,7 @@ The UI says so in Einstellungen.
   start, every start on the stopwatch already running and every resume
   (`TimersService.startFocus`) starts a block when the rule says so, in
   the same transaction; every pause and stop runs through
-  `recordTransition` (`timers/timer-target.ts`), which calls
+  `recordTransition` (`timers/stopwatch-store.ts`), which calls
   `focusBlockFollowsStopwatch` (`focus-block-store.ts`), the forgotten
   stretch cut and target releases (completion, deletion, skipped run)
   included. The Fokus-Modus only adds the mode picked there

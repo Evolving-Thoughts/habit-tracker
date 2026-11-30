@@ -65,7 +65,7 @@ others cannot be refused. "Geblockt" ends in one place (`liftBlocked`).
 `backend/src/todos/quest-commands.ts` applies and stores them, a refusal
 as a 409: `saveQuest` (completion, reopening and the marker of
 `PATCH /todos/:id`, also for the Google sync), `setQuestAside` (also ends
-the stopwatch through `releaseTimers`), `takeQuestIntoWork` and
+the stopwatch through `targetsBecameIneligible`), `takeQuestIntoWork` and
 `resumeQuestWork` (called by `TimersService` on start and resume; it writes
 only `blocked`). Callers hold the per-user unit of work.
 
@@ -76,7 +76,7 @@ only `blocked`). Callers hold the per-user unit of work.
 - `GET /todos/hierarchy` adds `inProgress: boolean` to each todo.
 - `POST /todos/:id/set-aside` with `{ blocked: boolean }` sets `setAsideAt` to
   now and `blocked` as sent, and stops a running or paused stopwatch on the
-  quest (`releaseTimers`; its work stays logged). It answers the updated todo
+  quest (`targetsBecameIneligible`; its work stays logged). It answers the updated todo
   response. A completed quest is a 409, someone else's todo a 404 and a body
   without a boolean `blocked` (or with other fields) a 400. It runs in the
   per-user unit of work like every todo write.

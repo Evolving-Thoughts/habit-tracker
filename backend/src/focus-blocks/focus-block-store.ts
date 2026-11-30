@@ -17,7 +17,7 @@ import {
 
 /**
  * Reading and writing block sessions inside a caller's transaction. No Nest
- * dependencies, so the stopwatch (`timer-target.ts`, `timers.service.ts`),
+ * dependencies, so the stopwatch (`stopwatch-store.ts`, `timers.service.ts`),
  * quests and dailies can start and end blocks in the same transaction as
  * their own change without module cycles. Callers hold the per-user unit of
  * work (`UserUnitOfWork`).

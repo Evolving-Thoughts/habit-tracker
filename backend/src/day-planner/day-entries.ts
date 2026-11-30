@@ -21,12 +21,11 @@ import { HabitForecastPlaceEntity } from '../habits/entities/habit-forecast-plac
 import { HabitScheduleVersionEntity } from '../habits/entities/habit-schedule-version.entity';
 import { HabitScheduleType } from '../habits/enums/habit-schedule-type.enum';
 import { loadHabitStandings } from '../habits/habit-standing';
-import { runRefusal } from '../habits/scheduling/run-actionability';
 import { lastMovableDate } from '../habits/scheduling/schedule-rules';
 import type { Streak } from '../habits/streaks';
 import { HabitForecast, loadHabitForecast } from '../history/habit-forecast';
 import { openTargetRuns, plannedHabits } from '../history/history-planning';
-import { isTodoTimerEligible } from '../timers/timer-target';
+import { stopwatchRefusal } from '../timers/stopwatch-target';
 import { TodoEntity } from '../todos/entities/todo.entity';
 import { postponedOf, type Postponed } from '../todos/postpone-count';
 import {
@@ -306,7 +305,7 @@ function todoEntry(
     timeOfDay: todo.timeOfDay ?? null,
     plannedDurationMinutes: todo.plannedDurationMinutes,
     dayPosition: todo.dayPosition,
-    timerEligible: isTodoTimerEligible(todo),
+    timerEligible: stopwatchRefusal({ kind: 'todo', todo }) === null,
     postponed: postponedOf(todo, today),
   };
 }
@@ -327,7 +326,9 @@ function runBase(
     timeOfDay: habit.timeOfDay ?? null,
     scheduleType: version.type,
     timerEligible:
-      run !== undefined && runRefusal({ run, version, habit, now }) === null,
+      run !== undefined &&
+      stopwatchRefusal({ kind: 'occurrence', run, version, habit }, now) ===
+        null,
   };
 }
 
