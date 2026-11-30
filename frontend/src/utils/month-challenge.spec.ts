@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { MonthChallenge } from "../types/month-challenge";
+import { aMonthChallenge as challenge } from "../test/builders";
 import {
+  adoptionMessage,
+  adoptionResult,
+  adoptionTitle,
   barShare,
   barText,
   canPrepareNext,
@@ -11,32 +14,11 @@ import {
   monthTitle,
   nextMonthKey,
   progressLine,
+  questionOf,
   resultLabel,
   runLine,
   statusLine,
 } from "./month-challenge";
-
-const challenge = (change: Partial<MonthChallenge> = {}): MonthChallenge => ({
-  id: 1,
-  month: "2026-11",
-  startDate: "2026-11-01",
-  endDate: "2026-11-30",
-  habitId: 3,
-  title: "Sport",
-  reminderTime: "19:00",
-  status: "running",
-  endedAt: null,
-  day: 12,
-  days: 30,
-  done: 11,
-  missed: 1,
-  remaining: 18,
-  total: 30,
-  percent: 36,
-  todayRun: "done",
-  todayOccurrenceId: null,
-  ...change,
-});
 
 describe("month challenge words", () => {
   it("says where a running challenge stands", () => {
@@ -103,6 +85,38 @@ describe("month challenge words", () => {
         challenge({ status: "upcoming", startDate: "2026-12-01", total: 31 }),
       ),
     ).toBe("Ab 1. Dez. · 31 Läufe fällig");
+  });
+
+  it("asks to keep a Daily made for the challenge with its honest result", () => {
+    const question = { id: 4, title: "Sport", month: "2026-12" };
+    expect(adoptionTitle("Sport")).toBe("„Sport“ in den Alltag übernehmen?");
+    expect(
+      adoptionResult({ ...question, done: 27, due: 30, percent: 90 }),
+    ).toBe("Dezember: 90 % geschafft (27 von 30)");
+    expect(
+      adoptionResult({ ...question, done: 31, due: 31, percent: 100 }),
+    ).toBe("Dezember geschafft: alle 31");
+    expect(adoptionResult({ ...question, done: 0, due: 0, percent: 0 })).toBe(
+      "Dezember: nichts war fällig",
+    );
+    expect(
+      questionOf(
+        challenge({ id: 4, status: "finished", done: 27, total: 30, percent: 90 }),
+      ),
+    ).toEqual({
+      id: 4,
+      title: "Sport",
+      month: "2026-11",
+      done: 27,
+      due: 30,
+      percent: 90,
+    });
+    expect(adoptionMessage("kept", "Sport")).toBe(
+      "„Sport“ bleibt ein Daily und steht jetzt bei den anderen.",
+    );
+    expect(adoptionMessage("retired", "Sport")).toBe(
+      "„Sport“ ist nicht übernommen; die Challenge bleibt bei den vergangenen.",
+    );
   });
 
   it("fills the bar by the done share and reads it out", () => {

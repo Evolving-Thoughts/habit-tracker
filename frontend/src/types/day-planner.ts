@@ -115,5 +115,5 @@ export type DayPlannerResponse = {
    * The oldest closed challenge whose Daily was created for it, still
    * asking "in den Alltag übernehmen?" (Heute's question card).
    */
-  challengeQuestion?: ChallengeQuestion | null;
+  challengeQuestion: ChallengeQuestion | null;
 };

@@ -1,5 +1,7 @@
 import { request } from "./http";
 import type {
+  ChallengeAdoption,
+  ChallengeAdoptionInput,
   CreateMonthChallengeInput,
   MonthChallenge,
   MonthChallenges,
@@ -36,6 +38,17 @@ export function updateMonthChallenge(
 export function endMonthChallenge(id: number): Promise<MonthChallenge> {
   return request<MonthChallenge>(`/month-challenges/${id}/end`, {
     method: "POST",
+  });
+}
+
+/** "Als Daily behalten" (kept) or "Nicht übernehmen" (retired); again to change it. */
+export function answerAdoption(
+  id: number,
+  adoption: ChallengeAdoption,
+): Promise<MonthChallenge> {
+  return request<MonthChallenge>(`/month-challenges/${id}/adoption`, {
+    method: "POST",
+    body: JSON.stringify({ adoption } satisfies ChallengeAdoptionInput),
   });
 }
 

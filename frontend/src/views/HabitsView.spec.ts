@@ -23,9 +23,26 @@ import type {
 import { getCategories } from "../api/categories.api";
 import { getHistory } from "../api/history.api";
 import type { HistoryResponse } from "../types/history";
-import { aHabit, aHistoryItem, aPlannedItem } from "../test/builders";
+import {
+  aHabit,
+  aHistoryItem,
+  aMonthChallenge,
+  aPlannedItem,
+} from "../test/builders";
 import HabitsView from "./HabitsView.vue";
 import { getAbsences } from "../api/absences.api";
+import {
+  answerAdoption,
+  getMonthChallenges,
+} from "../api/month-challenges.api";
+vi.mock("../api/month-challenges.api", () => ({
+  getMonthChallenges: vi.fn(),
+  answerAdoption: vi.fn(),
+  createMonthChallenge: vi.fn(),
+  updateMonthChallenge: vi.fn(),
+  endMonthChallenge: vi.fn(),
+  deleteMonthChallenge: vi.fn(),
+}));
 vi.mock("../api/absences.api", () => ({
   getAbsences: vi.fn(async () => []),
   createAbsence: vi.fn(),
@@ -853,5 +870,106 @@ describe("HabitsView", () => {
       );
       expect(wrapper.text()).toContain("30. Sept.");
     });
+  });
+});
+
+describe("HabitsView: Monats-Challenge", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-12T12:00:00Z"));
+    vi.mocked(getHabit).mockResolvedValue(habit({ id: 7, title: "Sport" }));
+    vi.mocked(getAbsences).mockResolvedValue([]);
+  });
+
+  it("lists the Daily a challenge holds only in the challenge's card, which opens its editor", async () => {
+    vi.mocked(getHabits).mockResolvedValue([
+      habit({
+        id: 7,
+        title: "Sport",
+        inChallenge: { id: 1, month: "2026-11", needsAnswer: false },
+      }),
+      habit({ id: 8, title: "Lesen" }),
+    ]);
+    vi.mocked(getMonthChallenges).mockResolvedValue({
+      today: "2026-11-12",
+      current: aMonthChallenge(),
+      next: null,
+      past: [],
+    });
+    const wrapper = mount(HabitsView);
+    await flushPromises();
+    expect(wrapper.find('[data-habit-id="7"]').exists()).toBe(false);
+    expect(wrapper.find('[data-habit-id="8"]').exists()).toBe(true);
+    const card = wrapper.get('[data-challenge-month="2026-11"]');
+    await card.get(".challenge-item__status").trigger("click");
+    await flushPromises();
+    expect(getHabit).toHaveBeenCalledWith(7);
+    expect(wrapper.find("dialog").exists()).toBe(true);
+  });
+
+  it("folds the past challenges away and offers to keep a retired Daily after all", async () => {
+    vi.mocked(getHabits).mockResolvedValue([habit({ id: 8, title: "Lesen" })]);
+    vi.mocked(answerAdoption).mockResolvedValue(aMonthChallenge());
+    const past = [
+      aMonthChallenge({
+        id: 3,
+        month: "2026-10",
+        title: "Dehnen",
+        habitId: 9,
+        status: "finished",
+        day: null,
+        done: 27,
+        missed: 3,
+        remaining: 0,
+        total: 30,
+        percent: 90,
+        createdHabit: true,
+        adoption: "retired",
+      }),
+      aMonthChallenge({
+        id: 2,
+        month: "2026-09",
+        title: "Laufen",
+        status: "succeeded",
+        day: null,
+        done: 30,
+        missed: 0,
+        remaining: 0,
+        total: 30,
+        percent: 100,
+      }),
+    ];
+    vi.mocked(getMonthChallenges).mockResolvedValue({
+      today: "2026-11-12",
+      current: null,
+      next: null,
+      past,
+    });
+    const wrapper = mount(HabitsView);
+    await flushPromises();
+    const toggle = wrapper.get(".past-challenges .fold-toggle");
+    expect(toggle.text().replace(/\s+/g, " ")).toBe("Vergangene Challenges 2");
+    expect(toggle.attributes("aria-expanded")).toBe("false");
+    expect(wrapper.find(".past-challenges__row").exists()).toBe(false);
+    await toggle.trigger("click");
+    const rows = wrapper.findAll(".past-challenges__row");
+    const cells = (row: (typeof rows)[number]) =>
+      row
+        .findAll(":scope > span")
+        .map((cell) => cell.text().replace(/\s+/g, " "));
+    expect(rows.map(cells)).toEqual([
+      ["Oktober 2026", "Dehnen", "90 % (27 von 30)"],
+      ["September 2026", "Laufen", "Geschafft"],
+    ]);
+    expect(rows[1]!.find("button").exists()).toBe(false);
+    const calls = vi.mocked(getHabits).mock.calls.length;
+    await rows[0]!.get("button").trigger("click");
+    await flushPromises();
+    expect(answerAdoption).toHaveBeenCalledWith(3, "kept");
+    expect(vi.mocked(getHabits).mock.calls.length).toBeGreaterThan(calls);
+    expect(wrapper.text()).toContain(
+      "„Dehnen“ bleibt ein Daily und steht jetzt bei den anderen.",
+    );
   });
 });

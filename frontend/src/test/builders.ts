@@ -9,6 +9,7 @@ import type {
   DayPlannerTodoItem,
 } from "../types/day-planner";
 import type { HabitResponse } from "../types/habit";
+import type { MonthChallenge } from "../types/month-challenge";
 import type { HistoryItem, HistoryPlannedItem } from "../types/history";
 import type { TodoResponse } from "../types/todo";
 import type { HierarchyTodo, TodoProgress } from "../types/todo-hierarchy";
@@ -100,6 +101,37 @@ export function aHabit(overrides: Partial<HabitResponse> = {}): HabitResponse {
     currentSchedule: null,
     upcomingSchedule: null,
     streak: NO_STREAK,
+    inChallenge: null,
+    ...overrides,
+  };
+}
+
+/** A Monats-Challenge on Sport, running on its 12th day of November 2026. */
+export function aMonthChallenge(
+  overrides: Partial<MonthChallenge> = {},
+): MonthChallenge {
+  return {
+    id: 1,
+    month: "2026-11",
+    startDate: "2026-11-01",
+    endDate: "2026-11-30",
+    habitId: 7,
+    title: "Sport",
+    reminderTime: "19:00",
+    status: "running",
+    endedAt: null,
+    day: 12,
+    days: 30,
+    done: 11,
+    missed: 1,
+    remaining: 18,
+    total: 30,
+    percent: 36,
+    todayRun: "done",
+    todayOccurrenceId: null,
+    createdHabit: false,
+    adoption: null,
+    needsAnswer: false,
     ...overrides,
   };
 }
@@ -173,6 +205,7 @@ export function aDayPlanner(
     externalEvents: [],
     workedMinutes: 0,
     questHours: NO_QUEST_HOURS,
+    challengeQuestion: null,
     ...overrides,
   };
 }

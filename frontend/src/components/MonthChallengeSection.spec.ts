@@ -1,48 +1,33 @@
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  answerAdoption,
   createMonthChallenge,
   deleteMonthChallenge,
   endMonthChallenge,
   updateMonthChallenge,
 } from "../api/month-challenges.api";
 import MonthChallengeSection from "./MonthChallengeSection.vue";
-import { aHabit } from "../test/builders";
-import type {
-  MonthChallenge,
-  MonthChallenges,
-} from "../types/month-challenge";
+import { aHabit, aMonthChallenge as challenge } from "../test/builders";
+import type { MonthChallenges } from "../types/month-challenge";
 
 vi.mock("../api/month-challenges.api", () => ({
+  answerAdoption: vi.fn(),
   createMonthChallenge: vi.fn(),
   deleteMonthChallenge: vi.fn(),
   endMonthChallenge: vi.fn(),
   updateMonthChallenge: vi.fn(),
 }));
+vi.mock("../api/categories.api", () => ({
+  getCategories: vi.fn(async () => []),
+  createCategory: vi.fn(),
+}));
+vi.mock("../api/todo-hierarchy.api", () => ({
+  getTodoHierarchy: vi.fn(async () => []),
+  getDeletionPreview: vi.fn(),
+}));
 vi.mock("vue-router", () => ({ useRoute: () => ({ query: {} }) }));
 enableAutoUnmount(afterEach);
-
-const challenge = (change: Partial<MonthChallenge> = {}): MonthChallenge => ({
-  id: 1,
-  month: "2026-11",
-  startDate: "2026-11-01",
-  endDate: "2026-11-30",
-  habitId: 7,
-  title: "Sport",
-  reminderTime: "19:00",
-  status: "running",
-  endedAt: null,
-  day: 12,
-  days: 30,
-  done: 11,
-  missed: 1,
-  remaining: 18,
-  total: 30,
-  percent: 36,
-  todayRun: "done",
-  todayOccurrenceId: null,
-  ...change,
-});
 
 function render(overview: Partial<MonthChallenges> = {}) {
   return mount(MonthChallengeSection, {
@@ -68,7 +53,7 @@ function render(overview: Partial<MonthChallenges> = {}) {
 describe("MonthChallengeSection in the Dailies", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("shows the running challenge and the earlier ones honestly", () => {
+  it("shows the running challenge; the earlier ones wait at the bottom of the Dailies", () => {
     const wrapper = render({
       current: challenge(),
       past: [
@@ -78,23 +63,6 @@ describe("MonthChallengeSection in the Dailies", () => {
           title: "Lesen",
           status: "succeeded",
           day: null,
-          done: 31,
-          missed: 0,
-          remaining: 0,
-          total: 31,
-          percent: 100,
-        }),
-        challenge({
-          id: 3,
-          month: "2026-09",
-          title: "Laufen",
-          status: "finished",
-          day: null,
-          done: 27,
-          missed: 3,
-          remaining: 0,
-          total: 30,
-          percent: 90,
         }),
       ],
     });
@@ -103,17 +71,61 @@ describe("MonthChallengeSection in the Dailies", () => {
     expect(current.get(".challenge-item__status").text()).toBe(
       "Tag 12 · 11 von 12 geschafft · noch 18",
     );
-    const rows = wrapper.findAll(".challenge-history__row");
-    const cells = (row: (typeof rows)[number]) =>
-      row
-        .findAll(":scope > span")
-        .map((cell) => cell.text().replace(/\s+/g, " "));
-    expect(rows.map(cells)).toEqual([
-      ["Oktober 2026", "Lesen", "Geschafft"],
-      ["September 2026", "Laufen", "90 % (27 von 30)"],
-    ]);
+    expect(wrapper.find('[data-challenge-month="2026-10"]').exists()).toBe(
+      false,
+    );
     // Before the 16th the next month waits.
     expect(wrapper.text()).not.toContain("festlegen");
+  });
+
+  it("opens the Daily's editor on a tap anywhere but the card's controls", async () => {
+    const wrapper = render({ current: challenge() });
+    const card = wrapper.get('[data-challenge-month="2026-11"]');
+    expect(card.classes()).toContain("card-target");
+    await card.get(".challenge-item__status").trigger("click");
+    expect(wrapper.emitted("edit")?.[0]?.[0]).toMatchObject({ id: 7 });
+    await card.get('button[aria-label="Sport bearbeiten"]').trigger("click");
+    expect(wrapper.emitted("edit")).toHaveLength(2);
+    await card.get('[role="switch"]').trigger("click");
+    expect(wrapper.emitted("edit")).toHaveLength(2);
+  });
+
+  it("asks a closed challenge on a Daily made for it whether to keep it", async () => {
+    vi.mocked(answerAdoption).mockResolvedValue(challenge());
+    const waiting = challenge({
+      id: 3,
+      month: "2026-10",
+      status: "finished",
+      day: null,
+      done: 27,
+      missed: 3,
+      remaining: 0,
+      total: 30,
+      percent: 90,
+      createdHabit: true,
+      needsAnswer: true,
+    });
+    const wrapper = render({ current: challenge(), past: [waiting] });
+    const cards = wrapper.findAll(".challenge-item");
+    // The question comes first, on the closed challenge's own card.
+    expect(cards[0]!.attributes("data-challenge-month")).toBe("2026-10");
+    expect(cards[0]!.get(".challenge-item__status").text()).toBe(
+      "90 % geschafft (27 von 30)",
+    );
+    expect(cards[0]!.get("h4").text()).toBe(
+      "„Sport“ in den Alltag übernehmen?",
+    );
+    expect(cards[0]!.text()).toContain(
+      "Dann bleibt es ein Daily mit seiner Serie und seinem Verlauf.",
+    );
+    expect(cards[1]!.find("h4").exists()).toBe(false);
+    await cards[0]!.get('[data-adoption="kept"]').trigger("click");
+    await flushPromises();
+    expect(answerAdoption).toHaveBeenCalledWith(3, "kept");
+    expect(wrapper.emitted("changed")).toEqual([
+      ["„Sport“ bleibt ein Daily und steht jetzt bei den anderen."],
+    ]);
+    expect(wrapper.emitted("edit")).toBeUndefined();
   });
 
   it("offers next month from the 16th", () => {
@@ -186,11 +198,46 @@ describe("MonthChallengeSection in the Dailies", () => {
     await wrapper.get('[role="switch"]').trigger("click");
     await flushPromises();
     expect(updateMonthChallenge).toHaveBeenCalledWith(1, null);
-    const time = wrapper.get('input[type="time"]');
-    await time.setValue("07:30");
-    await time.trigger("change");
+    const time = wrapper.get('input[name="challengeReminder-1"]');
+    expect((time.element as HTMLInputElement).value).toBe("19:00");
+    await time.setValue("0730");
     await flushPromises();
     expect(updateMonthChallenge).toHaveBeenLastCalledWith(1, "07:30");
+  });
+
+  it("creates a new Daily for next month together with its challenge in one request", async () => {
+    vi.mocked(createMonthChallenge).mockResolvedValue(
+      challenge({ id: 5, month: "2026-12", status: "upcoming" }),
+    );
+    const wrapper = render({ today: "2026-11-25" });
+    await wrapper.get(".challenge-section__empty .btn--primary").trigger("click");
+    const segments = wrapper.findAll(".challenge-dialog .segmented label");
+    await segments
+      .find((label) => label.text() === "Neues Daily")!
+      .get("input")
+      .setValue(true);
+    const start = wrapper.get<HTMLInputElement>('input[name="startDate"]');
+    expect(start.element.value).toBe("01.12.2026");
+    expect(wrapper.text()).toContain("Ab 1. Dezember, wenn die Challenge beginnt.");
+    await wrapper.get('input[name="title"]').setValue("Dehnen");
+    await wrapper.get(".create-habit form").trigger("submit");
+    await flushPromises();
+    expect(createMonthChallenge).toHaveBeenCalledTimes(1);
+    expect(createMonthChallenge).toHaveBeenCalledWith({
+      newHabit: {
+        title: "Dehnen",
+        schedule: {
+          type: "interval",
+          intervalDays: 1,
+          missedOccurrencePolicy: "carry_over",
+        },
+      },
+      month: "2026-12",
+      reminderTime: "19:00",
+    });
+    expect(wrapper.emitted("changed")).toEqual([
+      ["Monats-Challenge mit „Dehnen“ gestartet."],
+    ]);
   });
 
   it("ends and deletes only after asking", async () => {

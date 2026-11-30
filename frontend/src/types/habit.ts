@@ -104,7 +104,7 @@ export type HabitResponse = {
    * waiting for "in den Alltag übernehmen?". The Dailies show it only in
    * that challenge's card then, not again in its group.
    */
-  inChallenge?: {
+  inChallenge: {
     id: number;
     /** "YYYY-MM". */
     month: string;

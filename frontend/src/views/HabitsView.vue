@@ -11,6 +11,7 @@ import ActionMenu from "../components/ActionMenu.vue";
 import AppIcon from "../components/AppIcon.vue";
 import CardMeta from "../components/CardMeta.vue";
 import MonthChallengeSection from "../components/MonthChallengeSection.vue";
+import PastChallenges from "../components/PastChallenges.vue";
 import CheckRing from "../components/CheckRing.vue";
 import ItemPlayButton from "../components/ItemPlayButton.vue";
 import UndoToast from "../components/UndoToast.vue";
@@ -86,6 +87,8 @@ async function loadWeek(): Promise<void> {
 const challenges = ref<MonthChallenges | null>(null);
 /** A challenge dialog is open or its change runs: nothing reloads meanwhile. */
 const challengeActive = ref(false);
+/** "Doch als Daily behalten" runs. */
+const pastActive = ref(false);
 async function loadChallenges(): Promise<void> {
   try {
     challenges.value = await getMonthChallenges();
@@ -124,6 +127,7 @@ const session = useViewSession({
     creationOpen.value ||
     starterTitle.value !== null ||
     challengeActive.value ||
+    pastActive.value ||
     absenceActive.value,
 });
 const {
@@ -158,7 +162,7 @@ function runToday(habit: HabitResponse): { id: number; done: boolean } | null {
 }
 /* Rings line up: a card without a run today keeps the ring's place. */
 const anyRun = computed(() =>
-  habits.value.some((habit) => runToday(habit) !== null),
+  listed.value.some((habit) => runToday(habit) !== null),
 );
 const ticks = useTicks(session.write);
 const { undo, undoLast } = ticks;
@@ -186,6 +190,7 @@ const isBusy = computed(
     isLoading.value ||
     rows.busy.value ||
     challengeActive.value ||
+    pastActive.value ||
     absenceActive.value,
 );
 
@@ -228,10 +233,14 @@ const anyAway = computed(() =>
     days?.some((day) => day.state === "away"),
   ),
 );
+/* A Daily a Monats-Challenge holds stands only in the challenge's card. */
+const listed = computed(() =>
+  habits.value.filter((habit) => !habit.inChallenge),
+);
 /* Grouped by category; the paused ones last. */
 const groups = computed(() =>
   dailyGroups(
-    habits.value.filter((habit) => passesFilter(habit, filter.value)),
+    listed.value.filter((habit) => passesFilter(habit, filter.value)),
     categories.value,
   ),
 );
@@ -425,6 +434,7 @@ async function onStarterCreated(): Promise<void> {
       :busy="isBusy || rows.holding()"
       @changed="onChallengeChanged"
       @active="challengeActive = $event"
+      @edit="openEditing"
     />
     <div
       v-if="isLoading"
@@ -473,7 +483,7 @@ async function onStarterCreated(): Promise<void> {
         <AppIcon name="plus" />Daily anlegen
       </button>
     </section>
-    <template v-else-if="habits.length > 0">
+    <template v-else-if="listed.length > 0">
       <!-- Narrows the list; the choice stays in the address. -->
       <div class="habit-filter" role="group" aria-label="Dailies filtern">
         <label class="habit-filter__field">
@@ -677,6 +687,13 @@ async function onStarterCreated(): Promise<void> {
       :disabled="isBusy || rows.holding()"
       @changed="onAbsenceChanged"
       @active="absenceActive = $event"
+    />
+    <PastChallenges
+      v-if="hasLoaded && challenges?.past.length"
+      :past="challenges.past"
+      :disabled="isBusy || rows.holding()"
+      @changed="onChallengeChanged"
+      @active="pastActive = $event"
     />
     <UndoToast :label="undo?.label ?? null" @undo="undoLast" />
     <!-- After the content in reading order; fixed in place, it looks the same. -->

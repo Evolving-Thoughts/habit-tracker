@@ -41,11 +41,11 @@ export type MonthChallenge = {
   /** The open run of today, for its check and ▶. */
   todayOccurrenceId: number | null;
   /** The Daily was created for the challenge (only then it asks). */
-  createdHabit?: boolean;
+  createdHabit: boolean;
   /** The answer to "in den Alltag übernehmen?"; null while not given. */
-  adoption?: ChallengeAdoption | null;
+  adoption: ChallengeAdoption | null;
   /** Closed, its Daily created for it and still there, not answered yet. */
-  needsAnswer?: boolean;
+  needsAnswer: boolean;
 };
 
 /** "Als Daily behalten" or "Nicht übernehmen". */

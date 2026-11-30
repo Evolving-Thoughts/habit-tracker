@@ -22,6 +22,7 @@ import {
   focusWhenReady,
   useShortcutHandlers,
 } from "../composables/useShortcuts";
+import AdoptionQuestion from "../components/AdoptionQuestion.vue";
 import AppIcon from "../components/AppIcon.vue";
 import CreateButton from "../components/CreateButton.vue";
 import CreateItemDialog from "../components/CreateItemDialog.vue";
@@ -106,6 +107,8 @@ const creationKind = ref<"todo" | "habit">("todo");
 const creationMessage = ref<string | null>(null);
 const catchUpOpen = ref(false);
 const resolvedOpen = ref(false);
+/** The answer to "in den Alltag übernehmen?" is on its way. */
+const answering = ref(false);
 
 // A dialog or the campaign question holds the refresh until it is answered.
 const session = useViewSession({
@@ -113,6 +116,7 @@ const session = useViewSession({
     rows.holding() ||
     postponeOpen.value ||
     creationOpen.value ||
+    answering.value ||
     !!ticks.campaignQuestion.value,
 });
 /* A card's editor, "Anderer Tag …", campaign move and delete; another day's too. */
@@ -557,6 +561,12 @@ useSortable(order, {
 function notice(line: string): void {
   creationMessage.value = line;
 }
+
+/* "In den Alltag übernehmen?" was answered: the day reads anew without the card. */
+async function onAdoptionAnswered(message: string): Promise<void> {
+  notice(message);
+  await session.applied();
+}
 // A line about one day does not follow to the next.
 watch(shownDate, () => (creationMessage.value = null));
 
@@ -931,6 +941,17 @@ useShortcutHandlers(
           :date="planner.date"
           :order="orderRefs"
           @created="session.applied()"
+        />
+
+        <!-- A closed challenge on a Daily made for it asks once, calmly, until answered. -->
+        <AdoptionQuestion
+          v-if="planner?.challengeQuestion && !isLoading"
+          :key="planner.challengeQuestion.id"
+          card
+          :question="planner.challengeQuestion"
+          :disabled="session.busy.value"
+          @busy="answering = $event"
+          @answered="onAdoptionAnswered"
         />
 
         <div

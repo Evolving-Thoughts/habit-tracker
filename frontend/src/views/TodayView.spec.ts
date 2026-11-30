@@ -28,6 +28,7 @@ import TodayView from "./TodayView.vue";
 import {
   aDayPlanner,
   aHabit,
+  aMonthChallenge,
   aPlannerHabit,
   aPlannerTodo,
   aTodo,
@@ -35,6 +36,7 @@ import {
   aWeekTodoEntry,
 } from "../test/builders";
 import { getHistory } from "../api/history.api";
+import { answerAdoption } from "../api/month-challenges.api";
 import { deleteWorkLog } from "../api/work-logs.api";
 import type { HistoryWorkLog } from "../types/history";
 import { getTodoHierarchy } from "../api/todo-hierarchy.api";
@@ -68,6 +70,7 @@ vi.mock("../api/work-logs.api", () => ({
   updateWorkLog: vi.fn(),
   deleteWorkLog: vi.fn(),
 }));
+vi.mock("../api/month-challenges.api", () => ({ answerAdoption: vi.fn() }));
 vi.mock("../api/categories.api", () => ({
   getCategories: vi.fn(async () => []),
 }));
@@ -1314,16 +1317,10 @@ describe("TodayView: rows say what they are for", () => {
 });
 
 describe("TodayView: the Monats-Challenge's run in the day", () => {
-  const challenge: MonthChallenge = {
-    id: 1,
+  const challenge: MonthChallenge = aMonthChallenge({
     month: "2026-10",
     startDate: "2026-10-01",
     endDate: "2026-10-31",
-    habitId: 7,
-    title: "Sport",
-    reminderTime: "19:00",
-    status: "running",
-    endedAt: null,
     day: 2,
     days: 31,
     done: 1,
@@ -1333,7 +1330,7 @@ describe("TodayView: the Monats-Challenge's run in the day", () => {
     percent: 3,
     todayRun: "open",
     todayOccurrenceId: 70,
-  };
+  });
   const run = (overrides: Partial<DayPlannerHabitItem> = {}) =>
     aPlannerHabit({
       occurrenceId: 70,
@@ -1408,6 +1405,42 @@ describe("TodayView: the Monats-Challenge's run in the day", () => {
       .find((item) => item.text().includes("Zur Monats-Challenge"))!;
     await entry.trigger("click");
     expect(routerPush).toHaveBeenCalledWith("/dailies?abschnitt=challenge");
+  });
+
+  it("asks calmly whether to keep a Daily made for a challenge that is over, until answered", async () => {
+    const items = [aPlannerTodo({ todoId: 1, title: "Erstens" })];
+    getTodayMock.mockResolvedValue(
+      aDayPlanner({
+        items,
+        challengeQuestion: {
+          id: 4,
+          title: "Sport",
+          month: "2026-09",
+          done: 27,
+          due: 30,
+          percent: 90,
+        },
+      }),
+    );
+    vi.mocked(answerAdoption).mockResolvedValue(aMonthChallenge());
+    const wrapper = mount(TodayView);
+    await flushPromises();
+    const card = wrapper.get('[data-adoption-question="4"]');
+    expect(card.get("h2").text()).toBe("„Sport“ in den Alltag übernehmen?");
+    expect(card.text()).toContain("September: 90 % geschafft (27 von 30)");
+    expect(card.text()).toContain(
+      "Dann bleibt es ein Daily mit seiner Serie und seinem Verlauf.",
+    );
+    expect(card.get(".btn--primary").text()).toBe("Als Daily behalten");
+
+    getTodayMock.mockResolvedValue(aDayPlanner({ items }));
+    await card.get('[data-adoption="retired"]').trigger("click");
+    await flushPromises();
+    expect(answerAdoption).toHaveBeenCalledWith(4, "retired");
+    expect(wrapper.find("[data-adoption-question]").exists()).toBe(false);
+    expect(wrapper.text()).toContain(
+      "„Sport“ ist nicht übernommen; die Challenge bleibt bei den vergangenen.",
+    );
   });
 });
 
