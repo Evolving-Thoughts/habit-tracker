@@ -137,14 +137,14 @@ describe('Fokus-Sperre (e2e)', () => {
       await settings({
         trigger: 'threshold',
         thresholdMinutes: 25,
-        mode: 'hardcore',
+        mode: 'locked',
       })
     ).body as FocusBlockStateResponse;
     expect(saved.settings).toEqual({
       enabled: true,
       trigger: 'threshold',
       thresholdMinutes: 25,
-      mode: 'hardcore',
+      mode: 'locked',
       listMode: 'blocklist',
     });
     await client()
@@ -261,8 +261,8 @@ describe('Fokus-Sperre (e2e)', () => {
     ]);
   });
 
-  it('holds Hardcore through pauses, refuses lifting with 409 and ends when the stopwatch ends', async () => {
-    await settings({ mode: 'hardcore' });
+  it('holds Locked through pauses, refuses lifting with 409 and ends when the stopwatch ends', async () => {
+    await settings({ mode: 'locked' });
     await client()
       .post('/focus-block/entries')
       .send({ list: 'block', kind: 'domain', value: 'reddit.com' })
@@ -270,13 +270,13 @@ describe('Fokus-Sperre (e2e)', () => {
     const id = await todo({ plannedDurationMinutes: null });
     const timer = (await start({ kind: 'todo', targetId: id })).timer!;
     const block = (await state()).block!;
-    expect(block).toMatchObject({ mode: 'hardcore', endsAt: null });
+    expect(block).toMatchObject({ mode: 'locked', endsAt: null });
 
     const refused = await client()
       .post('/focus-block/end')
       .send({})
       .expect(409);
-    expect((refused.body as { code: string }).code).toBe('HARDCORE_BLOCK');
+    expect((refused.body as { code: string }).code).toBe('LOCKED_BLOCK');
     // The lists only get stricter meanwhile.
     const entries = (await state()).lists.block;
     await client().delete(`/focus-block/entries/${entries[0].id}`).expect(409);
@@ -330,7 +330,7 @@ describe('Fokus-Sperre (e2e)', () => {
     expect((await state()).block).toMatchObject({ todoId: always });
   });
 
-  it('blocks with the threshold trigger only from the Soll on, and holds its Hardcore through pause and stop until the Soll', async () => {
+  it('blocks with the threshold trigger only from the Soll on, and holds its Locked through pause and stop until the Soll', async () => {
     await settings({ trigger: 'threshold', thresholdMinutes: 20 });
     const short = await todo({ plannedDurationMinutes: 10 });
     const first = (await start({ kind: 'todo', targetId: short })).timer!;
@@ -342,11 +342,11 @@ describe('Fokus-Sperre (e2e)', () => {
       await start({
         kind: 'todo',
         targetId: id,
-        focusBlock: { mode: 'hardcore' },
+        focusBlock: { mode: 'locked' },
       })
     ).timer!;
     const block = (await state()).block!;
-    expect(block.mode).toBe('hardcore');
+    expect(block.mode).toBe('locked');
     expect(block.endsAt).toBe(
       new Date(now.getTime() + 30 * MINUTE).toISOString(),
     );
@@ -367,12 +367,12 @@ describe('Fokus-Sperre (e2e)', () => {
     ]);
   });
 
-  it('ends Hardcore when its quest or daily run is completed', async () => {
+  it('ends Locked when its quest or daily run is completed', async () => {
     const id = await todo();
     await start({
       kind: 'todo',
       targetId: id,
-      focusBlock: { mode: 'hardcore' },
+      focusBlock: { mode: 'locked' },
     });
     await client().patch(`/todos/${id}`).send({ completed: true }).expect(200);
     expect((await state()).block).toBeNull();
@@ -403,11 +403,11 @@ describe('Fokus-Sperre (e2e)', () => {
     await start({
       kind: 'occurrence',
       targetId: occurrenceId,
-      focusBlock: { mode: 'hardcore' },
+      focusBlock: { mode: 'locked' },
     });
     expect((await state()).block).toMatchObject({
       occurrenceId,
-      mode: 'hardcore',
+      mode: 'locked',
     });
     await client()
       .patch(`/habit-occurrences/${occurrenceId}/status`)
@@ -415,14 +415,14 @@ describe('Fokus-Sperre (e2e)', () => {
       .expect(200);
     expect((await state()).block).toBeNull();
     // Completing stops the stopwatch in the same change, which already ends
-    // a Hardcore block bound to it (with the threshold trigger: 'completed').
+    // a Locked block bound to it (with the threshold trigger: 'completed').
     expect((await blocks()).map((row) => row.endReason)).toEqual([
       'stopwatch_stopped',
       'stopwatch_stopped',
     ]);
   });
 
-  it('starts Hardcore without a Soll ahead as Soft with the threshold trigger', async () => {
+  it('starts Locked without a Soll ahead as Soft with the threshold trigger', async () => {
     await settings({ trigger: 'threshold' });
     const id = await todo({
       plannedDurationMinutes: null,
@@ -431,7 +431,7 @@ describe('Fokus-Sperre (e2e)', () => {
     await start({
       kind: 'todo',
       targetId: id,
-      focusBlock: { mode: 'hardcore' },
+      focusBlock: { mode: 'locked' },
     });
     expect((await state()).block).toMatchObject({ mode: 'soft', endsAt: null });
     const lifted = (
@@ -466,9 +466,9 @@ describe('Fokus-Sperre (e2e)', () => {
     });
     await timerAction(timer.id, 'pause');
     later(2 * MINUTE);
-    await timerAction(timer.id, 'resume', { focusBlock: { mode: 'hardcore' } });
+    await timerAction(timer.id, 'resume', { focusBlock: { mode: 'locked' } });
     const resumed = (await state()).block!;
-    expect(resumed).toMatchObject({ mode: 'hardcore' });
+    expect(resumed).toMatchObject({ mode: 'locked' });
     expect(resumed.endsAt).not.toBeNull();
     await client()
       .post(`/timers/${timer.id}/resume`)

@@ -12,6 +12,7 @@ import { HistoryPlannedItem } from '../history/history.dto';
 import { historyRange } from '../history/history-range';
 import { placeOpenTodo } from '../todos/todo-agenda';
 import { Campaign } from '../todos/todo-ancestry';
+import { postponedOf, type PostponeFields } from '../todos/postpone-count';
 import { Orderable, sortInDay } from './day-order';
 import type {
   WeekPlanDayDto,
@@ -57,7 +58,7 @@ export function todoCandidate(
     timeOfDay: string | null;
     dayPosition: number | null;
     plannedDurationMinutes: number | null;
-  },
+  } & PostponeFields,
   today: string,
   campaign: Campaign | null,
 ): WeekCandidate {
@@ -72,6 +73,7 @@ export function todoCandidate(
     title: todo.title,
     status: todo.completed ? 'completed' : 'pending',
     scheduledDate,
+    postponed: postponedOf(todo, today),
     isOverdue: placement?.isOverdue ?? false,
     timeOfDay: todo.timeOfDay ?? null,
     plannedDurationMinutes: todo.plannedDurationMinutes,

@@ -1,5 +1,7 @@
 // ".js": the backend's contract check resolves these files as Node modules.
 import type { MonthChallenge } from "./month-challenge.js";
+import type { Postponed } from "./postpone.js";
+import type { StreakProgress } from "./streak.js";
 
 export type TodoStatus = "pending" | "completed";
 
@@ -47,6 +49,8 @@ export type DayPlannerTodoItem = {
   timerEligible: boolean;
   /** Fokus-Sperre: the quest's own choice (see focus-block.ts). */
   focusBlock?: "default" | "always" | "never";
+  /** How often it was put off; null while never (see postpone.ts). */
+  postponed?: Postponed | null;
 } & DayPlannerItemContext;
 
 export type DayPlannerHabitItem = {
@@ -65,8 +69,8 @@ export type DayPlannerHabitItem = {
   scheduleType: HabitScheduleType;
   isOverdue: boolean;
   timerEligible: boolean;
-  /** The daily's series: done runs in a row now, and the longest ever. */
-  streak: { current: number; best: number; unit: "runs" | "weeks" };
+  /** The daily's series by its difficulty, or its level. */
+  streak: StreakProgress;
   /** The Daily carries the running Monats-Challenge (the row's marker). */
   monthChallenge?: boolean;
   /** Fokus-Sperre: the daily's own choice (see focus-block.ts). */

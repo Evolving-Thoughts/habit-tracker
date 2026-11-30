@@ -15,6 +15,10 @@ import {
 } from '@nestjs/common';
 import { DeleteTodoDto } from './dto/delete-todo.dto';
 import {
+  PostponeSettingsResponse,
+  SavePostponeSettingsDto,
+} from './dto/postpone.dto';
+import {
   DeletionPreviewResponse,
   HierarchyTodoResponse,
 } from './dto/todo-hierarchy-response.dto';
@@ -43,7 +47,8 @@ export class TodosController {
     todos: TodoEntity[],
   ): Promise<TodoResponseDto[]> {
     const ancestry = await this.todosService.ancestry(userId);
-    return todos.map((todo) => TodoMapper.toResponseDto(todo, ancestry));
+    const today = this.todosService.today();
+    return todos.map((todo) => TodoMapper.toResponseDto(todo, ancestry, today));
   }
 
   @Get()
@@ -176,6 +181,28 @@ export class TodosController {
     return (await this.respond(user.id, [todo]))[0];
   }
 
+  /** The question before a move of an often postponed quest was answered. */
+  @Post(':id/postpone-answer')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  answerPostpone(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<void> {
+    return this.todosService.answerPostpone(user.id, id);
+  }
+
+  /** "Rückgängig" after a delete: the quest and what went with it come back. */
+  @Post(':id/restore')
+  @HttpCode(HttpStatus.OK)
+  async restore(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<TodoResponseDto> {
+    const todo = await this.todosService.restore(user.id, id);
+
+    return (await this.respond(user.id, [todo]))[0];
+  }
+
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
@@ -184,5 +211,24 @@ export class TodosController {
     @Body() dto: DeleteTodoDto,
   ): Promise<void> {
     await this.todosService.remove(user.id, id, dto.confirmationToken);
+  }
+}
+
+/** "Bei oft verschobenen Quests nachfragen" (docs/postponed-quests.md). */
+@Controller('postpone-settings')
+export class PostponeSettingsController {
+  constructor(private readonly todosService: TodosService) {}
+
+  @Get()
+  find(@CurrentUser() user: AuthUser): Promise<PostponeSettingsResponse> {
+    return this.todosService.postponeSettings(user.id);
+  }
+
+  @Put()
+  save(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: SavePostponeSettingsDto,
+  ): Promise<PostponeSettingsResponse> {
+    return this.todosService.savePostponeSettings(user.id, dto.askOnPostpone);
   }
 }

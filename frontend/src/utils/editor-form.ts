@@ -5,12 +5,14 @@ import type {
   HabitResponse,
   UpdateHabitInput,
 } from "../types/habit";
+import type { ProgressMode, Difficulty } from "../types/streak";
 import type { InheritedWhy, TodoResponse } from "../types/todo";
 import { isCampaignColor, isCampaignIcon } from "./campaign-style";
 import { isValidIsoDate } from "./date";
 import { habitChanges } from "./editor-changes";
 import { scheduleRuleOf, type ScheduleDraft } from "./habit-schedule";
 import { categoryOfChoice, type ParentChoice } from "./parent-choice";
+import { progressStanding } from "./progress-choice";
 import { minutesToHours } from "./quest-hours";
 import { whyBelow } from "./why";
 
@@ -47,6 +49,10 @@ export type EditorForm = {
   campaignId: number | null;
   /** HH:mm or "". */
   timeOfDay: string;
+  /** Fortschritt: what its cards show, the series' difficulty, a new Hardcore series. */
+  progressMode: ProgressMode;
+  difficulty: Difficulty;
+  newSeries: boolean;
 };
 
 export function emptyEditorForm(): EditorForm {
@@ -69,6 +75,9 @@ export function emptyEditorForm(): EditorForm {
     isActive: true,
     campaignId: null,
     timeOfDay: "",
+    progressMode: "streak",
+    difficulty: "adventure",
+    newSeries: false,
   };
 }
 
@@ -96,6 +105,7 @@ export function todoForm(todo: TodoResponse): EditorForm {
 
 /** The form of a loaded daily; a quest's fields stay empty. */
 export function habitForm(habit: HabitResponse): EditorForm {
+  const standing = progressStanding(habit);
   return {
     ...emptyEditorForm(),
     title: habit.title,
@@ -106,6 +116,8 @@ export function habitForm(habit: HabitResponse): EditorForm {
     isActive: habit.isActive,
     campaignId: habit.campaignId ?? null,
     timeOfDay: habit.timeOfDay ?? "",
+    progressMode: standing.mode,
+    difficulty: standing.difficulty,
   };
 }
 
@@ -274,7 +286,10 @@ export function habitSave(
   const metadata = habitChanges(form, loaded);
   let change: ChangeHabitScheduleInput | null = null;
   if (schedule.change) {
-    if (!isValidIsoDate(schedule.effectiveFrom) || schedule.effectiveFrom < today)
+    if (
+      !isValidIsoDate(schedule.effectiveFrom) ||
+      schedule.effectiveFrom < today
+    )
       throw new Error("Bitte wähle heute oder ein zukünftiges gültiges Datum.");
     change = {
       effectiveFrom: schedule.effectiveFrom,
@@ -292,7 +307,10 @@ export function habitSave(
  * message says so and that the rhythm can be saved again; otherwise it is
  * the failure itself.
  */
-export function scheduleFailure(error: unknown, metadataSaved: boolean): string {
+export function scheduleFailure(
+  error: unknown,
+  metadataSaved: boolean,
+): string {
   const detail = error instanceof Error ? error.message : "Unbekannter Fehler";
   return metadataSaved
     ? `Stammdaten gespeichert, Zeitplanänderung fehlgeschlagen: ${detail}. Du kannst die Zeitplanänderung erneut speichern.`

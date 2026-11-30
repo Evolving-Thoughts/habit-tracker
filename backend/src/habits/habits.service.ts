@@ -27,6 +27,15 @@ import { buildVersion, normalizeSchedule } from './scheduling/schedule-rules';
 import { assertCampaignTarget } from './habit-campaign';
 import { loadStreaks } from './streaks';
 import { challengeHabitIds } from '../month-challenges/challenge-store';
+import { HeldSeriesDecisionDto } from './dto/held-series-decision.dto';
+import {
+  DEFAULT_PROGRESS,
+  heldDecision,
+  progressEdit,
+  type ProgressChange,
+} from './progress/progress-rules';
+import { loadProgressHistory, recordProgress } from './progress/progress-store';
+import { isRefusal, refuseIf, type Refusal } from '../common/refusal';
 
 @Injectable()
 export class HabitsService {
@@ -66,6 +75,10 @@ export class HabitsService {
         true,
       );
       const challenged = await challengeHabitIds(manager, userId, today);
+      const histories = await loadProgressHistory(
+        manager,
+        habits.map((habit) => habit.id),
+      );
 
       return habits.map((habit) =>
         this.scheduling.habitResponse(
@@ -80,6 +93,7 @@ export class HabitsService {
           ),
           streaks.get(habit.id),
           challenged.has(habit.id),
+          histories.get(habit.id),
         ),
       );
     });
@@ -112,14 +126,13 @@ export class HabitsService {
           }) === null,
       );
 
-      return this.scheduling.habitResponse(
+      return this.scheduling.respond(
+        manager,
+        userId,
         habit,
         versions,
-        await loadTodoAncestry(manager, userId, dayOf(now)),
         now,
         pending,
-        await this.scheduling.streakOf(manager, id, now),
-        await this.scheduling.carriesChallenge(manager, userId, id, now),
       );
     });
   }
@@ -173,17 +186,22 @@ export class HabitsService {
           isActive: true,
         }),
       );
+      await recordProgress(
+        manager,
+        habit,
+        {
+          mode: dto.progressMode ?? DEFAULT_PROGRESS.mode,
+          difficulty: dto.difficulty ?? DEFAULT_PROGRESS.difficulty,
+          reason: 'chosen',
+        },
+        now,
+      );
 
       const version = await manager
         .getRepository(HabitScheduleVersionEntity)
         .save(buildVersion(habit.id, definition, effectiveAt));
 
-      return this.scheduling.habitResponse(
-        habit,
-        [version],
-        await loadTodoAncestry(manager, userId, dayOf(now)),
-        now,
-      );
+      return this.scheduling.respond(manager, userId, habit, [version], now);
     });
   }
 
@@ -200,7 +218,10 @@ export class HabitsService {
       dto.categoryId === undefined &&
       dto.campaignId === undefined &&
       dto.why === undefined &&
-      dto.focusBlock === undefined
+      dto.focusBlock === undefined &&
+      dto.progressMode === undefined &&
+      dto.difficulty === undefined &&
+      dto.newSeries === undefined
     ) {
       throw new BadRequestException('At least one property must be provided');
     }
@@ -214,17 +235,69 @@ export class HabitsService {
         now,
         (habit) => this.applyUpdate(manager, userId, habit, dto),
       );
-
-      return this.scheduling.habitResponse(
+      // Judged once its runs are up to date, so a series that just broke is held.
+      const standing = await this.scheduling.streakOf(manager, id, now);
+      await this.applyProgress(
+        manager,
         habit,
-        versions,
-        await loadTodoAncestry(manager, userId, dayOf(now)),
+        progressEdit(
+          { mode: habit.progressMode, difficulty: habit.difficulty },
+          {
+            mode: dto.progressMode,
+            difficulty: dto.difficulty,
+            newSeries: dto.newSeries,
+          },
+          standing,
+          dayOf(now),
+        ),
         now,
-        undefined,
-        await this.scheduling.streakOf(manager, id, now),
-        await this.scheduling.carriesChallenge(manager, userId, id, now),
       );
+
+      return this.scheduling.respond(manager, userId, habit, versions, now);
     });
+  }
+
+  /**
+   * Decides about a held series: keep it by the easier difficulty that holds
+   * it, let it end, or switch to level (docs/dranbleiben.md › When a
+   * series would end).
+   */
+  decideHeld(
+    userId: string,
+    id: number,
+    dto: HeldSeriesDecisionDto,
+  ): Promise<HabitResponseDto> {
+    return this.unitOfWork.run(userId, async (manager) => {
+      const now = this.clock.now();
+      const { habit, versions } = await this.scheduling.openHabit(
+        manager,
+        userId,
+        id,
+        now,
+      );
+      const standing = await this.scheduling.streakOf(manager, id, now);
+      await this.applyProgress(
+        manager,
+        habit,
+        heldDecision(
+          { mode: habit.progressMode, difficulty: habit.difficulty },
+          dto.decision,
+          standing,
+        ),
+        now,
+      );
+      return this.scheduling.respond(manager, userId, habit, versions, now);
+    });
+  }
+
+  private async applyProgress(
+    manager: EntityManager,
+    habit: HabitEntity,
+    change: ProgressChange | Refusal | null,
+    now: Date,
+  ): Promise<void> {
+    if (isRefusal(change)) refuseIf(change);
+    else if (change) await recordProgress(manager, habit, change, now);
   }
 
   /** Puts the fields of an update on the stored habit (not saved yet). */

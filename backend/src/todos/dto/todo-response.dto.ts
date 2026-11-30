@@ -2,6 +2,7 @@ import type { CampaignColor, CampaignIcon } from '../campaign-style';
 import type { Campaign } from '../todo-ancestry';
 import type { InheritedWhy } from '../todo-hierarchy';
 import type { FocusBlockOverride } from '../../focus-blocks/focus-block-rules';
+import type { Postponed } from '../postpone-count';
 
 export type TodoResponseDtoProperties = {
   id: number;
@@ -29,6 +30,7 @@ export type TodoResponseDtoProperties = {
   timerEligible: boolean;
   blocked: boolean;
   setAsideAt: string | null;
+  postponed?: Postponed | null;
 };
 
 export class TodoResponseDto {
@@ -64,6 +66,8 @@ export class TodoResponseDto {
   readonly blocked: boolean;
   /** When it was last put back out of "In Arbeit". */
   readonly setAsideAt: string | null;
+  /** How often it was put off (postpone-count.ts); null while never. */
+  readonly postponed: Postponed | null;
 
   constructor(properties: TodoResponseDtoProperties) {
     this.id = properties.id;
@@ -89,5 +93,6 @@ export class TodoResponseDto {
     this.timerEligible = properties.timerEligible;
     this.blocked = properties.blocked;
     this.setAsideAt = properties.setAsideAt;
+    this.postponed = properties.postponed ?? null;
   }
 }

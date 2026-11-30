@@ -15,6 +15,7 @@ import {
 import { CreateHabitDto } from './dto/create-habit.dto';
 import { UpdateHabitDto } from './dto/update-habit.dto';
 import { ChangeHabitScheduleDto } from './dto/change-habit-schedule.dto';
+import { HeldSeriesDecisionDto } from './dto/held-series-decision.dto';
 import {
   HabitResponseDto,
   ScheduleVersionResponse,
@@ -70,6 +71,16 @@ export class HabitsController {
     @Body() dto: ChangeHabitScheduleDto,
   ): Promise<HabitResponseDto> {
     return this.service.changeSchedule(user.id, id, dto);
+  }
+
+  @Post(':id/held-series')
+  @HttpCode(HttpStatus.OK)
+  decideHeld(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: HeldSeriesDecisionDto,
+  ): Promise<HabitResponseDto> {
+    return this.service.decideHeld(user.id, id, dto);
   }
 
   @Delete(':id')

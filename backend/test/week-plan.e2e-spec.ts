@@ -204,7 +204,12 @@ describe('Plan board (e2e)', () => {
           status: 'pending',
           moveUntil: null,
           timerEligible: false,
-          streak: { current: 0, best: 0, unit: 'runs' },
+          streak: expect.objectContaining({
+            mode: 'streak',
+            current: 0,
+            best: 0,
+            unit: 'runs',
+          }) as unknown,
           monthChallenge: false,
           title: 'Laufen',
           timeOfDay: null,

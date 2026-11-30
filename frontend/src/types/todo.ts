@@ -1,3 +1,6 @@
+// ".js": the backend's contract check resolves these files as Node modules.
+import type { Postponed } from "./postpone.js";
+
 /** Only a quest without parent may carry these (keys from `campaign.ts`). */
 export type CampaignInput = {
   /** Minutes of quest time to reach each week. */
@@ -72,4 +75,6 @@ export type TodoResponse = Required<TodoGoalInput> & {
   blocked: boolean;
   /** When work on it was last set aside (`POST /todos/:id/set-aside`). */
   setAsideAt: string | null;
+  /** How often it was put off; null while never (see postpone.ts). */
+  postponed?: Postponed | null;
 };

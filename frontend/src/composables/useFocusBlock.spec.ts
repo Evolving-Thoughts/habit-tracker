@@ -24,19 +24,19 @@ const state = (block: FocusBlockState["block"] = null): FocusBlockState => ({
     enabled: true,
     trigger: "stopwatch",
     thresholdMinutes: 15,
-    mode: "hardcore",
+    mode: "locked",
     listMode: "blocklist",
   },
   block,
   lists: { block: [], allow: [] },
   fixedDomains: [],
 });
-const hardcore = {
+const locked = {
   id: "b",
   title: "Kapitel",
   todoId: 1,
   occurrenceId: null,
-  mode: "hardcore" as const,
+  mode: "locked" as const,
   listMode: "blocklist" as const,
   startedAt: SERVER_NOW,
   endsAt: "2026-11-23T10:12:00.000Z",
@@ -61,10 +61,10 @@ describe("createFocusBlockController", () => {
 
   it("hands every answer to the phone and forgets it on sign-out", async () => {
     const native = fakeNative();
-    vi.mocked(getFocusBlock).mockResolvedValue(state(hardcore));
+    vi.mocked(getFocusBlock).mockResolvedValue(state(locked));
     const focus = createFocusBlockController(native);
     await focus.refresh();
-    expect(native.setBlock).toHaveBeenCalledWith(state(hardcore));
+    expect(native.setBlock).toHaveBeenCalledWith(state(locked));
     focus.dispose();
     expect(native.setBlock).toHaveBeenLastCalledWith(null);
   });
@@ -93,10 +93,10 @@ describe("createFocusBlockController", () => {
     expect(focus.setupIssues.value).toEqual([]);
   });
 
-  it("counts a Hardcore block down on the server's clock", async () => {
+  it("counts a Locked block down on the server's clock", async () => {
     // The device runs two minutes ahead of the server.
     vi.setSystemTime(Date.parse(SERVER_NOW) + 2 * 60_000);
-    vi.mocked(getFocusBlock).mockResolvedValue(state(hardcore));
+    vi.mocked(getFocusBlock).mockResolvedValue(state(locked));
     const focus = createFocusBlockController(null);
     await focus.refresh();
     expect(focus.minutesLeft.value).toBe(12);
@@ -105,20 +105,20 @@ describe("createFocusBlockController", () => {
     expect(focus.minutesLeft.value).toBe(7);
   });
 
-  it("keeps the block and says why when lifting Hardcore is refused", async () => {
-    vi.mocked(getFocusBlock).mockResolvedValue(state(hardcore));
+  it("keeps the block and says why when lifting Locked is refused", async () => {
+    vi.mocked(getFocusBlock).mockResolvedValue(state(locked));
     vi.mocked(endFocusBlock).mockRejectedValue(
       new ApiError(
-        "Eine Hardcore-Sperre endet erst mit dem Soll oder wenn die Quest erledigt ist.",
+        "Locked: Die Sperre endet erst mit dem Soll oder wenn die Quest erledigt ist.",
         409,
-        "HARDCORE_BLOCK",
+        "LOCKED_BLOCK",
       ),
     );
     const focus = createFocusBlockController(null);
     await focus.refresh();
     expect(await focus.end()).toBe(false);
     expect(focus.block.value?.id).toBe("b");
-    expect(focus.error.value).toContain("Hardcore-Sperre");
+    expect(focus.error.value).toContain("Locked: Die Sperre");
   });
 });
 

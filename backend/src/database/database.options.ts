@@ -25,6 +25,10 @@ import { EventDone1796900000000 } from './migrations/1796900000000-EventDone';
 import { ForecastPlaces1797000000000 } from './migrations/1797000000000-ForecastPlaces';
 import { KanbanSetAside1797100000000 } from './migrations/1797100000000-KanbanSetAside';
 import { ExternalEventIdentity1797200000000 } from './migrations/1797200000000-ExternalEventIdentity';
+import { Dranbleiben1797300000000 } from './migrations/1797300000000-Dranbleiben';
+import { PostponedQuests1797400000000 } from './migrations/1797400000000-PostponedQuests';
+import { Nudges1797500000000 } from './migrations/1797500000000-Nudges';
+import { LockedFocusBlock1797600000000 } from './migrations/1797600000000-LockedFocusBlock';
 
 type PostgresOptions = Extract<DataSourceOptions, { type: 'postgres' }>;
 
@@ -72,6 +76,10 @@ export function databaseOptions(
       ForecastPlaces1797000000000,
       KanbanSetAside1797100000000,
       ExternalEventIdentity1797200000000,
+      Dranbleiben1797300000000,
+      PostponedQuests1797400000000,
+      Nudges1797500000000,
+      LockedFocusBlock1797600000000,
     ],
   };
 }

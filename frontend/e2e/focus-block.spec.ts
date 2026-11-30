@@ -110,7 +110,7 @@ test("Fokus-Sperre: a quest's own choice in its editor, and the block in the Fok
   );
 
   // With nothing on the Sperrliste (and in a browser, which cannot block)
-  // the Fokus-Modus offers no Soft or Hardcore, only one quiet line below
+  // the Fokus-Modus offers no Soft or Locked, only one quiet line below
   // its buttons; the choice itself is unit-tested in FocusView.spec.ts.
   await page.getByRole("link", { name: "Fokus-Modus", exact: true }).click();
   await expect(page).toHaveURL(/#\/fokus$/);

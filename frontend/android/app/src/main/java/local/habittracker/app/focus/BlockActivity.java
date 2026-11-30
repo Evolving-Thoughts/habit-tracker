@@ -130,10 +130,10 @@ public class BlockActivity extends AppCompatActivity {
             return;
         }
         title.setText(getString(R.string.focus_block_title, state.title));
-        if (state.isHardcore() && !state.hasEndMoment()) {
-            detail.setText(R.string.focus_block_hardcore_until_stop);
+        if (state.isLocked() && !state.hasEndMoment()) {
+            detail.setText(R.string.focus_block_locked_until_stop);
             lift.setVisibility(android.view.View.GONE);
-        } else if (state.isHardcore()) {
+        } else if (state.isLocked()) {
             long minutes = state.minutesLeft(now);
             detail.setText(
                 minutes > 0
@@ -157,7 +157,7 @@ public class BlockActivity extends AppCompatActivity {
 
     private void askLift() {
         FocusBlockState state = FocusBlockStore.load(this);
-        if (state.isHardcore() || state.blockId == null) return;
+        if (state.isLocked() || state.blockId == null) return;
         final String blockId = state.blockId;
         new AlertDialog.Builder(this)
             .setTitle(R.string.focus_block_lift_question)

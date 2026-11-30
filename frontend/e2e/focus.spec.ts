@@ -10,8 +10,11 @@ const plan = async (request: APIRequestContext, data: object) => {
   return (await response.json()) as { id: number };
 };
 const timer = async (request: APIRequestContext) =>
-  ((await (await request.get(`${API_URL}/timers/current`)).json()) as TimerResponse)
-    .timer;
+  (
+    (await (
+      await request.get(`${API_URL}/timers/current`)
+    ).json()) as TimerResponse
+  ).timer;
 
 test("Fokus-Modus: one quest in view, stopwatch on from the logged time, done brings the next", async ({
   page,
@@ -74,8 +77,9 @@ test("Fokus-Modus: one quest in view, stopwatch on from the logged time, done br
   await page.getByRole("button", { name: "Pausieren", exact: true }).click();
   await expect(page.getByText("Pausiert", { exact: true })).toBeVisible();
   // Paused within seconds: the stretch stays in view, it does not jump back.
+  // The label shows at once; the server has it once its write is through.
+  await expect.poll(async () => (await timer(request))?.state).toBe("paused");
   const paused = await timer(request);
-  expect(paused).toMatchObject({ state: "paused" });
   expect(paused!.elapsedMilliseconds).toBeGreaterThan(logged);
   expect(paused!.elapsedMilliseconds).toBeLessThan(logged + 60_000);
   await expect(stopwatch).toHaveText(/^20:\d\d$/);

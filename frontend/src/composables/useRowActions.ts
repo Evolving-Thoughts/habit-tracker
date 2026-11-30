@@ -134,6 +134,7 @@ export function useRowActions(means: {
       key: keyOf(key),
       campaign: row.type === "quest" && row.campaign ? "lookup" : undefined,
       onUndone: call.ticked && (() => call.ticked!(false)),
+      note: row.type === "run" ? row.doneNote : null,
     });
     if (done) call.ticked?.(true);
     return done;
@@ -297,6 +298,7 @@ function moveTargetOf(row: QuestRow | RunRow): MoveTarget {
         todoId: row.todoId,
         title: row.title,
         timeOfDay: row.timeOfDay,
+        ...(row.postponed ? { date: row.date, postponed: row.postponed } : {}),
       }
     : {
         type: "habit",

@@ -93,7 +93,7 @@ public final class FocusBlockSync {
                 out.write("{}".getBytes(StandardCharsets.UTF_8));
             }
             int status = connection.getResponseCode();
-            // 409: Hardcore after all (another device); nothing more to deliver.
+            // 409: Locked after all (another device); nothing more to deliver.
             if (status == 200 || status == 409) {
                 FocusBlockStore.liftDelivered(app);
                 if (status == 200) store(app, read(connection), null);

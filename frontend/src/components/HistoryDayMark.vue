@@ -36,4 +36,9 @@ defineProps<{ state: DayMarkState }>();
 .skipped {
   border: 1px solid var(--color-line-strong);
 }
+/* An Auszeit: a pause sign on deep apricot, neither done nor missed. */
+.away {
+  background: var(--color-ground-deep);
+  color: var(--color-ink);
+}
 </style>

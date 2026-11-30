@@ -332,7 +332,7 @@ describe('Habit domain and day planner (e2e)', () => {
 
       const streak = { current: 1, best: 2, unit: 'runs' };
       const read = await request(server).get(`/habits/${habit.id}`).expect(200);
-      expect((read.body as HabitResponseDto).streak).toEqual(streak);
+      expect((read.body as HabitResponseDto).streak).toMatchObject(streak);
       // Today's open run breaks nothing; the list and Heute say the same.
       const list = await request(server).get('/habits').expect(200);
       const listed = (list.body as HabitResponseDto[])[0].streak;

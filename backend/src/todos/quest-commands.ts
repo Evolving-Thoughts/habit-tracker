@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import { assertDateOnly } from '../common/date/date-only.utils';
+import { dayOf } from '../common/date/local-day';
 import { releaseTimers } from '../timers/timer-target';
 import { endFocusBlocksOfDone } from '../focus-blocks/focus-block-store';
 import { TodoEntity } from './entities/todo.entity';
@@ -14,6 +15,7 @@ import {
   setAside,
   takeIntoWork,
 } from './campaign-board';
+import { afterMove, NO_POSTPONE } from './postpone-count';
 
 /**
  * Changing a quest's plan, completion or place on the Kampagnen-Board, with
@@ -30,7 +32,10 @@ import {
  * - completing stamps `completedAt` once, clears its "Geblockt" marker and
  *   ends its stopwatch and its Fokus-Sperre in the same transaction;
  *   reopening clears the stamp and sets it aside;
- * - a completed quest cannot be blocked, set aside or taken into work (409).
+ * - a completed quest cannot be blocked, set aside or taken into work (409);
+ * - leaving a day of today or earlier for a later one counts it as put
+ *   off once; completing or going back to the Questlog clears the count
+ *   (`postpone-count.ts`).
  *
  * Callers hold the per-user unit of work (`UserUnitOfWork`), so the timer
  * writes of `releaseTimers` keep the lock order user row → todo/timer rows.
@@ -74,8 +79,13 @@ export async function saveQuest(
       markBlocked({ completed: completed ?? todo.completed }, blocked),
       'Erledigte Quests können nicht geblockt werden.',
     );
-  if (scheduledDate !== undefined && scheduledDate !== todo.scheduledDate)
+  if (scheduledDate !== undefined && scheduledDate !== todo.scheduledDate) {
+    Object.assign(
+      todo,
+      afterMove(todo, todo.scheduledDate, scheduledDate, dayOf(now)),
+    );
     await moveToDay(manager, todo, scheduledDate, options.backlogPlace);
+  }
   if (timeOfDay !== undefined && timeOfDay !== todo.timeOfDay) {
     // A new time anchors it anew: right after the appointment before it.
     todo.timeOfDay = timeOfDay;
@@ -87,11 +97,13 @@ export async function saveQuest(
     // A repeated completion keeps the original timestamp.
     if (completed) todo.completedAt ??= now;
     else todo.completedAt = null;
+    // Done starts the count over, also when it is opened again later.
+    if (completed) Object.assign(todo, NO_POSTPONE);
   }
   assertQuestPlan(todo.scheduledDate, todo.timeOfDay);
   const saved = await manager.getRepository(TodoEntity).save(todo);
   // A completed quest is no stopwatch target any more, and its
-  // Fokus-Sperre ends, Hardcore included.
+  // Fokus-Sperre ends, Locked included.
   if (todo.completed) {
     await releaseTimers(manager, todo.userId, { todoIds: [todo.id] }, now);
     await endFocusBlocksOfDone(

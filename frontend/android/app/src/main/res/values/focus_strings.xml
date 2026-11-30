@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="focus_accessibility_label">Fokus-Sperre</string>
-    <string name="focus_accessibility_description">Die Fokus-Sperre erkennt, welche App gerade vorne ist (nur ihren Paketnamen), und legt während einer Sperre, solange deine Stoppuhr läuft, den Sperrbildschirm über Apps deiner Sperrliste. Sie liest keine Inhalte von Bildschirmen, keine Eingaben und sendet nichts davon irgendwohin. Ausschalten hebt die Sperre auf.</string>
+    <string name="focus_accessibility_description">Die Fokus-Sperre erkennt, welche App gerade vorne ist (nur ihren Paketnamen), und legt während einer Sperre, solange deine Stoppuhr läuft, den Sperrbildschirm über Apps deiner Sperrliste. Hast du Arbeitszeiten eingetragen, erinnert sie dich darin, wenn du länger in solchen Apps bist. Sie liest keine Inhalte von Bildschirmen, keine Eingaben und sendet nichts davon irgendwohin. Ausschalten hebt die Sperre auf.</string>
     <string name="focus_block_eyebrow">Fokus-Sperre</string>
     <string name="focus_block_title">Fokus läuft: %1$s</string>
     <plurals name="focus_block_minutes_left">
-        <item quantity="one">noch %1$d Min. · Hardcore</item>
-        <item quantity="other">noch %1$d Min. · Hardcore</item>
+        <item quantity="one">noch %1$d Min. · Locked</item>
+        <item quantity="other">noch %1$d Min. · Locked</item>
     </plurals>
-    <string name="focus_block_almost_done">Gleich vorbei · Hardcore</string>
-    <string name="focus_block_hardcore_until_stop">Hardcore: bis die Quest erledigt ist oder die Stoppuhr endet.</string>
+    <string name="focus_block_almost_done">Gleich vorbei · Locked</string>
+    <string name="focus_block_locked_until_stop">Locked: bis die Quest erledigt ist oder die Stoppuhr endet.</string>
     <string name="focus_block_soft">Soft: Pausierst du die Stoppuhr, ist die Sperre aus. Aufheben geht auch hier.</string>
     <string name="focus_block_back">Zurück zur Quest</string>
     <string name="focus_block_lift">Sperre aufheben</string>

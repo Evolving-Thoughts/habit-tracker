@@ -95,26 +95,26 @@ public class FocusBlockPolicyTest {
     }
 
     @Test
-    public void hardcoreHoldsUntilTheSollOnTheServerClock() {
-        FocusBlockState hardcore = state("hardcore", "blocklist", NOW + 12 * MINUTE, null, null);
-        assertTrue(hardcore.isActive(NOW));
-        assertEquals(12, hardcore.minutesLeft(NOW));
-        assertEquals(12, hardcore.minutesLeft(NOW + 30_000));
-        assertFalse(hardcore.isActive(NOW + 12 * MINUTE));
-        assertEquals(0, hardcore.minutesLeft(NOW + 13 * MINUTE));
-        // Lifting on the phone does not touch Hardcore.
-        assertTrue(hardcore.lifted().isActive(NOW));
+    public void lockedHoldsUntilTheSollOnTheServerClock() {
+        FocusBlockState locked = state("locked", "blocklist", NOW + 12 * MINUTE, null, null);
+        assertTrue(locked.isActive(NOW));
+        assertEquals(12, locked.minutesLeft(NOW));
+        assertEquals(12, locked.minutesLeft(NOW + 30_000));
+        assertFalse(locked.isActive(NOW + 12 * MINUTE));
+        assertEquals(0, locked.minutesLeft(NOW + 13 * MINUTE));
+        // Lifting on the phone does not touch Locked.
+        assertTrue(locked.lifted().isActive(NOW));
     }
 
     @Test
-    public void hardcoreBoundToTheStopwatchHoldsWithoutAMomentAndCannotBeLiftedHere() {
-        FocusBlockState hardcore = state("hardcore", "blocklist", null, null, null);
-        assertTrue(hardcore.isHardcore());
-        assertFalse(hardcore.hasEndMoment());
-        assertTrue(hardcore.isActive(NOW + 3 * 60 * MINUTE));
-        assertEquals(-1, hardcore.minutesLeft(NOW));
-        assertTrue(hardcore.lifted().isActive(NOW));
-        assertFalse(hardcore.isActive(NOW - 5 * MINUTE + FocusBlockState.SOFT_BLOCK_MAX_MS));
+    public void lockedBoundToTheStopwatchHoldsWithoutAMomentAndCannotBeLiftedHere() {
+        FocusBlockState locked = state("locked", "blocklist", null, null, null);
+        assertTrue(locked.isLocked());
+        assertFalse(locked.hasEndMoment());
+        assertTrue(locked.isActive(NOW + 3 * 60 * MINUTE));
+        assertEquals(-1, locked.minutesLeft(NOW));
+        assertTrue(locked.lifted().isActive(NOW));
+        assertFalse(locked.isActive(NOW - 5 * MINUTE + FocusBlockState.SOFT_BLOCK_MAX_MS));
     }
 
     @Test
@@ -134,7 +134,7 @@ public class FocusBlockPolicyTest {
             "v1",
             "block-1",
             "Kapitel",
-            "hardcore",
+            "locked",
             "blocklist",
             NOW,
             NOW + 10 * MINUTE,

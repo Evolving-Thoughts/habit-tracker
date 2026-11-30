@@ -10,6 +10,7 @@ import {
 import { getTodoHierarchy } from "../api/todo-hierarchy.api";
 import { withActionSound } from "./action-sounds";
 import type { ItemTarget } from "../types/item-target";
+import { usePostponeQuestion } from "./usePostponeQuestion";
 import { useTicks, writeDone } from "./useTicks";
 
 vi.mock("../api/day-planner.api", () => ({
@@ -19,6 +20,12 @@ vi.mock("../api/day-planner.api", () => ({
   updateTodoCompletion: vi.fn(),
 }));
 vi.mock("../api/todo-hierarchy.api", () => ({ getTodoHierarchy: vi.fn() }));
+vi.mock("../api/postpone.api", () => ({
+  getPostponeSettings: vi.fn(async () => ({
+    askOnPostpone: true,
+    firstQuestionShown: true,
+  })),
+}));
 vi.mock("./action-sounds", () => ({
   withActionSound: vi.fn((action: () => Promise<unknown>) => action()),
 }));
@@ -126,6 +133,27 @@ describe("useTicks", () => {
     expect(calls.at(-1)?.fallbackError).toBe(
       "Das Daily konnte nicht verschoben werden.",
     );
+  });
+
+  it("asks before an often postponed quest moves on, and says when it stays", async () => {
+    const { api } = setup();
+    const question = usePostponeQuestion();
+    const postponed = { count: 2, since: "2020-01-01", question: 3 };
+    const kept = vi.fn();
+    const moving = api.move({ ...quest, postponed }, "2999-01-01", { kept });
+    await vi.waitFor(() => expect(question.asking.value?.count).toBe(3));
+    expect(rescheduleTodo).not.toHaveBeenCalled();
+    question.close();
+    expect(await moving).toBe(false);
+    expect(kept).toHaveBeenCalledTimes(1);
+    expect(rescheduleTodo).not.toHaveBeenCalled();
+
+    const going = api.move({ ...quest, postponed }, "2999-01-01");
+    await vi.waitFor(() => expect(question.asking.value).not.toBeNull());
+    question.settle(true);
+    expect(await going).toBe(true);
+    expect(rescheduleTodo).toHaveBeenCalledWith(7, "2999-01-01", false);
+    question.close();
   });
 
   it("hands another held step back to the view", async () => {

@@ -3,7 +3,7 @@
 While a stopwatch runs, wherever it was started, the Android app blocks
 apps and websites that distract. The person decides what with two lists in
 Einstellungen, when with a trigger and a per-task choice, and how hard with
-Soft or Hardcore. The server holds all of it and starts and ends blocks with
+Soft or Locked. The server holds all of it and starts and ends blocks with
 the stopwatch; the phone enforces it. The code lives in `backend/src/focus-blocks/`, the web parts in
 `FocusBlockSettings.vue` (Einstellungen), `FocusBlockOverride.vue` (editor),
 `FocusBlockSetupHint.vue` (what keeps it from working),
@@ -13,7 +13,7 @@ the stopwatch; the phone enforces it. The code lives in `backend/src/focus-block
 
 It is a hurdle against distraction, not a lock. Switching the accessibility
 service off, disconnecting the VPN, uninstalling the app or signing out
-lifts it, in Hardcore too. There is no device-admin protection (decided).
+lifts it, in Locked too. There is no device-admin protection (decided).
 The UI says so in Einstellungen.
 
 ## Rules
@@ -63,16 +63,16 @@ The UI says so in Einstellungen.
   without it the default from Einstellungen applies. "Sperre starten" in
   the Fokus-Modus asks for a block by hand for a running stopwatch
   (`POST /focus-block`, no trigger rule), e.g. after lifting one; it sits
-  with the Soft/Hardcore choice and shows only where that choice shows. At most
+  with the Soft/Locked choice and shows only where that choice shows. At most
   one block is open per person; an open one stays as it is.
-- **Soft or Hardcore** (`mode`): the default comes from Einstellungen; the
+- **Soft or Locked** (`mode`): the default comes from Einstellungen; the
   Fokus-Modus offers both with one tap before the start, but only where a
   block would block something: the Sperrliste is not empty (or strict mode)
   (also in a browser, whose block takes effect on the phone). Otherwise it
   shows one quiet
   line below its buttons instead, no status announcement: "Fokus-Sperre:
   Sperrliste leer · Einrichten" (link to Einstellungen › Fokus-Sperre) or,
-  in a browser, "Fokus-Sperre: wirkt auf dem Handy in der Android-App" (the Soft/Hardcore choice stays there, since a block started in the browser takes effect on the phone). The rule
+  in a browser, "Fokus-Sperre: wirkt auf dem Handy in der Android-App" (the Soft/Locked choice stays there, since a block started in the browser takes effect on the phone). The rule
   still starts a block with the stopwatch, in the default mode.
   - Soft holds while the stopwatch runs: pausing ends it (reason
     `paused`), resuming starts a new one, and it ends when the stopwatch
@@ -82,17 +82,17 @@ The UI says so in Einstellungen.
     Fokus-Modus asks that question first ("Weiter sperren" stays); with the
     stopwatch trigger the block belongs to the stopwatch, so leaving asks
     nothing. A Soft block nobody ends lifts itself after twelve hours.
-  - Hardcore with the stopwatch trigger has no `endsAt`: it holds through
+  - Locked with the stopwatch trigger has no `endsAt`: it holds through
     pauses until its quest or run is completed or its stopwatch ends
     (stopped, switched). Without anyone ending it, after twelve hours.
-  - Hardcore with the threshold trigger ends at `endsAt`, the moment the
-    stopwatch reaches its Soll, computed at the start (`hardcoreEndsAt`:
+  - Locked with the threshold trigger ends at `endsAt`, the moment the
+    stopwatch reaches its Soll, computed at the start (`lockedEndsAt`:
     start + Soll − time already worked), or when its quest or run is
     completed. Pausing, stopping the stopwatch or changing the Soll later do
     not move it. Without a Soll still ahead such a block starts as Soft,
     and the Fokus screen says so beforehand (`blockShape`).
-  - Hardcore has no lift button; `POST /focus-block/end` answers 409
-    `HARDCORE_BLOCK`. During Hardcore the lists only get stricter: adding
+  - Locked has no lift button; `POST /focus-block/end` answers 409
+    `LOCKED_BLOCK`. During Locked the lists only get stricter: adding
     to the Sperrliste works, removing from it or adding to the
     Erlaubt-Liste answers 409. The list mode of a block is fixed at its
     start.
@@ -113,7 +113,7 @@ The UI says so in Einstellungen.
 - `focus_blocks (id uuid, userId, todoId, occurrenceId, title, mode,
   listMode, startedAt, endsAt, endedAt, endReason)`; a partial unique index
   keeps one open block (`endedAt IS NULL`) per user. Checks: `endsAt` only
-  for Hardcore (Hardcore without it ends with its stopwatch); `endReason`
+  for Locked (Locked without it ends with its stopwatch); `endReason`
   exactly when `endedAt` is set, one of `lifted`, `stopwatch_stopped`,
   `paused`, `completed`, `target_reached`, `expired`. A quest completed
   while its stopwatch runs stops the stopwatch first, so a block bound to
@@ -125,7 +125,11 @@ The UI says so in Einstellungen.
   `1796600000000-FocusBlocks`).
 - Migration `1796800000000-FocusBlockWhileRunning` adds `trigger` (every
   existing row becomes `stopwatch`), makes `enabled` default to true for
-  new rows, allows Hardcore without `endsAt` and the reason `paused`.
+  new rows, allows Hardcore (now Locked) without `endsAt` and the reason
+  `paused`.
+- Migration `1797600000000-LockedFocusBlock` renames the mode `hardcore` to
+  `locked` in settings and blocks, since Hardcore now names the strictest
+  difficulty of a Daily's series (docs/dranbleiben.md).
   Existing rows keep their `enabled`: a row is only written by a change in
   Einstellungen, and it has no creation time, so an untouched "off" cannot
   be told from a chosen one. People without a row get the new defaults.
@@ -151,7 +155,7 @@ fixedDomains }`.
   website or package name); `DELETE /focus-block/entries/:id`.
 - `POST /focus-block` `{ mode? }`: a block for the running or paused
   stopwatch (409 `NO_ACTIVE_TIMER` without one).
-- `POST /focus-block/end`: lifts Soft; Hardcore 409 `HARDCORE_BLOCK`.
+- `POST /focus-block/end`: lifts Soft; Locked 409 `LOCKED_BLOCK`.
 - `POST /timers` and `POST /timers/:id/resume` take `focusBlock: { mode? }`
   (only the mode; whether a block starts does not depend on it).
 - `focusBlock` on todos and habits (create, update, responses) and on the
@@ -170,8 +174,8 @@ read follows. In the Android app each read also reads the phone's two
 permissions (`getStatus`). Einstellungen (`#/einstellungen?abschnitt=fokus-sperre`)
 edit it; the editors of quests and dailies carry "Fokus-Sperre: Standard |
 Immer | Nie" behind a disclosure that opens by itself when not Standard. The
-Fokus-Modus shows "Sperre aktiv · Hardcore · noch 12 Min.", "Sperre aktiv ·
-Hardcore" (ends with the stopwatch) or "Sperre aktiv · Soft" and, in a
+Fokus-Modus shows "Sperre aktiv · Locked · noch 12 Min.", "Sperre aktiv ·
+Locked" (ends with the stopwatch) or "Sperre aktiv · Soft" and, in a
 browser, that blocking happens in the Android app.
 
 **What keeps it from working** (`focusSetupIssues`, shown by
@@ -228,12 +232,15 @@ build bundles no Capacitor code.
   service the stored state applies at once. Signing out clears it.
 - **Apps**: `FocusAccessibilityService` gets only
   `TYPE_WINDOW_STATE_CHANGED` with the package name
-  (`canRetrieveWindowContent="false"`, no key events, no gestures). During
+  (`canRetrieveWindowContent="false"`, no key events, no gestures). It also
+  hands each app in front to the nudges against procrastination, which use
+  the lists to tell distracting apps and keep it on the phone
+  ([nudges.md](nudges.md)). During
   a block it opens `BlockActivity` over an app the block covers: "Fokus
-  läuft: <Quest>", "noch 18 Min. · Hardcore", "Hardcore: bis die Quest
+  läuft: <Quest>", "noch 18 Min. · Locked", "Locked: bis die Quest
   erledigt ist oder die Stoppuhr endet." or the Soft line, "Zurück zur
   Quest" (opens the app in the Fokus-Modus) and, for Soft only, "Sperre
-  aufheben" after "Sperre aufheben?". The phone treats every `hardcore`
+  aufheben" after "Sperre aufheben?". The phone treats every `locked`
   block as not liftable, with or without `endsAt` (`FocusBlockState`). Back leads home. Lifting on the
   phone holds there at once and reaches the server with `POST
   /api/focus-block/end` (Origin and JSON as the server requires), later if
@@ -283,19 +290,19 @@ without keeping them. No telemetry, no third party.
 ## Tests
 
 - Backend unit: `focus-block-rules.spec.ts` (both triggers with per-task
-  choice, block shape, Hardcore end, 409 on lifting, stricter lists, host
+  choice, block shape, Locked end, 409 on lifting, stricter lists, host
   and package rules).
 - Backend e2e: `test/focus-blocks.e2e-spec.ts` (defaults, endpoints, 304,
   a stopwatch started without `focusBlock` and without a Soll, Soft ending
-  on pause and starting again on resume, switching targets, Hardcore
+  on pause and starting again on resume, switching targets, Locked
   through pauses until the stopwatch ends, the threshold trigger with
-  Hardcore until the Soll, completion of a quest or run, by hand).
+  Locked until the Soll, completion of a quest or run, by hand).
 - Frontend unit: `utils/focus-block.spec.ts` (with `focusSetupIssues`),
   `useFocusBlock.spec.ts`, `FocusBlockSettings.spec.ts` (browser keeps
   the options, setup hint), the editors (`editor-changes.spec.ts`,
   `PlannerItemEditor.spec.ts`) and `FocusView.spec.ts`.
 - Playwright: `e2e/focus-block.spec.ts` (Einstellungen in the browser, a
   stopwatch from Heute with pause and resume, editor choice, Fokus-Modus
-  with the threshold trigger, Soft and Hardcore).
+  with the threshold trigger, Soft and Locked).
 - Android JVM: `FocusBlockPolicyTest`, `DnsPacketTest`, `UpstreamDnsTest`
   (`cd frontend/android && ./gradlew.bat test`).

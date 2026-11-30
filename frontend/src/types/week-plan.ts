@@ -1,3 +1,7 @@
+// ".js": the backend's contract check resolves these files as Node modules.
+import type { Postponed } from "./postpone.js";
+import type { StreakProgress } from "./streak.js";
+
 type WeekPlanEntryContext = {
   title: string;
   /** HH:mm of an appointment or timed daily; null when only the day is set. */
@@ -21,6 +25,8 @@ export type WeekPlanTodoEntry = {
   status: "pending" | "completed";
   /** The day it is planned for; before today when overdue. */
   scheduledDate: string;
+  /** How often it was put off; null while never (see postpone.ts). */
+  postponed?: Postponed | null;
 } & WeekPlanEntryContext;
 
 export type WeekPlanHabitEntry = {
@@ -33,8 +39,8 @@ export type WeekPlanHabitEntry = {
   moveUntil: string | null;
   /** An open stored run due by today can be measured. */
   timerEligible: boolean;
-  /** The daily's series: done runs in a row now, and the longest ever. */
-  streak: { current: number; best: number; unit: "runs" | "weeks" };
+  /** The daily's series by its difficulty, or its level. */
+  streak: StreakProgress;
   /** A run of the Daily carrying the running Monats-Challenge, in its month. */
   monthChallenge?: boolean;
 } & WeekPlanEntryContext;
@@ -54,9 +60,7 @@ export type WeekPlanEventEntry = {
 } & WeekPlanEntryContext;
 
 export type WeekPlanEntry =
-  | WeekPlanTodoEntry
-  | WeekPlanHabitEntry
-  | WeekPlanEventEntry;
+  WeekPlanTodoEntry | WeekPlanHabitEntry | WeekPlanEventEntry;
 
 export type WeekPlanDay = {
   date: string;

@@ -182,7 +182,7 @@ export class FocusBlocksService {
     });
   }
 
-  /** Lifts a Soft block; a Hardcore block answers 409. */
+  /** Lifts a Soft block; a Locked block answers 409. */
   end(userId: string): Promise<FocusBlockStateResponse> {
     return this.unitOfWork.run(userId, async (manager) => {
       const now = this.clock.now();
@@ -205,7 +205,7 @@ export class FocusBlocksService {
     now: Date,
   ): Promise<void> {
     const block = await openFocusBlock(manager, userId, now);
-    assertListChangeAllowed(block?.mode === 'hardcore', { list, action });
+    assertListChangeAllowed(block?.mode === 'locked', { list, action });
   }
 
   /** The state after closing a block past its moment; under the lock. */

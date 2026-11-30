@@ -10,6 +10,7 @@ import {
   resolvedHabitCandidate,
   todoCandidate,
 } from './week-plan';
+import { NO_POSTPONE } from '../todos/postpone-count';
 
 const TODAY = '2026-11-17';
 const WEEK = planDates('2026-11-16', 7);
@@ -28,6 +29,7 @@ const todo = (
       timeOfDay: null,
       dayPosition: null,
       plannedDurationMinutes: null,
+      ...NO_POSTPONE,
       ...overrides,
     },
     TODAY,
@@ -55,6 +57,7 @@ const planned = (
       plannedDurationMinutes: 20,
       timeOfDay: null,
       moveUntil: null,
+      postponed: null,
       ...overrides,
     },
     dayPosition,

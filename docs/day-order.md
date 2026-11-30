@@ -46,6 +46,10 @@ The time-based replanner ("Neu planen"), the day-end setting and the per-calenda
   the time turns an appointment into a todo of its day, at the end of it.
 - An appointment only moves with `confirmFixed`, as before, and keeps its time.
 - Completing or skipping does not touch positions.
+- Leaving a day of today or earlier for a later one counts the quest as
+  put off once; completing or going back to the Questlog clears the count
+  (`todos/postpone-count.ts`, see [postponed-quests.md](postponed-quests.md),
+  which also has the question every move asks first).
 - One module applies these rules to a todo: `saveQuest` in
   `backend/src/todos/quest-commands.ts` (day, time, completion; it ends the
   stopwatch of a completed quest in the same transaction). `TodosService`

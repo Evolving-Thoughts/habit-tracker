@@ -7,5 +7,6 @@ import { DayPlannerService } from './day-planner.service';
   imports: [HabitsModule],
   controllers: [DayPlannerController],
   providers: [DayPlannerService],
+  exports: [DayPlannerService],
 })
 export class DayPlannerModule {}

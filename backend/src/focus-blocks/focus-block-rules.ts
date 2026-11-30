@@ -7,7 +7,7 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
  * rules in `FocusBlockPolicy`; both follow this file.
  */
 
-export const FOCUS_BLOCK_MODES = ['soft', 'hardcore'] as const;
+export const FOCUS_BLOCK_MODES = ['soft', 'locked'] as const;
 export type FocusBlockMode = (typeof FOCUS_BLOCK_MODES)[number];
 
 /** Block what is on the Sperrliste, or everything but the Erlaubt-Liste. */
@@ -45,7 +45,7 @@ export type FocusEndReason = (typeof FOCUS_END_REASONS)[number];
 export const DEFAULT_THRESHOLD_MINUTES = 15;
 export const MAX_THRESHOLD_MINUTES = 600;
 /**
- * A block bound to its stopwatch (Soft, or Hardcore without a Soll moment)
+ * A block bound to its stopwatch (Soft, or Locked without a Soll moment)
  * lifts itself after this long if nobody ends it, like the stopwatch's own
  * cut for forgotten stretches.
  */
@@ -79,10 +79,10 @@ export function blockApplies(
 }
 
 /**
- * The end a new block gets. Soft never has a moment. Hardcore with the
+ * The end a new block gets. Soft never has a moment. Locked with the
  * stopwatch trigger has none either: it holds through pauses until its
- * quest or run is done or its stopwatch ends. Hardcore with the threshold
- * trigger ends at the Soll moment (`hardcoreEndsAt`); without a Soll still
+ * quest or run is done or its stopwatch ends. Locked with the threshold
+ * trigger ends at the Soll moment (`lockedEndsAt`); without a Soll still
  * ahead such a block starts as Soft.
  */
 export function blockShape(
@@ -93,18 +93,18 @@ export function blockShape(
   now: Date,
 ): { mode: FocusBlockMode; endsAt: Date | null } {
   if (wanted === 'soft') return { mode: 'soft', endsAt: null };
-  if (trigger === 'stopwatch') return { mode: 'hardcore', endsAt: null };
-  const endsAt = hardcoreEndsAt(targetMinutes, elapsedMilliseconds, now);
-  return endsAt ? { mode: 'hardcore', endsAt } : { mode: 'soft', endsAt: null };
+  if (trigger === 'stopwatch') return { mode: 'locked', endsAt: null };
+  const endsAt = lockedEndsAt(targetMinutes, elapsedMilliseconds, now);
+  return endsAt ? { mode: 'locked', endsAt } : { mode: 'soft', endsAt: null };
 }
 
 /**
- * When a Hardcore block ends: the moment the stopwatch reaches its Soll,
+ * When a Locked block ends: the moment the stopwatch reaches its Soll,
  * counted from the start of the block. Pausing does not move it. Null when
  * nothing is left to reach (no Soll, or already reached): such a block
  * starts as Soft.
  */
-export function hardcoreEndsAt(
+export function lockedEndsAt(
   targetMinutes: number | null,
   elapsedMilliseconds: number,
   now: Date,
@@ -123,7 +123,7 @@ export type BlockTiming = {
 
 /**
  * Why a block that nobody ended is over at `now`, or null while it holds:
- * Hardcore with a Soll moment at that moment, every other block after
+ * Locked with a Soll moment at that moment, every other block after
  * `SOFT_BLOCK_MAX_MS`.
  */
 export function lapsedReason(
@@ -131,7 +131,7 @@ export function lapsedReason(
   now: Date,
 ): 'target_reached' | 'expired' | null {
   if (block.endedAt) return null;
-  if (block.mode === 'hardcore' && block.endsAt)
+  if (block.mode === 'locked' && block.endsAt)
     return block.endsAt <= now ? 'target_reached' : null;
   return block.startedAt.getTime() + SOFT_BLOCK_MAX_MS <= now.getTime()
     ? 'expired'
@@ -140,41 +140,41 @@ export function lapsedReason(
 
 /** When a block lapses by itself: at its Soll moment, else after 12 hours. */
 export function lapsesAt(block: BlockTiming): Date {
-  return block.mode === 'hardcore' && block.endsAt
+  return block.mode === 'locked' && block.endsAt
     ? block.endsAt
     : new Date(block.startedAt.getTime() + SOFT_BLOCK_MAX_MS);
 }
 
 /**
- * Lifting by hand: Soft always; Hardcore never, which the server answers
- * with 409 `HARDCORE_BLOCK`.
+ * Lifting by hand: Soft always; Locked never, which the server answers
+ * with 409 `LOCKED_BLOCK`.
  */
 export function assertLiftable(block: BlockTiming, now: Date): void {
   if (block.mode === 'soft' || lapsedReason(block, now)) return;
   throw new ConflictException({
     message: block.endsAt
-      ? 'Eine Hardcore-Sperre endet erst mit dem Soll oder wenn die Quest erledigt ist.'
-      : 'Eine Hardcore-Sperre endet erst, wenn die Quest erledigt ist oder die Stoppuhr endet.',
-    code: 'HARDCORE_BLOCK',
+      ? 'Locked: Die Sperre endet erst mit dem Soll oder wenn die Quest erledigt ist.'
+      : 'Locked: Die Sperre endet erst, wenn die Quest erledigt ist oder die Stoppuhr endet.',
+    code: 'LOCKED_BLOCK',
   });
 }
 
 /**
- * During a Hardcore block the lists may only get stricter: adding to the
+ * During a Locked block the lists may only get stricter: adding to the
  * Sperrliste is fine, removing from it or allowing more waits until the
  * block is over (the block's own list mode is fixed at its start anyway).
  */
 export function assertListChangeAllowed(
-  hardcoreActive: boolean,
+  lockedActive: boolean,
   change: { list: FocusList; action: 'add' | 'remove' },
 ): void {
-  if (!hardcoreActive) return;
+  if (!lockedActive) return;
   const stricter = change.list === 'block' && change.action === 'add';
   if (stricter) return;
   throw new ConflictException({
     message:
-      'Während einer Hardcore-Sperre lassen sich die Listen nur strenger machen.',
-    code: 'HARDCORE_BLOCK',
+      'Solange die Sperre auf Locked steht, lassen sich die Listen nur strenger machen.',
+    code: 'LOCKED_BLOCK',
   });
 }
 

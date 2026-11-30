@@ -1,3 +1,5 @@
+import type { Postponed } from "./postpone.js";
+
 export type HistoryItem = {
   type: "todo" | "habit";
   id: number;
@@ -37,6 +39,8 @@ export type HistoryPlannedItem = {
   /** HH:mm of an appointment or timed daily; null when only the day is set. */
   timeOfDay: string | null;
   moveUntil: string | null;
+  /** A quest: how often it was put off; null while never and for a run. */
+  postponed?: Postponed | null;
 };
 export type HistoryWeeklyTarget = {
   key: string;

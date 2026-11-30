@@ -25,6 +25,13 @@ import { getHistory } from "../api/history.api";
 import type { HistoryResponse } from "../types/history";
 import { aHabit, aHistoryItem, aPlannedItem } from "../test/builders";
 import HabitsView from "./HabitsView.vue";
+import { getAbsences } from "../api/absences.api";
+vi.mock("../api/absences.api", () => ({
+  getAbsences: vi.fn(async () => []),
+  createAbsence: vi.fn(),
+  updateAbsence: vi.fn(),
+  deleteAbsence: vi.fn(),
+}));
 vi.mock("../api/categories.api", () => ({
   getCategories: vi.fn(async () => []),
 }));
@@ -32,7 +39,10 @@ vi.mock("../api/history.api", () => ({ getHistory: vi.fn() }));
 vi.mock("../api/todo-hierarchy.api", () => ({
   getTodoHierarchy: vi.fn(async () => []),
 }));
-vi.mock("../components/QuestNotes.vue", () => import("../test/quest-notes-stub"));
+vi.mock(
+  "../components/QuestNotes.vue",
+  () => import("../test/quest-notes-stub"),
+);
 vi.mock("../api/day-planner.api", () => ({
   getHabits: vi.fn(),
   getHabit: vi.fn(),
@@ -685,9 +695,9 @@ describe("HabitsView", () => {
         "Lernen 1",
         "Ohne Kategorie 1",
       ]);
-      expect(
-        groups[0]!.get("h2 .category-mark").attributes("style"),
-      ).toContain("var(--color-mark-pine)");
+      expect(groups[0]!.get("h2 .category-mark").attributes("style")).toContain(
+        "var(--color-mark-pine)",
+      );
       expect(groups[2]!.find("h2 .category-mark").exists()).toBe(false);
     });
 
@@ -697,9 +707,9 @@ describe("HabitsView", () => {
       await wrapper.get('select[name="filterCategory"]').setValue("2");
       await flushPromises();
       expect(router.currentRoute.value.query).toEqual({ kategorie: "2" });
-      expect(wrapper.findAll("[data-habit-id]").map((row) => row.text())).toEqual([
-        expect.stringContaining("Laufen"),
-      ]);
+      expect(
+        wrapper.findAll("[data-habit-id]").map((row) => row.text()),
+      ).toEqual([expect.stringContaining("Laufen")]);
 
       await router.replace({ query: { kampagne: "ohne" } });
       await flushPromises();
@@ -719,6 +729,129 @@ describe("HabitsView", () => {
       await flushPromises();
       expect(router.currentRoute.value.query).toEqual({});
       expect(wrapper.findAll("[data-habit-id]")).toHaveLength(3);
+    });
+  });
+
+  describe("progress, only here", () => {
+    const TODAY = "2026-10-03";
+    /* 14 days up to Saturday 3 Oct; Monday 28 Sep to today as given. */
+    const days = (week: ("done" | "missed" | "free")[]) =>
+      Array.from({ length: 14 }, (_, index) => {
+        const date = new Date(Date.UTC(2026, 9, 3 - 13 + index))
+          .toISOString()
+          .slice(0, 10);
+        const offset = index - 8;
+        return {
+          date,
+          state: offset >= 0 ? (week[offset] ?? "free") : ("done" as const),
+        };
+      });
+    const calendar = (): HistoryResponse => ({
+      today: TODAY,
+      timeZone: "Europe/Berlin",
+      startDate: "2026-09-28",
+      endDate: "2026-10-04",
+      weeklyTargets: [],
+      days: ["09-28", "09-29", "09-30", "10-01", "10-02", "10-03", "10-04"].map(
+        (day) => ({
+          date: `2026-${day}`,
+          items: [],
+          planned:
+            day === "10-04"
+              ? [
+                  aPlannedItem({
+                    type: "habit",
+                    id: null,
+                    habitId: 2,
+                    date: "2026-10-04",
+                  }),
+                ]
+              : [],
+          work: { minutes: 0 },
+        }),
+      ) as HistoryResponse["days"],
+    });
+
+    it("shows an Entspannt week, the level bar, the history of difficulties and Auszeit days", async () => {
+      vi.mocked(getHistory).mockResolvedValue(calendar());
+      vi.mocked(getAbsences).mockResolvedValue([
+        { id: 1, from: "2026-09-30", to: "2026-09-30", habitIds: [2] },
+      ]);
+      vi.mocked(getHabits).mockResolvedValue([
+        habit({
+          id: 2,
+          title: "Lesen",
+          currentSchedule: version({
+            type: "interval",
+            intervalDays: 1,
+            missedOccurrencePolicy: "skip",
+          }),
+          streak: {
+            mode: "streak",
+            difficulty: "relaxed",
+            current: 6,
+            best: 6,
+            unit: "weeks",
+            recentDays: days(["done", "done", "free", "done", "done", "done"]),
+          },
+          progressHistory: [
+            {
+              mode: "streak",
+              difficulty: "adventure",
+              changedAt: "2026-09-01T08:00:00Z",
+              reason: "chosen",
+            },
+            {
+              mode: "streak",
+              difficulty: "relaxed",
+              changedAt: "2026-09-20T08:00:00Z",
+              reason: "kept_by_easier",
+            },
+          ],
+        }),
+        habit({
+          id: 3,
+          title: "Krafttraining",
+          streak: {
+            mode: "level",
+            difficulty: "adventure",
+            current: 0,
+            best: 0,
+            unit: "runs",
+            level: 72,
+          },
+        }),
+      ]);
+      const wrapper = mount(HabitsView);
+      await flushPromises();
+      const card = (id: number) => wrapper.get(`[data-habit-id="${id}"]`);
+      expect(card(2).get("[data-test='relaxed-week']").text()).toBe(
+        "Diese Woche 5 von 6 geschafft, 1 Aussetzer noch frei",
+      );
+      expect(card(2).text()).toContain("6 Wochen in Folge · Rekord 6 Wochen");
+      expect(card(2).get("[data-test='progress-history']").text()).toBe(
+        "Seit 20. Sept. Entspannt, vorher Abenteuer",
+      );
+      expect(card(2).find(".day-mark.away").exists()).toBe(true);
+      expect(
+        wrapper.find(".history-legend [data-state='away']").text(),
+      ).toContain("Auszeit");
+
+      expect(card(3).text()).toContain("Level 72");
+      const level = card(3).get("[data-test='level-button']");
+      expect(level.attributes("aria-label")).toContain("72 von 100");
+      await level.trigger("click");
+      await flushPromises();
+      expect(wrapper.text()).toContain("Einmal verpassen ist kein Scheitern.");
+      expect(card(3).find("[data-test='progress-history']").exists()).toBe(
+        false,
+      );
+
+      // The Auszeit section lists the recent one.
+      expect(wrapper.text()).toContain(
+        "Für Krankheit, Urlaub oder freie Tage.",
+      );
+      expect(wrapper.text()).toContain("30. Sept.");
     });
   });
 });

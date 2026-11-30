@@ -1,3 +1,6 @@
+// ".js": the backend's contract check resolves these files as Node modules.
+import type { ProgressMode, Difficulty, StreakProgress } from "./streak.js";
+
 export type Weekday =
   | "monday"
   | "tuesday"
@@ -67,11 +70,19 @@ export type HabitResponse = {
   timerDurationMinutes: number | null;
   currentSchedule: ScheduleVersionResponse | null;
   upcomingSchedule: ScheduleVersionResponse | null;
-  /** Done runs in a row now and the longest series ever (Serie). */
-  streak: {
-    current: number;
-    best: number;
-    unit: "runs" | "weeks";
+  /** What its cards show (Fortschritt); the series by default. */
+  progressMode?: ProgressMode;
+  /** The series' difficulty; Abenteuer by default. */
+  difficulty?: Difficulty;
+  /** Every change of mode and difficulty, oldest first. */
+  progressHistory?: {
+    mode: ProgressMode;
+    difficulty: Difficulty;
+    changedAt: string;
+    reason: "chosen" | "kept_by_easier" | "new_hardcore_series" | "ended";
+  }[];
+  /** The series by its difficulty now and the longest ever, or the level. */
+  streak: StreakProgress & {
     recentDays?: {
       date: string;
       state: "done" | "missed" | "open" | "skipped" | "free";
@@ -90,6 +101,10 @@ export type UpdateHabitInput = {
   title?: string;
   isActive?: boolean;
   focusBlock?: "default" | "always" | "never";
+  progressMode?: ProgressMode;
+  difficulty?: Difficulty;
+  /** Starts a new Hardcore series; the only way onto Hardcore. */
+  newSeries?: boolean;
 };
 
 export type ChangeHabitScheduleInput = {
@@ -107,6 +122,8 @@ export type CreateHabitInput = {
   title: string;
   startDate?: string;
   schedule: HabitScheduleRule;
+  progressMode?: ProgressMode;
+  difficulty?: Difficulty;
 };
 
 /** A Daily run as `GET /habit-occurrences/today` answers it (the fields read). */

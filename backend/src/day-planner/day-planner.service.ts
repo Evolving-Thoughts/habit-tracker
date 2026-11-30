@@ -48,6 +48,7 @@ import {
 } from '../month-challenges/challenge-store';
 import { monthEnd } from '../month-challenges/challenge-rules';
 import { sortInDay } from './day-order';
+import { postponedOf } from '../todos/postpone-count';
 import {
   DayPlannerGoalDto,
   DayPlannerHabitItemDto,
@@ -92,6 +93,23 @@ export class DayPlannerService {
   getToday(userId: string): Promise<DayPlannerResponseDto> {
     return this.scheduling.answerAsOfNow(userId, (manager, now) =>
       this.todayIn(manager, userId, now),
+    );
+  }
+
+  /**
+   * Heute and further reads from the same snapshot with the same `now`
+   * (the nudges' state, docs/nudges.md).
+   */
+  readToday<T>(
+    userId: string,
+    then: (
+      manager: EntityManager,
+      now: Date,
+      today: DayPlannerResponseDto,
+    ) => Promise<T>,
+  ): Promise<T> {
+    return this.scheduling.answerAsOfNow(userId, async (manager, now) =>
+      then(manager, now, await this.todayIn(manager, userId, now)),
     );
   }
 
@@ -510,6 +528,7 @@ export class DayPlannerService {
       isOverdue: placement?.isOverdue ?? false,
       timerEligible: isTodoTimerEligible(todo),
       focusBlock: todo.focusBlock ?? 'default',
+      postponed: postponedOf(todo, today),
     };
   }
 

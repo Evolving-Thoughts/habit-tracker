@@ -4,6 +4,7 @@ import {
   IsInt,
   IsOptional,
   IsUUID,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -19,7 +20,17 @@ export class StartTimerDto {
   @IsUUID()
   replaceTimerId?: string;
   /**
-   * Sent by the Fokus-Modus: Soft or Hardcore for the Fokus-Sperre that
+   * A Soll for this stopwatch alone: so many minutes from now, on top of
+   * what is already logged for the target ("Nur 5 Minuten",
+   * docs/postponed-quests.md). The target's planned minutes stay.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(600)
+  targetMinutes?: number;
+  /**
+   * Sent by the Fokus-Modus: Soft or Locked for the Fokus-Sperre that
    * starts with the stopwatch when the rule calls for one
    * (docs/focus-block.md). Without it the default from Einstellungen.
    */

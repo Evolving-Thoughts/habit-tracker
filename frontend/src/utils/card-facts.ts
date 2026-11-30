@@ -3,18 +3,22 @@ import type { DayPlannerItem } from "../types/day-planner";
 import type { HabitResponse } from "../types/habit";
 import type { HistoryItem, HistoryPlannedItem } from "../types/history";
 import type { TodoResponse } from "../types/todo";
+import type { Postponed } from "../types/postpone";
 import type { HierarchyTodo } from "../types/todo-hierarchy";
 import { campaignMark, categoryMark } from "./category-mark";
 import { dayMonth, formatDateForGermanDisplay } from "./date";
 import { plannerEntry, type DayEntry } from "./day-entry";
 import { formatHabitSchedule } from "./habit";
 import { shortDate } from "./history";
-import { streakLine, streakSummary } from "./streak";
+import type { StreakProgress } from "../types/streak";
+import { levelDrop, levelDropLabel, levelDropText } from "./level";
+import { progressParts, type ProgressMark } from "./streak";
 import {
   appointmentWindow,
   formatDuration,
   formatWindow,
 } from "./today-agenda";
+import { postponedChip } from "./postpone-question";
 import { shownWhy } from "./why";
 
 /**
@@ -44,6 +48,22 @@ export type CardFact =
   | { kind: "challenge"; line: string | null }
   /** A category: its mark beside its name, never the colour alone. */
   | { kind: "category"; name: string; mark: string }
+  /** An often postponed quest, calm, with its icon: "zum 3. Mal verschoben". */
+  | { kind: "postponed"; text: string }
+  /**
+   * A Daily's progress: the series with its difficulty's icon ("12 in
+   * Folge", "23 in Folge · Hardcore") or the level ("Level 72"); never
+   * broken.
+   */
+  | { kind: "progress"; mark: ProgressMark; text: string }
+  /** Abenteuer's jokers beside the series: "1 Joker". */
+  | { kind: "joker"; text: string }
+  /**
+   * The Level's fall in the current row of misses, after a down arrow:
+   * "14 seit Mittwoch"; `label` says it aloud ("14 Punkte weniger seit
+   * Mittwoch"). Never broken.
+   */
+  | { kind: "drop"; text: string; label: string }
   /** A text; `ink` stands out of the muted line, `whole` never breaks. */
   | { kind: "text"; text: string; ink?: boolean; whole?: boolean }
   | { kind: "campaign"; campaign: CampaignRef };
@@ -80,9 +100,36 @@ function minutesOf(planned: number | null, worked: number): string | null {
   return worked > 0 ? `${worked} Min. gearbeitet` : null;
 }
 
+/**
+ * From the 3rd time a quest was put off: the chip, then since when
+ * ("seit Mo., 23. Nov."); nothing before.
+ */
+function postponedFacts(postponed: Postponed | null | undefined): CardFact[] {
+  const chip = postponedChip(postponed);
+  return chip ? [{ kind: "postponed", text: chip.text }, text(chip.since)] : [];
+}
+
+/**
+ * Only what the Daily's mode uses (docs/dranbleiben.md › 1): its series by
+ * difficulty with Abenteuer's jokers, its level, or nothing. The history of
+ * its difficulties is the Dailies page's alone.
+ */
+function progressFacts(
+  streak: StreakProgress | null | undefined,
+  options: { record?: boolean } = {},
+): CardFact[] {
+  const parts = progressParts(streak, options);
+  if (!parts) return [];
+  const facts: CardFact[] = [
+    { kind: "progress", mark: parts.mark, text: parts.text },
+  ];
+  if (parts.jokers) facts.push({ kind: "joker", text: parts.jokers });
+  return facts;
+}
+
 /** Leaves out what is not there, so a card never says an empty part. */
-function line(...facts: (CardFact | null | false)[]): CardFact[] {
-  return facts.filter((fact): fact is CardFact => !!fact);
+function line(...facts: (CardFact | CardFact[] | null | false)[]): CardFact[] {
+  return facts.flat().filter((fact): fact is CardFact => !!fact);
 }
 
 /**
@@ -103,7 +150,6 @@ export function plannerFacts(
     item.campaign,
     item.kind === "quest" ? item.todoId : null,
   );
-  const series = daily ? streakLine(daily.streak) : null;
   const minutes = minutesOf(item.plannedDurationMinutes, item.workedMinutes);
   const resolved = item.status === "completed" || item.status === "skipped";
   return {
@@ -119,7 +165,8 @@ export function plannerFacts(
         mark: categoryMark(item.categoryName, item.categoryColor),
       },
       item.status === "skipped" && text("Übersprungen"),
-      !!series && text(series),
+      item.kind === "quest" && !resolved && postponedFacts(item.postponed),
+      !!daily && progressFacts(daily.streak),
       !!minutes && text(minutes),
       item.kind === "quest" && !!item.timeOfDay && !timeShown && text("Termin"),
       !!campaign && { kind: "campaign", campaign },
@@ -160,12 +207,11 @@ export function focusCardFacts(
  */
 export function stageFacts(item: DayPlannerItem): CardFacts {
   const daily = item.type === "habit" ? item : null;
-  const series = daily ? streakLine(daily.streak) : null;
   const window = appointmentWindow(item);
   return {
     line: line(
       !!daily?.monthChallenge && { kind: "challenge", line: null },
-      !!series && text(series),
+      !!daily && progressFacts(daily.streak),
       item.plannedDurationMinutes != null &&
         text(`Soll ${formatDuration(item.plannedDurationMinutes)}`),
       item.workedMinutes > 0 &&
@@ -185,20 +231,25 @@ export function stageFacts(item: DayPlannerItem): CardFacts {
  * own there, so it is not part of the line; the Plan shows no Warum.
  */
 export function planFacts(entry: DayEntry): CardFacts {
-  const daily = entry.kind === "run" || entry.kind === "forecast" ? entry : null;
-  const series = daily ? streakLine(daily.streak) : null;
+  const daily =
+    entry.kind === "run" || entry.kind === "forecast" ? entry : null;
   return {
     line: line(
       !!daily && { kind: "daily" },
       !!daily?.monthChallenge && { kind: "challenge", line: null },
-      !!series && text(series),
+      !!daily && progressFacts(daily.streak),
       !!entry.timeOfDay && text(entry.timeOfDay.slice(0, 5)),
       entry.plannedDurationMinutes != null &&
         text(`${entry.plannedDurationMinutes} Min.`),
       daily?.status === "skipped" && text("Übersprungen"),
+      // The chip says since when; left behind alone says it otherwise.
+      entry.kind === "quest" &&
+        entry.status === "pending" &&
+        postponedFacts(entry.postponed),
       entry.kind === "quest" &&
         entry.isOverdue &&
         !!entry.date &&
+        !postponedChip(entry.postponed) &&
         text(`seit ${shortDate(entry.date)}`),
       entry.kind === "event" && text("Google Kalender"),
     ),
@@ -227,7 +278,9 @@ export function historyFacts(item: HistoryPlannedItem): CardFacts {
         mark: categoryMark(item.categoryName, item.categoryColor),
       },
       item.id === null && text("voraussichtlich"),
-      item.isOverdue && text(`noch offen seit ${shortDate(item.scheduledDate)}`),
+      item.isOverdue &&
+        text(`noch offen seit ${shortDate(item.scheduledDate)}`),
+      item.type === "todo" && postponedFacts(item.postponed),
       item.type === "todo" &&
         !!item.timeOfDay &&
         text(`Termin um ${item.timeOfDay} Uhr`),
@@ -359,14 +412,25 @@ export function dailyFacts(
   {
     category,
     status,
-  }: { category: CategoryLabel | null; status: string | null },
+    today = null,
+  }: {
+    category: CategoryLabel | null;
+    status: string | null;
+    /** For the Level's fall: "14 seit Mittwoch" after a down arrow. */
+    today?: string | null;
+  },
 ): CardFacts {
-  const series = streakSummary(habit.streak);
+  const drop = today ? levelDrop(habit.streak) : null;
   return {
     line: line(
       !!habit.monthChallenge && { kind: "challenge", line: null },
       !!status && text(status, { ink: true }),
-      !!series && text(series, { whole: true }),
+      progressFacts(habit.streak, { record: true }),
+      !!drop && {
+        kind: "drop",
+        text: levelDropText(drop, today!),
+        label: levelDropLabel(drop, today!),
+      },
       !!category && { kind: "category", ...category },
       text(scheduleOf(habit)),
       !!habit.timeOfDay && text(`${habit.timeOfDay.slice(0, 5)} Uhr`),

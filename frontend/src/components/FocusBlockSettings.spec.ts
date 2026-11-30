@@ -97,8 +97,8 @@ describe("FocusBlockSettings", () => {
     expect(saveSettings).toHaveBeenLastCalledWith({ thresholdMinutes: 25 });
     await wrapper.get("input[name='focusThreshold']").setValue("0");
     expect(wrapper.text()).toContain("Gib ganze Minuten von 1 bis 600 an.");
-    await wrapper.get("[data-test='focus-mode-hardcore']").setValue(true);
-    expect(saveSettings).toHaveBeenLastCalledWith({ mode: "hardcore" });
+    await wrapper.get("[data-test='focus-mode-locked']").setValue(true);
+    expect(saveSettings).toHaveBeenLastCalledWith({ mode: "locked" });
     await wrapper
       .get("[data-test='focus-list-mode-allowlist']")
       .setValue(true);
@@ -162,8 +162,8 @@ describe("FocusBlockSettings", () => {
     expect(wrapper.get("[data-test='focus-web']").text()).toContain(
       "Gesperrt wird auf dem Android-Handy",
     );
-    await wrapper.get("[data-test='focus-mode-hardcore']").setValue(true);
-    expect(saveSettings).toHaveBeenLastCalledWith({ mode: "hardcore" });
+    await wrapper.get("[data-test='focus-mode-locked']").setValue(true);
+    expect(saveSettings).toHaveBeenLastCalledWith({ mode: "locked" });
     const block = wrapper.get("[data-test='focus-list-block']");
     expect(block.text()).toContain("Instagram");
     expect(block.find("input[name='focus-domain-block']").exists()).toBe(true);
@@ -217,7 +217,7 @@ describe("FocusBlockSettings", () => {
     ).toBe("wikipedia.org");
   });
 
-  it("lets the lists only get stricter while Hardcore runs", async () => {
+  it("lets the lists only get stricter while Locked runs", async () => {
     const { wrapper } = await mountSettings(
       state({
         block: {
@@ -225,7 +225,7 @@ describe("FocusBlockSettings", () => {
           title: "Kapitel",
           todoId: 1,
           occurrenceId: null,
-          mode: "hardcore",
+          mode: "locked",
           listMode: "blocklist",
           startedAt: new Date().toISOString(),
           endsAt: new Date(Date.now() + 60_000).toISOString(),

@@ -1,4 +1,5 @@
 import type { EntityManager } from 'typeorm';
+import { isAway } from '../absences/absence-store';
 import { dayOf } from '../common/date/local-day';
 import type { HabitSchedulingService } from '../habits/scheduling/habit-scheduling.service';
 import type { ChallengeReminderState } from './challenge-rules';
@@ -14,6 +15,7 @@ import { MonthChallengeEntity } from './month-challenge.entity';
 /**
  * Today's reminder state of the person's running challenge, with its Daily
  * brought up to `now` first (so today's run is stored); null without one.
+ * A Daily in an Auszeit today has no open run to remind of.
  */
 export async function loadChallengeReminder(
   manager: EntityManager,
@@ -26,13 +28,16 @@ export async function loadChallengeReminder(
   if (challenge.habit?.isActive)
     await scheduling.openHabit(manager, userId, challenge.habit.id, now);
   const { today } = await countChallenge(manager, challenge, now);
+  const away =
+    challenge.habitId !== null &&
+    (await isAway(manager, challenge.habitId, dayOf(now)));
   return {
     challengeId: challenge.id,
     state: {
       reminderMinutes: challenge.reminderMinutes,
       remindedOn: challenge.remindedOn,
       running: true,
-      runOpen: today.state === 'open',
+      runOpen: today.state === 'open' && !away,
     },
   };
 }
@@ -49,7 +54,7 @@ export async function markChallengeReminded(
 /**
  * The Daily's title while a queued reminder for `day` should still show:
  * it is still that day, the challenge runs with its reminder on, and today's
- * run is still open. Null otherwise.
+ * run is still open and not in an Auszeit. Null otherwise.
  */
 export async function challengeReminderTitle(
   manager: EntityManager,
@@ -60,6 +65,11 @@ export async function challengeReminderTitle(
   if (dayOf(now) !== day) return null;
   const challenge = await findRunningChallenge(manager, userId, day);
   if (!challenge || challenge.reminderMinutes === null) return null;
+  if (
+    challenge.habitId !== null &&
+    (await isAway(manager, challenge.habitId, day))
+  )
+    return null;
   const { today } = await countChallenge(manager, challenge, now);
   return today.state === 'open'
     ? (challenge.habit?.title ?? challenge.title)

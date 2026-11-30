@@ -4,18 +4,22 @@ import android.accessibilityservice.AccessibilityService;
 import android.content.Intent;
 import android.view.accessibility.AccessibilityEvent;
 import java.util.Set;
+import local.habittracker.app.nudge.NudgeMonitor;
 
 /**
  * The app blocker: Android tells it which app comes to the front
  * (TYPE_WINDOW_STATE_CHANGED, package name only; it cannot read window
  * content, see res/xml/focus_accessibility_service.xml). During a block it
  * lays the block screen over an app the block covers. While it runs, it
- * also keeps the stored block current (FocusBlockSync).
+ * also keeps the stored block current (FocusBlockSync) and hands each app
+ * in front to the nudges against procrastination (NudgeMonitor), which
+ * keep it on the phone.
  */
 public class FocusAccessibilityService extends AccessibilityService {
     private String foreground;
     private Set<String> fixedAllowed;
     private final Runnable onChange = this::recheck;
+    private NudgeMonitor nudges;
 
     @Override
     protected void onServiceConnected() {
@@ -24,6 +28,8 @@ public class FocusAccessibilityService extends AccessibilityService {
         FocusBlockStore.addListener(onChange);
         FocusBlockSync.start(this);
         FocusBlockController.apply(this);
+        nudges = new NudgeMonitor(this);
+        nudges.start();
     }
 
     @Override
@@ -32,6 +38,7 @@ public class FocusAccessibilityService extends AccessibilityService {
         CharSequence name = event.getPackageName();
         if (name == null) return;
         foreground = name.toString();
+        if (nudges != null) nudges.onForeground(foreground);
         recheck();
     }
 
@@ -57,6 +64,7 @@ public class FocusAccessibilityService extends AccessibilityService {
     public void onDestroy() {
         FocusBlockStore.removeListener(onChange);
         FocusBlockSync.stop();
+        if (nudges != null) nudges.stop();
         super.onDestroy();
     }
 }

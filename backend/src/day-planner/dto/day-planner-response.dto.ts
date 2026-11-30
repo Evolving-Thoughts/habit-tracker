@@ -6,6 +6,7 @@ import type { Campaign } from '../../todos/todo-ancestry';
 import type { Streak } from '../../habits/streaks';
 import type { MonthChallengeResponse } from '../../month-challenges/month-challenge.dto';
 import type { FocusBlockOverride } from '../../focus-blocks/focus-block-rules';
+import type { Postponed } from '../../todos/postpone-count';
 
 export type DayPlannerTodoStatus = 'pending' | 'completed';
 
@@ -47,6 +48,8 @@ export type DayPlannerTodoItemDto = {
   timerEligible: boolean;
   /** Fokus-Sperre: the quest's own choice (focus-block-rules.ts). */
   focusBlock: FocusBlockOverride;
+  /** How often it was put off (postpone-count.ts); null while never. */
+  postponed: Postponed | null;
 } & DayPlannerItemContext;
 
 export type DayPlannerHabitItemDto = {

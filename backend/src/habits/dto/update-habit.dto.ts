@@ -17,6 +17,12 @@ import {
   IsWhy,
   OptionalNotNull,
 } from '../../common/validation/field-rules';
+import {
+  PROGRESS_MODES,
+  DIFFICULTIES,
+  type ProgressMode,
+  type Difficulty,
+} from '../progress/progress-rules';
 
 export class UpdateHabitDto {
   @IsOptional()
@@ -53,4 +59,22 @@ export class UpdateHabitDto {
   @OptionalNotNull()
   @IsIn(FOCUS_BLOCK_OVERRIDES)
   readonly focusBlock?: FocusBlockOverride;
+
+  /** Always allowed; leaving the series while it is held ends it. */
+  @OptionalNotNull()
+  @IsIn(PROGRESS_MODES)
+  readonly progressMode?: ProgressMode;
+
+  /**
+   * Down always; Entspannt → Abenteuer after 14 days without a missed unit;
+   * Hardcore only with `newSeries` (docs/dranbleiben.md › Changing difficulty).
+   */
+  @OptionalNotNull()
+  @IsIn(DIFFICULTIES)
+  readonly difficulty?: Difficulty;
+
+  /** Starts a new Hardcore series (with `difficulty: 'hardcore'` or on Hardcore). */
+  @OptionalNotNull()
+  @IsBoolean()
+  readonly newSeries?: boolean;
 }

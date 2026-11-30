@@ -3,6 +3,9 @@ import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 import AppNavigation from "./components/AppNavigation.vue";
 import AppShortcuts from "./components/AppShortcuts.vue";
+import DayOffQuestion from "./components/DayOffQuestion.vue";
+import HeldSeriesQuestion from "./components/HeldSeriesQuestion.vue";
+import PostponeQuestion from "./components/PostponeQuestion.vue";
 import TimerProvider from "./components/TimerProvider.vue";
 import AuthView from "./views/AuthView.vue";
 import { useBackButton } from "./composables/useBackButton";
@@ -141,6 +144,11 @@ onUnmounted(() => {
   <TimerProvider v-else :key="user.id" :hide-bar="route.meta.immersive">
     <AppNavigation v-if="!route.meta.immersive" />
     <AppShortcuts />
+    <PostponeQuestion />
+    <!-- „Heute frei“ on a nudge on the phone (docs/nudges.md). -->
+    <DayOffQuestion />
+    <!-- A series that would end: asked each time Heute opens. -->
+    <HeldSeriesQuestion :active="route.name === 'today'" />
 
     <RouterView v-slot="{ Component }">
       <KeepAlive :include="KEPT_ALIVE">

@@ -3,8 +3,10 @@ import {
   toggleTimer,
   type TimerController,
 } from "../composables/useTimer";
+import { levelGainNote } from "./level";
 import type { ShortcutHandler } from "../composables/useShortcuts";
 import type { ItemTarget } from "../types/item-target";
+import type { Postponed } from "../types/postpone";
 import type { BoardColumn } from "./campaign-board";
 import { addDays, weekStart } from "./date";
 import { withinWindow, type DayEntry, type ItemEntry } from "./day-entry";
@@ -82,6 +84,8 @@ export type QuestRow = {
   board?: { column: BoardColumn; blocked: boolean };
   /** A row of a campaign's tree: Löschen takes the quests below along. */
   tree?: boolean;
+  /** How often it was put off: a move to a later day may ask first. */
+  postponed?: Postponed | null;
 };
 
 /** A daily's stored run. */
@@ -100,6 +104,8 @@ export type RunRow = {
   timerEligible: boolean;
   /** A run of the Daily carrying the running Monats-Challenge. */
   monthChallenge: boolean;
+  /** What a completion does to its Level, for the toast: "Level 66 → 69". */
+  doneNote?: string | null;
 };
 
 /**
@@ -127,7 +133,12 @@ export function entryRow(entry: DayEntry): ActionRow {
     case "event":
       return { type: "event", title: entry.title, open };
     case "forecast":
-      return { type: "forecast", habitId: entry.habitId, title: entry.title, open };
+      return {
+        type: "forecast",
+        habitId: entry.habitId,
+        title: entry.title,
+        open,
+      };
     case "quest":
       return {
         type: "quest",
@@ -139,6 +150,7 @@ export function entryRow(entry: DayEntry): ActionRow {
         plannedDurationMinutes: entry.plannedDurationMinutes,
         timerEligible: entry.timerEligible,
         campaign: entry.campaign?.id === entry.todoId,
+        ...(entry.postponed ? { postponed: entry.postponed } : {}),
       };
     case "run":
       return {
@@ -151,6 +163,9 @@ export function entryRow(entry: DayEntry): ActionRow {
         moveUntil: entry.moveUntil,
         timerEligible: entry.timerEligible,
         monthChallenge: entry.monthChallenge,
+        ...(levelGainNote(entry.streak)
+          ? { doneNote: levelGainNote(entry.streak) }
+          : {}),
       };
   }
 }
@@ -201,7 +216,13 @@ export function targetOf(row: QuestRow | RunRow): ItemTarget;
 export function targetOf(row: ActionRow): ItemTarget | null;
 export function targetOf(row: ActionRow): ItemTarget | null {
   if (row.type === "quest")
-    return { kind: "todo", targetId: row.todoId, title: row.title };
+    return {
+      kind: "todo",
+      targetId: row.todoId,
+      title: row.title,
+      // Only an often postponed quest carries its count and day along.
+      ...(row.postponed ? { date: row.date, postponed: row.postponed } : {}),
+    };
   if (row.type === "run")
     return { kind: "occurrence", targetId: row.occurrenceId, title: row.title };
   return null;

@@ -69,7 +69,7 @@ export class AddFocusEntryDto {
 }
 
 /**
- * Soft or Hardcore, picked on the Fokus screen; without it the default
+ * Soft or Locked, picked on the Fokus screen; without it the default
  * from Einstellungen. Rides along on POST /timers and POST
  * /timers/:id/resume from the Fokus-Modus, and on POST /focus-block. The
  * rule whether a block starts does not depend on it.
@@ -96,8 +96,8 @@ export type FocusBlockSessionResponse = {
   listMode: FocusListMode;
   startedAt: string;
   /**
-   * Hardcore with the threshold trigger: when the Soll is reached and the
-   * block ends. Null for Soft and for Hardcore that ends with its stopwatch.
+   * Locked with the threshold trigger: when the Soll is reached and the
+   * block ends. Null for Soft and for Locked that ends with its stopwatch.
    */
   endsAt: string | null;
 };

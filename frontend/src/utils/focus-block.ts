@@ -65,7 +65,7 @@ export function remainingMinutes(endsAt: string, nowMs: number): number {
 }
 
 /**
- * "Sperre aktiv · Hardcore · noch 12 Min.", "Sperre aktiv · Hardcore"
+ * "Sperre aktiv · Locked · noch 12 Min.", "Sperre aktiv · Locked"
  * (ends with the stopwatch) or "Sperre aktiv · Soft".
  */
 export function blockStatusLine(
@@ -73,9 +73,9 @@ export function blockStatusLine(
   nowMs: number,
 ): string {
   if (block.mode === "soft") return "Sperre aktiv · Soft";
-  if (!block.endsAt) return "Sperre aktiv · Hardcore";
+  if (!block.endsAt) return "Sperre aktiv · Locked";
   const left = remainingMinutes(block.endsAt, nowMs);
-  return `Sperre aktiv · Hardcore · noch ${left > 0 ? formatDuration(left) : "unter 1 Min."}`;
+  return `Sperre aktiv · Locked · noch ${left > 0 ? formatDuration(left) : "unter 1 Min."}`;
 }
 
 export const OVERRIDE_LABELS: Record<FocusBlockOverride, string> = {

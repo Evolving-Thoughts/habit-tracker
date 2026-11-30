@@ -39,6 +39,9 @@ import {
 } from './todo-hierarchy';
 import { ancestorChain, subtree } from './todo-hierarchy.queries';
 import { loadTodoAncestry, TodoAncestry } from './todo-ancestry';
+import { PostponeSettingsResponse } from './dto/postpone.dto';
+import { PostponeSettingsEntity } from './postpone-settings.entity';
+import { answered } from './postpone-count';
 import {
   assertQuestPlan,
   firstBacklogPosition,
@@ -62,6 +65,11 @@ export class TodosService {
     private readonly clock: Clock,
     private readonly unitOfWork: UserUnitOfWork,
   ) {}
+
+  /** The Berlin day the server counts as today. */
+  today(): string {
+    return this.clock.today();
+  }
 
   /** What the user's todos inherit their reason from, as of now. */
   ancestry(
@@ -160,8 +168,9 @@ export class TodosService {
       const goals = await habitGoals(manager, todos);
       const ancestry = await this.ancestry(userId, manager);
       const inProgress = await inProgressTodoIds(manager, userId, todos);
+      const today = this.clock.today();
       return todos.map((todo) => ({
-        ...TodoMapper.toResponseDto(todo, ancestry),
+        ...TodoMapper.toResponseDto(todo, ancestry, today),
         progress: progress.get(todo.id)!,
         habitGoal: goals.get(todo.id) ?? null,
         inProgress: inProgress.has(todo.id),
@@ -377,6 +386,92 @@ export class TodosService {
         .andWhere('"id" = ANY(:ids)', { ids })
         .execute();
     });
+  }
+
+  /**
+   * "Rückgängig" after a delete: brings back the quest and every quest
+   * deleted with it (the same soft delete, so the same `deletedAt`). Their
+   * stopwatches stay gone. A quest that is not deleted comes back as it
+   * is; one below a deleted quest cannot come back alone (409).
+   */
+  async restore(userId: string, id: number): Promise<TodoEntity> {
+    return this.unitOfWork.run(userId, async (manager) => {
+      const repository = manager.getRepository(TodoEntity);
+      const todo = await repository.findOne({
+        where: { id, userId },
+        withDeleted: true,
+      });
+      if (!todo)
+        throw new NotFoundException(`Todo with ID ${id} was not found`);
+      if (todo.deletedAt === null) return todo;
+      if (
+        todo.parentId !== null &&
+        !(await repository.existsBy({ id: todo.parentId, userId }))
+      )
+        throw new ConflictException(
+          'Die Quest darüber ist gelöscht; diese Quest kann nicht allein zurückkommen.',
+        );
+      // Compared in the database: the stamp has more digits than a Date.
+      await repository
+        .createQueryBuilder()
+        .restore()
+        .where('"userId" = :userId', { userId })
+        .andWhere(
+          '"deletedAt" = (SELECT "deletedAt" FROM "todos" WHERE "id" = :id)',
+          { id },
+        )
+        .execute();
+      return this.ownedTodo(manager, userId, id);
+    });
+  }
+
+  /**
+   * The question before a move of an often postponed quest was answered:
+   * it waits for three more postponements, and the very first question
+   * is behind the person (only it offers "Nicht mehr nachfragen").
+   */
+  async answerPostpone(userId: string, id: number): Promise<void> {
+    await this.unitOfWork.run(userId, async (manager) => {
+      const todo = await this.ownedTodo(manager, userId, id);
+      const { postponeAskedAt } = answered(todo, this.clock.today());
+      await manager.update(TodoEntity, { id, userId }, { postponeAskedAt });
+      const settings = await this.postponeSettingsOf(manager, userId);
+      await manager
+        .getRepository(PostponeSettingsEntity)
+        .upsert({ userId, ...settings, firstQuestionShown: true }, ['userId']);
+    });
+  }
+
+  postponeSettings(userId: string): Promise<PostponeSettingsResponse> {
+    return this.postponeSettingsOf(this.todoRepository.manager, userId);
+  }
+
+  /** The switch in Einstellungen, under the user lock like every write. */
+  savePostponeSettings(
+    userId: string,
+    askOnPostpone: boolean,
+  ): Promise<PostponeSettingsResponse> {
+    return this.unitOfWork.run(userId, async (manager) => {
+      const current = await this.postponeSettingsOf(manager, userId);
+      const next = { ...current, askOnPostpone };
+      await manager
+        .getRepository(PostponeSettingsEntity)
+        .upsert({ userId, ...next }, ['userId']);
+      return next;
+    });
+  }
+
+  private async postponeSettingsOf(
+    manager: EntityManager,
+    userId: string,
+  ): Promise<PostponeSettingsResponse> {
+    const row = await manager
+      .getRepository(PostponeSettingsEntity)
+      .findOneBy({ userId });
+    return {
+      askOnPostpone: row?.askOnPostpone ?? true,
+      firstQuestionShown: row?.firstQuestionShown ?? false,
+    };
   }
 
   private async deletionSnapshot(

@@ -20,8 +20,19 @@ import CreateButton from "../components/CreateButton.vue";
 import CreateHabitForm from "../components/CreateHabitForm.vue";
 import CreateItemDialog from "../components/CreateItemDialog.vue";
 import ModalDialog from "../components/ModalDialog.vue";
+import LevelSheet from "../components/LevelSheet.vue";
+import { levelDrop, levelGainNote, levelRowNote } from "../utils/level";
 import RowDialogs from "../components/RowDialogs.vue";
 import { getHistory } from "../api/history.api";
+import { getAbsences } from "../api/absences.api";
+import AbsenceSection from "../components/AbsenceSection.vue";
+import type { Absence } from "../types/absence";
+import {
+  relaxedWeekLine,
+  progressHistoryLine,
+  levelBar,
+  stripDays,
+} from "../utils/daily-progress";
 import type { HabitResponse } from "../types/habit";
 import type { HistoryResponse } from "../types/history";
 import type { MonthChallenges } from "../types/month-challenge";
@@ -82,12 +93,27 @@ async function loadChallenges(): Promise<void> {
     challenges.value = null;
   }
 }
+/*
+ * The Auszeiten for their section and the strip's marks; like the week, the
+ * list stays usable without them.
+ */
+const absences = ref<Absence[] | null>(null);
+/** The Auszeit dialog is open or its change runs: nothing reloads meanwhile. */
+const absenceActive = ref(false);
+async function loadAbsences(): Promise<void> {
+  try {
+    absences.value = await getAbsences();
+  } catch {
+    absences.value = null;
+  }
+}
 async function loadAll(): Promise<HabitResponse[]> {
   const [habits] = await Promise.all([
     getHabits(),
     loadCategories(),
     loadWeek(),
     loadChallenges(),
+    loadAbsences(),
   ]);
   return habits;
 }
@@ -97,7 +123,8 @@ const session = useViewSession({
     rows.holding() ||
     creationOpen.value ||
     starterTitle.value !== null ||
-    challengeActive.value,
+    challengeActive.value ||
+    absenceActive.value,
 });
 const {
   data: habits,
@@ -147,6 +174,7 @@ async function toggleRun(habit: HabitResponse): Promise<void> {
   const options = {
     key: runKey(habit),
     fallbackError: "Das Daily konnte nicht aktualisiert werden.",
+    note: levelGainNote(habit.streak),
   };
   await (run.done
     ? ticks.reopen(target, options)
@@ -154,7 +182,11 @@ async function toggleRun(habit: HabitResponse): Promise<void> {
 }
 
 const isBusy = computed(
-  () => isLoading.value || rows.busy.value || challengeActive.value,
+  () =>
+    isLoading.value ||
+    rows.busy.value ||
+    challengeActive.value ||
+    absenceActive.value,
 );
 
 /* The filter lives in the address (#/dailies?kategorie=…&kampagne=…). */
@@ -179,6 +211,23 @@ const anyHistory = computed(() =>
     group.habits.some((habit) => habit.streak.recentDays),
   ),
 );
+/* Each strip with its Auszeit days told apart; the legend names them then. */
+const strips = computed(
+  () =>
+    new Map(
+      habits.value.map((habit) => [
+        habit.id,
+        habit.streak.recentDays
+          ? stripDays(habit.id, habit.streak.recentDays, absences.value ?? [])
+          : null,
+      ]),
+    ),
+);
+const anyAway = computed(() =>
+  [...strips.value.values()].some((days) =>
+    days?.some((day) => day.state === "away"),
+  ),
+);
 /* Grouped by category; the paused ones last. */
 const groups = computed(() =>
   dailyGroups(
@@ -186,6 +235,30 @@ const groups = computed(() =>
     categories.value,
   ),
 );
+
+/*
+ * Only here, never on the cards elsewhere: an Entspannt week's
+ * standing, the level's bar and the history of its modes and difficulties.
+ */
+const progressDetails = computed(
+  () =>
+    new Map(
+      habits.value.map((habit) => [
+        habit.id,
+        {
+          week: relaxedWeekLine(habit, week.value, today.value),
+          level: levelBar(habit),
+          drop: levelDrop(habit.streak),
+          rowNote: levelRowNote(habit.streak),
+          history: progressHistoryLine(habit.progressHistory),
+        },
+      ]),
+    ),
+);
+/** The Daily whose Level sheet is open. */
+const levelOf = ref<HabitResponse | null>(null);
+const detailsOf = (habit: HabitResponse) =>
+  progressDetails.value.get(habit.id)!;
 
 /* What each card says about itself: its week, series, schedule, chip, Warum. */
 const facts = computed(
@@ -195,7 +268,13 @@ const facts = computed(
         habit.id,
         dailyFacts(habit, {
           category: labelOf(habit.categoryId),
-          status: dailyWeekStatus(habit, week.value, today.value),
+          // A weekly goal on Entspannt says its week in the Entspannt line instead.
+          status:
+            detailsOf(habit).week &&
+            habit.currentSchedule?.schedule.type === "weekly_target"
+              ? null
+              : dailyWeekStatus(habit, week.value, today.value),
+          today: today.value,
         }),
       ]),
     ),
@@ -258,6 +337,10 @@ async function onChallengeChanged(message: string): Promise<void> {
   successMessage.value = message || null;
   await applied();
 }
+async function onAbsenceChanged(message: string): Promise<void> {
+  successMessage.value = message;
+  await applied();
+}
 async function onCreated(): Promise<void> {
   successMessage.value = "Daily erstellt.";
   await applied();
@@ -294,6 +377,13 @@ async function onStarterCreated(): Promise<void> {
       @created="onCreated"
     />
     <!-- A starter idea: the Daily form at once, its title filled in. -->
+    <LevelSheet
+      v-if="levelOf"
+      :title="levelOf.title"
+      :streak="levelOf.streak"
+      :today="today"
+      @close="levelOf = null"
+    />
     <ModalDialog
       v-if="starterTitle !== null"
       title="Neues Daily"
@@ -301,7 +391,12 @@ async function onStarterCreated(): Promise<void> {
       @close="closeStarter"
     >
       <CreateHabitForm
-        :initial="{ title: starterTitle, why: '', categoryId: null, campaignId: null }"
+        :initial="{
+          title: starterTitle,
+          why: '',
+          categoryId: null,
+          campaignId: null,
+        }"
         @busy="starterBusy = $event"
         @created="onStarterCreated"
         @cancel="closeStarter"
@@ -350,10 +445,14 @@ async function onStarterCreated(): Promise<void> {
         Dein erstes Daily
       </h2>
       <p class="habits-start__lead">
-        Etwas, das du regelmäßig tun willst, in deinem Rhythmus. Heute zeigt
-        dir jeden fälligen Lauf.
+        Etwas, das du regelmäßig tun willst, in deinem Rhythmus. Heute zeigt dir
+        jeden fälligen Lauf.
       </p>
-      <div class="habits-start__ideas" role="group" aria-label="Ideen zum Anfangen">
+      <div
+        class="habits-start__ideas"
+        role="group"
+        aria-label="Ideen zum Anfangen"
+      >
         <button
           v-for="idea in STARTERS"
           :key="idea"
@@ -445,7 +544,10 @@ async function onStarterCreated(): Promise<void> {
             Pausierte Dailies stehen nicht in Heute.
           </p>
           <!-- Once, above the first card: what the history marks mean. -->
-          <HabitHistoryLegend v-if="group === groups[0] && anyHistory" />
+          <HabitHistoryLegend
+            v-if="group === groups[0] && anyHistory"
+            :away="anyAway"
+          />
           <ul class="habit-group__items">
             <li
               v-for="habit in group.habits"
@@ -495,8 +597,53 @@ async function onStarterCreated(): Promise<void> {
                 <p class="habit-card__details">
                   <CardMeta :line="factsOf(habit).line" />
                 </p>
+                <button
+                  v-if="detailsOf(habit).level !== null"
+                  type="button"
+                  class="habit-card__level"
+                  data-test="level-button"
+                  :aria-label="`Level von ${habit.title}: ${detailsOf(habit).level} von 100. Verlauf ansehen`"
+                  :disabled="isBusy"
+                  @click="levelOf = habit"
+                >
+                  <span class="habit-card__level-bar" aria-hidden="true">
+                    <span
+                      class="habit-card__level-bar-fill"
+                      :style="{ width: `${detailsOf(habit).level}%` }"
+                    />
+                    <span
+                      v-if="detailsOf(habit).drop"
+                      class="habit-card__level-bar-lost"
+                      :style="{
+                        left: `${detailsOf(habit).level}%`,
+                        width: `${detailsOf(habit).drop!.points}%`,
+                      }"
+                    />
+                  </span>
+                </button>
+                <p
+                  v-if="detailsOf(habit).rowNote"
+                  class="habit-card__next"
+                  data-test="level-row-note"
+                >
+                  {{ detailsOf(habit).rowNote }}
+                </p>
+                <p
+                  v-if="detailsOf(habit).week"
+                  class="habit-card__next habit-card__week"
+                  data-test="relaxed-week"
+                >
+                  {{ detailsOf(habit).week }}
+                </p>
                 <p v-if="nextScheduleOf(habit)" class="habit-card__next">
                   {{ nextScheduleOf(habit) }}
+                </p>
+                <p
+                  v-if="detailsOf(habit).history"
+                  class="habit-card__next"
+                  data-test="progress-history"
+                >
+                  {{ detailsOf(habit).history }}
                 </p>
               </div>
               <div class="habit-card__end">
@@ -514,14 +661,23 @@ async function onStarterCreated(): Promise<void> {
                 />
               </div>
               <HabitHistoryStrip
-                v-if="habit.streak.recentDays"
-                :days="habit.streak.recentDays"
+                v-if="strips.get(habit.id)"
+                :days="strips.get(habit.id)!"
               />
             </li>
           </ul>
         </section>
       </template>
     </template>
+    <AbsenceSection
+      v-if="hasLoaded && habits.length > 0 && absences"
+      :habits="habits"
+      :absences="absences"
+      :today="today"
+      :disabled="isBusy || rows.holding()"
+      @changed="onAbsenceChanged"
+      @active="absenceActive = $event"
+    />
     <UndoToast :label="undo?.label ?? null" @undo="undoLast" />
     <!-- After the content in reading order; fixed in place, it looks the same. -->
     <CreateButton
@@ -714,5 +870,52 @@ async function onStarterCreated(): Promise<void> {
 
 .habit-card__next {
   font-weight: 600;
+}
+
+/* The level as the shared progress bar: flat ink on deep apricot. */
+.habit-card__level {
+  display: flex;
+  align-items: center;
+  width: min(100%, 12rem);
+  min-height: 2.75rem;
+  margin-block: calc(-1 * var(--space-2)) calc(-1 * var(--space-3));
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  cursor: pointer;
+}
+
+.habit-card__level:disabled {
+  cursor: default;
+}
+
+.habit-card__level-bar {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-ground-deep);
+}
+
+.habit-card__level-bar-fill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  border-radius: inherit;
+  background: var(--color-ink);
+}
+
+/* What the current row of misses took: still there, hatched. */
+.habit-card__level-bar-lost {
+  position: absolute;
+  inset-block: 0;
+  background: repeating-linear-gradient(
+    135deg,
+    var(--color-line-strong) 0 2px,
+    transparent 2px 5px
+  );
 }
 </style>

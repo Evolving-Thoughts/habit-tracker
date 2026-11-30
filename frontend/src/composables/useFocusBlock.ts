@@ -48,7 +48,7 @@ export function createFocusBlockController(
   const busy = ref(false);
   /** Device clock minus server clock, from the last answer. */
   let skew = 0;
-  /** Ticks while a Hardcore block counts down. */
+  /** Ticks while a Locked block counts down. */
   const now = ref(Date.now());
   let alive = true;
   let revision = 0;
@@ -140,7 +140,7 @@ export function createFocusBlockController(
   const setupIssues = computed(() =>
     focusSetupIssues(state.value, device.value),
   );
-  /** Minutes left of a Hardcore block, on the server's clock; else null. */
+  /** Minutes left of a Locked block, on the server's clock; else null. */
   const minutesLeft = computed(() => {
     const endsAt = block.value?.endsAt;
     return endsAt ? remainingMinutes(endsAt, now.value - skew) : null;
@@ -161,7 +161,7 @@ export function createFocusBlockController(
    * `confirmed`), since the server starts and ends blocks with it. The
    * stopwatch's first answer (from null) is no change: the read here covers
    * it, and a start pressed before it notifies a target change anyway. A
-   * Hardcore countdown moves on every 10 seconds. Returns the way to stop.
+   * Locked countdown moves on every 10 seconds. Returns the way to stop.
    */
   function startSync(stopwatch: WatchSource<string | null>): () => void {
     const whenShown = (changed: boolean) => () => {

@@ -2,7 +2,9 @@ import { HistoryModule } from './history/history.module';
 import { ReflectionsModule } from './reflections/reflections.module';
 import { DayBestsModule } from './day-bests/day-bests.module';
 import { MonthChallengesModule } from './month-challenges/month-challenges.module';
+import { AbsencesModule } from './absences/absences.module';
 import { FocusBlocksModule } from './focus-blocks/focus-blocks.module';
+import { NudgesModule } from './nudges/nudges.module';
 import { WorkLogsModule } from './work-logs/work-logs.module';
 import { QuestHoursModule } from './quest-hours/quest-hours.module';
 import { WeekReviewModule } from './week-review/week-review.module';
@@ -51,7 +53,9 @@ import { DayPlannerModule } from './day-planner/day-planner.module';
     ReflectionsModule,
     DayBestsModule,
     MonthChallengesModule,
+    AbsencesModule,
     FocusBlocksModule,
+    NudgesModule,
     WorkLogsModule,
     QuestHoursModule,
     WeekReviewModule,

@@ -45,22 +45,22 @@ describe("block status", () => {
     expect(remainingMinutes(inMinutes(-1), NOW)).toBe(0);
   });
 
-  it("reads Soft and Hardcore in one line", () => {
+  it("reads Soft and Locked in one line", () => {
     expect(blockStatusLine({ mode: "soft", endsAt: null }, NOW)).toBe(
       "Sperre aktiv · Soft",
     );
-    expect(blockStatusLine({ mode: "hardcore", endsAt: null }, NOW)).toBe(
-      "Sperre aktiv · Hardcore",
+    expect(blockStatusLine({ mode: "locked", endsAt: null }, NOW)).toBe(
+      "Sperre aktiv · Locked",
     );
     expect(
-      blockStatusLine({ mode: "hardcore", endsAt: inMinutes(12) }, NOW),
-    ).toBe("Sperre aktiv · Hardcore · noch 12 Min.");
+      blockStatusLine({ mode: "locked", endsAt: inMinutes(12) }, NOW),
+    ).toBe("Sperre aktiv · Locked · noch 12 Min.");
     expect(
-      blockStatusLine({ mode: "hardcore", endsAt: inMinutes(75) }, NOW),
-    ).toBe("Sperre aktiv · Hardcore · noch 1 Std. 15 Min.");
+      blockStatusLine({ mode: "locked", endsAt: inMinutes(75) }, NOW),
+    ).toBe("Sperre aktiv · Locked · noch 1 Std. 15 Min.");
     expect(
-      blockStatusLine({ mode: "hardcore", endsAt: inMinutes(0) }, NOW),
-    ).toBe("Sperre aktiv · Hardcore · noch unter 1 Min.");
+      blockStatusLine({ mode: "locked", endsAt: inMinutes(0) }, NOW),
+    ).toBe("Sperre aktiv · Locked · noch unter 1 Min.");
   });
 });
 

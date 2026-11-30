@@ -9,6 +9,7 @@ import { HabitsController } from './habits.controller';
 import { HabitsService } from './habits.service';
 import { HabitSchedulingService } from './scheduling/habit-scheduling.service';
 import { HabitForecastPlaceEntity } from './entities/habit-forecast-place.entity';
+import { HabitProgressChangeEntity } from './entities/habit-progress-change.entity';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { HabitForecastPlaceEntity } from './entities/habit-forecast-place.entity
       HabitScheduleVersionEntity,
       HabitOccurrenceEntity,
       HabitForecastPlaceEntity,
+      HabitProgressChangeEntity,
     ]),
   ],
   controllers: [HabitsController, HabitOccurrencesController],

@@ -2,6 +2,7 @@ import { UserEntity } from '../../auth/auth.entities';
 import { CategoryEntity } from '../../categories/category.entity';
 import { TodoEntity } from '../../todos/entities/todo.entity';
 import type { FocusBlockOverride } from '../../focus-blocks/focus-block-rules';
+import type { ProgressMode, Difficulty } from '../progress/progress-rules';
 import {
   Check,
   Column,
@@ -19,6 +20,14 @@ import {
 @Check(
   'CHK_habits_focus_block',
   `"focusBlock" IN ('default', 'always', 'never')`,
+)
+@Check(
+  'CHK_habits_progress_mode',
+  `"progressMode" IN ('streak', 'level', 'none')`,
+)
+@Check(
+  'CHK_habits_difficulty',
+  `"difficulty" IN ('hardcore', 'adventure', 'relaxed')`,
 )
 export class HabitEntity {
   @Index()
@@ -39,6 +48,16 @@ export class HabitEntity {
   /** Fokus-Sperre: the default rule, always or never (focus-block-rules.ts). */
   @Column({ type: 'varchar', length: 8, default: 'default' })
   focusBlock!: FocusBlockOverride;
+
+  /**
+   * What its cards show: the series by `difficulty`, a level value or
+   * nothing. Changed only with a row in `habit_progress_changes`.
+   */
+  @Column({ type: 'varchar', length: 8, default: 'streak' })
+  progressMode!: ProgressMode;
+
+  @Column({ type: 'varchar', length: 9, default: 'adventure' })
+  difficulty!: Difficulty;
 
   @PrimaryGeneratedColumn()
   id!: number;

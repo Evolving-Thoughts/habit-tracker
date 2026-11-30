@@ -11,7 +11,7 @@ import java.util.List;
  */
 public final class FocusBlockState {
     /**
-     * A block without a Soll moment (Soft, or Hardcore bound to its
+     * A block without a Soll moment (Soft, or Locked bound to its
      * stopwatch) whose stopwatch nobody ends lifts itself after this long.
      */
     public static final long SOFT_BLOCK_MAX_MS = 12L * 60 * 60 * 1000;
@@ -20,12 +20,12 @@ public final class FocusBlockState {
     /** Null while no block is open. */
     public final String blockId;
     public final String title;
-    /** "soft" or "hardcore". */
+    /** "soft" or "locked". */
     public final String mode;
     /** "blocklist" or "allowlist". */
     public final String listMode;
     public final long startedAtMs;
-    /** Hardcore with the threshold trigger: when the Soll is reached. Else null. */
+    /** Locked with the threshold trigger: when the Soll is reached. Else null. */
     public final Long endsAtMs;
     public final List<String> blockApps;
     public final List<String> allowApps;
@@ -95,13 +95,13 @@ public final class FocusBlockState {
     }
 
     /** No lifting on the phone; with or without a Soll moment. */
-    public boolean isHardcore() {
-        return "hardcore".equals(mode);
+    public boolean isLocked() {
+        return "locked".equals(mode);
     }
 
-    /** Hardcore that ends at its Soll moment (threshold trigger). */
+    /** Locked that ends at its Soll moment (threshold trigger). */
     public boolean hasEndMoment() {
-        return isHardcore() && endsAtMs != null;
+        return isLocked() && endsAtMs != null;
     }
 
     public boolean isStrict() {
@@ -122,7 +122,7 @@ public final class FocusBlockState {
      */
     public boolean isActive(long deviceNowMs) {
         if (blockId == null) return false;
-        if (!isHardcore() && blockId.equals(liftedBlockId)) return false;
+        if (!isLocked() && blockId.equals(liftedBlockId)) return false;
         long now = serverNow(deviceNowMs);
         if (hasEndMoment()) return now < endsAtMs;
         return now < startedAtMs + SOFT_BLOCK_MAX_MS;
