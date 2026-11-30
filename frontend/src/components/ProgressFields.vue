@@ -1,25 +1,25 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId } from "vue";
 import AppIcon from "./AppIcon.vue";
-import type { ProgressMode, StreakLevel } from "../types/streak";
+import type { Difficulty, ProgressMode } from "../types/streak";
 import {
   HELD_LOCK,
-  levelChoices,
+  difficultyChoices,
   modeChoices,
-  offersNewStrict,
+  offersNewHardcore,
   type ProgressStanding,
 } from "../utils/progress-choice";
 import { PROGRESS_MARKS } from "../utils/streak";
 
 /**
  * „Fortschritt“ in a Daily's editor and creation form: Level, Serie or
- * Nichts davon, and for the series its level, each with its icon in its
+ * Nichts davon, and for the series its difficulty, each with its icon in its
  * colour and its name (never the colour alone). An existing Daily
  * (`standing`) offers only what the rules allow and says why the rest
- * waits; Streng comes only with a new series, which starts at 0.
+ * waits; Hardcore comes only with a new series, which starts at 0.
  */
 const mode = defineModel<ProgressMode>("mode", { required: true });
-const level = defineModel<StreakLevel>("level", { required: true });
+const difficulty = defineModel<Difficulty>("difficulty", { required: true });
 const newSeries = defineModel<boolean>("newSeries", { default: false });
 const props = defineProps<{
   standing: ProgressStanding | null;
@@ -27,28 +27,28 @@ const props = defineProps<{
 }>();
 
 const id = useId();
-const modes = computed(() => modeChoices(level.value));
-const levels = computed(() =>
-  levelChoices(props.standing, props.today, newSeries.value),
+const modes = computed(() => modeChoices(difficulty.value));
+const difficulties = computed(() =>
+  difficultyChoices(props.standing, props.today, newSeries.value),
 );
-const newStrictOffered = computed(
-  () => offersNewStrict(props.standing) && !newSeries.value,
+const newHardcoreOffered = computed(
+  () => offersNewHardcore(props.standing) && !newSeries.value,
 );
 /* Leaving the series while it waits for the decision lets it end. */
 const endsHeld = computed(
   () => !!props.standing?.held && mode.value !== "streak",
 );
-const strictNote = ref<HTMLElement | null>(null);
+const hardcoreNote = ref<HTMLElement | null>(null);
 
-async function startStrict(): Promise<void> {
+async function startHardcore(): Promise<void> {
   newSeries.value = true;
-  level.value = "strict";
+  difficulty.value = "hardcore";
   await nextTick();
-  strictNote.value?.focus();
+  hardcoreNote.value?.focus();
 }
-function keepLevel(): void {
+function keepDifficulty(): void {
   newSeries.value = false;
-  level.value = props.standing?.level ?? "normal";
+  difficulty.value = props.standing?.difficulty ?? "adventure";
 }
 </script>
 
@@ -73,7 +73,7 @@ function keepLevel(): void {
           <span
             v-if="choice.mark"
             class="progress-choice__icon"
-            :class="`level-mark--${choice.mark}`"
+            :class="`progress-mark--${choice.mark}`"
             ><AppIcon :name="PROGRESS_MARKS[choice.mark].icon" /></span
           >{{ choice.name }}
         </span>
@@ -87,30 +87,32 @@ function keepLevel(): void {
     </fieldset>
 
     <fieldset v-if="mode === 'streak'" class="progress-fields__group">
-      <legend>Stufe der Serie</legend>
+      <legend>Schwierigkeit der Serie</legend>
       <label
-        v-for="choice in levels"
-        :key="choice.level"
+        v-for="choice in difficulties"
+        :key="choice.difficulty"
         class="progress-choice"
         :class="{ 'progress-choice--locked': choice.locked }"
-        :data-level="choice.level"
+        :data-difficulty="choice.difficulty"
       >
         <input
-          v-model="level"
+          v-model="difficulty"
           type="radio"
-          :name="`${id}-level`"
-          :value="choice.level"
+          :name="`${id}-difficulty`"
+          :value="choice.difficulty"
           :disabled="!!choice.locked"
-          :aria-describedby="`${id}-level-${choice.level}`"
+          :aria-describedby="`${id}-difficulty-${choice.difficulty}`"
         />
         <span class="progress-choice__name">
           <span
             class="progress-choice__icon"
-            :class="`level-mark--${choice.level}`"
-            ><AppIcon :name="PROGRESS_MARKS[choice.level].icon" /></span
+            :class="`progress-mark--${choice.difficulty}`"
+            ><AppIcon :name="PROGRESS_MARKS[choice.difficulty].icon" /></span
           >{{ choice.name }}
         </span>
-        <span :id="`${id}-level-${choice.level}`" class="progress-choice__text"
+        <span
+          :id="`${id}-difficulty-${choice.difficulty}`"
+          class="progress-choice__text"
           >{{ choice.text
           }}{{
             choice.locked && choice.locked !== HELD_LOCK
@@ -127,27 +129,27 @@ function keepLevel(): void {
         {{ HELD_LOCK }}
       </p>
       <button
-        v-if="newStrictOffered"
-        class="btn btn--quiet progress-fields__strict"
+        v-if="newHardcoreOffered"
+        class="btn btn--quiet progress-fields__hardcore"
         type="button"
-        data-test="new-strict"
-        @click="startStrict"
+        data-test="new-hardcore"
+        @click="startHardcore"
       >
-        Neue Serie auf Streng beginnen …
+        Neue Serie auf Hardcore beginnen …
       </button>
       <div
         v-if="newSeries"
-        ref="strictNote"
+        ref="hardcoreNote"
         class="progress-fields__note"
         tabindex="-1"
-        data-test="strict-note"
+        data-test="hardcore-note"
       >
         <p>
-          Beim Speichern beginnt eine neue Serie auf Streng. Sie fängt bei 0
-          an; wer Streng trägt, hat seit dem ersten Tag keinen Lauf verpasst.
+          Beim Speichern beginnt eine neue Serie auf Hardcore. Sie fängt bei 0
+          an; wer Hardcore trägt, hat seit dem ersten Tag keinen Lauf verpasst.
           Deine beste Serie bleibt.
         </p>
-        <button class="btn btn--quiet" type="button" @click="keepLevel">
+        <button class="btn btn--quiet" type="button" @click="keepDifficulty">
           Doch nicht
         </button>
       </div>
@@ -244,7 +246,7 @@ function keepLevel(): void {
   font-size: 0.875rem;
 }
 
-.progress-fields .progress-fields__strict {
+.progress-fields .progress-fields__hardcore {
   justify-self: start;
 }
 

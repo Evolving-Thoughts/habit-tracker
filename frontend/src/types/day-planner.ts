@@ -69,7 +69,7 @@ export type DayPlannerHabitItem = {
   scheduleType: HabitScheduleType;
   isOverdue: boolean;
   timerEligible: boolean;
-  /** The daily's series by its level, or its strength. */
+  /** The daily's series by its difficulty, or its level. */
   streak: StreakProgress;
   /** The Daily carries the running Monats-Challenge (the row's marker). */
   monthChallenge?: boolean;

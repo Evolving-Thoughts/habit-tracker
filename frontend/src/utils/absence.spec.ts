@@ -13,19 +13,21 @@ const meditieren = aHabit({
   id: 2,
   title: "Meditieren",
   progressMode: "streak",
-  streakLevel: "strict",
+  difficulty: "hardcore",
 });
 const pausiert = aHabit({ id: 3, title: "Pausiert", isActive: false });
 
 describe("absenceDailies", () => {
-  it("lists the active Dailies; Streng ones only from tomorrow", () => {
-    expect(absenceDailies([lesen, meditieren, pausiert], TODAY, TODAY)).toEqual([
-      { id: 1, title: "Lesen", strict: false, blocked: false },
-      { id: 2, title: "Meditieren", strict: true, blocked: true },
-    ]);
-    expect(
-      absenceDailies([meditieren], "2026-11-27", TODAY)[0]!.blocked,
-    ).toBe(false);
+  it("lists the active Dailies; Hardcore ones only from tomorrow", () => {
+    expect(absenceDailies([lesen, meditieren, pausiert], TODAY, TODAY)).toEqual(
+      [
+        { id: 1, title: "Lesen", hardcore: false, blocked: false },
+        { id: 2, title: "Meditieren", hardcore: true, blocked: true },
+      ],
+    );
+    expect(absenceDailies([meditieren], "2026-11-27", TODAY)[0]!.blocked).toBe(
+      false,
+    );
   });
 });
 
@@ -33,15 +35,28 @@ describe("absenceInput", () => {
   const dailies = absenceDailies([lesen, meditieren], TODAY, TODAY);
   it("sends the ticked Dailies, never a blocked one", () => {
     expect(
-      absenceInput({ from: TODAY, to: "2026-11-28", habitIds: [1, 2] }, dailies, TODAY),
+      absenceInput(
+        { from: TODAY, to: "2026-11-28", habitIds: [1, 2] },
+        dailies,
+        TODAY,
+      ),
     ).toEqual({ from: TODAY, to: "2026-11-28", habitIds: [1] });
   });
 
   it.each([
-    [{ from: TODAY, to: "2026-11-25", habitIds: [1] }, "Der letzte Tag liegt vor dem ersten."],
-    [{ from: "2026-11-18", to: TODAY, habitIds: [1] }, "Eine Auszeit beginnt höchstens 7 Tage zurück."],
+    [
+      { from: TODAY, to: "2026-11-25", habitIds: [1] },
+      "Der letzte Tag liegt vor dem ersten.",
+    ],
+    [
+      { from: "2026-11-18", to: TODAY, habitIds: [1] },
+      "Eine Auszeit beginnt höchstens 7 Tage zurück.",
+    ],
     [{ from: TODAY, to: TODAY, habitIds: [2] }, "Wähle mindestens ein Daily."],
-    [{ from: "", to: TODAY, habitIds: [1] }, "Bitte wähle den ersten und den letzten Tag."],
+    [
+      { from: "", to: TODAY, habitIds: [1] },
+      "Bitte wähle den ersten und den letzten Tag.",
+    ],
   ])("refuses %o in plain words", (form, message) => {
     expect(() => absenceInput(form, dailies, TODAY)).toThrow(message);
   });

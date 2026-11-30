@@ -7,8 +7,8 @@ and the Fokus-Modus (left out while it is 0). A broken series is a number
 like any other, never a warning.
 
 Since Dranbleiben (docs/dranbleiben.md) every Daily has a progress mode
-(`streak`, `strength`, `none`) and, for the series, a level (`strict`
-Streng, `normal` Normal, `easy` Locker). This page is the rule as built;
+(`streak`, `level`, `none`) and, for the series, a difficulty (`hardcore`
+Hardcore, `adventure` Abenteuer, `relaxed` Entspannt). This page is the rule as built;
 the spec says why.
 
 ## Units (`backend/src/habits/streaks.ts`, `habitStreak`)
@@ -20,7 +20,7 @@ at its slot (`scheduledDate`):
 | Occurrence | Unit |
 |---|---|
 | `completed` | done, at its slot, even when it was done late |
-| `skipped` by hand ("Überspringen") | skipped: counts as missed (Normal: uses a joker) |
+| `skipped` by hand ("Überspringen") | skipped: counts as missed (Abenteuer: uses a joker) |
 | `skipped` by the scheduler (its window closed) | missed |
 | `pending`, window still open (today's run, a run carried over) | neutral: today's open run breaks nothing |
 | `pending`, window over (not reconciled yet) | missed |
@@ -47,17 +47,17 @@ day of a weekly goal changes nothing.
 A change of rhythm keeps the series: units of every version are sorted
 together. Paused stretches are gaps without units.
 
-## Series by level (`habits/progress/series.ts`, `series`)
+## Series by difficulty (`habits/progress/series.ts`, `series`)
 
-The history `habit_progress_changes` (mode, level, `changedAt`, reason) says
-which level was in force on each day; each unit is judged by it.
+The history `habit_progress_changes` (mode, difficulty, `changedAt`, reason)
+says which difficulty was in force on each day; each unit is judged by it.
 
-- **Streng**: a missed unit ends the series.
-- **Normal**: one joker per 7 done runs in a row (4 met weeks of a weekly
+- **Hardcore**: a missed unit ends the series.
+- **Abenteuer**: one joker per 7 done runs in a row (4 met weeks of a weekly
   goal), at most 2. A missed unit uses a joker if one is held and the unit
   before was not missed (neutral units between do not count); the series
   keeps its number. Two missed units in a row end it.
-- **Locker**: counts weeks for every rhythm. A week counts when at least one
+- **Entspannt**: counts weeks for every rhythm. A week counts when at least one
   unit was done and at most one was missed; a weekly goal's week when its
   completions reach `max(1, goal − 1)`. A week with two misses (or only a
   miss) ends the series once it is over; the running week breaks nothing
@@ -68,33 +68,33 @@ mode is `streak`, holds it instead (`held`). Units after the break already
 count towards a new series. The person decides (`POST
 /habits/:id/held-series`), which writes a history row:
 
-- `keep` → `kept_by_easier` with `held.keepLevel`, the first easier level
+- `keep` → `kept_by_easier` with `held.keepDifficulty`, the first easier difficulty
   under which the series, judged again from its start, is unbroken. Offered
   only when there is one.
 - `end` → `ended`: the held series ends, the new one after the break stays.
-- `strength` → mode `strength`, reason `ended`; only when no easier level
-  keeps it (always from Locker).
+- `level` → mode `level`, reason `ended`; only when no easier difficulty
+  keeps it (always from Entspannt).
 
 Leaving the `streak` mode while held writes `ended` too. Units before the
 first history row (Dailies older than Dranbleiben: the migration wrote one
 row at its moment) never hold a series, and a hand skip there stays neutral
-as it was then; Normal's jokers apply to them.
+as it was then; Abenteuer's jokers apply to them.
 
-**Changing level by hand** (`PATCH /habits/:id`, `progressEdit` in
+**Changing difficulty by hand** (`PATCH /habits/:id`, `progressEdit` in
 `progress-rules.ts`): down always (series kept, from then on judged by the
-new level); Locker → Normal only from `raiseFrom` (14 days after the last
-missed unit, never before the first history row); Streng only with
-`newSeries: true` (reason `new_strict_series`, the series starts at 0).
-While a series is held, the level changes only through the decision (or a
-new Streng series): 409 otherwise. Mode changes are always allowed.
+new difficulty); Entspannt → Abenteuer only from `raiseFrom` (14 days after the last
+missed unit, never before the first history row); Hardcore only with
+`newSeries: true` (reason `new_hardcore_series`, the series starts at 0).
+While a series is held, the difficulty changes only through the decision
+(or a new Hardcore series): 409 otherwise. Mode changes are always allowed.
 
 The numbers: `current` and `best` count runs (weekly-goal weeks as one
-each), on Locker the weeks with a done unit. `unit` is `weeks` on Locker or
+each), on Entspannt the weeks with a done unit. `unit` is `weeks` on Entspannt or
 while the rhythm in force (else the first one) is a weekly goal, otherwise
-`runs`. In the modes `strength` and `none` current, best and jokers are 0
+`runs`. In the modes `level` and `none` current, best and jokers are 0
 and `held` is null; breaks there end the series silently.
 
-## Strength (`habits/progress/strength.ts`)
+## Level (`habits/progress/level.ts`)
 
 Per unit in order `s = s·f + d·(1−f)`; `d` is 1 for done, 0 for missed or
 skipped by hand, `completions / goal` for a settled weekly goal week below
@@ -103,8 +103,8 @@ a run carries `everyDays` (interval, or 7 / weekdays), a week `7 · goal`.
 The 2nd miss in a row takes another 10 % of `s`, the 3rd and later 15 %; a
 week below half its goal is a miss, one at half or more leaves the row as it
 is. Neutral units (Auszeit, pauses, open runs) leave `s` as it is. Shown
-rounded 0–100, only while the mode is `strength`. Rationale and numbers:
-docs/dranbleiben.md › Strength.
+rounded 0–100, only while the mode is `level`. Rationale and numbers:
+docs/dranbleiben.md › Level.
 
 ## Auszeit (`backend/src/absences`)
 
@@ -114,8 +114,8 @@ reminder of such a Daily stays quiet that day (`challenge-reminder.ts`).
 
 - `GET /absences`: all, latest start first: `{ id, from, to, habitIds }`.
 - `POST /absences { from, to, habitIds? }`: starts at most 7 days back.
-  Without `habitIds` all active Dailies, those on Streng only when it starts
-  tomorrow or later; listing a Streng Daily with a start today or earlier is
+  Without `habitIds` all active Dailies, those on Hardcore only when it starts
+  tomorrow or later; listing a Hardcore Daily with a start today or earlier is
   a 409.
 - `PATCH /absences/:id { to }`: a new last day, yesterday at the earliest
   (to end it early); not for one that ended before yesterday.
@@ -136,21 +136,24 @@ The daily history strip marks a run of an Auszeit that was not done as
 
 ```ts
 {
-  mode: 'streak' | 'strength' | 'none';
-  level: 'strict' | 'normal' | 'easy';
+  mode: 'streak' | 'level' | 'none';
+  difficulty: 'hardcore' | 'adventure' | 'relaxed';
   current: number;
   best: number;
   unit: 'runs' | 'weeks';
-  jokers: number; // 0–2, Normal only
-  held: { since: string; from: Level; keepLevel: Level | null } | null;
-  strength: number | null; // 0–100 in the mode strength
-  raiseFrom: string | null; // Locker: first day Normal is allowed
+  jokers: number; // 0–2, Abenteuer only
+  held: { since: string; from: Difficulty; keepDifficulty: Difficulty | null } | null;
+  level: number | null; // 0–100 in the mode level
+  levelSteps: LevelStep[] | null; // the level's last 14 counted units
+  missesInARow: number;
+  levelIfDone: number | null; // the level once today's run is done
+  raiseFrom: string | null; // Entspannt: first day Abenteuer is allowed
 }
 ```
 
-Every habit response also carries `progressMode`, `streakLevel` and
-`progressHistory: { mode, level, changedAt, reason }[]` (oldest first).
-Create takes `progressMode` and `streakLevel`; update also `newSeries`.
+Every habit response also carries `progressMode`, `difficulty` and
+`progressHistory: { mode, difficulty, changedAt, reason }[]` (oldest first).
+Create takes `progressMode` and `difficulty`; update also `newSeries`.
 
 Only `GET /habits` (`HabitsService.findAll`, `loadStreaks(..., true)`) adds
 `recentDays?: { date: string; state: 'done' | 'missed' | 'open' | 'skipped' | 'free' }[]`
@@ -176,20 +179,22 @@ habits at once; the readers call it once per request.
 ## Frontend
 
 - `utils/streak.ts` words it: `progressParts` gives what a card shows for
-  the Daily's mode only (series by level with Normal's jokers and Streng's
-  „· Streng“, „Level 72“, nothing for `none`); `card-facts.ts` turns it
-  into the meta line's `progress` and `joker` parts, `CardMeta` draws
-  them with the level's icon in its colour (`--color-level-*`).
-- `utils/daily-progress.ts`, only in the Dailies list: the Locker week
+  the Daily's mode only (series by difficulty with Abenteuer's jokers and
+  Hardcore's „· Hardcore“, „Level 72“, nothing for `none`); `card-facts.ts`
+  turns it into the meta line's `progress` and `joker` parts (and on the
+  Dailies page the Level's fall as `drop`), `CardMeta` draws them with the
+  difficulty's icon in its colour (`--color-difficulty-*`, the level's
+  `--color-level`; class `progress-mark--<mark>`).
+- `utils/daily-progress.ts`, only in the Dailies list: the Entspannt week
   („Diese Woche 5 von 7 geschafft, 1 Aussetzer noch frei“, from
   `recentDays` up to today and the week's forecast runs; a weekly goal
-  from `weeklyTargets`), the strength bar, the history line from
-  `progressHistory` („Seit 3. Nov. Normal, vorher Streng“), and the
+  from `weeklyTargets`), the level bar, the history line from
+  `progressHistory` („Seit 3. Nov. Abenteuer, vorher Hardcore“), and the
   strip's `away` mark for a free day inside one of the Daily's Auszeiten
   (from `GET /absences`).
 - `ProgressFields.vue` (section „Fortschritt“ of the editor and of „Neues
   Daily“) offers what `progressEdit` allows (`utils/progress-choice.ts`)
-  and sends `newSeries` for „Neue Serie auf Streng beginnen …“.
+  and sends `newSeries` for „Neue Serie auf Hardcore beginnen …“.
 - `HeldSeriesQuestion.vue` (once in `App.vue`) asks about held series
   each time Heute opens, oldest `held.since` first (`utils/held-series.ts`).
 - `AbsenceSection.vue` at the end of the Dailies lists and edits the

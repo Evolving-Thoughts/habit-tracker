@@ -11,11 +11,11 @@ import { shortDate, weekdayName } from "./history";
 
 type LevelProgress = Pick<
   StreakProgress,
-  "mode" | "strength" | "strengthSteps" | "missesInARow" | "strengthIfDone"
+  "mode" | "level" | "levelSteps" | "missesInARow" | "levelIfDone"
 >;
 
 const inLevel = (streak: LevelProgress | null | undefined) =>
-  streak?.mode === "strength" && streak.strength != null;
+  streak?.mode === "level" && streak.level != null;
 
 /** The fall since the current row of misses began. */
 export type LevelDrop = {
@@ -32,11 +32,11 @@ export function levelDrop(
   streak: LevelProgress | null | undefined,
 ): LevelDrop | null {
   if (!inLevel(streak)) return null;
-  const steps = streak!.strengthSteps ?? [];
+  const steps = streak!.levelSteps ?? [];
   const row = streak!.missesInARow ?? 0;
   const first = row > 0 ? steps[steps.length - row] : undefined;
   if (!first) return null;
-  const points = first.before - streak!.strength!;
+  const points = first.before - streak!.level!;
   return points > 0 ? { from: first.before, points, since: first.at } : null;
 }
 
@@ -47,9 +47,15 @@ function sinceText(day: string, today: string): string {
   return `seit ${shortDate(day)}`;
 }
 
-/** "−14 seit Mittwoch" beside the level on the Dailies page. */
+/** "14 seit Mittwoch" after the down arrow beside the level. */
 export function levelDropText(drop: LevelDrop, today: string): string {
-  return `−${drop.points} ${sinceText(drop.since, today)}`;
+  return `${drop.points} ${sinceText(drop.since, today)}`;
+}
+
+/** "14 Punkte weniger seit Mittwoch": the arrow and its words, read aloud. */
+export function levelDropLabel(drop: LevelDrop, today: string): string {
+  const points = drop.points === 1 ? "Punkt" : "Punkte";
+  return `${drop.points} ${points} weniger ${sinceText(drop.since, today)}`;
 }
 
 const inARowWord = (row: number) => (row === 2 ? "Zweimal" : "Mehrmals");
@@ -80,9 +86,9 @@ export function levelTodayHint(
 export function levelGainNote(
   streak: LevelProgress | null | undefined,
 ): string | null {
-  if (!inLevel(streak) || streak!.strengthIfDone == null) return null;
-  if (streak!.strengthIfDone === streak!.strength) return null;
-  return `Level ${streak!.strength} → ${streak!.strengthIfDone}`;
+  if (!inLevel(streak) || streak!.levelIfDone == null) return null;
+  if (streak!.levelIfDone === streak!.level) return null;
+  return `Level ${streak!.level} → ${streak!.levelIfDone}`;
 }
 
 /** The rule in one line, at the end of the level's sheet. */

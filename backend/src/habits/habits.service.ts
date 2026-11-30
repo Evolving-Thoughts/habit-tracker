@@ -191,7 +191,7 @@ export class HabitsService {
         habit,
         {
           mode: dto.progressMode ?? DEFAULT_PROGRESS.mode,
-          level: dto.streakLevel ?? DEFAULT_PROGRESS.level,
+          difficulty: dto.difficulty ?? DEFAULT_PROGRESS.difficulty,
           reason: 'chosen',
         },
         now,
@@ -220,7 +220,7 @@ export class HabitsService {
       dto.why === undefined &&
       dto.focusBlock === undefined &&
       dto.progressMode === undefined &&
-      dto.streakLevel === undefined &&
+      dto.difficulty === undefined &&
       dto.newSeries === undefined
     ) {
       throw new BadRequestException('At least one property must be provided');
@@ -241,10 +241,10 @@ export class HabitsService {
         manager,
         habit,
         progressEdit(
-          { mode: habit.progressMode, level: habit.streakLevel },
+          { mode: habit.progressMode, difficulty: habit.difficulty },
           {
             mode: dto.progressMode,
-            level: dto.streakLevel,
+            difficulty: dto.difficulty,
             newSeries: dto.newSeries,
           },
           standing,
@@ -258,8 +258,8 @@ export class HabitsService {
   }
 
   /**
-   * Decides about a held series: keep it by the easier level that holds
-   * it, let it end, or switch to strength (docs/dranbleiben.md › When a
+   * Decides about a held series: keep it by the easier difficulty that holds
+   * it, let it end, or switch to level (docs/dranbleiben.md › When a
    * series would end).
    */
   decideHeld(
@@ -280,7 +280,7 @@ export class HabitsService {
         manager,
         habit,
         heldDecision(
-          { mode: habit.progressMode, level: habit.streakLevel },
+          { mode: habit.progressMode, difficulty: habit.difficulty },
           dto.decision,
           standing,
         ),

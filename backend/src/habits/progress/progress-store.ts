@@ -35,9 +35,9 @@ export async function loadSeriesChanges(
   return new Map(
     [...rows].map(([habitId, list]) => [
       habitId,
-      list.map(({ mode, level, reason, changedAt }) => ({
+      list.map(({ mode, difficulty, reason, changedAt }) => ({
         mode,
-        level,
+        difficulty,
         reason,
         day: dayOf(changedAt),
       })),
@@ -54,9 +54,9 @@ export async function loadProgressHistory(
   return new Map(
     [...rows].map(([habitId, list]) => [
       habitId,
-      list.map(({ mode, level, reason, changedAt }) => ({
+      list.map(({ mode, difficulty, reason, changedAt }) => ({
         mode,
-        level,
+        difficulty,
         reason,
         changedAt: changedAt.toISOString(),
       })),
@@ -65,7 +65,7 @@ export async function loadProgressHistory(
 }
 
 /**
- * Puts a change of mode or level on the habit and keeps it in its history.
+ * Puts a change of mode or difficulty on the habit and keeps it in its history.
  * The caller holds the user lock and saves nothing else for it.
  */
 export async function recordProgress(
@@ -75,10 +75,11 @@ export async function recordProgress(
   now: Date,
 ): Promise<void> {
   habit.progressMode = change.mode;
-  habit.streakLevel = change.level;
-  await manager
-    .getRepository(HabitEntity)
-    .update(habit.id, { progressMode: change.mode, streakLevel: change.level });
+  habit.difficulty = change.difficulty;
+  await manager.getRepository(HabitEntity).update(habit.id, {
+    progressMode: change.mode,
+    difficulty: change.difficulty,
+  });
   await manager.getRepository(HabitProgressChangeEntity).insert({
     habitId: habit.id,
     ...change,

@@ -19,7 +19,12 @@ enableAutoUnmount(afterEach);
 const TODAY = "2026-11-26";
 const HABITS = [
   aHabit({ id: 1, title: "Lesen" }),
-  aHabit({ id: 2, title: "Meditieren", progressMode: "streak", streakLevel: "strict" }),
+  aHabit({
+    id: 2,
+    title: "Meditieren",
+    progressMode: "streak",
+    difficulty: "hardcore",
+  }),
   aHabit({ id: 3, title: "Pausiert", isActive: false }),
 ];
 
@@ -31,7 +36,8 @@ function render(absences: Absence[] = []) {
         ModalDialog: {
           props: ["title"],
           emits: ["close"],
-          template: "<section data-dialog><h2>{{ title }}</h2><slot /></section>",
+          template:
+            "<section data-dialog><h2>{{ title }}</h2><slot /></section>",
         },
       },
     },
@@ -49,24 +55,30 @@ const box = (wrapper: Wrapper, id: number) =>
 describe("AbsenceSection", () => {
   beforeEach(() => vi.resetAllMocks());
 
-  it("ticks every active Daily; Streng only from tomorrow, said beside it", async () => {
-    vi.mocked(createAbsence).mockResolvedValue({ id: 9, from: TODAY, to: TODAY, habitIds: [1] });
+  it("ticks every active Daily; Hardcore only from tomorrow, said beside it", async () => {
+    vi.mocked(createAbsence).mockResolvedValue({
+      id: 9,
+      from: TODAY,
+      to: TODAY,
+      habitIds: [1],
+    });
     const wrapper = render();
     await button(wrapper, "Auszeit eintragen").trigger("click");
     expect(wrapper.find("[data-daily-id='3']").exists()).toBe(false);
     expect(box(wrapper, 1).element.checked).toBe(true);
     expect(box(wrapper, 2).element.disabled).toBe(true);
     expect(wrapper.get("[data-daily-id='2']").text()).toContain(
-      "Streng: Auszeit nur ab morgen",
+      "Hardcore: Auszeit nur ab morgen",
     );
 
-    // From tomorrow on, Streng may join, and is ticked as well.
+    // From tomorrow on, Hardcore may join, and is ticked as well.
     await wrapper.get("input[name='absenceFrom']").setValue("2026-11-27");
     expect(box(wrapper, 2).element.disabled).toBe(false);
     expect(box(wrapper, 2).element.checked).toBe(true);
-    expect((wrapper.get("input[name='absenceTo']").element as HTMLInputElement).value).toBe(
-      "2026-11-27",
-    );
+    expect(
+      (wrapper.get("input[name='absenceTo']").element as HTMLInputElement)
+        .value,
+    ).toBe("2026-11-27");
     await box(wrapper, 1).setValue(false);
     await wrapper.get("input[name='absenceTo']").setValue("2026-11-29");
     await wrapper.get("form").trigger("submit");
@@ -83,17 +95,26 @@ describe("AbsenceSection", () => {
   it("allows up to 7 days back and refuses an empty choice in plain words", async () => {
     const wrapper = render();
     await button(wrapper, "Auszeit eintragen").trigger("click");
-    expect(wrapper.get("input[name='absenceFrom']").attributes("min")).toBe("2026-11-19");
+    expect(wrapper.get("input[name='absenceFrom']").attributes("min")).toBe(
+      "2026-11-19",
+    );
     expect(wrapper.text()).toContain("Bis zu 7 Tage im Nachhinein möglich.");
     await box(wrapper, 1).setValue(false);
     await wrapper.get("form").trigger("submit");
     await flushPromises();
-    expect(wrapper.get("[role='alert']").text()).toBe("Wähle mindestens ein Daily.");
+    expect(wrapper.get("[role='alert']").text()).toBe(
+      "Wähle mindestens ein Daily.",
+    );
     expect(createAbsence).not.toHaveBeenCalled();
   });
 
   it("ends a running one early, yesterday its last day, and deletes after asking", async () => {
-    vi.mocked(updateAbsence).mockResolvedValue({ id: 1, from: "2026-11-24", to: "2026-11-25", habitIds: [1, 2] });
+    vi.mocked(updateAbsence).mockResolvedValue({
+      id: 1,
+      from: "2026-11-24",
+      to: "2026-11-25",
+      habitIds: [1, 2],
+    });
     vi.mocked(deleteAbsence).mockResolvedValue(undefined);
     const wrapper = render([
       { id: 1, from: "2026-11-24", to: "2026-11-28", habitIds: [1, 2] },
@@ -105,15 +126,23 @@ describe("AbsenceSection", () => {
     expect(row(1).text()).toContain("Alle Dailies");
     expect(row(2).text()).not.toContain("Früher beenden");
 
-    await row(1).findAll("button").find((b) => b.text() === "Früher beenden")!.trigger("click");
+    await row(1)
+      .findAll("button")
+      .find((b) => b.text() === "Früher beenden")!
+      .trigger("click");
     await flushPromises();
     expect(updateAbsence).toHaveBeenCalledWith(1, { to: "2026-11-25" });
     expect(wrapper.emitted("changed")![0]).toEqual([
       "Auszeit beendet. Ab heute zählt wieder alles.",
     ]);
 
-    await row(2).findAll("button").find((b) => b.text() === "Löschen")!.trigger("click");
-    expect(row(2).text()).toContain("Auszeit löschen? Ihre Läufe zählen dann wieder.");
+    await row(2)
+      .findAll("button")
+      .find((b) => b.text() === "Löschen")!
+      .trigger("click");
+    expect(row(2).text()).toContain(
+      "Auszeit löschen? Ihre Läufe zählen dann wieder.",
+    );
     expect(deleteAbsence).not.toHaveBeenCalled();
     await button(wrapper, "Ja, löschen").trigger("click");
     await flushPromises();
@@ -121,7 +150,9 @@ describe("AbsenceSection", () => {
   });
 
   it("shows a refusal at its row", async () => {
-    vi.mocked(updateAbsence).mockRejectedValue(new Error("Diese Auszeit ist schon vorbei."));
+    vi.mocked(updateAbsence).mockRejectedValue(
+      new Error("Diese Auszeit ist schon vorbei."),
+    );
     const wrapper = render([
       { id: 1, from: "2026-11-24", to: "2026-11-28", habitIds: [1] },
     ]);

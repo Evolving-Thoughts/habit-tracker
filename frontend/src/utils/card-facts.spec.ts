@@ -58,6 +58,8 @@ function said({ line }: CardFacts): string[] {
         return fact.text;
       case "joker":
         return fact.text;
+      case "drop":
+        return `Pfeil nach unten: ${fact.label}`;
       case "text":
         return fact.text;
     }
@@ -90,7 +92,10 @@ describe("plannerFacts (Heute)", () => {
     ],
     [
       "a quest put off 3 times says so, and since when",
-      quest({ categoryName: "Sport", postponed: { count: 3, since: "2026-11-23", question: null } }),
+      quest({
+        categoryName: "Sport",
+        postponed: { count: 3, since: "2026-11-23", question: null },
+      }),
       {},
       [
         "Kategorie Sport",
@@ -106,7 +111,10 @@ describe("plannerFacts (Heute)", () => {
     ],
     [
       "a done quest no longer says it was put off",
-      quest({ status: "completed", postponed: { count: 3, since: "2026-11-23", question: null } }),
+      quest({
+        status: "completed",
+        postponed: { count: 3, since: "2026-11-23", question: null },
+      }),
       {},
       [],
     ],
@@ -134,15 +142,13 @@ describe("plannerFacts (Heute)", () => {
       {},
       ["Daily"],
     ],
-    [
-      "a timed run says no Termin",
-      run({ timeOfDay: "07:00" }),
-      {},
-      ["Daily"],
-    ],
+    ["a timed run says no Termin", run({ timeOfDay: "07:00" }), {}, ["Daily"]],
     [
       "a skipped run says so before its series",
-      run({ status: "skipped", streak: { current: 3, best: 3, unit: "weeks" } }),
+      run({
+        status: "skipped",
+        streak: { current: 3, best: 3, unit: "weeks" },
+      }),
       {},
       ["Daily", "Übersprungen", "3 Wochen in Folge"],
     ],
@@ -180,7 +186,11 @@ describe("plannerFacts (Heute)", () => {
 
   it("gives the category its mark and the campaign its colour", () => {
     const facts = plannerFactsOf(
-      quest({ categoryName: "Sport", categoryColor: "pine", campaign: CAMPAIGN }),
+      quest({
+        categoryName: "Sport",
+        categoryColor: "pine",
+        campaign: CAMPAIGN,
+      }),
     );
     expect(facts.line[0]).toEqual({
       kind: "category",
@@ -219,16 +229,20 @@ describe("focusCardFacts (Heute's focus card)", () => {
           null,
         ),
       ),
-    ).toEqual(["Daily", "Chip Laufen", "Halbmarathon: 9 von 24 bis 20.01.2027"]);
+    ).toEqual([
+      "Daily",
+      "Chip Laufen",
+      "Halbmarathon: 9 von 24 bis 20.01.2027",
+    ]);
     expect(said(focusCardFacts(quest({ timeOfDay: "10:00" }), null))).toEqual([
       "Termin",
     ]);
   });
 
   it("never names the chip's campaign twice", () => {
-    expect(said(focusCardFacts(run({ campaign: CAMPAIGN, goal }), null))).toEqual(
-      ["Daily", "Chip Halbmarathon", "9 von 24 bis 20.01.2027"],
-    );
+    expect(
+      said(focusCardFacts(run({ campaign: CAMPAIGN, goal }), null)),
+    ).toEqual(["Daily", "Chip Halbmarathon", "9 von 24 bis 20.01.2027"]);
   });
 
   it("leaves out a goal without a target", () => {
@@ -290,12 +304,18 @@ describe("planFacts (Plan)", () => {
     ],
     [
       "a quest put off 3 times says since when only once",
-      todo({ isOverdue: true, postponed: { count: 3, since: "2026-11-23", question: null } }),
+      todo({
+        isOverdue: true,
+        postponed: { count: 3, since: "2026-11-23", question: null },
+      }),
       ["Verschoben: zum 3. Mal verschoben", "seit Mo., 23. Nov."],
     ],
     [
       "a run leads with Daily, its mark and its series",
-      habit({ monthChallenge: true, streak: { current: 4, best: 4, unit: "runs" } }),
+      habit({
+        monthChallenge: true,
+        streak: { current: 4, best: 4, unit: "runs" },
+      }),
       ["Daily", "Challenge", "4 in Folge"],
     ],
     [
@@ -334,7 +354,11 @@ describe("historyFacts (Kalender)", () => {
   it.each<[string, HistoryPlannedItem, string[]]>([
     [
       "an appointment in whole words",
-      item({ timeOfDay: "10:00", plannedDurationMinutes: 30, categoryName: "Sport" }),
+      item({
+        timeOfDay: "10:00",
+        plannedDurationMinutes: 30,
+        categoryName: "Sport",
+      }),
       ["Kategorie Sport", "Termin um 10:00 Uhr", "30 Min. geplant"],
     ],
     [
@@ -445,7 +469,11 @@ describe("questFacts (Questlog, a campaign's tree)", () => {
           periodStart: "2026-12-01",
           periodEnd: "2026-12-31",
           campaign: CAMPAIGN,
-          inheritedWhy: { text: "Gesund", fromId: 4, fromTitle: "Halbmarathon" },
+          inheritedWhy: {
+            text: "Gesund",
+            fromId: 4,
+            fromTitle: "Halbmarathon",
+          },
         }),
         habitGoal: {
           habitId: 10,
@@ -506,9 +534,12 @@ describe("dailyFacts (Dailies)", () => {
       "20 Min.",
       "Chip Halbmarathon",
     ]);
-    // The week in ink, the series with its level's mark.
+    // The week in ink, the series with its difficulty's mark.
     expect(facts.line[1]).toMatchObject({ ink: true });
-    expect(facts.line[2]).toMatchObject({ kind: "progress", mark: "normal" });
+    expect(facts.line[2]).toMatchObject({
+      kind: "progress",
+      mark: "adventure",
+    });
   });
 
   it("says from when a later schedule starts, and when none is set", () => {
@@ -549,13 +580,13 @@ describe("a Daily's progress on its cards", () => {
   type Progress = HabitResponse["streak"];
   const series = (over: Partial<Progress>): Progress => ({
     mode: "streak",
-    level: "normal",
+    difficulty: "adventure",
     current: 23,
     best: 30,
     unit: "runs",
     jokers: 0,
     held: null,
-    strength: null,
+    level: null,
     raiseFrom: null,
     ...over,
   });
@@ -573,43 +604,91 @@ describe("a Daily's progress on its cards", () => {
   ];
 
   it.each<[string, Partial<Progress>, string[]]>([
-    ["Normal: the series with its jokers", { jokers: 1 }, ["[normal] 23 in Folge", "1 Joker"]],
-    ["Normal without a joker", {}, ["[normal] 23 in Folge"]],
-    ["Streng says so", { level: "strict" }, ["[strict] 23 in Folge · Streng"]],
     [
-      "Locker counts whole weeks",
-      { level: "easy", current: 6, unit: "weeks" },
-      ["[easy] 6 Wochen in Folge"],
+      "Abenteuer: the series with its jokers",
+      { jokers: 1 },
+      ["[adventure] 23 in Folge", "1 Joker"],
     ],
-    ["the strength", { mode: "strength", current: 0, strength: 72 }, ["[strength] Level 72"]],
-    ["the mode none shows no number", { mode: "none", current: 0, strength: null }, []],
+    ["Abenteuer without a joker", {}, ["[adventure] 23 in Folge"]],
+    [
+      "Hardcore says so",
+      { difficulty: "hardcore" },
+      ["[hardcore] 23 in Folge · Hardcore"],
+    ],
+    [
+      "Entspannt counts whole weeks",
+      { difficulty: "relaxed", current: 6, unit: "weeks" },
+      ["[relaxed] 6 Wochen in Folge"],
+    ],
+    [
+      "the level",
+      { mode: "level", current: 0, level: 72 },
+      ["[level] Level 72"],
+    ],
+    [
+      "the mode none shows no number",
+      { mode: "none", current: 0, level: null },
+      [],
+    ],
     ["no running series says no zero", { current: 0 }, []],
   ])("%s on Heute, in the Fokus-Modus and the Plan", (_, over, expected) => {
-    for (const shown of everyCard(series(over))) expect(shown).toEqual(expected);
+    for (const shown of everyCard(series(over)))
+      expect(shown).toEqual(expected);
   });
 
-  it("an older answer without a mode is the series on Normal", () => {
+  it("an older answer without a mode is the series on Abenteuer", () => {
     expect(
-      progressOf(plannerFactsOf(run({ streak: { current: 4, best: 4, unit: "runs" } }))),
-    ).toEqual(["[normal] 4 in Folge"]);
+      progressOf(
+        plannerFactsOf(run({ streak: { current: 4, best: 4, unit: "runs" } })),
+      ),
+    ).toEqual(["[adventure] 4 in Folge"]);
   });
 
-  it("the Dailies list adds the record, Streng's name and the strength", () => {
+  it("the Dailies list adds the record, Hardcore's name and the level", () => {
     const daily = (streak: Progress) =>
-      progressOf(dailyFacts(aHabit({ streak }), { category: null, status: null }));
+      progressOf(
+        dailyFacts(aHabit({ streak }), { category: null, status: null }),
+      );
     expect(daily(series({ jokers: 2 }))).toEqual([
-      "[normal] 23 in Folge · Rekord 30",
+      "[adventure] 23 in Folge · Rekord 30",
       "2 Joker",
     ]);
-    expect(daily(series({ level: "strict" }))).toEqual([
-      "[strict] 23 in Folge · Rekord 30 · Streng",
+    expect(daily(series({ difficulty: "hardcore" }))).toEqual([
+      "[hardcore] 23 in Folge · Rekord 30 · Hardcore",
     ]);
     expect(
-      daily(series({ level: "easy", current: 6, best: 9, unit: "weeks" })),
-    ).toEqual(["[easy] 6 Wochen in Folge · Rekord 9 Wochen"]);
-    expect(daily(series({ mode: "strength", strength: 41 }))).toEqual([
-      "[strength] Level 41",
+      daily(
+        series({ difficulty: "relaxed", current: 6, best: 9, unit: "weeks" }),
+      ),
+    ).toEqual(["[relaxed] 6 Wochen in Folge · Rekord 9 Wochen"]);
+    expect(daily(series({ mode: "level", level: 41 }))).toEqual([
+      "[level] Level 41",
     ]);
     expect(daily(series({ mode: "none" }))).toEqual([]);
+  });
+
+  it("the Dailies list draws the Level's fall as a down arrow with its words", () => {
+    const streak = series({
+      mode: "level",
+      level: 62,
+      levelSteps: [
+        { at: "2026-11-24", outcome: "missed", before: 76, after: 72 },
+        { at: "2026-11-25", outcome: "missed", before: 72, after: 62 },
+      ],
+      missesInARow: 2,
+    });
+    const facts = dailyFacts(aHabit({ streak }), {
+      category: null,
+      status: null,
+      today: "2026-11-25",
+    });
+    expect(facts.line).toContainEqual({
+      kind: "drop",
+      text: "14 seit gestern",
+      label: "14 Punkte weniger seit gestern",
+    });
+    expect(said(facts)).toContain(
+      "Pfeil nach unten: 14 Punkte weniger seit gestern",
+    );
   });
 });

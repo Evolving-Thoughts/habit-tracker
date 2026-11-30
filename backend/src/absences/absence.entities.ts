@@ -15,7 +15,7 @@ import { HabitEntity } from '../habits/entities/habit.entity';
 
 /**
  * An Auszeit (docs/dranbleiben.md › 2): from–to days in which the due runs
- * of its Dailies are neutral for series and strength and their reminders
+ * of its Dailies are neutral for series and level and their reminders
  * stay quiet.
  */
 @Entity({ name: 'absences' })

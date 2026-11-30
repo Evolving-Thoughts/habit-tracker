@@ -137,7 +137,7 @@ const focusBlockSummary = computed(() =>
     : OVERRIDE_LABELS[fields.value.focusBlock],
 );
 const progressSummaryText = computed(() =>
-  progressSummary(fields.value.progressMode, fields.value.streakLevel),
+  progressSummary(fields.value.progressMode, fields.value.difficulty),
 );
 /** The places "Gehört zu" offers, once loaded. */
 const parentChoicesLoaded = ref<ParentChoice[]>([]);
@@ -259,7 +259,8 @@ async function loadEntity(): Promise<void> {
     } else {
       const habit = await getHabit(props.entityId);
       fields.value = habitForm(habit);
-      inheritedWhy.value = loadedInheritedWhy.value = habit.inheritedWhy ?? null;
+      inheritedWhy.value = loadedInheritedWhy.value =
+        habit.inheritedWhy ?? null;
       loadedHabit.value = habit;
       const version = habit.currentSchedule ?? habit.upcomingSchedule;
       if (version) schedule.value = scheduleDraftOf(version.schedule);
@@ -382,7 +383,6 @@ function retryLoad(): void {
 onMounted(loadEntity);
 </script>
 
-
 <template>
   <section
     class="item-editor"
@@ -461,7 +461,9 @@ onMounted(loadEntity);
               :none-label="
                 hasChildren ? 'Keine (eigene Kampagne)' : 'Keine (lose Quest)'
               "
-              :described-by="hasChildren ? 'planner-edit-parent-hint' : undefined"
+              :described-by="
+                hasChildren ? 'planner-edit-parent-hint' : undefined
+              "
               @chosen="chooseParent"
               @ready="readParents"
             />
@@ -735,7 +737,9 @@ onMounted(loadEntity);
                 id="planner-edit-campaign"
                 v-model="fields.campaignId"
                 campaigns-only
-                :described-by="campaignHint ? 'planner-edit-campaign-hint' : undefined"
+                :described-by="
+                  campaignHint ? 'planner-edit-campaign-hint' : undefined
+                "
                 @chosen="chooseCampaign"
               />
               <small
@@ -794,7 +798,7 @@ onMounted(loadEntity);
           >
             <ProgressFields
               v-model:mode="fields.progressMode"
-              v-model:level="fields.streakLevel"
+              v-model:difficulty="fields.difficulty"
               v-model:new-series="fields.newSeries"
               :standing="loadedHabit ? progressStanding(loadedHabit) : null"
               :today="today"

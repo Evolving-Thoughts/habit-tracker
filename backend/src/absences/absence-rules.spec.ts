@@ -7,7 +7,7 @@ describe('absenceRefusal', () => {
   it.each<{
     name: string;
     days: ReturnType<typeof days>;
-    strict?: string[];
+    hardcore?: string[];
     status: number | null;
   }>([
     {
@@ -31,19 +31,19 @@ describe('absenceRefusal', () => {
       status: 400,
     },
     {
-      name: 'refuses Streng Dailies from today',
+      name: 'refuses Hardcore Dailies from today',
       days: days(TODAY, '2026-11-22'),
-      strict: ['Lesen'],
+      hardcore: ['Lesen'],
       status: 409,
     },
     {
-      name: 'allows Streng Dailies from tomorrow',
+      name: 'allows Hardcore Dailies from tomorrow',
       days: days('2026-11-21', '2026-11-22'),
-      strict: ['Lesen'],
+      hardcore: ['Lesen'],
       status: null,
     },
-  ])('$name', ({ days, strict = [], status }) => {
-    expect(absenceRefusal(days, TODAY, strict)?.status ?? null).toBe(status);
+  ])('$name', ({ days, hardcore = [], status }) => {
+    expect(absenceRefusal(days, TODAY, hardcore)?.status ?? null).toBe(status);
   });
 });
 
@@ -52,7 +52,7 @@ describe('newEndRefusal', () => {
     name: string;
     absence: ReturnType<typeof days>;
     end: string;
-    strict?: string[];
+    hardcore?: string[];
     status: number | null;
   }>([
     {
@@ -86,14 +86,14 @@ describe('newEndRefusal', () => {
       status: null,
     },
     {
-      name: 'refuses to lengthen into today for Streng Dailies',
+      name: 'refuses to lengthen into today for Hardcore Dailies',
       absence: days('2026-11-15', '2026-11-19'),
       end: '2026-11-22',
-      strict: ['Lesen'],
+      hardcore: ['Lesen'],
       status: 409,
     },
-  ])('$name', ({ absence, end, strict = [], status }) => {
-    expect(newEndRefusal(absence, end, TODAY, strict)?.status ?? null).toBe(
+  ])('$name', ({ absence, end, hardcore = [], status }) => {
+    expect(newEndRefusal(absence, end, TODAY, hardcore)?.status ?? null).toBe(
       status,
     );
   });

@@ -18,7 +18,7 @@ import {
 } from './auth-fixture';
 import { resetDatabase } from './reset-database';
 
-describe('Dranbleiben: levels, held series and Auszeit (e2e)', () => {
+describe('Dranbleiben: difficulties, held series and Auszeit (e2e)', () => {
   let app: INestApplication, server: Server, db: DataSource;
   let now: Date;
   /** 10:00 Berlin time on `day`. */
@@ -92,11 +92,11 @@ describe('Dranbleiben: levels, held series and Auszeit (e2e)', () => {
     await app.close();
   });
 
-  it('takes mode and level on create and keeps every change', async () => {
+  it('takes mode and difficulty on create and keeps every change', async () => {
     // One run now, the next in 30 days: nothing to miss in between.
     const created = await daily({
       progressMode: 'streak',
-      streakLevel: 'easy',
+      difficulty: 'relaxed',
       schedule: {
         type: 'interval',
         intervalDays: 30,
@@ -106,11 +106,18 @@ describe('Dranbleiben: levels, held series and Auszeit (e2e)', () => {
     await doToday(created.id);
     expect(created).toMatchObject({
       progressMode: 'streak',
-      streakLevel: 'easy',
-      progressHistory: [{ mode: 'streak', level: 'easy', reason: 'chosen' }],
-      streak: { mode: 'streak', level: 'easy', unit: 'weeks', held: null },
+      difficulty: 'relaxed',
+      progressHistory: [
+        { mode: 'streak', difficulty: 'relaxed', reason: 'chosen' },
+      ],
+      streak: {
+        mode: 'streak',
+        difficulty: 'relaxed',
+        unit: 'weeks',
+        held: null,
+      },
     });
-    expect((await daily({ title: 'Joggen' })).streakLevel).toBe('normal');
+    expect((await daily({ title: 'Joggen' })).difficulty).toBe('adventure');
     await request(server)
       .post('/habits')
       .send({
@@ -120,30 +127,33 @@ describe('Dranbleiben: levels, held series and Auszeit (e2e)', () => {
       })
       .expect(400);
 
-    // Locker → Normal only after 14 days without a missed unit.
+    // Entspannt → Abenteuer only after 14 days without a missed unit.
     expect(
-      (await patch(created.id, { streakLevel: 'normal' }, 409)).message,
+      (await patch(created.id, { difficulty: 'adventure' }, 409)).message,
     ).toContain('14 Tagen');
     expect(created.streak.raiseFrom).toBe('2026-11-23');
     setDay('2026-11-23');
-    const raised = await patch(created.id, { streakLevel: 'normal' });
-    expect(raised.streakLevel).toBe('normal');
+    const raised = await patch(created.id, { difficulty: 'adventure' });
+    expect(raised.difficulty).toBe('adventure');
 
-    // Streng only as a new series; down always; the mode always.
-    await patch(created.id, { streakLevel: 'strict' }, 409);
+    // Hardcore only as a new series; down always; the mode always.
+    await patch(created.id, { difficulty: 'hardcore' }, 409);
     await patch(created.id, { newSeries: true }, 400);
-    const strict = await patch(created.id, {
-      streakLevel: 'strict',
+    const hardcore = await patch(created.id, {
+      difficulty: 'hardcore',
       newSeries: true,
     });
-    expect(strict.streak).toMatchObject({ level: 'strict', current: 0 });
-    await patch(created.id, { streakLevel: 'easy' });
-    const strength = await patch(created.id, { progressMode: 'strength' });
-    expect(strength.streak).toMatchObject({
-      mode: 'strength',
+    expect(hardcore.streak).toMatchObject({
+      difficulty: 'hardcore',
+      current: 0,
+    });
+    await patch(created.id, { difficulty: 'relaxed' });
+    const level = await patch(created.id, { progressMode: 'level' });
+    expect(level.streak).toMatchObject({
+      mode: 'level',
       current: 0,
       best: 0,
-      strength: expect.any(Number) as number,
+      level: expect.any(Number) as number,
     });
     expect(
       (await request(server).get('/habits').expect(200))
@@ -153,14 +163,23 @@ describe('Dranbleiben: levels, held series and Auszeit (e2e)', () => {
         expect.objectContaining({
           id: created.id,
           progressHistory: [
-            expect.objectContaining({ level: 'easy', reason: 'chosen' }),
-            expect.objectContaining({ level: 'normal', reason: 'chosen' }),
             expect.objectContaining({
-              level: 'strict',
-              reason: 'new_strict_series',
+              difficulty: 'relaxed',
+              reason: 'chosen',
             }),
-            expect.objectContaining({ level: 'easy', reason: 'chosen' }),
-            expect.objectContaining({ mode: 'strength', reason: 'chosen' }),
+            expect.objectContaining({
+              difficulty: 'adventure',
+              reason: 'chosen',
+            }),
+            expect.objectContaining({
+              difficulty: 'hardcore',
+              reason: 'new_hardcore_series',
+            }),
+            expect.objectContaining({
+              difficulty: 'relaxed',
+              reason: 'chosen',
+            }),
+            expect.objectContaining({ mode: 'level', reason: 'chosen' }),
           ],
         }),
       ]),
@@ -168,7 +187,7 @@ describe('Dranbleiben: levels, held series and Auszeit (e2e)', () => {
   });
 
   it('holds a series a missed run would end until the person decides', async () => {
-    const reading = await daily({ streakLevel: 'strict' });
+    const reading = await daily({ difficulty: 'hardcore' });
     await doToday(reading.id);
     setDay('2026-11-10');
     await doToday(reading.id);
@@ -176,7 +195,11 @@ describe('Dranbleiben: levels, held series and Auszeit (e2e)', () => {
     setDay('2026-11-12');
     expect((await habit(reading.id)).streak).toMatchObject({
       current: 2,
-      held: { since: '2026-11-11', from: 'strict', keepLevel: 'easy' },
+      held: {
+        since: '2026-11-11',
+        from: 'hardcore',
+        keepDifficulty: 'relaxed',
+      },
     });
     const today = (await request(server).get('/day-planner/today').expect(200))
       .body as DayPlannerResponseDto;
@@ -185,28 +208,28 @@ describe('Dranbleiben: levels, held series and Auszeit (e2e)', () => {
       streak: { held: { since: '2026-11-11' } },
     });
 
-    await patch(reading.id, { streakLevel: 'normal' }, 409);
-    await decide(reading.id, 'strength', 409);
+    await patch(reading.id, { difficulty: 'adventure' }, 409);
+    await decide(reading.id, 'level', 409);
     const kept = await decide(reading.id, 'keep');
     expect(kept).toMatchObject({
-      streakLevel: 'easy',
-      streak: { level: 'easy', current: 1, unit: 'weeks', held: null },
+      difficulty: 'relaxed',
+      streak: { difficulty: 'relaxed', current: 1, unit: 'weeks', held: null },
     });
     expect(kept.progressHistory.at(-1)).toMatchObject({
-      level: 'easy',
+      difficulty: 'relaxed',
       reason: 'kept_by_easier',
     });
     await decide(reading.id, 'end', 409);
   });
 
   it('starts anew after the break when the held series ends', async () => {
-    const reading = await daily({ streakLevel: 'strict' });
+    const reading = await daily({ difficulty: 'hardcore' });
     await doToday(reading.id);
     setDay('2026-11-11');
     await doToday(reading.id);
     const ended = await decide(reading.id, 'end');
     expect(ended.streak).toMatchObject({
-      level: 'strict',
+      difficulty: 'hardcore',
       current: 1,
       best: 1,
       held: null,
@@ -215,20 +238,23 @@ describe('Dranbleiben: levels, held series and Auszeit (e2e)', () => {
 
   it('keeps an Auszeit neutral and checks its days', async () => {
     const reading = await daily();
-    const strict = await daily({ title: 'Meditieren', streakLevel: 'strict' });
+    const hardcore = await daily({
+      title: 'Meditieren',
+      difficulty: 'hardcore',
+    });
     await doToday(reading.id);
     setDay('2026-11-10');
 
-    // From today on, Streng Dailies only from tomorrow.
+    // From today on, Hardcore Dailies only from tomorrow.
     await absence(
-      { from: '2026-11-10', to: '2026-11-10', habitIds: [strict.id] },
+      { from: '2026-11-10', to: '2026-11-10', habitIds: [hardcore.id] },
       409,
     );
     await absence({ from: '2026-11-02', to: '2026-11-10' }, 409);
     await absence({ from: '2026-11-11', to: '2026-11-10' }, 400);
     const away = (await absence({ from: '2026-11-10', to: '2026-11-12' }))
       .body as AbsenceResponse;
-    // By default all active Dailies but the ones on Streng.
+    // By default all active Dailies but the ones on Hardcore.
     expect(away).toEqual({
       id: expect.any(Number) as number,
       from: '2026-11-10',

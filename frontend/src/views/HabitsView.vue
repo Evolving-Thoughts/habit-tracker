@@ -28,9 +28,9 @@ import { getAbsences } from "../api/absences.api";
 import AbsenceSection from "../components/AbsenceSection.vue";
 import type { Absence } from "../types/absence";
 import {
-  lockerWeekLine,
+  relaxedWeekLine,
   progressHistoryLine,
-  strengthOf,
+  levelBar,
   stripDays,
 } from "../utils/daily-progress";
 import type { HabitResponse } from "../types/habit";
@@ -237,8 +237,8 @@ const groups = computed(() =>
 );
 
 /*
- * Only here, never on the cards elsewhere: a Locker week's standing, the
- * strength's bar and the history of its modes and levels.
+ * Only here, never on the cards elsewhere: an Entspannt week's
+ * standing, the level's bar and the history of its modes and difficulties.
  */
 const progressDetails = computed(
   () =>
@@ -246,8 +246,8 @@ const progressDetails = computed(
       habits.value.map((habit) => [
         habit.id,
         {
-          week: lockerWeekLine(habit, week.value, today.value),
-          strength: strengthOf(habit),
+          week: relaxedWeekLine(habit, week.value, today.value),
+          level: levelBar(habit),
           drop: levelDrop(habit.streak),
           rowNote: levelRowNote(habit.streak),
           history: progressHistoryLine(habit.progressHistory),
@@ -268,7 +268,7 @@ const facts = computed(
         habit.id,
         dailyFacts(habit, {
           category: labelOf(habit.categoryId),
-          // A weekly goal on Locker says its week in the Locker line instead.
+          // A weekly goal on Entspannt says its week in the Entspannt line instead.
           status:
             detailsOf(habit).week &&
             habit.currentSchedule?.schedule.type === "weekly_target"
@@ -598,24 +598,24 @@ async function onStarterCreated(): Promise<void> {
                   <CardMeta :line="factsOf(habit).line" />
                 </p>
                 <button
-                  v-if="detailsOf(habit).strength !== null"
+                  v-if="detailsOf(habit).level !== null"
                   type="button"
                   class="habit-card__level"
                   data-test="level-button"
-                  :aria-label="`Level von ${habit.title}: ${detailsOf(habit).strength} von 100. Verlauf ansehen`"
+                  :aria-label="`Level von ${habit.title}: ${detailsOf(habit).level} von 100. Verlauf ansehen`"
                   :disabled="isBusy"
                   @click="levelOf = habit"
                 >
-                  <span class="habit-card__strength" aria-hidden="true">
+                  <span class="habit-card__level-bar" aria-hidden="true">
                     <span
-                      class="habit-card__strength-fill"
-                      :style="{ width: `${detailsOf(habit).strength}%` }"
+                      class="habit-card__level-bar-fill"
+                      :style="{ width: `${detailsOf(habit).level}%` }"
                     />
                     <span
                       v-if="detailsOf(habit).drop"
-                      class="habit-card__strength-lost"
+                      class="habit-card__level-bar-lost"
                       :style="{
-                        left: `${detailsOf(habit).strength}%`,
+                        left: `${detailsOf(habit).level}%`,
                         width: `${detailsOf(habit).drop!.points}%`,
                       }"
                     />
@@ -631,7 +631,7 @@ async function onStarterCreated(): Promise<void> {
                 <p
                   v-if="detailsOf(habit).week"
                   class="habit-card__next habit-card__week"
-                  data-test="locker-week"
+                  data-test="relaxed-week"
                 >
                   {{ detailsOf(habit).week }}
                 </p>
@@ -872,7 +872,7 @@ async function onStarterCreated(): Promise<void> {
   font-weight: 600;
 }
 
-/* The strength as the shared progress bar: flat ink on deep apricot. */
+/* The level as the shared progress bar: flat ink on deep apricot. */
 .habit-card__level {
   display: flex;
   align-items: center;
@@ -890,7 +890,7 @@ async function onStarterCreated(): Promise<void> {
   cursor: default;
 }
 
-.habit-card__strength {
+.habit-card__level-bar {
   position: relative;
   display: block;
   width: 100%;
@@ -900,7 +900,7 @@ async function onStarterCreated(): Promise<void> {
   background: var(--color-ground-deep);
 }
 
-.habit-card__strength-fill {
+.habit-card__level-bar-fill {
   position: absolute;
   inset-block: 0;
   left: 0;
@@ -909,7 +909,7 @@ async function onStarterCreated(): Promise<void> {
 }
 
 /* What the current row of misses took: still there, hatched. */
-.habit-card__strength-lost {
+.habit-card__level-bar-lost {
   position: absolute;
   inset-block: 0;
   background: repeating-linear-gradient(

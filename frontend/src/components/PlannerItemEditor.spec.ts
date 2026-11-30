@@ -111,7 +111,12 @@ describe("PlannerItemEditor", () => {
   });
 
   it("says under Kampagne where the time counts only with a campaign chosen", async () => {
-    const campaign = { id: 40, title: "Halbmarathon schaffen", color: null, icon: null };
+    const campaign = {
+      id: 40,
+      title: "Halbmarathon schaffen",
+      color: null,
+      icon: null,
+    };
     const hint = (wrapper: ReturnType<typeof mountHabitEditor>) =>
       wrapper.find("#planner-edit-campaign-hint");
 
@@ -137,7 +142,9 @@ describe("PlannerItemEditor", () => {
     );
     const counted = mountHabitEditor();
     await flushPromises();
-    expect(hint(counted).text()).toBe("Wird von „Halbmarathon schaffen“ gezählt.");
+    expect(hint(counted).text()).toBe(
+      "Wird von „Halbmarathon schaffen“ gezählt.",
+    );
   });
 
   describe("Fortschritt", () => {
@@ -148,16 +155,16 @@ describe("PlannerItemEditor", () => {
     ) =>
       makeHabit({
         progressMode: streak.mode ?? "streak",
-        streakLevel: streak.level ?? "normal",
+        difficulty: streak.difficulty ?? "adventure",
         streak: {
           current: 5,
           best: 9,
           unit: "runs",
           mode: "streak",
-          level: "normal",
+          difficulty: "adventure",
           jokers: 0,
           held: null,
-          strength: null,
+          level: null,
           raiseFrom: null,
           ...streak,
         },
@@ -169,92 +176,106 @@ describe("PlannerItemEditor", () => {
         .find((button) => button.text().startsWith("Fortschritt"))!
         .trigger("click");
     }
-    const level = (wrapper: ReturnType<typeof mountHabitEditor>, name: string) =>
-      wrapper.get<HTMLInputElement>(`[data-level='${name}'] input`);
+    const difficulty = (
+      wrapper: ReturnType<typeof mountHabitEditor>,
+      name: string,
+    ) => wrapper.get<HTMLInputElement>(`[data-difficulty='${name}'] input`);
 
-    it("names the mode and level while closed and sends a changed mode alone", async () => {
+    it("names the mode and difficulty while closed and sends a changed mode alone", async () => {
       const wrapper = mountHabitEditor();
       await flushPromises();
       const toggle = wrapper.get("[data-test='progress-disclosure'] button");
-      expect(toggle.text()).toContain("Serie · Normal");
+      expect(toggle.text()).toContain("Serie · Abenteuer");
       await openProgress(wrapper);
-      await wrapper.get("[data-mode='strength'] input").setValue(true);
-      // Without the series there is no level to choose.
-      expect(wrapper.find("[data-level='normal']").exists()).toBe(false);
+      await wrapper.get("[data-mode='level'] input").setValue(true);
+      // Without the series there is no difficulty to choose.
+      expect(wrapper.find("[data-difficulty='adventure']").exists()).toBe(
+        false,
+      );
       await save(wrapper);
-      expect(updateHabit).toHaveBeenCalledWith(10, { progressMode: "strength" });
+      expect(updateHabit).toHaveBeenCalledWith(10, { progressMode: "level" });
     });
 
-    it("offers Streng only as a new series that starts at 0", async () => {
+    it("offers Hardcore only as a new series that starts at 0", async () => {
       const wrapper = mountHabitEditor();
       await flushPromises();
       await openProgress(wrapper);
-      expect(level(wrapper, "strict").element.disabled).toBe(true);
-      expect(wrapper.get("[data-level='strict']").text()).toContain(
+      expect(difficulty(wrapper, "hardcore").element.disabled).toBe(true);
+      expect(wrapper.get("[data-difficulty='hardcore']").text()).toContain(
         "Nur mit einer neuen Serie wählbar.",
       );
-      await wrapper.get("[data-test='new-strict']").trigger("click");
-      expect(level(wrapper, "strict").element.checked).toBe(true);
-      expect(wrapper.get("[data-test='strict-note']").text()).toContain(
+      await wrapper.get("[data-test='new-hardcore']").trigger("click");
+      expect(difficulty(wrapper, "hardcore").element.checked).toBe(true);
+      expect(wrapper.get("[data-test='hardcore-note']").text()).toContain(
         "Sie fängt bei 0 an",
       );
       await save(wrapper);
       expect(updateHabit).toHaveBeenCalledWith(10, {
-        streakLevel: "strict",
+        difficulty: "hardcore",
         newSeries: true,
       });
     });
 
-    it("takes back a new Streng series before saving", async () => {
+    it("takes back a new Hardcore series before saving", async () => {
       const wrapper = mountHabitEditor();
       await flushPromises();
       await openProgress(wrapper);
-      await wrapper.get("[data-test='new-strict']").trigger("click");
+      await wrapper.get("[data-test='new-hardcore']").trigger("click");
       await wrapper
         .findAll("button")
         .find((button) => button.text() === "Doch nicht")!
         .trigger("click");
-      expect(level(wrapper, "normal").element.checked).toBe(true);
-      expect(level(wrapper, "strict").element.disabled).toBe(true);
+      expect(difficulty(wrapper, "adventure").element.checked).toBe(true);
+      expect(difficulty(wrapper, "hardcore").element.disabled).toBe(true);
     });
 
-    it("goes down always, and says from when Locker may go back to Normal", async () => {
-      vi.mocked(getHabit).mockResolvedValue(
-        withProgress({ level: "easy", unit: "weeks", raiseFrom: "2026-10-10" }),
-      );
-      const wrapper = mountHabitEditor();
-      await flushPromises();
-      await openProgress(wrapper);
-      expect(level(wrapper, "normal").element.disabled).toBe(true);
-      expect(wrapper.get("[data-level='normal']").text()).toContain(
-        "aber nie zwei hintereinander. Zurück auf Normal geht es ab dem 10. Okt., nach 14 Tagen ohne Ausfall.",
-      );
-      expect(wrapper.get("[data-level='easy']").text()).toContain(
-        "Zählt ganze Wochen. Einmal pro Woche darfst du aussetzen.",
-      );
-
-      vi.mocked(getHabit).mockResolvedValue(
-        withProgress({ level: "strict" }),
-      );
-      const strict = mountHabitEditor();
-      await flushPromises();
-      await openProgress(strict);
-      expect(strict.find("[data-test='new-strict']").exists()).toBe(false);
-      await level(strict, "easy").setValue(true);
-      await save(strict);
-      expect(updateHabit).toHaveBeenLastCalledWith(10, { streakLevel: "easy" });
-    });
-
-    it("holds the level while a series waits for its decision", async () => {
+    it("goes down always, and says from when Entspannt may go back to Abenteuer", async () => {
       vi.mocked(getHabit).mockResolvedValue(
         withProgress({
-          held: { since: "2026-10-01", from: "normal", keepLevel: "easy" },
+          difficulty: "relaxed",
+          unit: "weeks",
+          raiseFrom: "2026-10-10",
         }),
       );
       const wrapper = mountHabitEditor();
       await flushPromises();
       await openProgress(wrapper);
-      expect(level(wrapper, "easy").element.disabled).toBe(true);
+      expect(difficulty(wrapper, "adventure").element.disabled).toBe(true);
+      expect(wrapper.get("[data-difficulty='adventure']").text()).toContain(
+        "aber nie zwei hintereinander. Zurück auf Abenteuer geht es ab dem 10. Okt., nach 14 Tagen ohne Ausfall.",
+      );
+      expect(wrapper.get("[data-difficulty='relaxed']").text()).toContain(
+        "Zählt ganze Wochen. Einmal pro Woche darfst du aussetzen.",
+      );
+
+      vi.mocked(getHabit).mockResolvedValue(
+        withProgress({ difficulty: "hardcore" }),
+      );
+      const hardcore = mountHabitEditor();
+      await flushPromises();
+      await openProgress(hardcore);
+      expect(hardcore.find("[data-test='new-hardcore']").exists()).toBe(false);
+      await difficulty(hardcore, "relaxed").setValue(true);
+      await save(hardcore);
+      expect(updateHabit).toHaveBeenLastCalledWith(10, {
+        difficulty: "relaxed",
+      });
+    });
+
+    it("holds the difficulty while a series waits for its decision", async () => {
+      vi.mocked(getHabit).mockResolvedValue(
+        withProgress({
+          held: {
+            since: "2026-10-01",
+            from: "adventure",
+            keepDifficulty: "relaxed",
+          },
+        }),
+      );
+      const wrapper = mountHabitEditor();
+      await flushPromises();
+      await openProgress(wrapper);
+      expect(difficulty(wrapper, "relaxed").element.disabled).toBe(true);
       expect(wrapper.get("[data-test='held-lock']").text()).toContain(
         "Die Frage kommt, wenn du Heute öffnest.",
       );
@@ -266,12 +287,14 @@ describe("PlannerItemEditor", () => {
 
     it("shows the server's refusal in its words and stays open", async () => {
       vi.mocked(updateHabit).mockRejectedValueOnce(
-        new Error("Zurück auf Normal geht es nach 14 Tagen ohne Ausfall, ab dem 10.10.2026."),
+        new Error(
+          "Zurück auf Abenteuer geht es nach 14 Tagen ohne Ausfall, ab dem 10.10.2026.",
+        ),
       );
       const wrapper = mountHabitEditor();
       await flushPromises();
       await openProgress(wrapper);
-      await level(wrapper, "easy").setValue(true);
+      await difficulty(wrapper, "relaxed").setValue(true);
       await save(wrapper);
       expect(wrapper.get("[role='alert']").text()).toContain(
         "ab dem 10.10.2026",
@@ -315,7 +338,10 @@ describe("PlannerItemEditor", () => {
 
     const daily = mountHabitEditor();
     await flushPromises();
-    await daily.findAll("button").find((b) => b.text().startsWith("Fokus-Sperre"))!.trigger("click");
+    await daily
+      .findAll("button")
+      .find((b) => b.text().startsWith("Fokus-Sperre"))!
+      .trigger("click");
     await daily.get("[data-test='focus-block-never']").setValue(true);
     await save(daily);
     expect(updateHabit).toHaveBeenCalledWith(10, { focusBlock: "never" });
@@ -340,7 +366,12 @@ describe("PlannerItemEditor", () => {
   describe("Gehört zu", () => {
     beforeEach(() => {
       vi.mocked(getTodoHierarchy).mockResolvedValue([
-        aHierarchyTodo({ id: 4, title: "Buch", why: "Erzählen", categoryId: 7 }),
+        aHierarchyTodo({
+          id: 4,
+          title: "Buch",
+          why: "Erzählen",
+          categoryId: 7,
+        }),
         aHierarchyTodo({
           id: 5,
           title: "Kapitel 2",
@@ -365,9 +396,7 @@ describe("PlannerItemEditor", () => {
         1,
         expect.objectContaining({ parentId: 5, categoryId: 7 }),
       );
-      expect(vi.mocked(updateTodo).mock.calls[0]![1]).not.toHaveProperty(
-        "why",
-      );
+      expect(vi.mocked(updateTodo).mock.calls[0]![1]).not.toHaveProperty("why");
     });
 
     it("says that sub-quests move along only when the quest has some", async () => {
@@ -396,7 +425,11 @@ describe("PlannerItemEditor", () => {
       const options = wrapper
         .findAll("#planner-edit-parent ~ ul [role=option]")
         .map((option) => option.text());
-      expect(options).toEqual(["Keine (lose Quest)", "Buch", "Buch › Kapitel 2"]);
+      expect(options).toEqual([
+        "Keine (lose Quest)",
+        "Buch",
+        "Buch › Kapitel 2",
+      ]);
       await choose(wrapper, "#planner-edit-parent", "Keine");
       await save(wrapper);
       expect(updateTodo).toHaveBeenCalledWith(
@@ -463,7 +496,9 @@ describe("PlannerItemEditor", () => {
       expect(
         wrapper.get<HTMLInputElement>('input[name="title"]').element.value,
       ).toBe("NestJS lernen");
-      expect(wrapper.text()).toContain("die Quest „NestJS lernen“ wird gelöscht");
+      expect(wrapper.text()).toContain(
+        "die Quest „NestJS lernen“ wird gelöscht",
+      );
       expect(updateTodo).not.toHaveBeenCalled();
       await wrapper.get("form").trigger("submit");
       await flushPromises();
@@ -585,8 +620,9 @@ describe("PlannerItemEditor", () => {
     await wrapper.get('input[type="radio"][value="indigo"]').setValue(true);
     expect(wrapper.text()).toContain("Indigo");
     expect(
-      wrapper.get('input[type="radio"][value="indigo"]').element.closest("label")
-        ?.textContent,
+      wrapper
+        .get('input[type="radio"][value="indigo"]')
+        .element.closest("label")?.textContent,
     ).toContain("Indigo");
     await wrapper.get('input[name="weeklyTarget"]').setValue("2.25");
     await save(wrapper);

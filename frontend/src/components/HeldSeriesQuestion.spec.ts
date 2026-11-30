@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decideHeldSeries, getHabits } from "../api/day-planner.api";
 import { aHabit } from "../test/builders";
 import type { HabitResponse } from "../types/habit";
-import type { StreakLevel } from "../types/streak";
+import type { Difficulty } from "../types/streak";
 import HeldSeriesQuestion from "./HeldSeriesQuestion.vue";
 
 vi.mock("../api/day-planner.api", () => ({
@@ -17,8 +17,8 @@ const TODAY = "2026-11-26";
 function held(
   id: number,
   title: string,
-  from: StreakLevel,
-  keepLevel: StreakLevel | null,
+  from: Difficulty,
+  keepDifficulty: Difficulty | null,
   since: string,
 ): HabitResponse {
   return aHabit({
@@ -26,11 +26,11 @@ function held(
     title,
     streak: {
       mode: "streak",
-      level: from,
+      difficulty: from,
       current: 23,
       best: 30,
-      unit: from === "easy" ? "weeks" : "runs",
-      held: { since, from, keepLevel },
+      unit: from === "relaxed" ? "weeks" : "runs",
+      held: { since, from, keepDifficulty },
     },
   });
 }
@@ -65,36 +65,47 @@ describe("HeldSeriesQuestion", () => {
 
   it("asks once Heute opens, one Daily at a time, the oldest first", async () => {
     vi.mocked(getHabits).mockResolvedValue([
-      held(2, "Lesen", "normal", "easy", "2026-11-25"),
+      held(2, "Lesen", "adventure", "relaxed", "2026-11-25"),
       aHabit({ id: 3, title: "Wasser" }),
-      held(1, "Meditieren", "strict", "normal", "2026-11-24"),
+      held(1, "Meditieren", "hardcore", "adventure", "2026-11-24"),
     ]);
     vi.mocked(decideHeldSeries).mockResolvedValue(
-      aHabit({ title: "Meditieren", streak: { level: "normal", current: 23, best: 30, unit: "runs" } }),
+      aHabit({
+        title: "Meditieren",
+        streak: {
+          difficulty: "adventure",
+          current: 23,
+          best: 30,
+          unit: "runs",
+        },
+      }),
     );
     const wrapper = render();
     await flushPromises();
     expect(title(wrapper).text()).toBe("Deine Serie bei „Meditieren“");
     expect(wrapper.text()).toContain(
-      "„Meditieren“ ist am Di., 24. Nov. ausgefallen. Auf Streng endet damit deine Serie: 23 in Folge.",
+      "„Meditieren“ ist am Di., 24. Nov. ausgefallen. Auf Hardcore endet damit deine Serie: 23 in Folge.",
     );
     expect(wrapper.get("[data-decision='keep']").text()).toBe(
-      "Auf Normal weitermachen, Serie behalten",
+      "Auf Abenteuer weitermachen, Serie behalten",
     );
     await decide(wrapper, "keep");
     await flushPromises();
     expect(decideHeldSeries).toHaveBeenCalledWith(1, "keep");
     expect(wrapper.text()).toContain(
-      "„Meditieren“ zählt jetzt auf Normal weiter: 23 in Folge.",
+      "„Meditieren“ zählt jetzt auf Abenteuer weiter: 23 in Folge.",
     );
 
-    // Then the next one: from Normal, keep on Locker or end.
+    // Then the next one: from Abenteuer, keep on Entspannt or end.
     expect(title(wrapper).text()).toBe("Deine Serie bei „Lesen“");
     expect(wrapper.get("[data-decision='keep']").text()).toBe(
-      "Auf Locker weitermachen, Serie behalten",
+      "Auf Entspannt weitermachen, Serie behalten",
     );
     vi.mocked(decideHeldSeries).mockResolvedValue(
-      aHabit({ title: "Lesen", streak: { current: 0, best: 30, unit: "runs" } }),
+      aHabit({
+        title: "Lesen",
+        streak: { current: 0, best: 30, unit: "runs" },
+      }),
     );
     await decide(wrapper, "end");
     await flushPromises();
@@ -102,12 +113,21 @@ describe("HeldSeriesQuestion", () => {
     expect(title(wrapper).exists()).toBe(false);
   });
 
-  it("from Locker offers the strength instead of keeping", async () => {
+  it("from Entspannt offers the level instead of keeping", async () => {
     vi.mocked(getHabits).mockResolvedValue([
-      held(5, "Lesen", "easy", null, "2026-11-22"),
+      held(5, "Lesen", "relaxed", null, "2026-11-22"),
     ]);
     vi.mocked(decideHeldSeries).mockResolvedValue(
-      aHabit({ title: "Lesen", streak: { mode: "strength", strength: 64, current: 0, best: 6, unit: "weeks" } }),
+      aHabit({
+        title: "Lesen",
+        streak: {
+          mode: "level",
+          level: 64,
+          current: 0,
+          best: 6,
+          unit: "weeks",
+        },
+      }),
     );
     const wrapper = render();
     await flushPromises();
@@ -115,15 +135,15 @@ describe("HeldSeriesQuestion", () => {
     expect(wrapper.get("[data-decision='end']").text()).toBe(
       "Serie enden lassen, neu anfangen",
     );
-    await decide(wrapper, "strength");
+    await decide(wrapper, "level");
     await flushPromises();
-    expect(decideHeldSeries).toHaveBeenCalledWith(5, "strength");
+    expect(decideHeldSeries).toHaveBeenCalledWith(5, "level");
     expect(wrapper.text()).toContain("„Lesen“ zeigt jetzt das Level: 64.");
   });
 
   it("asks nothing away from Heute; closing waits for the next time Heute opens", async () => {
     vi.mocked(getHabits).mockResolvedValue([
-      held(2, "Lesen", "normal", "easy", "2026-11-25"),
+      held(2, "Lesen", "adventure", "relaxed", "2026-11-25"),
     ]);
     const wrapper = render(false);
     await flushPromises();
@@ -145,7 +165,7 @@ describe("HeldSeriesQuestion", () => {
 
   it("keeps the question with the server's words when the answer fails", async () => {
     vi.mocked(getHabits).mockResolvedValue([
-      held(2, "Lesen", "normal", "easy", "2026-11-25"),
+      held(2, "Lesen", "adventure", "relaxed", "2026-11-25"),
     ]);
     vi.mocked(decideHeldSeries).mockRejectedValue(
       new Error("Diese Serie wartet auf keine Entscheidung."),

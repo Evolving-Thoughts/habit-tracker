@@ -206,7 +206,7 @@ export class HabitSchedulingService {
       currentSchedule: active ? this.versionResponse(active) : null,
       upcomingSchedule: upcoming ? this.versionResponse(upcoming) : null,
       progressMode: habit.progressMode ?? 'streak',
-      streakLevel: habit.streakLevel ?? 'normal',
+      difficulty: habit.difficulty ?? 'adventure',
       progressHistory,
       streak,
       monthChallenge,

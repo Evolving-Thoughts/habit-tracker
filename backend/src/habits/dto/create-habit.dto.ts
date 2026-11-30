@@ -23,9 +23,9 @@ import {
 import { ScheduleDto } from './schedule.dto';
 import {
   PROGRESS_MODES,
-  STREAK_LEVELS,
+  DIFFICULTIES,
   type ProgressMode,
-  type StreakLevel,
+  type Difficulty,
 } from '../progress/progress-rules';
 
 export class CreateHabitDto {
@@ -73,8 +73,8 @@ export class CreateHabitDto {
   @IsIn(PROGRESS_MODES)
   readonly progressMode?: ProgressMode;
 
-  /** The series' level; Normal by default. */
+  /** The series' difficulty; Abenteuer by default. */
   @OptionalNotNull()
-  @IsIn(STREAK_LEVELS)
-  readonly streakLevel?: StreakLevel;
+  @IsIn(DIFFICULTIES)
+  readonly difficulty?: Difficulty;
 }

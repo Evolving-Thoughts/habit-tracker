@@ -8,7 +8,7 @@ import { progressOf } from "./streak";
 /*
  * Auszeit in the Dailies view (docs/dranbleiben.md › 2), by the server's
  * rules (backend/src/absences/absence-rules.ts): it starts up to 7 days
- * back, a Daily on Streng only from tomorrow; a running one ends early
+ * back, a Daily on Hardcore only from tomorrow; a running one ends early
  * (yesterday becomes its last day), one that starts within the last 7
  * days (or later) can be deleted.
  */
@@ -20,16 +20,16 @@ export function earliestStart(today: string): string {
   return addDays(today, -ABSENCE_DAYS_BACK);
 }
 
-/** A Daily the form offers, and whether Streng keeps it out for this start. */
+/** A Daily the form offers, and whether Hardcore keeps it out for this start. */
 export type AbsenceDaily = {
   id: number;
   title: string;
-  strict: boolean;
-  /** On Streng and the Auszeit starts today or earlier. */
+  hardcore: boolean;
+  /** On Hardcore and the Auszeit starts today or earlier. */
   blocked: boolean;
 };
 
-/** Every active Daily, in the order given; Streng ones only from tomorrow. */
+/** Every active Daily, in the order given; Hardcore ones only from tomorrow. */
 export function absenceDailies(
   habits: HabitResponse[],
   from: string,
@@ -38,16 +38,16 @@ export function absenceDailies(
   return habits
     .filter((habit) => habit.isActive)
     .map((habit) => {
-      const { mode, level } = progressOf({
+      const { mode, difficulty } = progressOf({
         mode: habit.progressMode ?? habit.streak.mode,
-        level: habit.streakLevel ?? habit.streak.level,
+        difficulty: habit.difficulty ?? habit.streak.difficulty,
       });
-      const strict = mode === "streak" && level === "strict";
+      const hardcore = mode === "streak" && difficulty === "hardcore";
       return {
         id: habit.id,
         title: habit.title,
-        strict,
-        blocked: strict && from <= today,
+        hardcore,
+        blocked: hardcore && from <= today,
       };
     });
 }
@@ -106,7 +106,8 @@ export function absenceRows(
     .map((absence) => {
       const running = absence.from <= today && today <= absence.to;
       const all =
-        active.length > 1 && active.every((id) => absence.habitIds.includes(id));
+        active.length > 1 &&
+        active.every((id) => absence.habitIds.includes(id));
       return {
         absence,
         days: rangeLabel(absence.from, absence.to),

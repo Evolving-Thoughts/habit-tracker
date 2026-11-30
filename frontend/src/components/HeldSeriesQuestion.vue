@@ -65,7 +65,7 @@ function say(message: string): void {
 }
 onBeforeUnmount(() => clearTimeout(noticeTimer));
 
-async function answer(decision: "keep" | "end" | "strength"): Promise<void> {
+async function answer(decision: "keep" | "end" | "level"): Promise<void> {
   const habit = current.value;
   if (!habit || busy.value) return;
   busy.value = true;
@@ -122,9 +122,9 @@ function close(): void {
           class="btn btn--primary"
           type="button"
           data-primary
-          data-decision="strength"
+          data-decision="level"
           :disabled="busy"
-          @click="answer('strength')"
+          @click="answer('level')"
         >
           Zu Level wechseln
         </button>

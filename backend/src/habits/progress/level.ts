@@ -4,7 +4,7 @@ import type { SeriesUnit } from './series';
 const CUT_IN_A_ROW = [0, 0.1, 0.15] as const;
 
 /** One counted unit and what it did to the level, rounded 0–100. */
-export type StrengthStep = {
+export type LevelStep = {
   /** The unit's day (a week's Sunday). */
   at: string;
   /** A week at half its goal or more but short of it is `partial`. */
@@ -13,11 +13,11 @@ export type StrengthStep = {
   after: number;
 };
 
-export type StrengthTrail = {
+export type LevelTrail = {
   /** The level now, 0–100. */
   value: number;
   /** Every counted unit, oldest first. */
-  steps: StrengthStep[];
+  steps: LevelStep[];
   /** Misses in a row at the end; 0 after a done unit. */
   missesInARow: number;
 };
@@ -29,13 +29,13 @@ export type StrengthTrail = {
  * settled week gives `completions / goal`. Neutral units leave it as it is.
  * A miss after a miss costs a share more (`CUT_IN_A_ROW`).
  */
-export function strengthTrail(
+export function levelTrail(
   units: SeriesUnit[],
   legacyBefore: string | null,
-): StrengthTrail {
+): LevelTrail {
   let value = 0;
   let inARow = 0;
-  const steps: StrengthStep[] = [];
+  const steps: LevelStep[] = [];
   for (const unit of [...units].sort((a, b) => a.at.localeCompare(b.at))) {
     const done = doneShare(unit, legacyBefore);
     if (done === null) continue;
@@ -57,10 +57,10 @@ export function strengthTrail(
   return { value: Math.round(value * 100), steps, missesInARow: inARow };
 }
 
-export const strength = (
+export const levelValue = (
   units: SeriesUnit[],
   legacyBefore: string | null,
-): number => strengthTrail(units, legacyBefore).value;
+): number => levelTrail(units, legacyBefore).value;
 
 /**
  * Loop Habit Tracker's half-life of 13/√(runs per day) days, taken per

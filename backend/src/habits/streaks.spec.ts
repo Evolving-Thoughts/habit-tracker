@@ -184,16 +184,16 @@ describe('habitStreak', () => {
   it('is empty without runs', () => {
     expect(habitStreak([daily()], [], NOW)).toEqual({
       mode: 'streak',
-      level: 'normal',
+      difficulty: 'adventure',
       current: 0,
       best: 0,
       unit: 'runs',
       jokers: 0,
       held: null,
-      strength: null,
-      strengthSteps: null,
+      level: null,
+      levelSteps: null,
       missesInARow: 0,
-      strengthIfDone: null,
+      levelIfDone: null,
       raiseFrom: null,
     });
   });
@@ -319,8 +319,10 @@ describe('habitStreak', () => {
   describe('with its history and Auszeiten', () => {
     const since = (
       day: string,
-      level: 'strict' | 'normal' | 'easy' = 'normal',
-    ) => [{ day, mode: 'streak' as const, level, reason: 'chosen' as const }];
+      difficulty: 'hardcore' | 'adventure' | 'relaxed' = 'adventure',
+    ) => [
+      { day, mode: 'streak' as const, difficulty, reason: 'chosen' as const },
+    ];
 
     it('counts a hand skip as missed once its history began', () => {
       expect(
@@ -332,11 +334,11 @@ describe('habitStreak', () => {
         ),
       ).toMatchObject({
         current: 1,
-        held: { since: '2026-11-18', from: 'normal' },
+        held: { since: '2026-11-18', from: 'adventure' },
       });
     });
 
-    it('holds a series a missed run would end, kept by the next level that holds it', () => {
+    it('holds a series a missed run would end, kept by the next difficulty that holds it', () => {
       expect(
         habitStreak(
           [daily()],
@@ -346,11 +348,15 @@ describe('habitStreak', () => {
             done('2026-11-19'),
           ],
           NOW,
-          { changes: since('2026-11-01', 'strict') },
+          { changes: since('2026-11-01', 'hardcore') },
         ),
       ).toMatchObject({
         current: 1,
-        held: { since: '2026-11-18', from: 'strict', keepLevel: 'easy' },
+        held: {
+          since: '2026-11-18',
+          from: 'hardcore',
+          keepDifficulty: 'relaxed',
+        },
       });
     });
 
@@ -366,7 +372,7 @@ describe('habitStreak', () => {
         ],
         NOW,
         {
-          changes: since('2026-11-01', 'strict'),
+          changes: since('2026-11-01', 'hardcore'),
           absences: [{ startDate: '2026-11-16', endDate: '2026-11-18' }],
           includeRecentDays: true,
         },
@@ -398,14 +404,14 @@ describe('habitStreak', () => {
           [target('2026-11-03'), target('2026-11-04'), target('2026-11-10')],
           NOW,
           {
-            changes: since('2026-11-01', 'strict'),
+            changes: since('2026-11-01', 'hardcore'),
             absences: [{ startDate: '2026-11-14', endDate: '2026-11-15' }],
           },
         ),
       ).toMatchObject({ current: 1, held: null, unit: 'weeks' });
     });
 
-    it('counts weeks on Locker and shows the strength only in its mode', () => {
+    it('counts weeks on Entspannt and shows the level only in its mode', () => {
       const runs = [
         done('2026-11-09'),
         done('2026-11-10'),
@@ -415,21 +421,21 @@ describe('habitStreak', () => {
       ];
       expect(
         habitStreak([daily()], runs, NOW, {
-          changes: since('2026-11-01', 'easy'),
+          changes: since('2026-11-01', 'relaxed'),
         }),
-      ).toMatchObject({ current: 2, unit: 'weeks', strength: null });
-      const strength = habitStreak([daily()], runs, NOW, {
+      ).toMatchObject({ current: 2, unit: 'weeks', level: null });
+      const level = habitStreak([daily()], runs, NOW, {
         changes: [
           {
             day: '2026-11-01',
-            mode: 'strength',
-            level: 'normal',
+            mode: 'level',
+            difficulty: 'adventure',
             reason: 'chosen',
           },
         ],
       });
-      expect(strength).toMatchObject({ current: 0, best: 0, mode: 'strength' });
-      expect(strength.strength).toBeGreaterThan(0);
+      expect(level).toMatchObject({ current: 0, best: 0, mode: 'level' });
+      expect(level.level).toBeGreaterThan(0);
     });
 
     it('gives the level its steps, the misses in a row and the value once done', () => {
@@ -446,21 +452,21 @@ describe('habitStreak', () => {
             changes: [
               {
                 day: '2026-11-01',
-                mode: 'strength',
-                level: 'normal',
+                mode: 'level',
+                difficulty: 'adventure',
                 reason: 'chosen',
               },
             ],
           },
         ),
       ).toMatchObject({
-        strength: 5,
-        strengthSteps: [
+        level: 5,
+        levelSteps: [
           { at: '2026-11-18', outcome: 'done', before: 0, after: 5 },
           { at: '2026-11-19', outcome: 'missed', before: 5, after: 5 },
         ],
         missesInARow: 1,
-        strengthIfDone: 10,
+        levelIfDone: 10,
       });
     });
   });

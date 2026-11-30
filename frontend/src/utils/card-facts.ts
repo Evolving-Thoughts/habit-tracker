@@ -11,7 +11,7 @@ import { plannerEntry, type DayEntry } from "./day-entry";
 import { formatHabitSchedule } from "./habit";
 import { shortDate } from "./history";
 import type { StreakProgress } from "../types/streak";
-import { levelDrop, levelDropText } from "./level";
+import { levelDrop, levelDropLabel, levelDropText } from "./level";
 import { progressParts, type ProgressMark } from "./streak";
 import {
   appointmentWindow,
@@ -51,12 +51,19 @@ export type CardFact =
   /** An often postponed quest, calm, with its icon: "zum 3. Mal verschoben". */
   | { kind: "postponed"; text: string }
   /**
-   * A Daily's progress: the series with its level's icon ("12 in Folge",
-   * "23 in Folge · Streng") or the strength ("Level 72"); never broken.
+   * A Daily's progress: the series with its difficulty's icon ("12 in
+   * Folge", "23 in Folge · Hardcore") or the level ("Level 72"); never
+   * broken.
    */
   | { kind: "progress"; mark: ProgressMark; text: string }
-  /** Normal's jokers beside the series: "1 Joker". */
+  /** Abenteuer's jokers beside the series: "1 Joker". */
   | { kind: "joker"; text: string }
+  /**
+   * The Level's fall in the current row of misses, after a down arrow:
+   * "14 seit Mittwoch"; `label` says it aloud ("14 Punkte weniger seit
+   * Mittwoch"). Never broken.
+   */
+  | { kind: "drop"; text: string; label: string }
   /** A text; `ink` stands out of the muted line, `whole` never breaks. */
   | { kind: "text"; text: string; ink?: boolean; whole?: boolean }
   | { kind: "campaign"; campaign: CampaignRef };
@@ -104,8 +111,8 @@ function postponedFacts(postponed: Postponed | null | undefined): CardFact[] {
 
 /**
  * Only what the Daily's mode uses (docs/dranbleiben.md › 1): its series by
- * level with Normal's jokers, its strength, or nothing. The history of its
- * levels is the Dailies page's alone.
+ * difficulty with Abenteuer's jokers, its level, or nothing. The history of
+ * its difficulties is the Dailies page's alone.
  */
 function progressFacts(
   streak: StreakProgress | null | undefined,
@@ -409,7 +416,7 @@ export function dailyFacts(
   }: {
     category: CategoryLabel | null;
     status: string | null;
-    /** For the Level's fall: "−14 seit Mittwoch". */
+    /** For the Level's fall: "14 seit Mittwoch" after a down arrow. */
     today?: string | null;
   },
 ): CardFacts {
@@ -419,7 +426,11 @@ export function dailyFacts(
       !!habit.monthChallenge && { kind: "challenge", line: null },
       !!status && text(status, { ink: true }),
       progressFacts(habit.streak, { record: true }),
-      !!drop && text(levelDropText(drop, today!), { whole: true }),
+      !!drop && {
+        kind: "drop",
+        text: levelDropText(drop, today!),
+        label: levelDropLabel(drop, today!),
+      },
       !!category && { kind: "category", ...category },
       text(scheduleOf(habit)),
       !!habit.timeOfDay && text(`${habit.timeOfDay.slice(0, 5)} Uhr`),

@@ -6,20 +6,20 @@ export const ABSENCE_DAYS_BACK = 7;
 
 export type AbsenceDays = { startDate: string; endDate: string };
 
-const strictRefusal = (titles: string[]): Refusal => ({
+const hardcoreRefusal = (titles: string[]): Refusal => ({
   status: 409,
-  message: `Dailies auf Streng erst ab morgen: ${titles.join(', ')}.`,
+  message: `Dailies auf Hardcore erst ab morgen: ${titles.join(', ')}.`,
 });
 
 /**
  * Why a new Auszeit may not be: it ends before it starts, starts more than
- * 7 days back, or covers Dailies on Streng (`strictTitles`) from today or
- * earlier, since Streng takes an Auszeit only in advance.
+ * 7 days back, or covers Dailies on Hardcore (`hardcoreTitles`) from today or
+ * earlier, since Hardcore takes an Auszeit only in advance.
  */
 export function absenceRefusal(
   days: AbsenceDays,
   today: string,
-  strictTitles: string[],
+  hardcoreTitles: string[],
 ): Refusal | null {
   if (days.endDate < days.startDate)
     return {
@@ -31,8 +31,8 @@ export function absenceRefusal(
       status: 409,
       message: 'Eine Auszeit beginnt höchstens 7 Tage zurück.',
     };
-  if (days.startDate <= today && strictTitles.length)
-    return strictRefusal(strictTitles);
+  if (days.startDate <= today && hardcoreTitles.length)
+    return hardcoreRefusal(hardcoreTitles);
   return null;
 }
 
@@ -40,13 +40,13 @@ export function absenceRefusal(
  * Why an Auszeit may not end on `endDate` now: it is over already (ended
  * before yesterday), the new end lies before its start or before
  * yesterday, or a longer one would reach back into today for Dailies on
- * Streng.
+ * Hardcore.
  */
 export function newEndRefusal(
   absence: AbsenceDays,
   endDate: string,
   today: string,
-  strictTitles: string[],
+  hardcoreTitles: string[],
 ): Refusal | null {
   const yesterday = addDays(today, -1);
   if (absence.endDate < yesterday)
@@ -61,9 +61,9 @@ export function newEndRefusal(
   if (
     endDate > absence.endDate &&
     absence.endDate < today &&
-    strictTitles.length
+    hardcoreTitles.length
   )
-    return strictRefusal(strictTitles);
+    return hardcoreRefusal(hardcoreTitles);
   return null;
 }
 

@@ -1,5 +1,5 @@
 import type { SeriesUnit } from './series';
-import { strength, strengthTrail } from './strength';
+import { levelTrail, levelValue } from './level';
 
 const run = (
   at: string,
@@ -19,7 +19,7 @@ const days = (count: number, outcome: 'done' | 'missed') =>
     run(`2026-10-${String(index + 1).padStart(2, '0')}`, outcome),
   );
 
-describe('strength', () => {
+describe('level', () => {
   it.each<{ name: string; units: SeriesUnit[]; expected: number }>([
     { name: 'starts at 0', units: [], expected: 0 },
     {
@@ -131,12 +131,12 @@ describe('strength', () => {
       expected: 0,
     },
   ])('$name', ({ units, expected }) => {
-    expect(strength(units, '2026-09-01')).toBe(expected);
+    expect(levelValue(units, '2026-09-01')).toBe(expected);
   });
 
   it('keeps each counted unit with the level before and after', () => {
     expect(
-      strengthTrail(
+      levelTrail(
         [
           ...days(13, 'done'),
           run('2026-10-20', 'missed'),
@@ -156,15 +156,15 @@ describe('strength', () => {
   });
 
   it('calls a week at half its goal partial', () => {
-    expect(strengthTrail([week('2026-10-04', 2)], null).steps).toEqual([
+    expect(levelTrail([week('2026-10-04', 2)], null).steps).toEqual([
       { at: '2026-10-04', outcome: 'partial', before: 0, after: 12 },
     ]);
   });
 
   it('leaves a hand skip from before the history out', () => {
-    expect(strength([run('2026-10-01', 'skipped')], '2026-10-02')).toBe(0);
+    expect(levelValue([run('2026-10-01', 'skipped')], '2026-10-02')).toBe(0);
     expect(
-      strength([...days(13, 'done'), run('2026-10-20', 'skipped')], null),
+      levelValue([...days(13, 'done'), run('2026-10-20', 'skipped')], null),
     ).toBe(50);
   });
 });

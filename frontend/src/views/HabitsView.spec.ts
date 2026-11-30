@@ -772,7 +772,7 @@ describe("HabitsView", () => {
       ) as HistoryResponse["days"],
     });
 
-    it("shows a Locker week, the strength bar, the history of levels and Auszeit days", async () => {
+    it("shows an Entspannt week, the level bar, the history of difficulties and Auszeit days", async () => {
       vi.mocked(getHistory).mockResolvedValue(calendar());
       vi.mocked(getAbsences).mockResolvedValue([
         { id: 1, from: "2026-09-30", to: "2026-09-30", habitIds: [2] },
@@ -788,7 +788,7 @@ describe("HabitsView", () => {
           }),
           streak: {
             mode: "streak",
-            level: "easy",
+            difficulty: "relaxed",
             current: 6,
             best: 6,
             unit: "weeks",
@@ -797,13 +797,13 @@ describe("HabitsView", () => {
           progressHistory: [
             {
               mode: "streak",
-              level: "normal",
+              difficulty: "adventure",
               changedAt: "2026-09-01T08:00:00Z",
               reason: "chosen",
             },
             {
               mode: "streak",
-              level: "easy",
+              difficulty: "relaxed",
               changedAt: "2026-09-20T08:00:00Z",
               reason: "kept_by_easier",
             },
@@ -813,24 +813,24 @@ describe("HabitsView", () => {
           id: 3,
           title: "Krafttraining",
           streak: {
-            mode: "strength",
-            level: "normal",
+            mode: "level",
+            difficulty: "adventure",
             current: 0,
             best: 0,
             unit: "runs",
-            strength: 72,
+            level: 72,
           },
         }),
       ]);
       const wrapper = mount(HabitsView);
       await flushPromises();
       const card = (id: number) => wrapper.get(`[data-habit-id="${id}"]`);
-      expect(card(2).get("[data-test='locker-week']").text()).toBe(
+      expect(card(2).get("[data-test='relaxed-week']").text()).toBe(
         "Diese Woche 5 von 6 geschafft, 1 Aussetzer noch frei",
       );
       expect(card(2).text()).toContain("6 Wochen in Folge · Rekord 6 Wochen");
       expect(card(2).get("[data-test='progress-history']").text()).toBe(
-        "Seit 20. Sept. Locker, vorher Normal",
+        "Seit 20. Sept. Entspannt, vorher Abenteuer",
       );
       expect(card(2).find(".day-mark.away").exists()).toBe(true);
       expect(
@@ -842,9 +842,7 @@ describe("HabitsView", () => {
       expect(level.attributes("aria-label")).toContain("72 von 100");
       await level.trigger("click");
       await flushPromises();
-      expect(wrapper.text()).toContain(
-        "Einmal verpassen ist kein Scheitern.",
-      );
+      expect(wrapper.text()).toContain("Einmal verpassen ist kein Scheitern.");
       expect(card(3).find("[data-test='progress-history']").exists()).toBe(
         false,
       );

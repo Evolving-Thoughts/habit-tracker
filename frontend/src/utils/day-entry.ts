@@ -21,7 +21,7 @@ export type EntryCampaign = {
   icon: string | null;
 };
 
-/** A daily's progress: its series by level, its strength, or nothing. */
+/** A daily's progress: its series by difficulty, its level, or nothing. */
 export type EntryStreak = StreakProgress;
 
 type Shared = {

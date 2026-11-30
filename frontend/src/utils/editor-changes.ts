@@ -172,13 +172,13 @@ export function habitChanges(
   const time = fields.timeOfDay || null;
   if (time !== (loaded.timeOfDay ?? null)) input.timeOfDay = time;
   Object.assign(input, focusBlockChange(fields.focusBlock, loaded));
-  if (fields.progressMode && fields.streakLevel)
+  if (fields.progressMode && fields.difficulty)
     Object.assign(
       input,
       progressChanges(
         {
           progressMode: fields.progressMode,
-          streakLevel: fields.streakLevel,
+          difficulty: fields.difficulty,
           newSeries: fields.newSeries ?? false,
         },
         loaded,

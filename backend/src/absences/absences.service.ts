@@ -16,11 +16,11 @@ import type {
   UpdateAbsenceDto,
 } from './absence.dto';
 
-const onStrict = (habit: HabitEntity) =>
-  habit.progressMode === 'streak' && habit.streakLevel === 'strict';
+const onHardcore = (habit: HabitEntity) =>
+  habit.progressMode === 'streak' && habit.difficulty === 'hardcore';
 
-const strictTitles = (habits: HabitEntity[]) =>
-  habits.filter(onStrict).map((habit) => habit.title);
+const hardcoreTitles = (habits: HabitEntity[]) =>
+  habits.filter(onHardcore).map((habit) => habit.title);
 
 function response(absence: AbsenceEntity): AbsenceResponse {
   return {
@@ -56,7 +56,7 @@ export class AbsencesService {
 
   /**
    * A new Auszeit. Without `habitIds` it covers every active Daily, those on
-   * Streng only when it starts tomorrow or later.
+   * Hardcore only when it starts tomorrow or later.
    */
   create(userId: string, dto: CreateAbsenceDto): Promise<AbsenceResponse> {
     return this.unitOfWork.run(userId, async (manager) => {
@@ -69,8 +69,8 @@ export class AbsencesService {
               where: { userId, isActive: true },
               order: { id: 'ASC' },
             })
-          ).filter((habit) => dto.from > today || !onStrict(habit));
-      refuseIf(absenceRefusal(days, today, strictTitles(habits)));
+          ).filter((habit) => dto.from > today || !onHardcore(habit));
+      refuseIf(absenceRefusal(days, today, hardcoreTitles(habits)));
       if (!habits.length)
         throw new BadRequestException('Keine Dailies für die Auszeit.');
       const absence = await manager
@@ -101,7 +101,7 @@ export class AbsencesService {
           absence,
           dto.to,
           this.clock.today(),
-          strictTitles(habits),
+          hardcoreTitles(habits),
         ),
       );
       await manager

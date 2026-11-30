@@ -6,14 +6,14 @@ import type { APIRequestContext } from "@playwright/test";
 type Habit = {
   id: number;
   progressMode: string;
-  streakLevel: string;
-  progressHistory: { level: string; reason: string }[];
+  difficulty: string;
+  progressHistory: { difficulty: string; reason: string }[];
 };
 
 const read = async (request: APIRequestContext, id: number) =>
   (await (await request.get(`${API_URL}/habits/${id}`)).json()) as Habit;
 
-test("Dailies: Fortschritt auf Locker, eine neue Serie auf Streng und eine Auszeit ab morgen", async ({
+test("Dailies: Fortschritt auf Entspannt, eine neue Serie auf Hardcore und eine Auszeit ab morgen", async ({
   page,
   request,
 }) => {
@@ -43,35 +43,47 @@ test("Dailies: Fortschritt auf Locker, eine neue Serie auf Streng und eine Ausze
     return dialog;
   };
 
-  // Down to Locker: whole weeks, one miss a week.
+  // Down to Entspannt: whole weeks, one miss a week.
   let dialog = await openProgress();
-  await expect(dialog.locator("[data-level='strict'] input")).toBeDisabled();
-  await dialog.locator("[data-level='easy'] input").check();
+  await expect(
+    dialog.locator("[data-difficulty='hardcore'] input"),
+  ).toBeDisabled();
+  await dialog.locator("[data-difficulty='relaxed'] input").check();
   await dialog.getByRole("button", { name: "Speichern", exact: true }).click();
   await expect(dialog).not.toBeVisible();
-  await expect.poll(async () => (await read(request, id)).streakLevel).toBe("easy");
+  await expect
+    .poll(async () => (await read(request, id)).difficulty)
+    .toBe("relaxed");
 
-  // Back up only as a new Streng series.
+  // Back up only as a new Hardcore series.
   dialog = await openProgress();
-  await expect(dialog.locator("[data-level='normal'] input")).toBeDisabled();
-  await dialog.getByRole("button", { name: "Neue Serie auf Streng beginnen …" }).click();
+  await expect(
+    dialog.locator("[data-difficulty='adventure'] input"),
+  ).toBeDisabled();
+  await dialog
+    .getByRole("button", { name: "Neue Serie auf Hardcore beginnen …" })
+    .click();
   await expect(dialog.getByText("Sie fängt bei 0")).toBeVisible();
   await dialog.getByRole("button", { name: "Speichern", exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect
     .poll(async () => (await read(request, id)).progressHistory.at(-1))
-    .toMatchObject({ level: "strict", reason: "new_strict_series" });
+    .toMatchObject({ difficulty: "hardcore", reason: "new_hardcore_series" });
   await expect(page.locator(`[data-habit-id="${id}"]`)).toContainText(
-    "neue Serie auf Streng",
+    "neue Serie auf Hardcore",
   );
 
-  // An Auszeit: on Streng only from tomorrow.
-  await page.getByRole("button", { name: "Auszeit eintragen", exact: true }).click();
+  // An Auszeit: on Hardcore only from tomorrow.
+  await page
+    .getByRole("button", { name: "Auszeit eintragen", exact: true })
+    .click();
   const away = page.getByRole("dialog", { name: "Auszeit eintragen" });
-  await expect(away.getByText("Streng: Auszeit nur ab morgen")).toBeVisible();
+  await expect(away.getByText("Hardcore: Auszeit nur ab morgen")).toBeVisible();
   await away.locator("[name='absenceFrom']").fill(daysAfter(date, 1));
   await away.locator("[name='absenceTo']").fill(daysAfter(date, 3));
-  await away.getByRole("button", { name: "Auszeit eintragen", exact: true }).click();
+  await away
+    .getByRole("button", { name: "Auszeit eintragen", exact: true })
+    .click();
   await expect(away).not.toBeVisible();
   await expect
     .poll(async () => (await request.get(`${API_URL}/absences`)).json())

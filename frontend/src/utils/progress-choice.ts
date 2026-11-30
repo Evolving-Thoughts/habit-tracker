@@ -1,12 +1,12 @@
 import type { HabitResponse, UpdateHabitInput } from "../types/habit";
-import type { ProgressMode, StreakLevel } from "../types/streak";
+import type { Difficulty, ProgressMode } from "../types/streak";
 import { shortDate } from "./history";
 import { PROGRESS_MARKS, progressOf, type ProgressMark } from "./streak";
 
 /*
  * The section „Fortschritt“ of a Daily's editor and its creation form
  * (docs/dranbleiben.md › 1): which mode it shows and, for the series,
- * which level. The rules mirror the server's (habits/progress/
+ * which difficulty. The rules mirror the server's (habits/progress/
  * progress-rules.ts), so the form offers only what the server accepts and
  * says why the rest waits.
  */
@@ -14,21 +14,21 @@ import { PROGRESS_MARKS, progressOf, type ProgressMark } from "./streak";
 /** The series as it stands now, as the rules need it; null while creating. */
 export type ProgressStanding = {
   mode: ProgressMode;
-  level: StreakLevel;
-  /** First day Locker may go up to Normal. */
+  difficulty: Difficulty;
+  /** First day Entspannt may go up to Abenteuer. */
   raiseFrom: string | null;
   /** A series that would end awaits the decision in Heute. */
   held: boolean;
 };
 
 export function progressStanding(habit: HabitResponse): ProgressStanding {
-  const { mode, level } = progressOf({
+  const { mode, difficulty } = progressOf({
     mode: habit.progressMode ?? habit.streak.mode,
-    level: habit.streakLevel ?? habit.streak.level,
+    difficulty: habit.difficulty ?? habit.streak.difficulty,
   });
   return {
     mode,
-    level,
+    difficulty,
     raiseFrom: habit.streak.raiseFrom ?? null,
     held: !!habit.streak.held,
   };
@@ -42,20 +42,20 @@ export type ModeChoice = {
   mark: ProgressMark | null;
 };
 
-/** „Fortschritt anzeigen“: Level, Serie (by its level's icon), Nichts davon. */
-export function modeChoices(level: StreakLevel): ModeChoice[] {
+/** „Fortschritt anzeigen“: Level, Serie (by its difficulty's icon), Nichts davon. */
+export function modeChoices(difficulty: Difficulty): ModeChoice[] {
   return [
     {
-      mode: "strength",
+      mode: "level",
       name: "Level",
       text: "Eine Zahl von 0 bis 100, die mit jeder Erledigung steigt. Ein einzelner Ausfall kostet wenig, mehrere in Folge kosten mehr.",
-      mark: "strength",
+      mark: "level",
     },
     {
       mode: "streak",
       name: "Serie",
-      text: "Wie oft in Folge du es geschafft hast, nach den Regeln ihrer Stufe.",
-      mark: level,
+      text: "Wie oft in Folge du es geschafft hast, nach den Regeln ihrer Schwierigkeit.",
+      mark: difficulty,
     },
     {
       mode: "none",
@@ -66,110 +66,112 @@ export function modeChoices(level: StreakLevel): ModeChoice[] {
   ];
 }
 
-export type LevelChoice = {
-  level: StreakLevel;
+export type DifficultyChoice = {
+  difficulty: Difficulty;
   name: string;
   text: string;
   /** Why it cannot be chosen now; null when it can. */
   locked: string | null;
 };
 
-const LEVEL_TEXTS: Record<StreakLevel, string> = {
-  strict: "Ein Ausfall beendet die Serie. Auszeit nur im Voraus.",
-  normal:
+const DIFFICULTY_TEXTS: Record<Difficulty, string> = {
+  hardcore: "Ein Ausfall beendet die Serie. Auszeit nur im Voraus.",
+  adventure:
     "Pro 7 Erledigungen in Folge gibt es einen Joker, höchstens 2. Ein Joker fängt einen Ausfall auf, aber nie zwei hintereinander.",
-  easy: "Zählt ganze Wochen. Einmal pro Woche darfst du aussetzen.",
+  relaxed: "Zählt ganze Wochen. Einmal pro Woche darfst du aussetzen.",
 };
 
-/** While the decision waits, the level stays as it is. */
+/** While the decision waits, the difficulty stays as it is. */
 export const HELD_LOCK =
   "Deine Serie wartet noch auf eine Entscheidung. Die Frage kommt, wenn du Heute öffnest.";
 
 /**
- * Streng, Normal, Locker and why one waits. A new Daily may start on any.
- * An existing one goes down always; up only Locker → Normal from
- * `raiseFrom`; Streng only as a new series (`newSeries`). While a series is
- * held, nothing but a new Streng series changes its level.
+ * Hardcore, Abenteuer, Entspannt and why one waits. A new Daily may start
+ * on any. An existing one goes down always; up only Entspannt → Abenteuer
+ * from `raiseFrom`; Hardcore only as a new series (`newSeries`). While a
+ * series is held, nothing but a new Hardcore series changes its difficulty.
  */
-export function levelChoices(
+export function difficultyChoices(
   standing: ProgressStanding | null,
   today: string,
   newSeries: boolean,
-): LevelChoice[] {
-  return (["strict", "normal", "easy"] as const).map((level) => ({
-    level,
-    name: PROGRESS_MARKS[level].name,
-    text: LEVEL_TEXTS[level],
-    locked: standing ? levelLock(level, standing, today, newSeries) : null,
+): DifficultyChoice[] {
+  return (["hardcore", "adventure", "relaxed"] as const).map((difficulty) => ({
+    difficulty,
+    name: PROGRESS_MARKS[difficulty].name,
+    text: DIFFICULTY_TEXTS[difficulty],
+    locked: standing
+      ? difficultyLock(difficulty, standing, today, newSeries)
+      : null,
   }));
 }
 
-function levelLock(
-  level: StreakLevel,
+function difficultyLock(
+  difficulty: Difficulty,
   standing: ProgressStanding,
   today: string,
   newSeries: boolean,
 ): string | null {
-  if (level === standing.level) return null;
-  if (level === "strict")
+  if (difficulty === standing.difficulty) return null;
+  if (difficulty === "hardcore")
     return newSeries ? null : "Nur mit einer neuen Serie wählbar.";
   if (standing.held) return HELD_LOCK;
   if (
-    level === "normal" &&
-    standing.level === "easy" &&
+    difficulty === "adventure" &&
+    standing.difficulty === "relaxed" &&
     (standing.raiseFrom === null || today < standing.raiseFrom)
   )
     return standing.raiseFrom
-      ? `Zurück auf Normal geht es ab dem ${shortDate(standing.raiseFrom)}, nach 14 Tagen ohne Ausfall.`
-      : "Zurück auf Normal geht es nach 14 Tagen ohne Ausfall.";
+      ? `Zurück auf Abenteuer geht es ab dem ${shortDate(standing.raiseFrom)}, nach 14 Tagen ohne Ausfall.`
+      : "Zurück auf Abenteuer geht es nach 14 Tagen ohne Ausfall.";
   return null;
 }
 
-/** „Neue Serie auf Streng beginnen …“: for a series not on Streng yet. */
-export function offersNewStrict(standing: ProgressStanding | null): boolean {
-  return !!standing && standing.level !== "strict";
+/** „Neue Serie auf Hardcore beginnen …“: for a series not on Hardcore yet. */
+export function offersNewHardcore(standing: ProgressStanding | null): boolean {
+  return !!standing && standing.difficulty !== "hardcore";
 }
 
-/** What the disclosure names while closed: „Serie · Normal“, „Level“. */
+/** What the disclosure names while closed: „Serie · Abenteuer“, „Level“. */
 export function progressSummary(
   mode: ProgressMode,
-  level: StreakLevel,
+  difficulty: Difficulty,
 ): string {
-  if (mode === "strength") return "Level";
+  if (mode === "level") return "Level";
   if (mode === "none") return "Nichts davon";
-  return `Serie · ${PROGRESS_MARKS[level].name}`;
+  return `Serie · ${PROGRESS_MARKS[difficulty].name}`;
 }
 
 /** The form's part of it. */
 export type ProgressFields = {
   progressMode: ProgressMode;
-  streakLevel: StreakLevel;
+  difficulty: Difficulty;
   newSeries: boolean;
 };
 
-/** What changed, for `PATCH /habits/:id`; a new Streng series says so. */
+/** What changed, for `PATCH /habits/:id`; a new Hardcore series says so. */
 export function progressChanges(
   fields: ProgressFields,
   loaded: HabitResponse,
-): Pick<UpdateHabitInput, "progressMode" | "streakLevel" | "newSeries"> {
+): Pick<UpdateHabitInput, "progressMode" | "difficulty" | "newSeries"> {
   const standing = progressStanding(loaded);
   const input: Pick<
     UpdateHabitInput,
-    "progressMode" | "streakLevel" | "newSeries"
+    "progressMode" | "difficulty" | "newSeries"
   > = {};
   if (fields.progressMode !== standing.mode)
     input.progressMode = fields.progressMode;
   if (
     fields.newSeries &&
-    fields.streakLevel === "strict" &&
+    fields.difficulty === "hardcore" &&
     fields.progressMode === "streak"
   ) {
-    input.streakLevel = "strict";
+    input.difficulty = "hardcore";
     input.newSeries = true;
   } else if (
-    fields.streakLevel !== standing.level &&
-    fields.streakLevel !== "strict"
+    fields.difficulty !== standing.difficulty &&
+    fields.difficulty !== "hardcore"
   )
-    input.streakLevel = fields.streakLevel;
+    input.difficulty = fields.difficulty;
   return input;
 }

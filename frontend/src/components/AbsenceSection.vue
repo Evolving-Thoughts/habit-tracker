@@ -22,7 +22,7 @@ import { PROGRESS_MARKS } from "../utils/streak";
  * Auszeit in the Dailies view (docs/dranbleiben.md › 2): the running, coming
  * and recent ones with „Früher beenden“ and „Löschen“ where the server
  * allows them, and „Auszeit eintragen“: from–to, every active Daily ticked,
- * each can be unticked; Streng ones only from tomorrow, said beside them.
+ * each can be unticked; Hardcore ones only from tomorrow, said beside them.
  */
 const props = defineProps<{
   habits: HabitResponse[];
@@ -302,10 +302,10 @@ function remove(absence: Absence): Promise<void> {
           />
           <span class="absence-form__title">{{ daily.title }}</span>
           <span
-            v-if="daily.strict"
-            class="absence-form__strict level-mark--strict"
-            ><AppIcon :name="PROGRESS_MARKS.strict.icon" />{{
-              daily.blocked ? "Streng: Auszeit nur ab morgen" : "Streng"
+            v-if="daily.hardcore"
+            class="absence-form__hardcore progress-mark--hardcore"
+            ><AppIcon :name="PROGRESS_MARKS.hardcore.icon" />{{
+              daily.blocked ? "Hardcore: Auszeit nur ab morgen" : "Hardcore"
             }}</span
           >
         </label>
@@ -481,7 +481,7 @@ function remove(absence: Absence): Promise<void> {
   cursor: not-allowed;
 }
 
-.absence-form__strict {
+.absence-form__hardcore {
   display: inline-flex;
   gap: 0.25rem;
   align-items: center;
@@ -490,7 +490,7 @@ function remove(absence: Absence): Promise<void> {
   font-weight: 600;
 }
 
-.absence-form__strict svg.app-icon {
+.absence-form__hardcore svg.app-icon {
   width: 1rem;
   height: 1rem;
 }

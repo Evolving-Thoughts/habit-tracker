@@ -5,7 +5,7 @@ import type {
   HabitResponse,
   UpdateHabitInput,
 } from "../types/habit";
-import type { ProgressMode, StreakLevel } from "../types/streak";
+import type { ProgressMode, Difficulty } from "../types/streak";
 import type { InheritedWhy, TodoResponse } from "../types/todo";
 import { isCampaignColor, isCampaignIcon } from "./campaign-style";
 import { isValidIsoDate } from "./date";
@@ -49,9 +49,9 @@ export type EditorForm = {
   campaignId: number | null;
   /** HH:mm or "". */
   timeOfDay: string;
-  /** Fortschritt: what its cards show, the series' level, a new Streng series. */
+  /** Fortschritt: what its cards show, the series' difficulty, a new Hardcore series. */
   progressMode: ProgressMode;
-  streakLevel: StreakLevel;
+  difficulty: Difficulty;
   newSeries: boolean;
 };
 
@@ -76,7 +76,7 @@ export function emptyEditorForm(): EditorForm {
     campaignId: null,
     timeOfDay: "",
     progressMode: "streak",
-    streakLevel: "normal",
+    difficulty: "adventure",
     newSeries: false,
   };
 }
@@ -117,7 +117,7 @@ export function habitForm(habit: HabitResponse): EditorForm {
     campaignId: habit.campaignId ?? null,
     timeOfDay: habit.timeOfDay ?? "",
     progressMode: standing.mode,
-    streakLevel: standing.level,
+    difficulty: standing.difficulty,
   };
 }
 
@@ -286,7 +286,10 @@ export function habitSave(
   const metadata = habitChanges(form, loaded);
   let change: ChangeHabitScheduleInput | null = null;
   if (schedule.change) {
-    if (!isValidIsoDate(schedule.effectiveFrom) || schedule.effectiveFrom < today)
+    if (
+      !isValidIsoDate(schedule.effectiveFrom) ||
+      schedule.effectiveFrom < today
+    )
       throw new Error("Bitte wähle heute oder ein zukünftiges gültiges Datum.");
     change = {
       effectiveFrom: schedule.effectiveFrom,
@@ -304,7 +307,10 @@ export function habitSave(
  * message says so and that the rhythm can be saved again; otherwise it is
  * the failure itself.
  */
-export function scheduleFailure(error: unknown, metadataSaved: boolean): string {
+export function scheduleFailure(
+  error: unknown,
+  metadataSaved: boolean,
+): string {
   const detail = error instanceof Error ? error.message : "Unbekannter Fehler";
   return metadataSaved
     ? `Stammdaten gespeichert, Zeitplanänderung fehlgeschlagen: ${detail}. Du kannst die Zeitplanänderung erneut speichern.`

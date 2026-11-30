@@ -3,9 +3,9 @@ import { aHabit, aPlannedItem } from "../test/builders";
 import type { HabitResponse } from "../types/habit";
 import type { HistoryResponse } from "../types/history";
 import {
-  lockerWeekLine,
+  relaxedWeekLine,
   progressHistoryLine,
-  strengthOf,
+  levelBar,
   stripDays,
 } from "./daily-progress";
 import { addDays } from "./date";
@@ -40,7 +40,7 @@ function strip(week: State[]): { date: string; state: State }[] {
   });
 }
 
-function locker(
+function relaxed(
   week: State[],
   over: Partial<HabitResponse> = {},
 ): HabitResponse {
@@ -49,7 +49,7 @@ function locker(
     currentSchedule: DAILY,
     streak: {
       mode: "streak",
-      level: "easy",
+      difficulty: "relaxed",
       current: 6,
       best: 6,
       unit: "weeks",
@@ -85,43 +85,58 @@ function calendar(
 }
 const REST = ["2026-11-27", "2026-11-28", "2026-11-29"];
 
-describe("lockerWeekLine", () => {
+describe("relaxedWeekLine", () => {
   it("counts the due days of the week and the one miss still free", () => {
     expect(
-      lockerWeekLine(locker(["done", "done", "done", "open"]), calendar(REST), TODAY),
+      relaxedWeekLine(
+        relaxed(["done", "done", "done", "open"]),
+        calendar(REST),
+        TODAY,
+      ),
     ).toBe("Diese Woche 3 von 7 geschafft, 1 Aussetzer noch frei");
   });
 
   it("says when the week's one miss is spent; a hand skip counts as one", () => {
     expect(
-      lockerWeekLine(locker(["done", "skipped", "done", "done"]), calendar(REST), TODAY),
+      relaxedWeekLine(
+        relaxed(["done", "skipped", "done", "done"]),
+        calendar(REST),
+        TODAY,
+      ),
     ).toBe("Diese Woche 3 von 7 geschafft, kein Aussetzer mehr frei");
   });
 
   it("leaves an Auszeit's free days out of the count", () => {
     expect(
-      lockerWeekLine(locker(["free", "free", "done", "done"]), calendar(REST), TODAY),
+      relaxedWeekLine(
+        relaxed(["free", "free", "done", "done"]),
+        calendar(REST),
+        TODAY,
+      ),
     ).toBe("Diese Woche 2 von 5 geschafft, 1 Aussetzer noch frei");
   });
 
   it("counts a weekly goal against its goal while the days left reach it", () => {
     const goal = (completed: number, week: State[]) =>
-      lockerWeekLine(
-        locker(week, {
+      relaxedWeekLine(
+        relaxed(week, {
           currentSchedule: schedule({ type: "weekly_target", weeklyTarget: 3 }),
         }),
-        calendar([], [
-          {
-            key: "weekly:3",
-            habitId: 3,
-            title: "Krafttraining",
-            target: 3,
-            completed,
-            remaining: 3 - completed,
-            fromDate: MONDAY,
-            untilDate: "2026-11-29",
-          },
-        ]),
+        calendar(
+          [],
+          [
+            {
+              key: "weekly:3",
+              habitId: 3,
+              title: "Krafttraining",
+              target: 3,
+              completed,
+              remaining: 3 - completed,
+              fromDate: MONDAY,
+              untilDate: "2026-11-29",
+            },
+          ],
+        ),
         TODAY,
       );
     expect(goal(1, ["done"])).toBe(
@@ -133,63 +148,89 @@ describe("lockerWeekLine", () => {
     );
   });
 
-  it("says nothing for other levels, modes, a paused Daily or a missing week", () => {
-    const normal = locker(["done"], {
-      streak: { mode: "streak", level: "normal", current: 3, best: 3, unit: "runs", recentDays: strip(["done"]) },
+  it("says nothing for other difficulties, modes, a paused Daily or a missing week", () => {
+    const adventure = relaxed(["done"], {
+      streak: {
+        mode: "streak",
+        difficulty: "adventure",
+        current: 3,
+        best: 3,
+        unit: "runs",
+        recentDays: strip(["done"]),
+      },
     });
-    expect(lockerWeekLine(normal, calendar(REST), TODAY)).toBeNull();
-    expect(lockerWeekLine(locker(["done"], { isActive: false }), calendar(REST), TODAY)).toBeNull();
-    expect(lockerWeekLine(locker(["done"]), null, TODAY)).toBeNull();
+    expect(relaxedWeekLine(adventure, calendar(REST), TODAY)).toBeNull();
+    expect(
+      relaxedWeekLine(
+        relaxed(["done"], { isActive: false }),
+        calendar(REST),
+        TODAY,
+      ),
+    ).toBeNull();
+    expect(relaxedWeekLine(relaxed(["done"]), null, TODAY)).toBeNull();
   });
 });
 
 describe("progressHistoryLine", () => {
   const entry = (
     changedAt: string,
-    level: "strict" | "normal" | "easy",
-    reason: "chosen" | "kept_by_easier" | "new_strict_series" | "ended" = "chosen",
-    mode: "streak" | "strength" | "none" = "streak",
-  ) => ({ changedAt, level, reason, mode });
+    difficulty: "hardcore" | "adventure" | "relaxed",
+    reason:
+      "chosen" | "kept_by_easier" | "new_hardcore_series" | "ended" = "chosen",
+    mode: "streak" | "level" | "none" = "streak",
+  ) => ({ changedAt, difficulty, reason, mode });
 
-  it("names the level now, since when, and the one before", () => {
+  it("names the difficulty now, since when, and the one before", () => {
     expect(
       progressHistoryLine([
-        entry("2026-10-01T08:00:00Z", "strict"),
-        entry("2026-11-03T08:00:00Z", "normal", "kept_by_easier"),
+        entry("2026-10-01T08:00:00Z", "hardcore"),
+        entry("2026-11-03T08:00:00Z", "adventure", "kept_by_easier"),
       ]),
-    ).toBe("Seit 3. Nov. Normal, vorher Streng");
+    ).toBe("Seit 3. Nov. Abenteuer, vorher Hardcore");
   });
 
   it("reads the day in Berlin and says a new series", () => {
     expect(
       progressHistoryLine([
-        entry("2026-10-01T08:00:00Z", "normal"),
-        entry("2026-11-19T23:30:00Z", "strict", "new_strict_series"),
+        entry("2026-10-01T08:00:00Z", "adventure"),
+        entry("2026-11-19T23:30:00Z", "hardcore", "new_hardcore_series"),
       ]),
-    ).toBe("Seit 20. Nov. neue Serie auf Streng, vorher Normal");
+    ).toBe("Seit 20. Nov. neue Serie auf Hardcore, vorher Abenteuer");
   });
 
-  it("names the strength and the mode without numbers", () => {
+  it("names the level and the mode without numbers", () => {
     expect(
       progressHistoryLine([
-        entry("2026-10-01T08:00:00Z", "easy"),
-        entry("2026-11-03T08:00:00Z", "easy", "ended", "strength"),
+        entry("2026-10-01T08:00:00Z", "relaxed"),
+        entry("2026-11-03T08:00:00Z", "relaxed", "ended", "level"),
       ]),
-    ).toBe("Seit 3. Nov. Level, vorher Locker");
+    ).toBe("Seit 3. Nov. Level, vorher Entspannt");
   });
 
   it("says nothing while nothing changed", () => {
-    expect(progressHistoryLine([entry("2026-10-01T08:00:00Z", "normal")])).toBeNull();
+    expect(
+      progressHistoryLine([entry("2026-10-01T08:00:00Z", "adventure")]),
+    ).toBeNull();
     expect(progressHistoryLine(undefined)).toBeNull();
   });
 });
 
-describe("strengthOf and stripDays", () => {
-  it("gives the strength only in its mode", () => {
+describe("levelBar and stripDays", () => {
+  it("gives the level only in its mode", () => {
     expect(
-      strengthOf(aHabit({ streak: { mode: "strength", current: 0, best: 0, unit: "runs", strength: 72 } })),
+      levelBar(
+        aHabit({
+          streak: {
+            mode: "level",
+            current: 0,
+            best: 0,
+            unit: "runs",
+            level: 72,
+          },
+        }),
+      ),
     ).toBe(72);
-    expect(strengthOf(aHabit())).toBeNull();
+    expect(levelBar(aHabit())).toBeNull();
   });
 
   it("marks a free day inside the Daily's Auszeit, and nothing else", () => {

@@ -239,7 +239,7 @@ export function deleteHabit(habitId: number): Promise<void> {
 /** The answer to a held series (docs/streaks.md › Held series). */
 export function decideHeldSeries(
   habitId: number,
-  decision: "keep" | "end" | "strength",
+  decision: "keep" | "end" | "level",
 ): Promise<HabitResponse> {
   return request<HabitResponse>(`/habits/${habitId}/held-series`, {
     method: "POST",

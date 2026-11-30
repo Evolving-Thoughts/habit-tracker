@@ -36,19 +36,21 @@ describe("CreateHabitForm", () => {
     vi.setSystemTime(new Date("2026-10-01T22:30:00Z"));
     vi.mocked(createHabit).mockResolvedValue(response);
   });
-  it("starts on any level, Streng too, and sends only what differs from the series on Normal", async () => {
+  it("starts on any difficulty, Hardcore too, and sends only what differs from the series on Abenteuer", async () => {
     const wrapper = mount(CreateHabitForm);
     await wrapper.get('input[name="title"]').setValue("Lesen");
     const toggle = wrapper.get("[data-test='progress-disclosure'] button");
-    expect(toggle.text()).toContain("Serie · Normal");
+    expect(toggle.text()).toContain("Serie · Abenteuer");
     await toggle.trigger("click");
-    const strict = wrapper.get<HTMLInputElement>("[data-level='strict'] input");
-    expect(strict.element.disabled).toBe(false);
-    expect(wrapper.find("[data-test='new-strict']").exists()).toBe(false);
-    await wrapper.get("[data-level='easy'] input").setValue(true);
+    const hardcore = wrapper.get<HTMLInputElement>(
+      "[data-difficulty='hardcore'] input",
+    );
+    expect(hardcore.element.disabled).toBe(false);
+    expect(wrapper.find("[data-test='new-hardcore']").exists()).toBe(false);
+    await wrapper.get("[data-difficulty='relaxed'] input").setValue(true);
     await submit(wrapper);
     expect(createHabit).toHaveBeenLastCalledWith(
-      expect.objectContaining({ streakLevel: "easy" }),
+      expect.objectContaining({ difficulty: "relaxed" }),
     );
     expect(vi.mocked(createHabit).mock.calls[0]![0]).not.toHaveProperty(
       "progressMode",
@@ -208,7 +210,14 @@ describe("CreateHabitForm", () => {
       .findAll("label, legend")
       .map((element) => element.text().trim().split(/\s/)[0]!)
       .filter((text) =>
-        ["Titel", "Rhythmus", "Kategorie", "Kampagne", "Warum", "Startdatum"].includes(text),
+        [
+          "Titel",
+          "Rhythmus",
+          "Kategorie",
+          "Kampagne",
+          "Warum",
+          "Startdatum",
+        ].includes(text),
       );
     expect(order).toEqual([
       "Titel",
@@ -249,7 +258,12 @@ describe("CreateHabitForm", () => {
   it("replaces a quest: creates the daily, then deletes the quest", async () => {
     const wrapper = mount(CreateHabitForm, {
       props: {
-        initial: { title: "Lesen", why: "Ruhe", categoryId: null, campaignId: null },
+        initial: {
+          title: "Lesen",
+          why: "Ruhe",
+          categoryId: null,
+          campaignId: null,
+        },
         replaces: { id: 3, title: "Lesen" },
       },
     });
@@ -269,7 +283,12 @@ describe("CreateHabitForm", () => {
     vi.mocked(deleteTodo).mockRejectedValueOnce(new Error("Konflikt"));
     const wrapper = mount(CreateHabitForm, {
       props: {
-        initial: { title: "Lesen", why: "", categoryId: null, campaignId: null },
+        initial: {
+          title: "Lesen",
+          why: "",
+          categoryId: null,
+          campaignId: null,
+        },
         replaces: { id: 3, title: "Lesen" },
       },
     });

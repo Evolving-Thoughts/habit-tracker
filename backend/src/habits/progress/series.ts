@@ -1,10 +1,10 @@
 import { addDays, weekRange } from '../../common/date/local-day';
 import {
   DEFAULT_PROGRESS,
-  easierLevels,
+  easierDifficulties,
   type ProgressChange,
   type ProgressMode,
-  type StreakLevel,
+  type Difficulty,
 } from './progress-rules';
 
 /**
@@ -30,52 +30,52 @@ export type SeriesUnit =
       settled: boolean;
     };
 
-/** A change of mode or level from the Daily's history, on its Berlin day. */
+/** A change of mode or difficulty from the Daily's history, on its Berlin day. */
 export type SeriesChange = ProgressChange & { day: string };
 
 export type HeldSeries = {
   /** The day of the unit that would end it. */
   since: string;
-  /** The level it was held under. */
-  from: StreakLevel;
-  /** The next easier level that keeps it unbroken; null for none. */
-  keepLevel: StreakLevel | null;
+  /** The difficulty it was held under. */
+  from: Difficulty;
+  /** The next easier difficulty that keeps it unbroken; null for none. */
+  keepDifficulty: Difficulty | null;
 };
 
 export type Series = {
   mode: ProgressMode;
-  level: StreakLevel;
-  /** Done units (Locker: weeks) of the series now; a held one's while held. */
+  difficulty: Difficulty;
+  /** Done units (Entspannt: weeks) of the series now; a held one's while held. */
   current: number;
   /** The longest series ever, in the same measure. */
   best: number;
-  /** Jokers held (Normal only). */
+  /** Jokers held (Abenteuer only). */
   jokers: number;
   held: HeldSeries | null;
-  /** The first day Locker may go up to Normal; null while not Locker. */
+  /** The first day Entspannt may go up to Abenteuer; null while not Entspannt. */
   raiseFrom: string | null;
 };
 
 /** One joker per 7 done runs (4 met weeks) in a row, at most 2 held. */
 const JOKER_EVERY = { run: 7, week: 4 } as const;
 const MAX_JOKERS = 2;
-/** Locker may go up after this many days without a missed unit. */
+/** Entspannt may go up after this many days without a missed unit. */
 const CLEAN_DAYS_TO_RAISE = 14;
 
 /**
  * The series of one Daily as of `today` from its units and its history of
- * modes and levels (oldest first). Each unit is judged by the level in
+ * modes and difficulties (oldest first). Each unit is judged by the difficulty in
  * force on its day:
  *
- * - Streng: a missed unit (a hand skip too) ends the series.
- * - Normal: a missed unit uses a joker if one is held and the unit before
+ * - Hardcore: a missed unit (a hand skip too) ends the series.
+ * - Abenteuer: a missed unit uses a joker if one is held and the unit before
  *   was not missed; two missed units in a row end it.
- * - Locker: weeks (Monday to Sunday) count; a week with at most one missed
+ * - Entspannt: weeks (Monday to Sunday) count; a week with at most one missed
  *   unit and at least one done counts, the running week breaks nothing.
  *
  * A unit that would end a series in the series mode holds it instead,
  * until a decision in the history: `kept_by_easier` judges the held series
- * again from its start under the easier level, `ended` lets it end. Units
+ * again from its start under the easier difficulty, `ended` lets it end. Units
  * after the break count towards a new series meanwhile. Units from before
  * the first history entry (Dailies older than the rule) never hold a
  * series, and a hand skip there is neutral, as it was then.
@@ -87,18 +87,23 @@ export function series(
 ): Series {
   const walked = walk(units, changes, today);
   const { state, held } = walked;
-  const weeks = state.level === 'easy';
+  const weeks = state.difficulty === 'relaxed';
   const measure = (runs: number, weekCount: number) =>
     weeks ? weekCount : runs;
-  const keepLevel =
+  const keepDifficulty =
     held &&
-    (easierLevels(held.from).find((level) =>
+    (easierDifficulties(held.from).find((difficulty) =>
       keeps(
         walk(
           units,
           [
             ...changes,
-            { day: today, mode: 'streak', level, reason: 'kept_by_easier' },
+            {
+              day: today,
+              mode: 'streak',
+              difficulty,
+              reason: 'kept_by_easier',
+            },
           ],
           today,
         ),
@@ -108,23 +113,28 @@ export function series(
   const streak = state.mode === 'streak';
   return {
     mode: state.mode,
-    level: state.level,
+    difficulty: state.difficulty,
     current: streak
       ? held
         ? measure(held.runs, held.weeks)
         : measure(state.runs, state.weeks.length)
       : 0,
     best: streak ? measure(state.bestRuns, state.bestWeeks) : 0,
-    jokers: streak && state.level === 'normal' ? state.jokers : 0,
+    jokers: streak && state.difficulty === 'adventure' ? state.jokers : 0,
     held:
       streak && held
-        ? { since: held.since, from: held.from, keepLevel: keepLevel ?? null }
+        ? {
+            since: held.since,
+            from: held.from,
+            keepDifficulty: keepDifficulty ?? null,
+          }
         : null,
-    raiseFrom: state.level === 'easy' ? raiseFrom(units, changes, today) : null,
+    raiseFrom:
+      state.difficulty === 'relaxed' ? raiseFrom(units, changes, today) : null,
   };
 }
 
-/** A unit that counts against the series, before any level is applied. */
+/** A unit that counts against the series, before any difficulty is applied. */
 function missedOn(unit: SeriesUnit, legacy: (day: string) => boolean): boolean {
   if (unit.kind === 'week')
     return unit.settled && unit.completions < unit.target;
@@ -164,7 +174,7 @@ type Bucket = { monday: string; done: number; missed: number; runs: number };
 
 type State = {
   mode: ProgressMode;
-  level: StreakLevel;
+  difficulty: Difficulty;
   /** Done units of the series now. */
   runs: number;
   /** Mondays of the weeks with a done unit in the series now. */
@@ -174,14 +184,14 @@ type State = {
   jokers: number;
   inARow: number;
   lastMissed: boolean;
-  /** Locker: the units of the week being counted. */
+  /** Entspannt: the units of the week being counted. */
   bucket: Bucket | null;
 };
 
 type Start = { index: number; state: State };
 type Held = {
   since: string;
-  from: StreakLevel;
+  from: Difficulty;
   runs: number;
   weeks: number;
   start: Start;
@@ -189,7 +199,7 @@ type Held = {
 
 type Walked = { state: State; held: Held | null; brokeKept: boolean };
 
-/** An easier level keeps a held series when judging it again breaks nothing. */
+/** An easier difficulty keeps a held series when judging it again breaks nothing. */
 const keeps = (walked: Walked) => walked.held === null && !walked.brokeKept;
 
 type Event =
@@ -212,7 +222,7 @@ function events(units: SeriesUnit[], changes: SeriesChange[]): Event[] {
 
 const mondayOf = (day: string) => weekRange(day).startDate;
 
-/** A Locker week that is over (by `asOf`) with more than one miss. */
+/** An Entspannt week that is over (by `asOf`) with more than one miss. */
 const weekBroke = (bucket: Bucket, asOf: string) =>
   !(bucket.done > 0 && bucket.missed <= 1) &&
   bucket.missed > 0 &&
@@ -238,11 +248,11 @@ function walk(
   };
   let start: Start = { index: 0, state: structuredClone(s) };
   let held: Held | null = null;
-  /** While a kept series is judged again: its level, up to the decision. */
-  let forced: { level: StreakLevel; until: number } | null = null;
+  /** While a kept series is judged again: its difficulty, up to the decision. */
+  let forced: { difficulty: Difficulty; until: number } | null = null;
   const consumed = new Set<number>();
   let brokeKept = false;
-  const level = () => forced?.level ?? s.level;
+  const difficulty = () => forced?.difficulty ?? s.difficulty;
 
   const count = (runs: number, monday: string) => {
     s.runs += runs;
@@ -262,13 +272,13 @@ function walk(
     start = { index: next, state: structuredClone(s) };
   };
   const breaks = (at: string, next: number) => {
-    // A kept series judged again breaks: the easier level does not keep it,
-    // even where nothing was counted yet (a Locker week counts once over).
+    // A kept series judged again breaks: the easier difficulty does not keep it,
+    // even where nothing was counted yet (an Entspannt week counts once over).
     if (forced) brokeKept = true;
     if (s.runs > 0 && !held && !legacy(at) && s.mode === 'streak')
       held = {
         since: at,
-        from: level(),
+        from: difficulty(),
         runs: s.runs,
         weeks: s.weeks.length,
         start,
@@ -284,15 +294,15 @@ function walk(
     if (outcome === 'done') {
       count(1, mondayOf(at));
       s.lastMissed = false;
-      if (level() === 'normal' && ++s.inARow % JOKER_EVERY[kind] === 0)
+      if (difficulty() === 'adventure' && ++s.inARow % JOKER_EVERY[kind] === 0)
         s.jokers = Math.min(MAX_JOKERS, s.jokers + 1);
-    } else if (level() === 'normal' && !s.lastMissed && s.jokers > 0) {
+    } else if (difficulty() === 'adventure' && !s.lastMissed && s.jokers > 0) {
       s.jokers -= 1;
       s.lastMissed = true;
       s.inARow = 0;
     } else breaks(at, next);
   };
-  /** Counts the Locker week (`asOf` tells whether it is over). */
+  /** Counts the Entspannt week (`asOf` tells whether it is over). */
   const flush = (next: number, asOf: string) => {
     const bucket = s.bucket;
     if (!bucket) return;
@@ -321,7 +331,7 @@ function walk(
     const event = list[index];
     if (event.type === 'unit') {
       const unit = event.unit;
-      if (level() === 'easy') intoWeek(unit, index);
+      if (difficulty() === 'relaxed') intoWeek(unit, index);
       else if (unit.kind === 'week') {
         if (unit.completions >= unit.target)
           judge('done', 'week', unit.at, index + 1);
@@ -338,7 +348,7 @@ function walk(
       if (s.bucket && weekBroke(s.bucket, change.day)) brokeKept = true;
       forced = null;
       s.mode = change.mode;
-      s.level = change.level;
+      s.difficulty = change.difficulty;
       continue;
     }
     if (change.reason === 'kept_by_easier' && held && !consumed.has(index)) {
@@ -347,20 +357,23 @@ function walk(
       held = null;
       s = structuredClone(from.state);
       start = from;
-      forced = { level: change.level, until: index };
+      forced = { difficulty: change.difficulty, until: index };
       index = from.index - 1;
       continue;
     }
     s.mode = change.mode;
-    if (change.reason === 'new_strict_series' || change.reason === 'ended')
+    if (change.reason === 'new_hardcore_series' || change.reason === 'ended')
       held = null;
     if (forced) continue;
-    if (change.level !== s.level || change.reason === 'new_strict_series') {
+    if (
+      change.difficulty !== s.difficulty ||
+      change.reason === 'new_hardcore_series'
+    ) {
       flush(index, change.day);
       resetRow();
-      s.level = change.level;
+      s.difficulty = change.difficulty;
     }
-    if (change.reason === 'new_strict_series') endSeries(index + 1);
+    if (change.reason === 'new_hardcore_series') endSeries(index + 1);
   }
   flush(list.length, today);
   return { state: s, held, brokeKept };

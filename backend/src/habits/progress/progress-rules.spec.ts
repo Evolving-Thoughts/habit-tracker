@@ -8,13 +8,18 @@ import {
 
 const TODAY = '2026-11-20';
 const calm: SeriesStanding = { held: null, raiseFrom: null };
-const heldBy = (keepLevel: 'normal' | 'easy' | null): SeriesStanding => ({
-  held: { keepLevel },
+const heldBy = (
+  keepDifficulty: 'adventure' | 'relaxed' | null,
+): SeriesStanding => ({
+  held: { keepDifficulty },
   raiseFrom: null,
 });
-const on = (level: Progress['level'], mode: Progress['mode'] = 'streak') => ({
+const on = (
+  difficulty: Progress['difficulty'],
+  mode: Progress['mode'] = 'streak',
+) => ({
   mode,
-  level,
+  difficulty,
 });
 
 describe('progressEdit', () => {
@@ -27,68 +32,68 @@ describe('progressEdit', () => {
   }>([
     {
       name: 'goes down always',
-      current: on('strict'),
-      wanted: { level: 'easy' },
-      expected: { mode: 'streak', level: 'easy', reason: 'chosen' },
+      current: on('hardcore'),
+      wanted: { difficulty: 'relaxed' },
+      expected: { mode: 'streak', difficulty: 'relaxed', reason: 'chosen' },
     },
     {
       name: 'changes nothing when nothing changes',
-      current: on('normal'),
-      wanted: { level: 'normal', mode: 'streak' },
+      current: on('adventure'),
+      wanted: { difficulty: 'adventure', mode: 'streak' },
       expected: null,
     },
     {
-      name: 'refuses Locker → Normal before 14 clean days',
-      current: on('easy'),
-      wanted: { level: 'normal' },
+      name: 'refuses Entspannt → Abenteuer before 14 clean days',
+      current: on('relaxed'),
+      wanted: { difficulty: 'adventure' },
       standing: { held: null, raiseFrom: '2026-11-21' },
       expected: {
         status: 409,
         message:
-          'Zurück auf Normal geht es nach 14 Tagen ohne Ausfall, ab dem 21.11.2026.',
+          'Zurück auf Abenteuer geht es nach 14 Tagen ohne Ausfall, ab dem 21.11.2026.',
       },
     },
     {
-      name: 'allows Locker → Normal after 14 clean days',
-      current: on('easy'),
-      wanted: { level: 'normal' },
+      name: 'allows Entspannt → Abenteuer after 14 clean days',
+      current: on('relaxed'),
+      wanted: { difficulty: 'adventure' },
       standing: { held: null, raiseFrom: TODAY },
-      expected: { mode: 'streak', level: 'normal', reason: 'chosen' },
+      expected: { mode: 'streak', difficulty: 'adventure', reason: 'chosen' },
     },
     {
-      name: 'refuses Streng without a new series',
-      current: on('normal'),
-      wanted: { level: 'strict' },
+      name: 'refuses Hardcore without a new series',
+      current: on('adventure'),
+      wanted: { difficulty: 'hardcore' },
       expected: {
         status: 409,
         message:
-          'Streng beginnt immer mit einer neuen Serie, die bei 0 anfängt.',
+          'Hardcore beginnt immer mit einer neuen Serie, die bei 0 anfängt.',
       },
     },
     {
-      name: 'enters Streng as a new series',
-      current: on('easy'),
-      wanted: { level: 'strict', newSeries: true },
+      name: 'enters Hardcore as a new series',
+      current: on('relaxed'),
+      wanted: { difficulty: 'hardcore', newSeries: true },
       expected: {
         mode: 'streak',
-        level: 'strict',
-        reason: 'new_strict_series',
+        difficulty: 'hardcore',
+        reason: 'new_hardcore_series',
       },
     },
     {
-      name: 'refuses a new series below Streng',
-      current: on('normal'),
+      name: 'refuses a new series below Hardcore',
+      current: on('adventure'),
       wanted: { newSeries: true },
       expected: {
         status: 400,
-        message: 'Eine neue Serie gibt es nur für Streng.',
+        message: 'Eine neue Serie gibt es nur für Hardcore.',
       },
     },
     {
-      name: 'refuses a level change while the series is held',
-      current: on('normal'),
-      wanted: { level: 'easy' },
-      standing: heldBy('easy'),
+      name: 'refuses a difficulty change while the series is held',
+      current: on('adventure'),
+      wanted: { difficulty: 'relaxed' },
+      standing: heldBy('relaxed'),
       expected: {
         status: 409,
         message:
@@ -97,16 +102,16 @@ describe('progressEdit', () => {
     },
     {
       name: 'changes the mode always',
-      current: on('strict'),
+      current: on('hardcore'),
       wanted: { mode: 'none' },
-      expected: { mode: 'none', level: 'strict', reason: 'chosen' },
+      expected: { mode: 'none', difficulty: 'hardcore', reason: 'chosen' },
     },
     {
       name: 'ends a held series when leaving the series mode',
-      current: on('normal'),
-      wanted: { mode: 'strength' },
+      current: on('adventure'),
+      wanted: { mode: 'level' },
       standing: heldBy(null),
-      expected: { mode: 'strength', level: 'normal', reason: 'ended' },
+      expected: { mode: 'level', difficulty: 'adventure', reason: 'ended' },
     },
   ])('$name', ({ current, wanted, standing = calm, expected }) => {
     expect(progressEdit(current, wanted, standing, TODAY)).toEqual(expected);
@@ -121,40 +126,44 @@ describe('heldDecision', () => {
     expected: ReturnType<typeof heldDecision>;
   }>([
     {
-      name: 'keeps by the easier level that holds it',
+      name: 'keeps by the easier difficulty that holds it',
       decision: 'keep',
-      standing: heldBy('easy'),
-      expected: { mode: 'streak', level: 'easy', reason: 'kept_by_easier' },
-    },
-    {
-      name: 'refuses to keep when no easier level holds it',
-      decision: 'keep',
-      standing: heldBy(null),
+      standing: heldBy('relaxed'),
       expected: {
-        status: 409,
-        message: 'Keine leichtere Stufe hält diese Serie.',
+        mode: 'streak',
+        difficulty: 'relaxed',
+        reason: 'kept_by_easier',
       },
     },
     {
-      name: 'lets it end on its level',
-      decision: 'end',
-      standing: heldBy('normal'),
-      expected: { mode: 'streak', level: 'strict', reason: 'ended' },
-    },
-    {
-      name: 'switches to strength when no easier level holds it',
-      decision: 'strength',
+      name: 'refuses to keep when no easier difficulty holds it',
+      decision: 'keep',
       standing: heldBy(null),
-      expected: { mode: 'strength', level: 'strict', reason: 'ended' },
+      expected: {
+        status: 409,
+        message: 'Keine leichtere Schwierigkeit hält diese Serie.',
+      },
     },
     {
-      name: 'refuses strength while an easier level holds it',
-      decision: 'strength',
-      standing: heldBy('normal'),
+      name: 'lets it end on its difficulty',
+      decision: 'end',
+      standing: heldBy('adventure'),
+      expected: { mode: 'streak', difficulty: 'hardcore', reason: 'ended' },
+    },
+    {
+      name: 'switches to level when no easier difficulty holds it',
+      decision: 'level',
+      standing: heldBy(null),
+      expected: { mode: 'level', difficulty: 'hardcore', reason: 'ended' },
+    },
+    {
+      name: 'refuses level while an easier difficulty holds it',
+      decision: 'level',
+      standing: heldBy('adventure'),
       expected: {
         status: 409,
         message:
-          'Zu Level geht es nur, wenn keine leichtere Stufe die Serie hält.',
+          'Zu Level geht es nur, wenn keine leichtere Schwierigkeit die Serie hält.',
       },
     },
     {
@@ -167,6 +176,6 @@ describe('heldDecision', () => {
       },
     },
   ])('$name', ({ decision, standing, expected }) => {
-    expect(heldDecision(on('strict'), decision, standing)).toEqual(expected);
+    expect(heldDecision(on('hardcore'), decision, standing)).toEqual(expected);
   });
 });

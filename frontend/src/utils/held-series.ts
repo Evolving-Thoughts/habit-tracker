@@ -1,5 +1,5 @@
 import type { HabitResponse } from "../types/habit";
-import type { StreakLevel } from "../types/streak";
+import type { Difficulty } from "../types/streak";
 import { addDays } from "./date";
 import { weekLabel } from "./history";
 import { shortDayLabel } from "./postpone-question";
@@ -8,9 +8,9 @@ import { counted, PROGRESS_MARKS, streakLine } from "./streak";
 /*
  * The question when a series would end (docs/dranbleiben.md › When a
  * series would end): asked the next time Heute opens, one Daily at a time,
- * oldest first, without blame. From Streng: keep on Normal or end; from
- * Normal: keep on Locker or end; from Locker (or when no easier level
- * keeps it): end, or switch to the strength.
+ * oldest first, without blame. From Hardcore: keep on Abenteuer or end;
+ * from Abenteuer: keep on Entspannt or end; from Entspannt (or when no
+ * easier difficulty keeps it): end, or switch to the level.
  */
 
 export type HeldHabit = HabitResponse & {
@@ -33,13 +33,13 @@ export type HeldQuestion = {
   title: string;
   lead: string;
   note: string;
-  /** „Auf Normal weitermachen, Serie behalten“; null when no level keeps it. */
-  keep: { level: StreakLevel; label: string } | null;
-  /** „Zu Level wechseln“ instead, when no easier level keeps it. */
-  strength: boolean;
+  /** „Auf Abenteuer weitermachen, Serie behalten“; null when no difficulty keeps it. */
+  keep: { difficulty: Difficulty; label: string } | null;
+  /** „Zu Level wechseln“ instead, when no easier difficulty keeps it. */
+  toLevel: boolean;
 };
 
-const STRENGTH_NOTE =
+const LEVEL_NOTE =
   "Willst du lieber das Level sehen? Das sinkt bei einem Ausfall nur ein Stück und fällt nicht auf null.";
 
 /** „gestern“, „heute“, „am Mo., 23. Nov.“; a week: „in der Woche 16.–22. Nov.“. */
@@ -56,22 +56,22 @@ export function heldQuestion(habit: HeldHabit, today: string): HeldQuestion {
   const series = streakLine(habit.streak) ?? "0 in Folge";
   const at = when(held.since, unit === "weeks", today);
   const lead =
-    held.from === "strict"
-      ? `${name} ist ${at} ausgefallen. Auf Streng endet damit deine Serie: ${series}.`
-      : held.from === "normal"
+    held.from === "hardcore"
+      ? `${name} ist ${at} ausgefallen. Auf Hardcore endet damit deine Serie: ${series}.`
+      : held.from === "adventure"
         ? `${name} ist ${at} ausgefallen, und kein Joker fängt das auf. Deine Serie würde enden: ${series}.`
         : `${name} ist in der Woche ${weekLabel(held.since)} öfter als einmal ausgefallen. Damit würde deine Serie enden: ${series}.`;
-  const keepLevel = held.keepLevel;
+  const keepDifficulty = held.keepDifficulty;
   const lost =
-    held.from === "strict"
-      ? "Der Streng-Status geht verloren und lässt sich nur mit einer neuen Serie zurückholen."
+    held.from === "hardcore"
+      ? "Der Hardcore-Status geht verloren und lässt sich nur mit einer neuen Serie zurückholen."
       : "";
-  const note = !keepLevel
-    ? `${held.from === "easy" ? "Locker ist die leichteste Stufe." : "Auch eine leichtere Stufe hält diese Serie nicht."} ${STRENGTH_NOTE}`
-    : keepLevel === "easy"
+  const note = !keepDifficulty
+    ? `${held.from === "relaxed" ? "Entspannt ist die leichteste Schwierigkeit." : "Auch eine leichtere Schwierigkeit hält diese Serie nicht."} ${LEVEL_NOTE}`
+    : keepDifficulty === "relaxed"
       ? [
           lost,
-          "Locker zählt ganze Wochen. Einmal pro Woche darfst du aussetzen. Zurück auf Normal geht nach zwei Wochen ohne Ausfall.",
+          "Entspannt zählt ganze Wochen. Einmal pro Woche darfst du aussetzen. Zurück auf Abenteuer geht nach zwei Wochen ohne Ausfall.",
         ]
           .filter(Boolean)
           .join(" ")
@@ -80,31 +80,31 @@ export function heldQuestion(habit: HeldHabit, today: string): HeldQuestion {
     title: `Deine Serie bei ${name}`,
     lead,
     note,
-    keep: keepLevel
+    keep: keepDifficulty
       ? {
-          level: keepLevel,
-          label: `Auf ${PROGRESS_MARKS[keepLevel].name} weitermachen, Serie behalten`,
+          difficulty: keepDifficulty,
+          label: `Auf ${PROGRESS_MARKS[keepDifficulty].name} weitermachen, Serie behalten`,
         }
       : null,
-    strength: !keepLevel,
+    toLevel: !keepDifficulty,
   };
 }
 
 /** What the answer did, in one line for the toast, from the server's answer. */
 export function heldResult(
-  decision: "keep" | "end" | "strength",
+  decision: "keep" | "end" | "level",
   habit: HabitResponse,
 ): string {
   const name = `„${habit.title}“`;
   const streak = habit.streak;
-  if (decision === "strength")
-    return `${name} zeigt jetzt das Level: ${streak.strength ?? 0}.`;
+  if (decision === "level")
+    return `${name} zeigt jetzt das Level: ${streak.level ?? 0}.`;
   if (decision === "keep") {
-    const level = PROGRESS_MARKS[streak.level ?? "normal"].name;
+    const difficulty = PROGRESS_MARKS[streak.difficulty ?? "adventure"].name;
     const series = streakLine(streak);
     return series
-      ? `${name} zählt jetzt auf ${level} weiter: ${series}.`
-      : `${name} zählt jetzt auf ${level} weiter.`;
+      ? `${name} zählt jetzt auf ${difficulty} weiter: ${series}.`
+      : `${name} zählt jetzt auf ${difficulty} weiter.`;
   }
   return streak.best > 0
     ? `${name} fängt eine neue Serie an. Deine beste bleibt bei ${counted(streak.best, streak.unit)}.`

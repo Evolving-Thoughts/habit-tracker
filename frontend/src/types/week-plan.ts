@@ -39,7 +39,7 @@ export type WeekPlanHabitEntry = {
   moveUntil: string | null;
   /** An open stored run due by today can be measured. */
   timerEligible: boolean;
-  /** The daily's series by its level, or its strength. */
+  /** The daily's series by its difficulty, or its level. */
   streak: StreakProgress;
   /** A run of the Daily carrying the running Monats-Challenge, in its month. */
   monthChallenge?: boolean;
@@ -60,9 +60,7 @@ export type WeekPlanEventEntry = {
 } & WeekPlanEntryContext;
 
 export type WeekPlanEntry =
-  | WeekPlanTodoEntry
-  | WeekPlanHabitEntry
-  | WeekPlanEventEntry;
+  WeekPlanTodoEntry | WeekPlanHabitEntry | WeekPlanEventEntry;
 
 export type WeekPlanDay = {
   date: string;

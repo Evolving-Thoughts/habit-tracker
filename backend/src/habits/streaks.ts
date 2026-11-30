@@ -7,46 +7,42 @@ import { HabitScheduleVersionEntity } from './entities/habit-schedule-version.en
 import { HabitScheduleType } from './enums/habit-schedule-type.enum';
 import { loadAbsenceRanges } from '../absences/absence-store';
 import { loadSeriesChanges } from './progress/progress-store';
-import type { ProgressMode, StreakLevel } from './progress/progress-rules';
+import type { ProgressMode, Difficulty } from './progress/progress-rules';
 import {
   series,
   type HeldSeries,
   type SeriesChange,
   type SeriesUnit,
 } from './progress/series';
-import {
-  strengthTrail,
-  type StrengthStep,
-  type StrengthTrail,
-} from './progress/strength';
+import { levelTrail, type LevelStep, type LevelTrail } from './progress/level';
 import { expiresAt } from './scheduling/schedule-rules';
 
 /**
- * A Daily's progress as its cards show it: the series (Serie) by its level,
- * or its strength. See docs/streaks.md for the rule.
+ * A Daily's progress as its cards show it: the series (Serie) by its difficulty,
+ * or its level. See docs/streaks.md for the rule.
  */
 export type Streak = {
   mode: ProgressMode;
-  /** The level in force now (`streakLevel`). */
-  level: StreakLevel;
+  /** The difficulty in force now. */
+  difficulty: Difficulty;
   /** The series now; 0 unless the mode is `streak`. */
   current: number;
   best: number;
-  /** What it counts: runs, or weeks on Locker or while the rhythm is a weekly goal. */
+  /** What it counts: runs, or weeks on Entspannt or while the rhythm is a weekly goal. */
   unit: StreakUnit;
-  /** Jokers held, 0–2 (Normal only). */
+  /** Jokers held, 0–2 (Abenteuer only). */
   jokers: number;
   /** A series that would end and awaits a decision. */
   held: HeldSeries | null;
-  /** The level, 0–100, while the mode is `strength`, else null. */
-  strength: number | null;
+  /** The level, 0–100, while the mode is `level`, else null. */
+  level: number | null;
   /** The level's last 14 counted units, oldest first; null outside it. */
-  strengthSteps: StrengthStep[] | null;
+  levelSteps: LevelStep[] | null;
   /** Misses in a row at the end of the level's units; 0 outside it. */
   missesInARow: number;
   /** The level once today's run (or this week's) is done; null if none is open. */
-  strengthIfDone: number | null;
-  /** The first day Locker may go up to Normal; null while not Locker. */
+  levelIfDone: number | null;
+  /** The first day Entspannt may go up to Abenteuer; null while not Entspannt. */
   raiseFrom: string | null;
   recentDays?: { date: string; state: DayState }[];
 };
@@ -54,16 +50,16 @@ export type StreakUnit = 'runs' | 'weeks';
 
 export const NO_STREAK: Streak = {
   mode: 'streak',
-  level: 'normal',
+  difficulty: 'adventure',
   current: 0,
   best: 0,
   unit: 'runs',
   jokers: 0,
   held: null,
-  strength: null,
-  strengthSteps: null,
+  level: null,
+  levelSteps: null,
   missesInARow: 0,
-  strengthIfDone: null,
+  levelIfDone: null,
   raiseFrom: null,
 };
 
@@ -214,9 +210,9 @@ function weekUnits(
 
 /**
  * The progress of one Daily from all its runs and schedule versions, as of
- * `now` (Berlin days), judged by the levels of its history (`changes`,
+ * `now` (Berlin days), judged by the difficulties of its history (`changes`,
  * oldest first) with its Auszeiten (`absences`) neutral. A weekly goal
- * counts weeks instead of runs. See `series` and `strength` for the rules.
+ * counts weeks instead of runs. See `series` and `levelTrail` for the rules.
  */
 export function habitStreak(
   versions: HabitScheduleVersionEntity[],
@@ -266,17 +262,18 @@ export function habitStreak(
   units.push(...weekUnits(weekly, today, absences));
 
   const progress = series(units, changes, today);
-  const level =
-    progress.mode === 'strength'
+  const trail =
+    progress.mode === 'level'
       ? levelOf(units, changes[0]?.day ?? null, today)
       : null;
   const streak: Streak = {
     ...progress,
-    unit: progress.level === 'easy' ? 'weeks' : streakUnit(versions, now),
-    strength: level?.value ?? null,
-    strengthSteps: level?.steps.slice(-SHOWN_STEPS) ?? null,
-    missesInARow: level?.missesInARow ?? 0,
-    strengthIfDone: level?.ifDone ?? null,
+    unit:
+      progress.difficulty === 'relaxed' ? 'weeks' : streakUnit(versions, now),
+    level: trail?.value ?? null,
+    levelSteps: trail?.steps.slice(-SHOWN_STEPS) ?? null,
+    missesInARow: trail?.missesInARow ?? 0,
+    levelIfDone: trail?.ifDone ?? null,
   };
   if (includeRecentDays)
     streak.recentDays = Array.from(recent, ([date, state]) => ({
@@ -291,8 +288,8 @@ function levelOf(
   units: SeriesUnit[],
   legacyBefore: string | null,
   today: string,
-): StrengthTrail & { ifDone: number | null } {
-  const trail = strengthTrail(units, legacyBefore);
+): LevelTrail & { ifDone: number | null } {
+  const trail = levelTrail(units, legacyBefore);
   const open = units.findIndex((unit) =>
     unit.kind === 'run'
       ? unit.at === today && unit.outcome === 'neutral'
@@ -307,7 +304,7 @@ function levelOf(
       ? { ...unit, outcome: 'done' }
       : { ...unit, completions: unit.completions + 1 };
   });
-  return { ...trail, ifDone: strengthTrail(done, legacyBefore).value };
+  return { ...trail, ifDone: levelTrail(done, legacyBefore).value };
 }
 
 /**

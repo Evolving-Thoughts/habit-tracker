@@ -15,7 +15,7 @@ import WhyField from "./WhyField.vue";
 import FormDisclosure from "./FormDisclosure.vue";
 import ProgressFields from "./ProgressFields.vue";
 import { progressSummary } from "../utils/progress-choice";
-import type { ProgressMode, StreakLevel } from "../types/streak";
+import type { ProgressMode, Difficulty } from "../types/streak";
 import { placeBrings, type HabitDraft } from "../utils/editor-form";
 import type { ParentChoice } from "../utils/parent-choice";
 import {
@@ -58,9 +58,9 @@ const campaignId = ref<number | null>(props.initial?.campaignId ?? null);
 const campaignWhy = ref<InheritedWhy | null>(null);
 const why = ref(props.initial?.why ?? "");
 const schedule = ref(emptyScheduleDraft());
-/** Fortschritt: the series on Normal unless chosen otherwise. */
+/** Fortschritt: the series on Abenteuer unless chosen otherwise. */
 const progressMode = ref<ProgressMode>("streak");
-const streakLevel = ref<StreakLevel>("normal");
+const difficulty = ref<Difficulty>("adventure");
 const isSubmitting = ref(false);
 const errorMessage = ref<string | null>(null);
 /** The daily exists; only the quest it replaces still has to go. */
@@ -107,8 +107,8 @@ function buildInput(): CreateHabitInput {
     ...(progressMode.value !== "streak"
       ? { progressMode: progressMode.value }
       : {}),
-    ...(progressMode.value === "streak" && streakLevel.value !== "normal"
-      ? { streakLevel: streakLevel.value }
+    ...(progressMode.value === "streak" && difficulty.value !== "adventure"
+      ? { difficulty: difficulty.value }
       : {}),
     schedule: scheduleRuleOf(schedule.value),
   };
@@ -123,7 +123,7 @@ function reset(): void {
   campaignWhy.value = null;
   why.value = "";
   progressMode.value = "streak";
-  streakLevel.value = "normal";
+  difficulty.value = "adventure";
 }
 async function removeReplaced(): Promise<void> {
   if (!props.replaces) return;
@@ -136,7 +136,8 @@ async function removeReplaced(): Promise<void> {
     }
     await confirm();
   } catch (error) {
-    const detail = error instanceof Error ? error.message : "Unbekannter Fehler";
+    const detail =
+      error instanceof Error ? error.message : "Unbekannter Fehler";
     throw new Error(
       `Das Daily ist angelegt, die Quest „${props.replaces.title}“ aber noch nicht gelöscht: ${detail}. Speichere erneut, um sie zu löschen.`,
     );
@@ -318,12 +319,12 @@ async function submit(): Promise<void> {
 
         <FormDisclosure
           label="Fortschritt"
-          :summary="progressSummary(progressMode, streakLevel)"
+          :summary="progressSummary(progressMode, difficulty)"
           data-test="progress-disclosure"
         >
           <ProgressFields
             v-model:mode="progressMode"
-            v-model:level="streakLevel"
+            v-model:difficulty="difficulty"
             :standing="null"
             :today="today"
           />

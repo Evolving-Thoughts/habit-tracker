@@ -19,9 +19,9 @@ import {
 } from '../../common/validation/field-rules';
 import {
   PROGRESS_MODES,
-  STREAK_LEVELS,
+  DIFFICULTIES,
   type ProgressMode,
-  type StreakLevel,
+  type Difficulty,
 } from '../progress/progress-rules';
 
 export class UpdateHabitDto {
@@ -66,14 +66,14 @@ export class UpdateHabitDto {
   readonly progressMode?: ProgressMode;
 
   /**
-   * Down always; Locker → Normal after 14 days without a missed unit;
-   * Streng only with `newSeries` (docs/dranbleiben.md › Changing level).
+   * Down always; Entspannt → Abenteuer after 14 days without a missed unit;
+   * Hardcore only with `newSeries` (docs/dranbleiben.md › Changing difficulty).
    */
   @OptionalNotNull()
-  @IsIn(STREAK_LEVELS)
-  readonly streakLevel?: StreakLevel;
+  @IsIn(DIFFICULTIES)
+  readonly difficulty?: Difficulty;
 
-  /** Starts a new Streng series (with `streakLevel: 'strict'` or on Streng). */
+  /** Starts a new Hardcore series (with `difficulty: 'hardcore'` or on Hardcore). */
   @OptionalNotNull()
   @IsBoolean()
   readonly newSeries?: boolean;

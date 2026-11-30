@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import AppIcon from "./AppIcon.vue";
 import ModalDialog from "./ModalDialog.vue";
 import type { StreakProgress } from "../types/streak";
 import {
   LEVEL_RULE,
   levelDrop,
+  levelDropLabel,
   levelDropText,
   levelRows,
 } from "../utils/level";
@@ -24,7 +26,7 @@ const props = defineProps<{
 }>();
 defineEmits<{ close: [] }>();
 
-const steps = computed(() => props.streak.strengthSteps ?? []);
+const steps = computed(() => props.streak.levelSteps ?? []);
 const drop = computed(() => levelDrop(props.streak));
 const rows = computed(() => levelRows(steps.value));
 
@@ -66,7 +68,7 @@ const chartLabel = computed(
   () =>
     `Level über die letzten ${steps.value.length} Termine: ${
       steps.value.length - missed.value
-    } erledigt, ${missed.value} verpasst, zuletzt ${props.streak.strength}.`,
+    } erledigt, ${missed.value} verpasst, zuletzt ${props.streak.level}.`,
 );
 </script>
 
@@ -74,9 +76,12 @@ const chartLabel = computed(
   <ModalDialog :title="`Level von „${title}“`" @close="$emit('close')">
     <div class="level-sheet">
       <p class="level-sheet__now">
-        <span class="level-sheet__number">{{ streak.strength }}</span>
+        <span class="level-sheet__number">{{ streak.level }}</span>
         <span v-if="drop" class="level-sheet__drop">
-          {{ levelDropText(drop, today) }}
+          <AppIcon name="arrow-down" /><span class="visually-hidden">{{
+            levelDropLabel(drop, today)
+          }}</span
+          ><span aria-hidden="true">{{ levelDropText(drop, today) }}</span>
         </span>
       </p>
 
@@ -181,8 +186,16 @@ const chartLabel = computed(
 }
 
 .level-sheet__drop {
+  display: inline-flex;
+  gap: 0.125rem;
+  align-items: center;
   color: var(--color-ink-muted);
   font-weight: 700;
+}
+
+.level-sheet__drop svg.app-icon {
+  width: 1rem;
+  height: 1rem;
 }
 
 .level-sheet__chart {
