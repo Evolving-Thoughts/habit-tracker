@@ -102,7 +102,7 @@ describe("DeleteItemDialog", () => {
       "„Dehnen“ behält „nach Zähneputzen“ als eigene Worte.",
       "„Tagesplan“ behält „nach Zähneputzen“ als eigene Worte.",
       "„Wasser“ behält „nach Zähneputzen“ als eigene Worte.",
-      "und 1 weitere",
+      "und 1 weitere.",
     ]);
   });
 

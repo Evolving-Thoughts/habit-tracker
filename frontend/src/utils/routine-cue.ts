@@ -51,9 +51,13 @@ export function whenDraftOf(
   return emptyWhen();
 }
 
-/** A segment tapped: switching empties the other values, the chosen one again empties all. */
+/**
+ * A segment tapped: switching keeps the other values in the form, so
+ * switching back finds them again (`whenValues` sends only the chosen one);
+ * the pressed one tapped again empties all.
+ */
 export function chooseWhen(draft: WhenDraft, choice: WhenChoice): WhenDraft {
-  return draft.choice === choice ? emptyWhen() : { ...emptyWhen(), choice };
+  return draft.choice === choice ? emptyWhen() : { ...draft, choice };
 }
 
 /** The values to send; throws the form's message for words that are too long. */
@@ -136,7 +140,7 @@ const MAX_FOLLOWER_LINES = 3;
 
 /**
  * The delete confirmation of a cue Daily: each follower keeps "nach
- * <title>" as its own words; at most three lines, then "und N weitere".
+ * <title>" as its own words; at most three lines, then "und N weitere."
  */
 export function keptCueLines(
   title: string,
@@ -149,7 +153,7 @@ export function keptCueLines(
         `„${follower.title}“ behält „nach ${title}“ als eigene Worte.`,
     );
   const rest = followers.length - MAX_FOLLOWER_LINES;
-  return rest > 0 ? [...lines, `und ${rest} weitere`] : lines;
+  return rest > 0 ? [...lines, `und ${rest} weitere.`] : lines;
 }
 
 /** A row of Heute's order as the chain reads it: a run's Daily and cue, else null. */

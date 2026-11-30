@@ -153,7 +153,7 @@ export function adoptionTitle(title: string): string {
 
 /** What keeping it means, under the question. */
 export const ADOPTION_NOTE =
-  "Dann bleibt es ein Daily mit seiner Serie und seinem Verlauf.";
+  "Dann bleibt es ein Daily mit seiner Serie und seinem Verlauf. Sonst pausiert es und verschwindet aus den Dailies.";
 
 /**
  * The honest result above the question: "Dezember: 90 % geschafft (27 von
@@ -195,7 +195,7 @@ export function adoptionMessage(
 ): string {
   return adoption === "kept"
     ? `„${title}“ bleibt ein Daily und steht jetzt bei den anderen.`
-    : `„${title}“ ist nicht übernommen; die Challenge bleibt bei den vergangenen.`;
+    : `„${title}“ ist pausiert und ausgeblendet. Bei der Challenge kannst du es doch noch behalten.`;
 }
 
 /** What the bar says to a screen reader: "11 von 30 Läufen geschafft". */

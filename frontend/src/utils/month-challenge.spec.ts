@@ -122,7 +122,7 @@ describe("month challenge words", () => {
       "„Sport“ bleibt ein Daily und steht jetzt bei den anderen.",
     );
     expect(adoptionMessage("retired", "Sport")).toBe(
-      "„Sport“ ist nicht übernommen; die Challenge bleibt bei den vergangenen.",
+      "„Sport“ ist pausiert und ausgeblendet. Bei der Challenge kannst du es doch noch behalten.",
     );
   });
 

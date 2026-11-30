@@ -95,7 +95,8 @@ When a run is completed in Heute and an open run of a follower is due today:
   steht „<title>“ direkt dahinter. An Tagen ohne „<cue>“ steht es am Ende.";
   or a text input "Wonach?" (placeholder "nach dem Frühstück", max 80) with
   three tappable suggestions: "nach dem Aufstehen", "nach dem Mittagessen",
-  "wenn ich heimkomme". Switching the choice clears the other values.
+  "wenn ich heimkomme". Switching the choice keeps the other values in the
+  form (switching back finds them again); only the chosen kind is sent.
   Tapping the pressed segment again clears all (no "Keins" option: three
   segments already fill a phone's width). The editor sends only what
   changed: the new value and null for the one it replaces
@@ -103,11 +104,15 @@ When a run is completed in Heute and an open run of a follower is due today:
 - **Cards** (Heute, other days, forecast runs, Plan, Kalender lists, Fokus,
   Dailies): the meta line says "nach Zähneputzen" (a habit cue: "nach " +
   its title; a text cue: the text) in ink 600 right after "Daily", where a
-  timed Daily shows its time. One place decides this: `utils/card-facts.ts`.
+  timed Daily shows its time; where no "Daily" leads (Fokus, Dailies, the
+  Kalender's done rows) it comes first. Long own words end in an ellipsis.
+  One place decides this: `utils/card-facts.ts`.
 - **Chain line in Heute:** a run that stands directly after its cue run (or
   after another follower of the same chain) gets a 2px line in strong line
-  ink at its left, indented under the cue's ring, in addition to the words,
-  never colour alone (`chainLinks` in `utils/routine-cue.ts`).
+  ink at its left that reaches the row above (the focus card too), in
+  addition to the words, never colour alone (`chainLinks` in
+  `utils/routine-cue.ts`). Below 40rem the row is a shallow indent with the
+  line near the left edge; from 40rem it is indented under the cue's ring.
 - **Delete confirmation** (card menu and editor): `KeptCueNote` names the
   followers from the habit's `followers`; the card's dialog loads the habit
   for them.

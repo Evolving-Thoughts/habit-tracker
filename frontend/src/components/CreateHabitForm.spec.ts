@@ -340,6 +340,7 @@ describe("CreateHabitForm", () => {
     // A date of its own goes along.
     await wrapper.get('input[name="title"]').setValue("Lesen");
     await start.setValue("05.11.2026");
+    expect(wrapper.text()).not.toContain("wenn die Challenge beginnt");
     await submit(wrapper);
     expect(submitted).toHaveBeenLastCalledWith(
       expect.objectContaining({ title: "Lesen", startDate: "2026-11-05" }),

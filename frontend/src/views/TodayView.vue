@@ -1487,6 +1487,10 @@ useShortcutHandlers(
   background: var(--color-line-strong);
   content: "";
 }
+/* Under the focus card the gap is wider by its own margin; the line still reaches it. */
+.order > .focus + .today-view__chained::before {
+  top: calc((var(--space-2) + var(--space-1)) * -1);
+}
 
 .postpone__stay {
   margin: 0 0 var(--space-3);

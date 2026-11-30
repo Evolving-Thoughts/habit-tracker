@@ -18,7 +18,8 @@ import {
  * "Wann? · optional" of a Daily, in "Neues Daily" and its editor alike
  * (docs/routine-cues.md): Uhrzeit · Nach Daily · Eigene Worte as pressed
  * buttons in the segment look, nothing pressed for none. Pressing another
- * empties the other values; pressing the pressed one again empties all.
+ * keeps the other values for a way back (only the chosen kind is sent);
+ * pressing the pressed one again empties all.
  * Below it the chosen kind's input. `selfId` is the Daily being edited
  * (null while new): it and the Dailies behind it are not on offer.
  */
@@ -48,21 +49,26 @@ const text = computed({
   set: (cueText: string) => update({ cueText }),
 });
 
-/* The Dailies are read once "Nach Daily" is chosen. */
+/* The Dailies are read once "Nach Daily" is chosen; a failure offers a retry. */
 const habits = ref<HabitResponse[] | null>(null);
-let loading = false;
+const loading = ref(false);
+const loadFailed = ref(false);
+async function loadHabits(): Promise<void> {
+  if (loading.value) return;
+  loading.value = true;
+  loadFailed.value = false;
+  try {
+    habits.value = await getHabits();
+  } catch {
+    loadFailed.value = true;
+  } finally {
+    loading.value = false;
+  }
+}
 watch(
   () => when.value.choice === "habit",
-  async (needed) => {
-    if (!needed || habits.value || loading) return;
-    loading = true;
-    try {
-      habits.value = await getHabits();
-    } catch {
-      habits.value = [];
-    } finally {
-      loading = false;
-    }
+  (needed) => {
+    if (needed && !habits.value) void loadHabits();
   },
   { immediate: true },
 );
@@ -81,6 +87,7 @@ const cue = computed({
   set: (value: string) => update({ cueHabitId: value ? Number(value) : null }),
 });
 const hint = computed(() => {
+  if (loading.value) return "Lädt die Dailies …";
   if (!habits.value) return null;
   if (!choices.value.length)
     return "Es gibt noch kein anderes Daily, hinter dem es stehen kann.";
@@ -127,9 +134,25 @@ const hint = computed(() => {
         placeholder="Daily suchen"
         :described-by="hint ? `${id}-hint` : undefined"
       />
-      <small v-if="hint" :id="`${id}-hint`" class="when-field__hint">{{
-        hint
-      }}</small>
+      <small
+        v-if="hint"
+        :id="`${id}-hint`"
+        class="when-field__hint"
+        :role="loading ? 'status' : undefined"
+        >{{ hint }}</small
+      >
+      <template v-else-if="loadFailed">
+        <p class="form-error" role="alert">
+          Die Dailies konnten nicht geladen werden.
+        </p>
+        <button
+          class="btn btn--quiet when-field__retry"
+          type="button"
+          @click="loadHabits"
+        >
+          Erneut versuchen
+        </button>
+      </template>
     </div>
     <div v-else-if="when.choice === 'text'" class="when-field__sub">
       <label :for="`${id}-text`">Wonach?</label>
@@ -179,6 +202,9 @@ const hint = computed(() => {
   color: var(--color-ink-muted);
   font-size: 0.875rem;
   font-weight: 400;
+}
+.when-field__retry {
+  justify-self: start;
 }
 .when-field .chips {
   margin-top: var(--space-1);

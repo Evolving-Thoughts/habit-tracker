@@ -116,7 +116,7 @@ describe("MonthChallengeSection in the Dailies", () => {
       "„Sport“ in den Alltag übernehmen?",
     );
     expect(cards[0]!.text()).toContain(
-      "Dann bleibt es ein Daily mit seiner Serie und seinem Verlauf.",
+      "Dann bleibt es ein Daily mit seiner Serie und seinem Verlauf. Sonst pausiert es und verschwindet aus den Dailies.",
     );
     expect(cards[1]!.find("h4").exists()).toBe(false);
     await cards[0]!.get('[data-adoption="kept"]').trigger("click");

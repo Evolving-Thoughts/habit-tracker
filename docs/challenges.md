@@ -266,9 +266,12 @@ challenge on a Daily that existed before asks nothing.
 the quick add, while `challengeQuestion` is set: "„Sport“ in den Alltag
 übernehmen?", the honest result ("Dezember: 90 % geschafft (27 von 30)" or
 "Dezember geschafft: alle 31", `adoptionResult`), "Dann bleibt es ein
-Daily mit seiner Serie und seinem Verlauf.", "Als Daily behalten"
+Daily mit seiner Serie und seinem Verlauf. Sonst pausiert es und
+verschwindet aus den Dailies.", "Als Daily behalten"
 (primary, `kept`) and "Nicht übernehmen" (`retired`). The answer reloads
-Heute, and the status line says what it did. The same question stands on
+Heute, and the status line says what it did ("„Sport“ ist pausiert und
+ausgeblendet. Bei der Challenge kannst du es doch noch behalten." for
+`retired`). The same question stands on
 the challenge's card in the Dailies while `needsAnswer` (the card says the
 result already). At the bottom of the Dailies, after the Auszeit,
 "Vergangene Challenges" (`PastChallenges`, folded away, the count in its

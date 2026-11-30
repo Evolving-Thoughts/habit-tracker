@@ -25,9 +25,12 @@ defineProps<{ line: CardFact[] }>();
     <span v-if="fact.kind === 'daily'" class="card-meta__daily">
       <AppIcon name="dailies" />Daily
     </span>
-    <span v-else-if="fact.kind === 'cue'" class="card-meta__cue">{{
-      fact.text
-    }}</span>
+    <span
+      v-else-if="fact.kind === 'cue'"
+      class="card-meta__cue"
+      :title="fact.text"
+      >{{ fact.text }}</span
+    >
     <template v-else-if="fact.kind === 'challenge'">
       <ChallengeLine v-if="fact.line" :line="fact.line" />
       <ChallengeMark v-else />

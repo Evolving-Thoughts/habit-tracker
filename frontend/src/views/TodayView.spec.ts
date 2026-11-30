@@ -1429,7 +1429,7 @@ describe("TodayView: the Monats-Challenge's run in the day", () => {
     expect(card.get("h2").text()).toBe("„Sport“ in den Alltag übernehmen?");
     expect(card.text()).toContain("September: 90 % geschafft (27 von 30)");
     expect(card.text()).toContain(
-      "Dann bleibt es ein Daily mit seiner Serie und seinem Verlauf.",
+      "Dann bleibt es ein Daily mit seiner Serie und seinem Verlauf. Sonst pausiert es und verschwindet aus den Dailies.",
     );
     expect(card.get(".btn--primary").text()).toBe("Als Daily behalten");
 
@@ -1439,7 +1439,7 @@ describe("TodayView: the Monats-Challenge's run in the day", () => {
     expect(answerAdoption).toHaveBeenCalledWith(4, "retired");
     expect(wrapper.find("[data-adoption-question]").exists()).toBe(false);
     expect(wrapper.text()).toContain(
-      "„Sport“ ist nicht übernommen; die Challenge bleibt bei den vergangenen.",
+      "„Sport“ ist pausiert und ausgeblendet. Bei der Challenge kannst du es doch noch behalten.",
     );
   });
 });

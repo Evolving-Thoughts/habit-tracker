@@ -43,7 +43,7 @@ describe("WhenField", () => {
     expect(wrapper.find("input").exists()).toBe(false);
   });
 
-  it("shows the chosen kind's input; another segment empties it, the pressed one again empties all", async () => {
+  it("shows the chosen kind's input; another segment keeps it for the way back, the pressed one again empties all", async () => {
     const wrapper = mountField({
       ...emptyWhen(),
       choice: "time",
@@ -55,7 +55,11 @@ describe("WhenField", () => {
     ).toBe("07:00");
 
     await wrapper.get("[data-test='when-text']").trigger("click");
-    expect(value(wrapper)).toEqual({ ...emptyWhen(), choice: "text" });
+    expect(value(wrapper)).toEqual({
+      ...emptyWhen(),
+      choice: "text",
+      timeOfDay: "07:00",
+    });
     expect(wrapper.find('input[name="timeOfDay"]').exists()).toBe(false);
     expect(wrapper.get("label[for$='-text']").text()).toBe("Wonach?");
     expect(wrapper.get('input[name="cueText"]').attributes("placeholder")).toBe(
@@ -93,6 +97,43 @@ describe("WhenField", () => {
     expect(value(wrapper).cueHabitId).toBe(1);
     expect(wrapper.text()).toContain(
       "In Heute steht „Dehnen“ direkt dahinter. An Tagen ohne „Zähneputzen“ steht es am Ende.",
+    );
+  });
+
+  it("says it is loading, and that there is no other Daily only once loaded", async () => {
+    let resolve: (habits: ReturnType<typeof aHabit>[]) => void = () => {};
+    vi.mocked(getHabits).mockReturnValue(
+      new Promise((done) => (resolve = done)),
+    );
+    const wrapper = mountField({ ...emptyWhen(), choice: "habit" });
+    await flushPromises();
+    expect(wrapper.text()).toContain("Lädt die Dailies …");
+    expect(wrapper.text()).not.toContain("Es gibt noch kein anderes Daily");
+    resolve([aHabit({ id: 2, title: "Dehnen" })]);
+    await flushPromises();
+    expect(wrapper.text()).not.toContain("Lädt die Dailies …");
+    expect(wrapper.text()).toContain(
+      "Es gibt noch kein anderes Daily, hinter dem es stehen kann.",
+    );
+  });
+
+  it("says when the Dailies could not be loaded and tries again", async () => {
+    vi.mocked(getHabits).mockRejectedValueOnce(new Error("offline"));
+    const wrapper = mountField({ ...emptyWhen(), choice: "habit" });
+    await flushPromises();
+    expect(wrapper.get("[role='alert']").text()).toBe(
+      "Die Dailies konnten nicht geladen werden.",
+    );
+    expect(wrapper.text()).not.toContain("Es gibt noch kein anderes Daily");
+    const retry = wrapper
+      .findAll("button")
+      .find((button) => button.text() === "Erneut versuchen")!;
+    await retry.trigger("click");
+    await flushPromises();
+    expect(getHabits).toHaveBeenCalledTimes(2);
+    expect(wrapper.find("[role='alert']").exists()).toBe(false);
+    expect(wrapper.findAll("[role='option']").map((row) => row.text())).toEqual(
+      ["Zähneputzen", "Lesen"],
     );
   });
 

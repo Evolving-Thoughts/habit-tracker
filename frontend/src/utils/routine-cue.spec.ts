@@ -31,13 +31,28 @@ describe("the Wann? field", () => {
     expect(whenDraftOf(aHabit())).toEqual(emptyWhen());
   });
 
-  it("empties the other values on a switch and everything on the chosen segment again", () => {
+  it("keeps the other values on a switch, sends only the chosen one, and empties all on the chosen segment again", () => {
     const timed = whenDraftOf(aHabit({ timeOfDay: "07:00" }));
-    expect(chooseWhen(timed, "text")).toEqual({
-      ...emptyWhen(),
-      choice: "text",
+    const words = chooseWhen(timed, "text");
+    expect(words).toEqual({ ...timed, choice: "text" });
+    const written = { ...words, cueText: "nach dem Frühstück" };
+    expect(whenValues(written)).toEqual({
+      timeOfDay: null,
+      cueHabitId: null,
+      cueText: "nach dem Frühstück",
     });
-    expect(chooseWhen(timed, "time")).toEqual(emptyWhen());
+    // Switching back finds the time again, and only it is sent.
+    const back = chooseWhen(written, "time");
+    expect(back).toMatchObject({
+      timeOfDay: "07:00",
+      cueText: "nach dem Frühstück",
+    });
+    expect(whenValues(back)).toEqual({
+      timeOfDay: "07:00",
+      cueHabitId: null,
+      cueText: null,
+    });
+    expect(chooseWhen(back, "time")).toEqual(emptyWhen());
   });
 
   it("sends one value at most and null for the others", () => {
@@ -118,7 +133,7 @@ describe("words", () => {
       "„Dehnen“ behält „nach Zähneputzen“ als eigene Worte.",
       "„Tagesplan“ behält „nach Zähneputzen“ als eigene Worte.",
       "„Wasser“ behält „nach Zähneputzen“ als eigene Worte.",
-      "und 2 weitere",
+      "und 2 weitere.",
     ]);
     expect(keptCueLines("Zähneputzen", [])).toEqual([]);
   });

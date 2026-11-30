@@ -51,7 +51,7 @@ async function keep(): Promise<void> {
       type="button"
       :disabled="disabled || writing"
       :aria-busy="writing || undefined"
-      :aria-label="`${challenge.title} doch als Daily behalten`"
+      :aria-label="`Doch als Daily behalten: ${challenge.title}`"
       @click="keep"
     >
       Doch als Daily behalten

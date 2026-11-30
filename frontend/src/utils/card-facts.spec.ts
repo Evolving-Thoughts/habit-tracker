@@ -720,7 +720,7 @@ describe("a Daily's cue on its cards", () => {
     ).toEqual(["Daily", "Wann: nach dem Frühstück"]);
   });
 
-  it("is named in the Kalender's lists and the Fokus-Modus", () => {
+  it("leads where no Daily mark comes first: Kalender records, Fokus-Modus", () => {
     expect(
       said(
         historyFacts(
@@ -736,22 +736,23 @@ describe("a Daily's cue on its cards", () => {
             date: "2026-11-28",
             scheduledDate: "2026-11-28",
             cue: words,
+            categoryName: "Sport",
           }),
           null,
         ),
       ),
-    ).toEqual(["Wann: nach dem Frühstück"]);
-    expect(said(stageFacts(run({ cue: brushing })))).toEqual([
-      "Wann: nach Zähneputzen",
-    ]);
+    ).toEqual(["Wann: nach dem Frühstück", "Kategorie Sport"]);
+    expect(
+      said(stageFacts(run({ cue: brushing, plannedDurationMinutes: 10 }))),
+    ).toEqual(["Wann: nach Zähneputzen", "Soll 10 Min."]);
   });
 
-  it("stands where a timed Daily shows its time on the Dailies page", () => {
+  it("leads the line on the Dailies page", () => {
     const facts = dailyFacts(
       aHabit({ cueHabitId: 1, cueHabit: { id: 1, title: "Zähneputzen" } }),
       { category: null, status: null },
     );
-    expect(said(facts)).toEqual(["Noch kein Zeitplan", "Wann: nach Zähneputzen"]);
+    expect(said(facts)).toEqual(["Wann: nach Zähneputzen", "Noch kein Zeitplan"]);
     expect(
       said(
         dailyFacts(aHabit({ cueText: "wenn ich heimkomme" }), {
@@ -759,6 +760,6 @@ describe("a Daily's cue on its cards", () => {
           status: null,
         }),
       ),
-    ).toEqual(["Noch kein Zeitplan", "Wann: wenn ich heimkomme"]);
+    ).toEqual(["Wann: wenn ich heimkomme", "Noch kein Zeitplan"]);
   });
 });

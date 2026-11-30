@@ -81,11 +81,14 @@ const errorMessage = ref<string | null>(null);
 /** The daily exists; only the quest it replaces still has to go. */
 const habitCreated = ref(false);
 const today = getCurrentDateInTimeZone();
-const startHint = computed(() =>
-  props.startDefault
+/* The challenge's start is named only while it is the start; a date of its own says itself. */
+const startHint = computed(() => {
+  if (!props.startDefault)
+    return `Ohne Datum ab heute, ${formatDateForGermanDisplay(today)}.`;
+  return !startDate.value || startDate.value === props.startDefault
     ? `Ab ${dayAndMonth(props.startDefault)}, wenn die Challenge beginnt.`
-    : `Ohne Datum ab heute, ${formatDateForGermanDisplay(today)}.`,
-);
+    : null;
+});
 const { preview, prepare, confirm, cancel } = useTodoDeletion();
 
 /** A chosen campaign brings its reason and, unless one is chosen, its category. */
@@ -311,11 +314,14 @@ async function submit(): Promise<void> {
             v-model="startDate"
             name="startDate"
             :today="today"
-            aria-describedby="habit-start-hint"
+            :aria-describedby="startHint ? 'habit-start-hint' : undefined"
           />
-          <small id="habit-start-hint" class="create-habit__hint">{{
-            startHint
-          }}</small>
+          <small
+            v-if="startHint"
+            id="habit-start-hint"
+            class="create-habit__hint"
+            >{{ startHint }}</small
+          >
         </div>
         <WhenField v-model="when" :self-id="null" :title="title" />
         <div class="field">

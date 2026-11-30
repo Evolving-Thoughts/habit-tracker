@@ -214,9 +214,9 @@ export function focusCardFacts(
 }
 
 /**
- * The Fokus-Modus under its stopwatch: the challenge's mark, the series,
- * "Soll 30 Min.", "heute schon 20 Min." and an appointment's "Termin
- * 10:00–10:45" or its cue. It has no stripe, so its chip names even a campaign's own
+ * The Fokus-Modus under its stopwatch: a Daily's cue first (it has no
+ * "Daily" to follow), the challenge's mark, the series, "Soll 30 Min.",
+ * "heute schon 20 Min." and an appointment's "Termin 10:00–10:45". It has no stripe, so its chip names even a campaign's own
  * quest; it stands above the title, not in the line.
  */
 export function stageFacts(item: DayPlannerItem): CardFacts {
@@ -224,6 +224,7 @@ export function stageFacts(item: DayPlannerItem): CardFacts {
   const window = appointmentWindow(item);
   return {
     line: line(
+      cueFact(daily?.cue),
       !!daily?.monthChallenge && { kind: "challenge", line: null },
       !!daily && progressFacts(daily.streak),
       item.plannedDurationMinutes != null &&
@@ -231,7 +232,6 @@ export function stageFacts(item: DayPlannerItem): CardFacts {
       item.workedMinutes > 0 &&
         text(`heute schon ${formatDuration(item.workedMinutes)}`),
       !!window && text(`Termin ${formatWindow(window)}`),
-      cueFact(daily?.cue),
     ),
     campaign: item.campaign,
     mark: null,
@@ -312,21 +312,22 @@ export function historyFacts(item: HistoryPlannedItem): CardFacts {
 }
 
 /**
- * A done or skipped row of the Kalender, a record: the category, a run's cue, "Aus dem
+ * A done or skipped row of the Kalender, a record: a run's cue first (no
+ * "Daily" to follow: its state dot leads), the category, "Aus dem
  * Questlog" for a quest without a day, "Erledigt um 18:30" (`time`) or
  * "Übersprungen", "30 Min. geplant", "Geplant für 15. Nov." when it landed
- * on another day, "Gelöscht", the chip. No "Daily": its state dot leads.
+ * on another day, "Gelöscht", the chip.
  */
 export function recordFacts(item: HistoryItem, time: string | null): CardFacts {
   const campaign = chipOf(item.campaign, item.type === "todo" ? item.id : null);
   return {
     line: line(
+      cueFact(item.cue),
       !!item.categoryName && {
         kind: "category",
         name: item.categoryName,
         mark: categoryMark(item.categoryName, item.categoryColor),
       },
-      cueFact(item.cue),
       item.type === "todo" && !item.scheduledDate && text("Aus dem Questlog"),
       !!time && text(`Erledigt um ${time}`),
       item.status !== "completed" && text("Übersprungen"),
@@ -420,9 +421,10 @@ export function upcomingSchedule(habit: HabitResponse): string | null {
 }
 
 /**
- * A Daily on the Dailies page: the challenge's mark, where its week stands
- * (`status`, in ink), the series with its record (kept whole), the
- * category, the schedule, the time or cue, the Soll and the chip; its Warum, its
+ * A Daily on the Dailies page: its cue first (the page needs no "Daily" to
+ * follow), the challenge's mark, where its week stands (`status`, in ink),
+ * the series with its record (kept whole), the category, the schedule, the
+ * time, the Soll and the chip; its Warum, its
  * own or the inherited one.
  */
 export function dailyFacts(
@@ -441,6 +443,7 @@ export function dailyFacts(
   const drop = today ? levelDrop(habit.streak) : null;
   return {
     line: line(
+      cueFact(cueOfHabit(habit)),
       !!habit.monthChallenge && { kind: "challenge", line: null },
       !!status && text(status, { ink: true }),
       progressFacts(habit.streak, { record: true }),
@@ -452,7 +455,6 @@ export function dailyFacts(
       !!category && { kind: "category", ...category },
       text(scheduleOf(habit)),
       !!habit.timeOfDay && text(`${habit.timeOfDay.slice(0, 5)} Uhr`),
-      cueFact(cueOfHabit(habit)),
       !!habit.plannedDurationMinutes &&
         text(`${habit.plannedDurationMinutes} Min.`),
       !!habit.campaign && { kind: "campaign", campaign: habit.campaign },

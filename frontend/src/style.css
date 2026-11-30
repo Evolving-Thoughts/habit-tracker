@@ -855,10 +855,22 @@ textarea.input {
   color: var(--color-ink);
 }
 
-/* A Daily's cue ("nach Zähneputzen"): in ink 600, where a time would stand. */
+/*
+ * A Daily's cue ("nach Zähneputzen"): in ink 600, where a time would stand.
+ * Own words run up to 80 characters: a long one ends in an ellipsis within
+ * the line instead of widening the card.
+ */
 .card-meta__cue {
+  display: inline-block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   color: var(--color-ink);
   font-weight: 600;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
 }
 
 .card-meta__whole {
