@@ -75,11 +75,18 @@ When a run is completed in Heute and an open run of a follower is due today:
   and restores the previous order.
 - Only in the app, no notification. Other views (Plan, Kalender, Dailies)
   show the usual toast.
+- In code: `TodayView` gives an open run's row call a `next` (the toast
+  line is built once, `doneLabel` in `useTicks`) and a `ticked` hook
+  (`routineStep`): after the tick it moves the follower to the head with
+  `moveInOrder`, the drag's store call, unless the Turn Rule holds; undo
+  writes the order as it stood before the tick. `nextInRoutine` in
+  `utils/routine-cue.ts` finds the follower.
 
 ## UI
 
 - **Editor** (Neues Daily and Daily bearbeiten): the field "Uhrzeit ·
-  optional" becomes "Wann? · optional", a segment choice (radio group)
+  optional" becomes "Wann? · optional" (`WhenField`, shared by both forms),
+  a segment choice of pressed buttons (`aria-pressed` in a named group)
   Uhrzeit · Nach Daily · Eigene Worte, nothing chosen by default for a new
   Daily. Below it, depending on the choice: the time input; an Auswahlfeld
   "Nach welchem Daily?" with the active Dailies, without this one and without
@@ -88,7 +95,10 @@ When a run is completed in Heute and an open run of a follower is due today:
   or a text input "Wonach?" (placeholder "nach dem Frühstück", max 80) with
   three tappable suggestions: "nach dem Aufstehen", "nach dem Mittagessen",
   "wenn ich heimkomme". Switching the choice clears the other values.
-  Choosing the selected segment again (or a "Keins" option) clears all.
+  Tapping the pressed segment again clears all (no "Keins" option: three
+  segments already fill a phone's width). The editor sends only what
+  changed: the new value and null for the one it replaces
+  (`utils/routine-cue.ts` holds the field's rules).
 - **Cards** (Heute, other days, forecast runs, Plan, Kalender lists, Fokus,
   Dailies): the meta line says "nach Zähneputzen" (a habit cue: "nach " +
   its title; a text cue: the text) in ink 600 right after "Daily", where a
@@ -96,11 +106,14 @@ When a run is completed in Heute and an open run of a follower is due today:
 - **Chain line in Heute:** a run that stands directly after its cue run (or
   after another follower of the same chain) gets a 2px line in strong line
   ink at its left, indented under the cue's ring, in addition to the words,
-  never colour alone.
+  never colour alone (`chainLinks` in `utils/routine-cue.ts`).
+- **Delete confirmation** (card menu and editor): `KeptCueNote` names the
+  followers from the habit's `followers`; the card's dialog loads the habit
+  for them.
 
 ## API
 
-- `POST /habits`, `PATCH /habits/:id`: optional `cueHabitId` (uuid or
+- `POST /habits`, `PATCH /habits/:id`: optional `cueHabitId` (integer or
   null) and `cueText` (string or null). Sending one of `timeOfDay`,
   `cueHabitId`, `cueText` with a value clears the other two.
 - Habit responses add `cueHabitId`, `cueText`, `cueHabit: { id, title } |
