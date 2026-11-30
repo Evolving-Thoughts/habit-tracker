@@ -1442,13 +1442,19 @@ useShortcutHandlers(
  * after a time column, that column too). A shape beside the words, never
  * colour alone.
  */
+/* On a phone a shallow indent keeps the card wide enough for its meta line. */
 .today-view__chained {
-  --chain-line: calc(var(--space-1) + 0.3125rem + var(--tap) / 2);
+  --chain-line: var(--space-3);
   position: relative;
   margin-left: calc(var(--chain-line) + var(--space-2));
 }
-.today-view__chained--time {
-  --chain-line: calc(var(--space-1) + 2.75rem + var(--tap) / 2);
+@media (min-width: 40rem) {
+  .today-view__chained {
+    --chain-line: calc(var(--space-1) + 0.3125rem + var(--tap) / 2);
+  }
+  .today-view__chained--time {
+    --chain-line: calc(var(--space-1) + 2.75rem + var(--tap) / 2);
+  }
 }
 .today-view__chained::before {
   position: absolute;
