@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useId } from "vue";
+import { computed, nextTick, onMounted, ref, shallowRef, useId } from "vue";
+import { setNotes, type NotesDocument } from "../api/todo-notes.api";
+import { notifyDataChanged } from "../composables/data-sync";
 import {
   fieldsFromText,
   newPlaces,
@@ -25,6 +27,7 @@ import AppointmentFields from "./AppointmentFields.vue";
 import FormDisclosure from "./FormDisclosure.vue";
 import WhyField from "./WhyField.vue";
 import MicButton from "./MicButton.vue";
+import QuestNotes from "./QuestNotes.vue";
 import QuestParseChips from "./QuestParseChips.vue";
 
 const props = defineProps<{
@@ -53,6 +56,18 @@ const weeklyTarget = ref<string | number>("");
 
 const isSubmitting = ref(false);
 const errorMessage = ref<string | null>(null);
+
+/*
+ * Notes belong to an existing quest: typed here, they wait as a draft in
+ * the notes editor and are stored right after the quest is created. If
+ * that fails the quest stays created; the form keeps the notes, says so
+ * and offers to store them again or to go on without them. A new key
+ * gives the next quest an empty editor.
+ */
+const notes = shallowRef<NotesDocument | null>(null);
+const notesKey = ref(0);
+/** The quest just created whose notes are not stored yet. */
+const unsaved = ref<TodoResponse | null>(null);
 
 /*
  * Day and duration in a dictated title ("Steuererklärung morgen 30
@@ -231,6 +246,45 @@ function resetForm(): void {
   weeklyTarget.value = "";
   touched.value = untouched();
   ignored.value = [];
+  notes.value = null;
+  notesKey.value += 1;
+}
+
+/** Done with this quest: the form is empty for the next one. */
+function finish(todo: TodoResponse): void {
+  unsaved.value = null;
+  errorMessage.value = null;
+  resetForm();
+  emit("created", todo);
+}
+
+/** Stores the notes on the new quest; false when that failed (the quest stays). */
+async function storeNotes(todo: TodoResponse): Promise<boolean> {
+  try {
+    await setNotes({ kind: "todo", id: todo.id }, notes.value);
+    return true;
+  } catch (cause) {
+    // The quest exists: views show it even if the dialog is closed now.
+    if (!unsaved.value) notifyDataChanged();
+    unsaved.value = todo;
+    errorMessage.value = `„${todo.title}“ ist erstellt, aber die Notizen konnten nicht gespeichert werden${
+      cause instanceof TypeError ? " (keine Verbindung zum Server)" : ""
+    }. Sie stehen noch hier.`;
+    return false;
+  }
+}
+
+/** "Notizen speichern" after a failed try: the quest exists, only its notes go. */
+async function retryNotes(todo: TodoResponse): Promise<void> {
+  errorMessage.value = null;
+  isSubmitting.value = true;
+  emit("busy", true);
+  try {
+    if (await storeNotes(todo)) finish(todo);
+  } finally {
+    isSubmitting.value = false;
+    emit("busy", false);
+  }
 }
 
 /** Creates what the dictation named new first, then the quest. */
@@ -240,6 +294,7 @@ async function submit(): Promise<void> {
   if (isSubmitting.value) {
     return;
   }
+  if (unsaved.value) return retryNotes(unsaved.value);
 
   errorMessage.value = null;
 
@@ -266,8 +321,7 @@ async function submit(): Promise<void> {
       },
     });
 
-    resetForm();
-    emit("created", todo);
+    if (!notes.value || (await storeNotes(todo))) finish(todo);
   } catch (error: unknown) {
     errorMessage.value =
       error instanceof Error
@@ -283,7 +337,7 @@ async function submit(): Promise<void> {
 <template>
   <section class="create-todo">
     <form novalidate @submit.prevent="submit">
-      <fieldset :disabled="isSubmitting">
+      <fieldset :disabled="isSubmitting || !!unsaved">
         <div class="field">
           <label :for="titleId">Titel</label>
           <div class="mic-field">
@@ -399,6 +453,9 @@ async function submit(): Promise<void> {
         </div>
       </fieldset>
 
+      <!-- The editor's notes, kept as a draft until the quest exists. -->
+      <QuestNotes :key="notesKey" v-model:draft="notes" />
+
       <!-- It sticks to the dialog's bottom edge, like the editor's actions. -->
       <div
         class="create-todo__footer sticky-actions"
@@ -417,12 +474,24 @@ async function submit(): Promise<void> {
             {{
               isSubmitting
                 ? "Wird gespeichert …"
-                : campaign
-                  ? "Kampagne erstellen"
-                  : "Quest erstellen"
+                : unsaved
+                  ? "Notizen speichern"
+                  : campaign
+                    ? "Kampagne erstellen"
+                    : "Quest erstellen"
             }}
           </button>
           <button
+            v-if="unsaved"
+            class="btn"
+            type="button"
+            :disabled="isSubmitting"
+            @click="finish(unsaved)"
+          >
+            Ohne Notizen weiter
+          </button>
+          <button
+            v-else
             class="btn"
             type="button"
             :disabled="isSubmitting"

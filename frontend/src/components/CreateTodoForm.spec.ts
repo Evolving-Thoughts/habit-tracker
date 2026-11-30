@@ -1,8 +1,15 @@
-import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import {
+  enableAutoUnmount,
+  flushPromises,
+  mount,
+  type VueWrapper,
+} from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defineComponent, h } from "vue";
 import { createCategory, getCategories } from "../api/categories.api";
 import { createTodo } from "../api/day-planner.api";
 import { getTodoHierarchy } from "../api/todo-hierarchy.api";
+import { setNotes } from "../api/todo-notes.api";
 import type { TodoResponse } from "../types/todo";
 import { choose } from "../test/combobox";
 import { aHierarchyTodo, aTodo } from "../test/builders";
@@ -20,8 +27,39 @@ vi.mock("../api/categories.api", () => ({
 vi.mock("../api/todo-hierarchy.api", () => ({
   getTodoHierarchy: vi.fn(async () => []),
 }));
+vi.mock("../api/todo-notes.api", () => ({
+  getNotes: vi.fn(),
+  setNotes: vi.fn(),
+}));
+// The notes editor has its own spec; here it only passes what is typed on.
+vi.mock("./RichTextEditor.vue", () => ({
+  __esModule: true,
+  default: defineComponent({
+    name: "RichTextEditor",
+    props: { modelValue: { type: Object, default: null } },
+    emits: ["update:modelValue"],
+    setup: (props) => () =>
+      h("div", { "data-editor": "" }, JSON.stringify(props.modelValue)),
+  }),
+}));
 
 enableAutoUnmount(afterEach);
+
+const note = (text: string) => ({
+  type: "doc" as const,
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+});
+
+/** Types `text` into the form's notes, once the lazy editor is there. */
+async function typeNotes(wrapper: VueWrapper, text: string): Promise<void> {
+  await flushPromises();
+  await vi.dynamicImportSettled();
+  await flushPromises();
+  wrapper
+    .getComponent({ name: "RichTextEditor" })
+    .vm.$emit("update:modelValue", note(text));
+  await flushPromises();
+}
 
 const createTodoMock = vi.mocked(createTodo);
 
@@ -273,6 +311,80 @@ describe("CreateTodoForm", () => {
     expect(wrapper.get<HTMLFieldSetElement>("fieldset").element.disabled).toBe(
       false,
     );
+  });
+
+  describe("notes while creating", () => {
+    const setNotesMock = vi.mocked(setNotes);
+
+    it("stores the notes on the new quest right after creating it", async () => {
+      setNotesMock.mockResolvedValue(null);
+      const wrapper = mount(CreateTodoForm);
+      await wrapper.get('input[name="title"]').setValue("NestJS lernen");
+      await typeNotes(wrapper, "Kapitel 3 zuerst");
+      await wrapper.get("form").trigger("submit");
+      await flushPromises();
+      expect(setNotesMock).toHaveBeenCalledWith(
+        { kind: "todo", id: response.id },
+        note("Kapitel 3 zuerst"),
+      );
+      expect(createTodoMock.mock.invocationCallOrder[0]).toBeLessThan(
+        setNotesMock.mock.invocationCallOrder[0]!,
+      );
+      expect(wrapper.emitted("created")).toEqual([[response]]);
+      // The next quest starts with empty notes.
+      expect(wrapper.get("[data-editor]").text()).toBe("null");
+    });
+
+    it("stores nothing without notes", async () => {
+      const wrapper = mount(CreateTodoForm);
+      await wrapper.get('input[name="title"]').setValue("NestJS lernen");
+      await wrapper.get("form").trigger("submit");
+      await flushPromises();
+      expect(setNotesMock).not.toHaveBeenCalled();
+      expect(wrapper.emitted("created")).toHaveLength(1);
+    });
+
+    it("keeps the notes when they fail, then stores them again or goes on without them", async () => {
+      setNotesMock.mockRejectedValueOnce(new Error("Serverfehler"));
+      const wrapper = mount(CreateTodoForm);
+      await wrapper.get('input[name="title"]').setValue("NestJS lernen");
+      await typeNotes(wrapper, "Kapitel 3 zuerst");
+      await wrapper.get("form").trigger("submit");
+      await flushPromises();
+      // The quest exists: the form says so, keeps the notes and creates nothing twice.
+      expect(wrapper.emitted("created")).toBeUndefined();
+      expect(wrapper.get('[role="alert"]').text()).toBe(
+        "„NestJS lernen“ ist erstellt, aber die Notizen konnten nicht gespeichert werden. Sie stehen noch hier.",
+      );
+      expect(wrapper.get("[data-editor]").text()).toContain("Kapitel 3 zuerst");
+      expect(wrapper.get<HTMLFieldSetElement>("fieldset").element.disabled).toBe(true);
+      const primary = wrapper.get('button[type="submit"]');
+      expect(primary.text()).toBe("Notizen speichern");
+
+      setNotesMock.mockResolvedValueOnce(null);
+      await wrapper.get("form").trigger("submit");
+      await flushPromises();
+      expect(createTodoMock).toHaveBeenCalledTimes(1);
+      expect(setNotesMock).toHaveBeenCalledTimes(2);
+      expect(wrapper.emitted("created")).toEqual([[response]]);
+      expect(wrapper.get('button[type="submit"]').text()).toBe("Quest erstellen");
+    });
+
+    it("goes on without the notes when asked to", async () => {
+      setNotesMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      const wrapper = mount(CreateTodoForm);
+      await wrapper.get('input[name="title"]').setValue("NestJS lernen");
+      await typeNotes(wrapper, "Kapitel 3 zuerst");
+      await wrapper.get("form").trigger("submit");
+      await flushPromises();
+      expect(wrapper.get('[role="alert"]').text()).toContain(
+        "(keine Verbindung zum Server)",
+      );
+      await wrapper.get("button:not([type=submit]).btn").trigger("click");
+      expect(wrapper.emitted("created")).toEqual([[response]]);
+      expect(wrapper.emitted("cancel")).toBeUndefined();
+      expect(setNotesMock).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("prevents duplicate submissions while saving", async () => {

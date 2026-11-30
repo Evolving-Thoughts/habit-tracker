@@ -20,10 +20,13 @@ import { useLoader } from "../composables/useLoader";
  * The notes of one quest or of one run of a daily. They save themselves a
  * moment after the last keystroke, and at once when the view is left, so
  * nothing has to be confirmed. Give the component a `key` per target: it
- * belongs to exactly one.
+ * belongs to exactly one. Without a target (a quest still being created)
+ * the notes are a draft the form keeps (`v-model:draft`) and saves once
+ * the quest exists.
  */
-const props = defineProps<{ target: NotesTarget }>();
-const isRun = computed(() => props.target.kind === "occurrence");
+const props = defineProps<{ target?: NotesTarget }>();
+const draft = defineModel<NotesDocument | null>("draft", { default: null });
+const isRun = computed(() => props.target?.kind === "occurrence");
 
 // The editor is the heaviest part of the app; it loads when notes are shown.
 const RichTextEditor = defineAsyncComponent(
@@ -33,7 +36,7 @@ const RichTextEditor = defineAsyncComponent(
 const SAVE_DELAY_MS = 800;
 
 // Shallow: the editor recognises its own document by identity.
-const notes = shallowRef<NotesDocument | null>(null);
+const notes = shallowRef<NotesDocument | null>(draft.value);
 const state = ref<"idle" | "pending" | "saving" | "saved" | "failed">("idle");
 const saveError = ref("");
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -45,12 +48,18 @@ const {
   isLoading,
   hasLoaded,
   errorMessage: loadError,
-} = useLoader((signal) => getNotes(props.target, signal), {
-  initial: null as NotesDocument | null,
-  // No refresh after changes elsewhere: the notes are edited right here.
-  fallbackError: "Die Notizen konnten nicht geladen werden.",
+} = useLoader(
+  (signal) =>
+    props.target ? getNotes(props.target, signal) : Promise.resolve(draft.value),
+  {
+    initial: null as NotesDocument | null,
+    // No refresh after changes elsewhere: the notes are edited right here.
+    fallbackError: "Die Notizen konnten nicht geladen werden.",
+  },
+);
+watch(stored, (document) => {
+  if (props.target) notes.value = document;
 });
-watch(stored, (document) => (notes.value = document));
 
 const status = computed(() => {
   if (state.value === "saving" || state.value === "pending")
@@ -61,6 +70,7 @@ const status = computed(() => {
 
 async function save(): Promise<void> {
   clearTimeout(timer);
+  if (!props.target) return;
   const current = revision;
   state.value = "saving";
   saveError.value = "";
@@ -81,6 +91,11 @@ async function save(): Promise<void> {
 
 function onEdit(document: NotesDocument | null): void {
   notes.value = document;
+  // A draft is the form's to save, once its quest exists.
+  if (!props.target) {
+    draft.value = document;
+    return;
+  }
   revision += 1;
   state.value = "pending";
   clearTimeout(timer);
@@ -111,7 +126,7 @@ onBeforeUnmount(() => {
     </header>
     <p v-if="loadError" class="form-error" role="alert">{{ loadError }}</p>
     <p
-      v-else-if="isLoading && !hasLoaded"
+      v-else-if="target && isLoading && !hasLoaded"
       class="quest-notes__loading"
       role="status"
     >
