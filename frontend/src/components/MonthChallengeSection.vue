@@ -8,16 +8,14 @@ import {
 } from "../api/month-challenges.api";
 import ActionMenu from "./ActionMenu.vue";
 import AdoptionQuestion from "./AdoptionQuestion.vue";
+import KeepAsDailyButton from "./KeepAsDailyButton.vue";
 import AppIcon from "./AppIcon.vue";
 import ModalDialog from "./ModalDialog.vue";
 import MonthChallengeDialog from "./MonthChallengeDialog.vue";
 import TimeField from "./TimeField.vue";
 import { SECTION_QUERY, sectionId } from "../routes";
 import type { HabitResponse } from "../types/habit";
-import type {
-  MonthChallenge,
-  MonthChallenges,
-} from "../types/month-challenge";
+import type { MonthChallenge, MonthChallenges } from "../types/month-challenge";
 import { onCardClick } from "../utils/card-click";
 import { isTimeValue } from "../utils/field-format";
 import type { MenuEntry } from "../utils/row-actions";
@@ -26,6 +24,7 @@ import {
   barText,
   canPrepareNext,
   emptyLine,
+  canKeepAgain,
   monthKeyOf,
   offerNextFirst,
   monthName,
@@ -112,7 +111,9 @@ watch(
 let lastTrigger: HTMLElement | null = null;
 function remember(): void {
   lastTrigger =
-    document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
 }
 const returnFocus = () =>
   lastTrigger?.isConnected
@@ -244,11 +245,18 @@ onMounted(async () => {
     class="challenge-section"
     aria-labelledby="challenge-section-title"
   >
-    <h2 id="challenge-section-title" class="section-title challenge-section__title">
+    <h2
+      id="challenge-section-title"
+      class="section-title challenge-section__title"
+    >
       <AppIcon name="challenge" />Monats-Challenge
     </h2>
 
-    <p v-if="errorMessage" class="form-error challenge-section__error" role="alert">
+    <p
+      v-if="errorMessage"
+      class="form-error challenge-section__error"
+      role="alert"
+    >
       {{ errorMessage }}
     </p>
 
@@ -262,7 +270,9 @@ onMounted(async () => {
       >
         <div class="challenge-item__head">
           <div class="challenge-item__names">
-            <p class="challenge-item__month">{{ monthTitle(challenge.month) }}</p>
+            <p class="challenge-item__month">
+              {{ monthTitle(challenge.month) }}
+            </p>
             <!-- The heading keeps the plain title; the button says "bearbeiten". -->
             <h3
               :id="`challenge-${challenge.id}`"
@@ -357,6 +367,14 @@ onMounted(async () => {
           :disabled="busy || writing"
           @busy="answering = $event"
           @answered="emit('changed', $event)"
+        />
+        <KeepAsDailyButton
+          v-else-if="canKeepAgain(challenge)"
+          class="challenge-item__question"
+          :challenge="challenge"
+          :disabled="busy || writing"
+          @busy="answering = $event"
+          @changed="emit('changed', $event)"
         />
       </article>
     </template>

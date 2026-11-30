@@ -179,6 +179,15 @@ export function questionOf(challenge: MonthChallenge): ChallengeQuestion {
   };
 }
 
+/** A closed challenge whose Daily was not taken over and still exists. */
+export function canKeepAgain(challenge: MonthChallenge): boolean {
+  return (
+    challenge.adoption === "retired" &&
+    challenge.habitId !== null &&
+    challenge.status !== "running"
+  );
+}
+
 /** What the answer did, for the view's status line. */
 export function adoptionMessage(
   adoption: ChallengeAdoption,

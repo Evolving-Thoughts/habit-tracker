@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { answerAdoption } from "../api/month-challenges.api";
 import AppIcon from "./AppIcon.vue";
+import KeepAsDailyButton from "./KeepAsDailyButton.vue";
 import type { MonthChallenge } from "../types/month-challenge";
 import {
-  adoptionMessage,
+  canKeepAgain,
   monthTitle,
   resultLabel,
 } from "../utils/month-challenge";
@@ -14,7 +14,7 @@ import {
  * newest first, with its honest result, folded away until opened. One whose
  * Daily was not taken over offers "Doch als Daily behalten".
  */
-const props = defineProps<{
+defineProps<{
   /** Earlier months, newest first, as the server sends them. */
   past: MonthChallenge[];
   disabled: boolean;
@@ -26,28 +26,11 @@ const emit = defineEmits<{
 }>();
 
 const open = ref(false);
-const writingId = ref<number | null>(null);
-const error = ref<string | null>(null);
+const writing = ref(false);
 
-async function keep(challenge: MonthChallenge): Promise<void> {
-  if (writingId.value !== null || props.disabled) return;
-  writingId.value = challenge.id;
-  emit("active", true);
-  error.value = null;
-  let done = false;
-  try {
-    await answerAdoption(challenge.id, "kept");
-    done = true;
-  } catch (cause) {
-    error.value =
-      cause instanceof Error
-        ? cause.message
-        : "Die Antwort konnte nicht gespeichert werden.";
-  } finally {
-    writingId.value = null;
-    emit("active", false);
-  }
-  if (done) emit("changed", adoptionMessage("kept", challenge.title));
+function onBusy(value: boolean): void {
+  writing.value = value;
+  emit("active", value);
 }
 </script>
 
@@ -67,7 +50,6 @@ async function keep(challenge: MonthChallenge): Promise<void> {
       </button>
     </h2>
     <div v-if="open" id="past-challenges-list" class="past-challenges__body">
-      <p v-if="error" class="form-error" role="alert">{{ error }}</p>
       <ul class="past-challenges__list card">
         <li
           v-for="challenge in past"
@@ -91,17 +73,14 @@ async function keep(challenge: MonthChallenge): Promise<void> {
               >({{ challenge.done }} von {{ challenge.total }})</span
             >
           </span>
-          <button
-            v-if="challenge.adoption === 'retired' && challenge.habitId !== null"
-            class="btn past-challenges__keep"
-            type="button"
-            :disabled="disabled || writingId !== null"
-            :aria-busy="writingId === challenge.id || undefined"
-            :aria-label="`${challenge.title} doch als Daily behalten`"
-            @click="keep(challenge)"
-          >
-            Doch als Daily behalten
-          </button>
+          <KeepAsDailyButton
+            v-if="canKeepAgain(challenge)"
+            class="past-challenges__keep"
+            :challenge="challenge"
+            :disabled="disabled || writing"
+            @busy="onBusy"
+            @changed="emit('changed', $event)"
+          />
         </li>
       </ul>
     </div>

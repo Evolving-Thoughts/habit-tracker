@@ -273,7 +273,7 @@ the challenge's card in the Dailies while `needsAnswer` (the card says the
 result already). At the bottom of the Dailies, after the Auszeit,
 "Vergangene Challenges" (`PastChallenges`, folded away, the count in its
 header) lists `past` newest first: month, title, result; one with
-`adoption = 'retired'` offers "Doch als Daily behalten" (`kept`). The
+`adoption = 'retired'` offers "Doch als Daily behalten" (`kept`), in the past list and on the card of this month's ended challenge (`canKeepAgain`, `KeepAsDailyButton`). The
 Wochenrückblick keeps showing the challenge of its week.
 
 **Where a retired Daily is left out.** Being paused already keeps it out
