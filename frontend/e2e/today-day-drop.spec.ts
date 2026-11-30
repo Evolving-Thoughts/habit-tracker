@@ -1,4 +1,4 @@
-import { daysAfter, dropCardOn, today } from "./helpers";
+import { berlinTime, daysAfter, dropCardOn, today } from "./helpers";
 import { test, expect } from "./fixtures";
 import { API_URL } from "./environment";
 import type { APIRequestContext, Page } from "@playwright/test";
@@ -37,6 +37,8 @@ test("Heute: a card dropped on Auf morgen moves there, and back onto Heute from 
     scheduledDate: date,
     timeOfDay: "23:00",
   });
+  // Midday, so the appointment is still to come at any hour the suite runs.
+  await page.clock.install({ time: berlinTime(date, "12:00") });
   await page.goto("/");
   await expect(page.locator("#focus-title")).toHaveText("Erstes");
   const head = page.locator(".today-view__header");
