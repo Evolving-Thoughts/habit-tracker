@@ -54,6 +54,10 @@ export function habitResponse(
     isActive: habit.isActive,
     plannedDurationMinutes: habit.plannedDurationMinutes,
     timeOfDay: habit.timeOfDay ?? null,
+    cueHabitId: habit.cueHabitId ?? null,
+    cueText: habit.cueText ?? null,
+    cueHabit: standing.cueHabit,
+    followers: standing.followers,
     focusBlock: habit.focusBlock ?? 'default',
     timerOccurrenceId: pending?.id ?? null,
     timerDurationMinutes: pending ? effectiveDuration(pending, habit) : null,
@@ -64,5 +68,6 @@ export function habitResponse(
     progressHistory: standing.progressHistory,
     streak: standing.streak,
     monthChallenge: standing.monthChallenge,
+    inChallenge: standing.inChallenge,
   };
 }

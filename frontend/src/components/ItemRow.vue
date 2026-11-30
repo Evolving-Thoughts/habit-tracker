@@ -332,6 +332,11 @@ const timerState = computed(() => timerStateOf(controller, props.measure));
     flex: none;
   }
 
+  /* A long cue in own words gives way too, ending in its own ellipsis. */
+  .item-row:not(.item-row--wrap-meta) .item-row__meta > :deep(.card-meta__cue) {
+    flex: 0 1 auto;
+  }
+
   .item-row:not(.item-row--wrap-meta) .item-row__meta > :deep(:last-child) {
     flex: 0 1 auto;
     min-width: 0;

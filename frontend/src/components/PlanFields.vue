@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { addDays, getCurrentDateInTimeZone } from "../utils/date";
+import DateField from "./DateField.vue";
 
 /**
  * The day a quest is planned for. Everything on a day is worked through in
@@ -25,11 +26,12 @@ function pick(day: string): void {
   <div class="field">
     <label :for="`${idPrefix}-date`">Tag · optional</label>
     <div class="plan-fields__day">
-      <input
+      <DateField
         :id="`${idPrefix}-date`"
         v-model="date"
+        class="plan-fields__date"
         name="scheduledDate"
-        type="date"
+        :today="today"
         :aria-describedby="date ? undefined : `${idPrefix}-date-hint`"
       />
       <button
@@ -62,10 +64,8 @@ function pick(day: string): void {
 }
 
 /* Narrow enough that the date and both chips share one line at 375px. */
-.plan-fields__day input {
+.plan-fields__date {
   flex: 1 1 9rem;
-  width: auto;
-  min-width: 0;
 }
 
 .plan-fields__day .chip {

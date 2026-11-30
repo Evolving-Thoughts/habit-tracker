@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { MonthChallenge } from "../types/month-challenge";
+import { aMonthChallenge as challenge } from "../test/builders";
 import {
+  canKeepAgain,
+  adoptionMessage,
+  adoptionResult,
+  adoptionTitle,
   barShare,
   barText,
   canPrepareNext,
@@ -11,32 +15,11 @@ import {
   monthTitle,
   nextMonthKey,
   progressLine,
+  questionOf,
   resultLabel,
   runLine,
   statusLine,
 } from "./month-challenge";
-
-const challenge = (change: Partial<MonthChallenge> = {}): MonthChallenge => ({
-  id: 1,
-  month: "2026-11",
-  startDate: "2026-11-01",
-  endDate: "2026-11-30",
-  habitId: 3,
-  title: "Sport",
-  reminderTime: "19:00",
-  status: "running",
-  endedAt: null,
-  day: 12,
-  days: 30,
-  done: 11,
-  missed: 1,
-  remaining: 18,
-  total: 30,
-  percent: 36,
-  todayRun: "done",
-  todayOccurrenceId: null,
-  ...change,
-});
 
 describe("month challenge words", () => {
   it("says where a running challenge stands", () => {
@@ -105,6 +88,44 @@ describe("month challenge words", () => {
     ).toBe("Ab 1. Dez. · 31 Läufe fällig");
   });
 
+  it("asks to keep a Daily made for the challenge with its honest result", () => {
+    const question = { id: 4, title: "Sport", month: "2026-12" };
+    expect(adoptionTitle("Sport")).toBe("„Sport“ in den Alltag übernehmen?");
+    expect(
+      adoptionResult({ ...question, done: 27, due: 30, percent: 90 }),
+    ).toBe("Dezember: 90 % geschafft (27 von 30)");
+    expect(
+      adoptionResult({ ...question, done: 31, due: 31, percent: 100 }),
+    ).toBe("Dezember geschafft: alle 31");
+    expect(adoptionResult({ ...question, done: 0, due: 0, percent: 0 })).toBe(
+      "Dezember: nichts war fällig",
+    );
+    expect(
+      questionOf(
+        challenge({
+          id: 4,
+          status: "finished",
+          done: 27,
+          total: 30,
+          percent: 90,
+        }),
+      ),
+    ).toEqual({
+      id: 4,
+      title: "Sport",
+      month: "2026-11",
+      done: 27,
+      due: 30,
+      percent: 90,
+    });
+    expect(adoptionMessage("kept", "Sport")).toBe(
+      "„Sport“ bleibt ein Daily und steht jetzt bei den anderen.",
+    );
+    expect(adoptionMessage("retired", "Sport")).toBe(
+      "„Sport“ ist pausiert und ausgeblendet. Bei der Challenge kannst du es doch noch behalten.",
+    );
+  });
+
   it("fills the bar by the done share and reads it out", () => {
     expect(barShare(challenge())).toBeCloseTo(36.67, 1);
     expect(barShare(challenge({ total: 0, done: 0 }))).toBe(0);
@@ -131,7 +152,9 @@ describe("month challenge words", () => {
 
   it("words the empty card by the days left, today included", () => {
     const lead = "Ein Daily, einen ganzen Monat lang in seinem Rhythmus.";
-    expect(emptyLine("2026-11-15", false)).toBe(`${lead} Wähle eins für November.`);
+    expect(emptyLine("2026-11-15", false)).toBe(
+      `${lead} Wähle eins für November.`,
+    );
     expect(emptyLine("2026-11-16", true)).toBe(
       `${lead} Der November hat nur noch 15 Tage – wähle eins für Dezember.`,
     );
@@ -145,5 +168,38 @@ describe("month challenge words", () => {
     expect(emptyLine("2028-02-16", true)).toBe(
       `${lead} Der Februar hat nur noch 14 Tage – wähle eins für März.`,
     );
+  });
+});
+
+describe('canKeepAgain: "Doch als Daily behalten"', () => {
+  it("offers it for a closed challenge whose Daily was retired and still exists", () => {
+    expect(
+      canKeepAgain(
+        challenge({ status: "ended", adoption: "retired", habitId: 7 }),
+      ),
+    ).toBe(true);
+    expect(
+      canKeepAgain(
+        challenge({ status: "finished", adoption: "retired", habitId: 7 }),
+      ),
+    ).toBe(true);
+  });
+
+  it("not while it runs, once kept, or when the Daily is gone", () => {
+    expect(
+      canKeepAgain(
+        challenge({ status: "running", adoption: "retired", habitId: 7 }),
+      ),
+    ).toBe(false);
+    expect(
+      canKeepAgain(
+        challenge({ status: "ended", adoption: "kept", habitId: 7 }),
+      ),
+    ).toBe(false);
+    expect(
+      canKeepAgain(
+        challenge({ status: "ended", adoption: "retired", habitId: null }),
+      ),
+    ).toBe(false);
   });
 });

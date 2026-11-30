@@ -1,6 +1,7 @@
 import type { Campaign } from '../../todos/todo-ancestry';
 import type { InheritedWhy } from '../../todos/todo-hierarchy';
 import type { Streak } from '../streaks';
+import type { HabitLink } from '../cue';
 import type { ProgressChangeResponse } from '../progress/progress-store';
 import type { ProgressMode, Difficulty } from '../progress/progress-rules';
 import type { FocusBlockOverride } from '../../focus-blocks/focus-block-rules';
@@ -37,6 +38,14 @@ export type ScheduleVersionResponse = {
 export type HabitResponseDto = {
   plannedDurationMinutes: number | null;
   timeOfDay: string | null;
+  /** The Daily this one follows (docs/routine-cues.md); null for none. */
+  cueHabitId: number | null;
+  /** Its own words for when it happens; null for none. */
+  cueText: string | null;
+  /** The Daily it follows, by title. */
+  cueHabit: HabitLink | null;
+  /** The Dailies that follow this one, for the delete confirmation. */
+  followers: HabitLink[];
   /** Fokus-Sperre: the default rule, always or never. */
   focusBlock: FocusBlockOverride;
   timerOccurrenceId: number | null;
@@ -68,4 +77,18 @@ export type HabitResponseDto = {
   streak: Streak;
   /** It carries this month's running Monats-Challenge (the rows' marker). */
   monthChallenge: boolean;
+  /**
+   * The Monats-Challenge holding it: to come, running, or closed and still
+   * waiting for "in den Alltag übernehmen?". The Dailies show it only in
+   * that challenge's card then. Null otherwise.
+   */
+  inChallenge: HabitChallenge | null;
+};
+
+export type HabitChallenge = {
+  id: number;
+  /** "YYYY-MM". */
+  month: string;
+  /** Closed and waiting for the answer. */
+  needsAnswer: boolean;
 };

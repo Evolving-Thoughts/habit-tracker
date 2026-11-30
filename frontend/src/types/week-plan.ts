@@ -1,6 +1,7 @@
 // ".js": the backend's contract check resolves these files as Node modules.
 import type { Postponed } from "./postpone.js";
 import type { StreakProgress } from "./streak.js";
+import type { Cue } from "./cue.js";
 
 type WeekPlanEntryContext = {
   title: string;
@@ -43,6 +44,8 @@ export type WeekPlanHabitEntry = {
   streak: StreakProgress;
   /** A run of the Daily carrying the running Monats-Challenge, in its month. */
   monthChallenge?: boolean;
+  /** When the Daily happens as a situation (see cue.ts); null for none. */
+  cue: Cue | null;
 } & WeekPlanEntryContext;
 
 /**

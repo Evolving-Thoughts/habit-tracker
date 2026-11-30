@@ -12,6 +12,7 @@ import {
 import type { AuthUser } from '../auth/auth.dto';
 import { CurrentUser } from '../auth/auth.guard';
 import {
+  ChallengeAdoptionDto,
   CreateMonthChallengeDto,
   MonthChallengeResponse,
   MonthChallengesResponse,
@@ -52,6 +53,16 @@ export class MonthChallengesController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<MonthChallengeResponse> {
     return this.challenges.end(user.id, id);
+  }
+
+  @Post(':id/adoption')
+  @HttpCode(200)
+  adopt(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ChallengeAdoptionDto,
+  ): Promise<MonthChallengeResponse> {
+    return this.challenges.adopt(user.id, id, dto.adoption);
   }
 
   @Delete(':id')

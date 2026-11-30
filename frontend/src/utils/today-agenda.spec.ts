@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { aDayPlanner, aPlannerHabit, aPlannerTodo } from "../test/builders";
+import {
+  aDayPlanner,
+  aMonthChallenge,
+  aPlannerHabit,
+  aPlannerTodo,
+} from "../test/builders";
 import type {
   DayPlannerResponse,
   DayPlannerTodoItem,
@@ -40,29 +45,22 @@ const planner = (
     })),
   });
 const at = (hours: number, minutes = 0) => hours * 60 + minutes;
-const monthChallenge = (
-  change: Partial<MonthChallenge> = {},
-): MonthChallenge => ({
-  id: 1,
-  month: "2026-10",
-  startDate: "2026-10-01",
-  endDate: "2026-10-31",
-  habitId: 7,
-  title: "Sport",
-  reminderTime: "19:00",
-  status: "running",
-  endedAt: null,
-  day: 2,
-  days: 31,
-  done: 1,
-  missed: 0,
-  remaining: 30,
-  total: 31,
-  percent: 3,
-  todayRun: "open",
-  todayOccurrenceId: 70,
-  ...change,
-});
+const monthChallenge = (change: Partial<MonthChallenge> = {}) =>
+  aMonthChallenge({
+    month: "2026-10",
+    startDate: "2026-10-01",
+    endDate: "2026-10-31",
+    day: 2,
+    days: 31,
+    done: 1,
+    missed: 0,
+    remaining: 30,
+    total: 31,
+    percent: 3,
+    todayRun: "open",
+    todayOccurrenceId: 70,
+    ...change,
+  });
 
 describe("arrangeToday", () => {
   it("keeps the manually ordered head in focus before or after its appointment", () => {
@@ -422,6 +420,18 @@ describe("currentItem: what is up now, for Heute and the Fokus-Modus", () => {
     expect(currentItem([call, first, second], [first, second], at(9, 59))).toBe(
       first,
     );
+  });
+
+  it("passes over a run whose cue Daily is still open today", () => {
+    const meditate = aPlannerHabit({ habitId: 1, title: "Meditieren", timeOfDay: "07:00" });
+    const read = aPlannerHabit({
+      habitId: 2,
+      title: "Lesen",
+      cue: { kind: "habit", habitId: 1, title: "Meditieren" },
+    });
+    const pending = [meditate, read, first];
+    expect(currentItem(pending, [read, first], at(17))).toBe(first);
+    expect(currentItem([read, first], [read, first], at(17))).toBe(read);
   });
 
   it("is the appointment from its start until its end", () => {

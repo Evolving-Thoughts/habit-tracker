@@ -15,8 +15,10 @@ import AppIcon from "../components/AppIcon.vue";
 import CalendarDay from "../components/CalendarDay.vue";
 import CalendarMonth from "../components/CalendarMonth.vue";
 import CalendarWeek from "../components/CalendarWeek.vue";
+import DateCalendar from "../components/DateCalendar.vue";
 import type { PlannedActions } from "../components/HistoryPlannedItems.vue";
 import RowDialogs from "../components/RowDialogs.vue";
+import { usePopover } from "../composables/usePopover";
 import { useRowDialogs } from "../composables/useRowDialogs";
 import { useRowHost } from "../composables/useRowHost";
 import { useViewSession } from "../composables/useViewSession";
@@ -107,21 +109,42 @@ const filterLabel = computed(
   () => FILTERS.find((item) => item.value === filter.value)!.label,
 );
 
-/* Date picker: the title opens the native picker of a hidden date field. */
-const dateInput = ref<HTMLInputElement | null>(null);
-function pickDate(): void {
-  const input = dateInput.value;
-  if (!input) return;
-  input.focus();
-  if (typeof input.showPicker === "function") {
-    try {
-      input.showPicker();
-      return;
-    } catch {
-      // Some browsers refuse the picker; fall back to a click.
-    }
+/* The title opens a month to pick the day from, with the focus on the day. */
+const dateAnchor = ref<HTMLElement | null>(null);
+const datePopover = ref<HTMLElement | null>(null);
+const dateCalendar = ref<InstanceType<typeof DateCalendar> | null>(null);
+const datePicker = usePopover(dateAnchor, datePopover, () =>
+  titleButton.value?.focus(),
+);
+async function pickDate(): Promise<void> {
+  if (datePicker.open.value) {
+    datePicker.close();
+    return;
   }
-  input.click();
+  await datePicker.show();
+  dateCalendar.value?.focusDay();
+}
+function chooseDate(day: string): void {
+  date.value = day;
+  datePicker.close();
+}
+/*
+ * Leaving the title and its month (Tab, a tap elsewhere) closes the month.
+ * A day redrawn under the focus (the range's data arrived) is no leaving:
+ * the month stays and its day takes the focus again.
+ */
+function onDateFocusOut(event: FocusEvent): void {
+  const next = event.relatedTarget;
+  if (next instanceof Node && dateAnchor.value?.contains(next)) return;
+  const left = event.target;
+  if (next === null && left instanceof Node) {
+    void nextTick(() => {
+      if (left.isConnected) datePicker.open.value = false;
+      else if (datePicker.open.value) dateCalendar.value?.focusDay();
+    });
+    return;
+  }
+  datePicker.open.value = false;
 }
 
 /* Filter menu */
@@ -369,18 +392,47 @@ const plannedActions: PlannedActions = {
     -->
     <header class="calendar-view__header">
       <div class="calendar-view__top">
-        <h1 class="page-title calendar-view__title">
-          <button
-            ref="titleButton"
-            type="button"
-            class="calendar-view__title-button"
-            :aria-label="`Datum wählen, ${title}`"
-            @click="pickDate"
+        <div
+          ref="dateAnchor"
+          class="calendar-view__date"
+          @focusout="onDateFocusOut"
+        >
+          <h1 class="page-title calendar-view__title">
+            <button
+              ref="titleButton"
+              type="button"
+              class="calendar-view__title-button"
+              :aria-label="`Datum wählen, ${title}`"
+              aria-haspopup="dialog"
+              :aria-expanded="datePicker.open.value"
+              aria-controls="calendar-date-picker"
+              :data-date="date"
+              @click="pickDate"
+            >
+              {{ title }}
+              <AppIcon name="chevron-down" />
+            </button>
+          </h1>
+          <div
+            v-if="datePicker.open.value"
+            id="calendar-date-picker"
+            ref="datePopover"
+            class="calendar-view__date-picker"
+            :class="{ 'calendar-view__date-picker--above': datePicker.above.value }"
+            :style="{ '--shift': `${datePicker.shift.value}px` }"
+            role="dialog"
+            aria-label="Datum wählen"
+            @mousedown.prevent
+            @keydown.esc.prevent.stop="datePicker.close()"
           >
-            {{ title }}
-            <AppIcon name="chevron-down" />
-          </button>
-        </h1>
+            <DateCalendar
+              ref="dateCalendar"
+              :model-value="isValidIsoDate(date) ? date : ''"
+              :today="result?.today ?? getCurrentDateInTimeZone()"
+              @pick="chooseDate"
+            />
+          </div>
+        </div>
         <div class="calendar-view__filter">
           <button
             ref="filterButton"
@@ -424,17 +476,6 @@ const plannedActions: PlannedActions = {
           </div>
         </div>
       </div>
-      <input
-        ref="dateInput"
-        v-model="date"
-        class="visually-hidden"
-        name="historyDate"
-        type="date"
-        aria-label="Datum"
-        tabindex="-1"
-        min="1000-01-01"
-        max="9999-12-30"
-      />
       <div class="calendar-view__controls">
         <div
           class="segmented calendar-view__modes"
@@ -582,10 +623,32 @@ const plannedActions: PlannedActions = {
 }
 
 /* Takes the row beside the filter, so the range wraps only when it must. */
-.calendar-view__title {
+.calendar-view__date {
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.calendar-view__title {
   margin: 0;
+}
+
+/* The month to pick from: a popover under the title (DESIGN.md › Datumsfeld). */
+.calendar-view__date-picker {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: calc(var(--space-2) * -1);
+  z-index: 6;
+  translate: var(--shift, 0) 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-popover);
+}
+
+.calendar-view__date-picker--above {
+  top: auto;
+  bottom: calc(100% + var(--space-1));
 }
 
 .calendar-view__title-button {

@@ -46,6 +46,8 @@ function said({ line }: CardFacts): string[] {
     switch (fact.kind) {
       case "daily":
         return "Daily";
+      case "cue":
+        return `Wann: ${fact.text}`;
       case "challenge":
         return fact.line ? `Challenge: ${fact.line}` : "Challenge";
       case "category":
@@ -690,5 +692,74 @@ describe("a Daily's progress on its cards", () => {
     expect(said(facts)).toContain(
       "Pfeil nach unten: 14 Punkte weniger seit gestern",
     );
+  });
+});
+
+describe("a Daily's cue on its cards", () => {
+  const brushing = { kind: "habit" as const, habitId: 1, title: "Zähneputzen" };
+  const words = { kind: "text" as const, text: "nach dem Frühstück" };
+
+  it("stands right after Daily on Heute, its other days and the focus card", () => {
+    expect(
+      said(plannerFactsOf(run({ cue: brushing, plannedDurationMinutes: 10 }))),
+    ).toEqual(["Daily", "Wann: nach Zähneputzen", "10 Min."]);
+    expect(said(focusCardFacts(run({ cue: words }), null))).toEqual([
+      "Daily",
+      "Wann: nach dem Frühstück",
+    ]);
+    expect(said(plannerFactsOf(run()))).toEqual(["Daily"]);
+  });
+
+  it("stands right after Daily in the Plan, stored and forecast", () => {
+    expect(said(planFactsOf(aWeekHabitEntry({ cue: brushing })))).toEqual([
+      "Daily",
+      "Wann: nach Zähneputzen",
+    ]);
+    expect(
+      said(planFactsOf(aWeekHabitEntry({ occurrenceId: null, cue: words }))),
+    ).toEqual(["Daily", "Wann: nach dem Frühstück"]);
+  });
+
+  it("leads where no Daily mark comes first: Kalender records, Fokus-Modus", () => {
+    expect(
+      said(
+        historyFacts(
+          aPlannedItem({ type: "habit", id: 3, habitId: 10, cue: brushing }),
+        ),
+      ),
+    ).toEqual(["Daily", "Wann: nach Zähneputzen"]);
+    expect(
+      said(
+        recordFacts(
+          aHistoryItem({
+            type: "habit",
+            date: "2026-11-28",
+            scheduledDate: "2026-11-28",
+            cue: words,
+            categoryName: "Sport",
+          }),
+          null,
+        ),
+      ),
+    ).toEqual(["Wann: nach dem Frühstück", "Kategorie Sport"]);
+    expect(
+      said(stageFacts(run({ cue: brushing, plannedDurationMinutes: 10 }))),
+    ).toEqual(["Wann: nach Zähneputzen", "Soll 10 Min."]);
+  });
+
+  it("leads the line on the Dailies page", () => {
+    const facts = dailyFacts(
+      aHabit({ cueHabitId: 1, cueHabit: { id: 1, title: "Zähneputzen" } }),
+      { category: null, status: null },
+    );
+    expect(said(facts)).toEqual(["Wann: nach Zähneputzen", "Noch kein Zeitplan"]);
+    expect(
+      said(
+        dailyFacts(aHabit({ cueText: "wenn ich heimkomme" }), {
+          category: null,
+          status: null,
+        }),
+      ),
+    ).toEqual(["Wann: wenn ich heimkomme", "Noch kein Zeitplan"]);
   });
 });

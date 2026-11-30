@@ -7,36 +7,42 @@ import {
   updateMonthChallenge,
 } from "../api/month-challenges.api";
 import ActionMenu from "./ActionMenu.vue";
+import AdoptionQuestion from "./AdoptionQuestion.vue";
+import KeepAsDailyButton from "./KeepAsDailyButton.vue";
 import AppIcon from "./AppIcon.vue";
 import ModalDialog from "./ModalDialog.vue";
 import MonthChallengeDialog from "./MonthChallengeDialog.vue";
+import TimeField from "./TimeField.vue";
 import { SECTION_QUERY, sectionId } from "../routes";
 import type { HabitResponse } from "../types/habit";
-import type {
-  MonthChallenge,
-  MonthChallenges,
-} from "../types/month-challenge";
+import type { MonthChallenge, MonthChallenges } from "../types/month-challenge";
+import { onCardClick } from "../utils/card-click";
+import { isTimeValue } from "../utils/field-format";
 import type { MenuEntry } from "../utils/row-actions";
 import {
   barShare,
   barText,
   canPrepareNext,
   emptyLine,
+  canKeepAgain,
   monthKeyOf,
   offerNextFirst,
   monthName,
   monthTitle,
   nextMonthKey,
   progressLine,
-  resultLabel,
+  questionOf,
   statusLine,
 } from "../utils/month-challenge";
 
 /**
- * Dailies › Monats-Challenge: this month's challenge with its progress and
- * reminder, next month's once set (from the 16th "Challenge für Dezember
- * festlegen"), and the earlier ones, newest first, with their honest
- * result. Every change goes to the server and the view reloads.
+ * Dailies › Monats-Challenge: one card per challenge, holding its Daily
+ * (the Daily is not listed again below): a closed one still asking "in den
+ * Alltag übernehmen?", this month's with its progress and reminder, and
+ * next month's once set (from the 16th "Challenge für Dezember
+ * festlegen"). A tap on a card opens its Daily's editor (`edit`). The
+ * earlier ones are at the bottom of the Dailies (`PastChallenges`). Every
+ * change goes to the server and the view reloads.
  */
 const props = defineProps<{
   overview: MonthChallenges;
@@ -49,6 +55,8 @@ const emit = defineEmits<{
   changed: [message: string];
   /** A dialog is open or a change runs: the view holds still. */
   active: [value: boolean];
+  /** The card was tapped: its Daily's editor. */
+  edit: [habit: HabitResponse];
 }>();
 
 const section = ref<HTMLElement | null>(null);
@@ -68,21 +76,44 @@ const freeMonths = computed(() => [
   ...(current.value ? [] : [currentKey.value]),
   ...(next.value ? [] : [nextKey.value]),
 ]);
+/* Closed ones waiting for the answer first (oldest first), then this month's and the next. */
+const cards = computed(() => [
+  ...props.overview.past.filter((challenge) => challenge.needsAnswer).reverse(),
+  ...[current.value, next.value].filter(
+    (challenge): challenge is MonthChallenge => challenge !== null,
+  ),
+]);
+const habitOf = (challenge: MonthChallenge) =>
+  props.habits.find((habit) => habit.id === challenge.habitId) ?? null;
+/* The card contract: a tap anywhere but its controls opens the Daily's editor. */
+function openFromCard(event: MouseEvent, challenge: MonthChallenge): void {
+  const habit = habitOf(challenge);
+  if (habit && !props.busy) onCardClick(event, () => emit("edit", habit));
+}
+
 const creating = ref<string | null>(null);
 const ending = ref<MonthChallenge | null>(null);
 const deleting = ref<MonthChallenge | null>(null);
 const writing = ref(false);
+const answering = ref(false);
 const errorMessage = ref<string | null>(null);
 const savedId = ref<number | null>(null);
 watch(
-  () => !!creating.value || !!ending.value || !!deleting.value || writing.value,
+  () =>
+    !!creating.value ||
+    !!ending.value ||
+    !!deleting.value ||
+    writing.value ||
+    answering.value,
   (value) => emit("active", value),
 );
 
 let lastTrigger: HTMLElement | null = null;
 function remember(): void {
   lastTrigger =
-    document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
 }
 const returnFocus = () =>
   lastTrigger?.isConnected
@@ -189,10 +220,9 @@ async function saveReminder(
   )
     savedId.value = challenge.id;
 }
-function onTime(challenge: MonthChallenge, event: Event): void {
-  const value = (event.target as HTMLInputElement).value;
+function onTime(challenge: MonthChallenge, value: string): void {
   // Only a whole time is saved; an emptied field waits.
-  if (/^\d{2}:\d{2}$/.test(value) && value !== challenge.reminderTime)
+  if (isTimeValue(value) && value !== challenge.reminderTime)
     void saveReminder(challenge, value);
 }
 
@@ -215,29 +245,52 @@ onMounted(async () => {
     class="challenge-section"
     aria-labelledby="challenge-section-title"
   >
-    <h2 id="challenge-section-title" class="section-title challenge-section__title">
+    <h2
+      id="challenge-section-title"
+      class="section-title challenge-section__title"
+    >
       <AppIcon name="challenge" />Monats-Challenge
     </h2>
 
-    <p v-if="errorMessage" class="form-error challenge-section__error" role="alert">
+    <p
+      v-if="errorMessage"
+      class="form-error challenge-section__error"
+      role="alert"
+    >
       {{ errorMessage }}
     </p>
 
-    <template
-      v-for="(challenge, index) in [current, next]"
-      :key="challenge?.id ?? `none-${index}`"
-    >
+    <template v-for="challenge in cards" :key="challenge.id">
       <article
-        v-if="challenge"
         class="challenge-item card"
+        :class="{ 'card-target': habitOf(challenge) }"
         :data-challenge-month="challenge.month"
         :aria-labelledby="`challenge-${challenge.id}`"
+        @click="openFromCard($event, challenge)"
       >
         <div class="challenge-item__head">
           <div class="challenge-item__names">
-            <p class="challenge-item__month">{{ monthTitle(challenge.month) }}</p>
-            <h3 :id="`challenge-${challenge.id}`" class="challenge-item__title">
-              {{ challenge.title }}
+            <p class="challenge-item__month">
+              {{ monthTitle(challenge.month) }}
+            </p>
+            <!-- The heading keeps the plain title; the button says "bearbeiten". -->
+            <h3
+              :id="`challenge-${challenge.id}`"
+              class="challenge-item__title"
+              :aria-label="challenge.title"
+            >
+              <button
+                v-if="habitOf(challenge)"
+                class="challenge-item__edit"
+                type="button"
+                data-edit-button
+                :aria-label="`${challenge.title} bearbeiten`"
+                :disabled="busy"
+                @click="emit('edit', habitOf(challenge)!)"
+              >
+                {{ challenge.title }}
+              </button>
+              <template v-else>{{ challenge.title }}</template>
             </h3>
           </div>
           <ActionMenu
@@ -275,16 +328,14 @@ onMounted(async () => {
             class="challenge-item__label"
             >Täglich erinnern</span
           >
-          <input
+          <TimeField
             v-if="challenge.reminderTime"
-            class="input challenge-item__time"
-            type="time"
-            step="60"
+            class="challenge-item__time"
             :name="`challengeReminder-${challenge.id}`"
             :aria-label="`Erinnerung an ${challenge.title} um`"
-            :value="challenge.reminderTime"
+            :model-value="challenge.reminderTime"
             :disabled="busy || writing"
-            @change="onTime(challenge, $event)"
+            @update:model-value="onTime(challenge, $event)"
           />
           <button
             class="switch"
@@ -309,6 +360,22 @@ onMounted(async () => {
         >
           {{ savedId === challenge.id ? "Gespeichert." : "" }}
         </p>
+        <AdoptionQuestion
+          v-if="challenge.needsAnswer"
+          class="challenge-item__question"
+          :question="questionOf(challenge)"
+          :disabled="busy || writing"
+          @busy="answering = $event"
+          @answered="emit('changed', $event)"
+        />
+        <KeepAsDailyButton
+          v-else-if="canKeepAgain(challenge)"
+          class="challenge-item__question"
+          :challenge="challenge"
+          :disabled="busy || writing"
+          @busy="answering = $event"
+          @changed="emit('changed', $event)"
+        />
       </article>
     </template>
 
@@ -353,34 +420,6 @@ onMounted(async () => {
     >
       <AppIcon name="plus" />Challenge für {{ monthName(nextKey) }} festlegen
     </button>
-
-    <template v-if="overview.past.length">
-      <h3 class="challenge-section__subtitle">Frühere Challenges</h3>
-      <ul class="challenge-history card">
-        <li
-          v-for="challenge in overview.past"
-          :key="challenge.id"
-          class="challenge-history__row"
-        >
-          <span class="challenge-history__month">{{
-            monthTitle(challenge.month)
-          }}</span>
-          <span class="challenge-history__title">{{ challenge.title }}</span>
-          <span class="challenge-history__result">
-            <AppIcon
-              v-if="challenge.status === 'succeeded'"
-              name="check"
-              class="challenge-history__check"
-            />{{ resultLabel(challenge) }}
-            <span
-              v-if="challenge.status !== 'succeeded' && challenge.total > 0"
-              class="challenge-history__detail"
-              >({{ challenge.done }} von {{ challenge.total }})</span
-            >
-          </span>
-        </li>
-      </ul>
-    </template>
 
     <MonthChallengeDialog
       v-if="creating"
@@ -540,10 +579,39 @@ onMounted(async () => {
   font-variant-numeric: tabular-nums;
 }
 
-.challenge-item__check,
-.challenge-history__check {
+.challenge-item__check {
   width: 1.125rem;
   height: 1.125rem;
+}
+
+/* The title is the card's button for keys; the whole card opens it too. */
+.challenge-item__edit {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+  transition: text-decoration-color 160ms var(--ease-out);
+}
+
+.challenge-item__edit:hover:not(:disabled) {
+  text-decoration-color: var(--color-line);
+}
+
+.challenge-item__edit:disabled {
+  cursor: progress;
+}
+
+.challenge-item__question {
+  margin-top: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
 }
 
 /* A share in ink, the same thin bar as on Heute; never a warning colour. */
@@ -584,9 +652,7 @@ onMounted(async () => {
 }
 
 .challenge-item__time {
-  width: auto;
-  min-width: 7.5rem;
-  font-variant-numeric: tabular-nums;
+  width: 8.5rem;
 }
 
 .challenge-item__saved {
@@ -608,69 +674,6 @@ onMounted(async () => {
 
 .challenge-section__prepare {
   justify-self: start;
-}
-
-.challenge-section__subtitle {
-  margin: var(--space-3) 0 0;
-  color: var(--color-ink-muted);
-  font-size: 0.9375rem;
-  font-weight: 800;
-}
-
-.challenge-history {
-  margin: 0;
-  padding-block: var(--space-1);
-  list-style: none;
-}
-
-/* Month, Daily and result in a row; under each other only when narrow. */
-.challenge-history__row {
-  display: grid;
-  grid-template-columns: minmax(7rem, 9rem) minmax(0, 1fr) auto;
-  gap: var(--space-1) var(--space-3);
-  align-items: baseline;
-  padding: var(--space-2) 0;
-  border-top: 1px solid var(--color-line);
-}
-
-.challenge-history__row:first-child {
-  border-top: 0;
-}
-
-.challenge-history__month {
-  color: var(--color-ink-muted);
-  font-size: 0.875rem;
-  font-weight: 700;
-}
-
-.challenge-history__title {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.challenge-history__result {
-  display: inline-flex;
-  gap: 0.25rem;
-  align-items: center;
-  color: var(--color-ink);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.challenge-history__detail {
-  color: var(--color-ink-muted);
-  font-weight: 600;
-}
-
-@media (max-width: 30rem) {
-  .challenge-history__row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .challenge-history__month {
-    grid-column: 1 / -1;
-  }
 }
 
 .challenge-confirm {

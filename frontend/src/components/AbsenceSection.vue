@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
 import AppIcon from "./AppIcon.vue";
+import DateField from "./DateField.vue";
 import ModalDialog from "./ModalDialog.vue";
 import {
   createAbsence,
@@ -251,27 +252,29 @@ function remove(absence: Absence): Promise<void> {
       <fieldset class="absence-form__group" :disabled="saving">
         <legend class="visually-hidden">Zeitraum</legend>
         <div class="absence-form__dates">
-          <label class="field">
-            Von
-            <input
+          <div class="field">
+            <label :for="`${id}-from`">Von</label>
+            <DateField
+              :id="`${id}-from`"
               v-model="from"
-              type="date"
               name="absenceFrom"
+              :today="today"
               :min="earliestStart(today)"
               required
               :aria-describedby="`${id}-from-hint`"
             />
-          </label>
-          <label class="field">
-            Bis
-            <input
+          </div>
+          <div class="field">
+            <label :for="`${id}-to`">Bis</label>
+            <DateField
+              :id="`${id}-to`"
               v-model="to"
-              type="date"
               name="absenceTo"
-              :min="from"
+              :today="today"
+              :min="from || undefined"
               required
             />
-          </label>
+          </div>
         </div>
         <small :id="`${id}-from-hint`" class="absence-form__hint"
           >Bis zu 7 Tage im Nachhinein möglich.</small

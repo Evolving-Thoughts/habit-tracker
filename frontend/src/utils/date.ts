@@ -1,3 +1,5 @@
+import { APP_LOCALE } from "./locale";
+
 /**
  * Calendar days and wall-clock times of the app, always in Europe/Berlin
  * (same rules as the backend's local-day module), independent of the device.
@@ -20,7 +22,7 @@ export function dayMonth(isoDate: string): string {
 }
 
 export function formatTimeForGermanDisplay(isoDateTime: string): string {
-  return new Intl.DateTimeFormat("de-DE", {
+  return new Intl.DateTimeFormat(APP_LOCALE, {
     timeZone: APP_TIME_ZONE,
     hour: "2-digit",
     minute: "2-digit",
@@ -54,6 +56,12 @@ export function getCurrentDateInTimeZone(
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((item) => item.type === type)!.value;
   return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+/** The wall-clock time in Berlin now, "HH:MM". */
+export function getCurrentTimeInTimeZone(now = new Date()): string {
+  const parts = wallClockParts(now);
+  return `${parts.hour}:${parts.minute}`;
 }
 
 export function isValidIsoDate(value: string): boolean {

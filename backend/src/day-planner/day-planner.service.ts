@@ -11,7 +11,10 @@ import { logsOfDays, withCampaigns } from '../work-logs/day-logs';
 import { workedMinutes } from '../work-logs/work-time';
 import { weeklyQuestTarget } from '../quest-hours/weekly-target';
 import { questSoFar } from '../quest-hours/quest-time';
-import { runningChallengeResponse } from '../month-challenges/challenge-store';
+import {
+  openQuestion,
+  runningChallengeResponse,
+} from '../month-challenges/challenge-store';
 import { OrderedItem, readDayEntries, storeDayOrder } from './day-entries';
 import {
   DayPlannerGoalDto,
@@ -72,6 +75,7 @@ export class DayPlannerService {
     });
     // Runs are as of now: the challenge counts today's as stored.
     const monthChallenge = await runningChallengeResponse(manager, userId, now);
+    const challengeQuestion = await openQuestion(manager, userId, now);
 
     // The week's stretches: today's work and the week's quest hours.
     const { startDate, endDate } = weekRange(today);
@@ -147,6 +151,7 @@ export class DayPlannerService {
           categoryColor: entry.categoryColor,
           why: entry.why,
           campaign: entry.campaign,
+          cue: entry.cue,
           status: entry.status,
           scheduledDate: entry.open ? entry.dueDate : entry.slotDate,
           moveUntil: entry.moveUntil,
@@ -186,6 +191,7 @@ export class DayPlannerService {
         weeklyTargetMinutes: questTarget,
       },
       monthChallenge,
+      challengeQuestion,
     });
   }
 

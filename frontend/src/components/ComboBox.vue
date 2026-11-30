@@ -362,8 +362,10 @@ function toggle(): void {
   cursor: pointer;
 }
 
+/* The keyboard's row: tint plus an inner bar on the left, never colour alone. */
 .combo__option--active {
   background: var(--color-action-tint);
+  box-shadow: inset 3px 0 0 var(--color-action-strong);
   color: var(--color-action-strong);
 }
 

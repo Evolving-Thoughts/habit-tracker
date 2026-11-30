@@ -1,5 +1,6 @@
 // ".js": the backend's contract check resolves these files as Node modules.
 import type { ProgressMode, Difficulty, StreakProgress } from "./streak.js";
+import type { HabitLink } from "./cue.js";
 
 export type Weekday =
   | "monday"
@@ -64,6 +65,14 @@ export type HabitResponse = {
   isActive: boolean;
   plannedDurationMinutes: number | null;
   timeOfDay: string | null;
+  /** The Daily this one follows (docs/routine-cues.md); null for none. */
+  cueHabitId: number | null;
+  /** Its own words for when it happens; null for none. */
+  cueText: string | null;
+  /** The Daily it follows, by title. */
+  cueHabit: HabitLink | null;
+  /** The Dailies that follow this one, for the delete confirmation. */
+  followers: HabitLink[];
   /** Fokus-Sperre: the default rule, always or never (see focus-block.ts). */
   focusBlock?: "default" | "always" | "never";
   timerOccurrenceId: number | null;
@@ -90,6 +99,18 @@ export type HabitResponse = {
   };
   /** It carries this month's running Monats-Challenge (the rows' marker). */
   monthChallenge?: boolean;
+  /**
+   * The Monats-Challenge holding it: to come, running, or closed and still
+   * waiting for "in den Alltag übernehmen?". The Dailies show it only in
+   * that challenge's card then, not again in its group.
+   */
+  inChallenge: {
+    id: number;
+    /** "YYYY-MM". */
+    month: string;
+    /** Closed and waiting for the answer. */
+    needsAnswer: boolean;
+  } | null;
 };
 
 export type UpdateHabitInput = {
@@ -98,6 +119,10 @@ export type UpdateHabitInput = {
   why?: string | null;
   plannedDurationMinutes?: number | null;
   timeOfDay?: string | null;
+  /** A value clears `timeOfDay` and `cueText`. */
+  cueHabitId?: number | null;
+  /** Trimmed, 1–80 characters; a value clears `timeOfDay` and `cueHabitId`. */
+  cueText?: string | null;
   title?: string;
   isActive?: boolean;
   focusBlock?: "default" | "always" | "never";
@@ -118,6 +143,9 @@ export type CreateHabitInput = {
   why?: string | null;
   plannedDurationMinutes?: number | null;
   timeOfDay?: string;
+  /** At most one of `timeOfDay`, `cueHabitId`, `cueText`. */
+  cueHabitId?: number | null;
+  cueText?: string | null;
   focusBlock?: "default" | "always" | "never";
   title: string;
   startDate?: string;

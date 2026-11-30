@@ -181,6 +181,19 @@ describe("CreateHabitForm", () => {
       "Bitte wähle mindestens einen Wochentag.",
     );
   });
+  it("sends the Wann? it is given: own words, or a time, never both", async () => {
+    const wrapper = mount(CreateHabitForm);
+    await wrapper.get('input[name="title"]').setValue("Vokabeln");
+    await wrapper.get("[data-test='when-time']").trigger("click");
+    await wrapper.get('input[name="timeOfDay"]').setValue("07:30");
+    await wrapper.get("[data-test='when-text']").trigger("click");
+    await wrapper.get('input[name="cueText"]').setValue(" nach dem Frühstück ");
+    await submit(wrapper);
+    const input = vi.mocked(createHabit).mock.calls[0]![0];
+    expect(input).toMatchObject({ cueText: "nach dem Frühstück" });
+    expect(input).not.toHaveProperty("timeOfDay");
+    expect(input).not.toHaveProperty("cueHabitId");
+  });
   it("retains the inputs and unlocks the form when the backend fails", async () => {
     vi.mocked(createHabit).mockRejectedValueOnce(
       new Error("Backend nicht erreichbar"),
@@ -197,7 +210,7 @@ describe("CreateHabitForm", () => {
     ).toBe("Joggen");
     expect(
       wrapper.get<HTMLInputElement>('input[name="startDate"]').element.value,
-    ).toBe("2026-10-10");
+    ).toBe("10.10.2026");
     expect(
       wrapper.get<HTMLFieldSetElement>("form > fieldset").element.disabled,
     ).toBe(false);
@@ -302,6 +315,54 @@ describe("CreateHabitForm", () => {
     expect(createHabit).toHaveBeenCalledTimes(1);
     expect(deleteTodo).toHaveBeenCalledTimes(2);
     expect(wrapper.emitted("created")).toEqual([[]]);
+  });
+  it("hands its input over instead of creating, the challenge's start shown but not sent", async () => {
+    const submitted = vi.fn(async () => undefined);
+    const wrapper = mount(CreateHabitForm, {
+      props: { submit: submitted, startDefault: "2026-11-01" },
+    });
+    const start = wrapper.get<HTMLInputElement>('input[name="startDate"]');
+    expect(start.element.value).toBe("01.11.2026");
+    expect(wrapper.text()).toContain("Ab 1. November, wenn die Challenge beginnt.");
+    await wrapper.get('input[name="title"]').setValue("Sport");
+    await submit(wrapper);
+    expect(createHabit).not.toHaveBeenCalled();
+    expect(submitted).toHaveBeenCalledWith({
+      title: "Sport",
+      schedule: {
+        type: "interval",
+        intervalDays: 1,
+        missedOccurrencePolicy: "carry_over",
+      },
+    });
+    expect(wrapper.emitted("created")).toEqual([[]]);
+
+    // A date of its own goes along.
+    await wrapper.get('input[name="title"]').setValue("Lesen");
+    await start.setValue("05.11.2026");
+    expect(wrapper.text()).not.toContain("wenn die Challenge beginnt");
+    await submit(wrapper);
+    expect(submitted).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: "Lesen", startDate: "2026-11-05" }),
+    );
+  });
+  it("shows a refused hand-over in the form and keeps what was typed", async () => {
+    const wrapper = mount(CreateHabitForm, {
+      props: {
+        submit: async () => {
+          throw new Error("Für diesen Monat gibt es schon eine Challenge.");
+        },
+      },
+    });
+    await wrapper.get('input[name="title"]').setValue("Sport");
+    await submit(wrapper);
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      "Für diesen Monat gibt es schon eine Challenge.",
+    );
+    expect(
+      wrapper.get<HTMLInputElement>('input[name="title"]').element.value,
+    ).toBe("Sport");
+    expect(wrapper.emitted("created")).toBeUndefined();
   });
   it("blocks duplicate submissions until creation resolves", async () => {
     let resolve!: (value: HabitResponse) => void;

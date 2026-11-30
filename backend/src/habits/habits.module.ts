@@ -23,6 +23,6 @@ import { HabitProgressChangeEntity } from './entities/habit-progress-change.enti
   ],
   controllers: [HabitsController, HabitOccurrencesController],
   providers: [HabitsService, HabitSchedulingService, OccurrenceNotesService],
-  exports: [HabitSchedulingService],
+  exports: [HabitSchedulingService, HabitsService],
 })
 export class HabitsModule {}

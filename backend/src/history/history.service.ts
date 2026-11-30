@@ -14,6 +14,7 @@ import { CategoryEntity } from '../categories/category.entity';
 import { categoryLabels } from '../categories/category-lookup';
 import { AgendaContext } from '../day-planner/agenda-context';
 import { type DayEntry, readDayEntries } from '../day-planner/day-entries';
+import { loadCues } from '../habits/cue';
 import { perfectWeekOf } from './perfect-week';
 import { loadWeekQuota } from './week-quota';
 import {
@@ -48,6 +49,7 @@ export class HistoryService {
       const context = new AgendaContext(
         categoryLabels(categories),
         await loadTodoAncestry(manager, userId, today),
+        await loadCues(manager, userId),
       );
       const { ancestry } = context;
       const todos =
@@ -79,6 +81,7 @@ export class HistoryService {
           resolvedAt: todo.completedAt!.toISOString(),
           plannedDurationMinutes: todo.plannedDurationMinutes,
           timeOfDay: todo.timeOfDay ?? null,
+          cue: null,
           deleted: todo.deletedAt !== null,
         })),
         ...occurrences.map((occurrence) => ({
@@ -231,6 +234,7 @@ function plannedItem(entry: DayEntry): HistoryPlannedItem[] {
         id: entry.todo.id,
         habitId: null,
         scheduledDate: entry.scheduledDate,
+        cue: null,
         moveUntil: null,
         postponed: entry.postponed,
       },
@@ -242,6 +246,7 @@ function plannedItem(entry: DayEntry): HistoryPlannedItem[] {
       id: entry.run?.id ?? null,
       habitId: entry.habit.id,
       scheduledDate: entry.slotDate,
+      cue: entry.cue,
       moveUntil: entry.moveUntil,
       postponed: null,
     },

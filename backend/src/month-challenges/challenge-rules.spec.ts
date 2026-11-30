@@ -1,14 +1,18 @@
 import { BadRequestException } from '@nestjs/common';
 import { atWallClockMinutes } from '../common/date/local-day';
 import {
+  adoptionRefusal,
   assertChallengeMonth,
   challengeDay,
   challengeReminderDecision,
   challengeStatus,
   challengeWindow,
+  habitStartDate,
+  holdsDaily,
   monthEnd,
   monthFromKey,
   monthOf,
+  needsAnswer,
   nextMonth,
   startDateFor,
   type ChallengeReminderState,
@@ -197,5 +201,96 @@ describe('Monats-Challenge: the daily reminder', () => {
       kind: 'send',
       expiresAt: at('2026-11-24', 0),
     });
+  });
+});
+
+describe('Monats-Challenge: in den Alltag übernehmen', () => {
+  type State = Parameters<typeof needsAnswer>[0];
+  const november = (overrides: Partial<State> = {}): State => ({
+    month: '2026-11-01',
+    startDate: '2026-11-12',
+    endedAt: null,
+    habitId: 7,
+    createdHabit: true,
+    adoption: null,
+    ...overrides,
+  });
+
+  it('starts a Daily created for next month on its first, else today or as chosen', () => {
+    expect(habitStartDate('2026-12-01', '2026-11-23')).toBe('2026-12-01');
+    expect(habitStartDate('2026-11-01', '2026-11-23')).toBe('2026-11-23');
+    expect(habitStartDate('2026-12-01', '2026-11-23', '2026-12-05')).toBe(
+      '2026-12-05',
+    );
+  });
+
+  it('asks once closed, only for a Daily created for it and still there', () => {
+    expect(needsAnswer(november(), '2026-11-30')).toBe(false);
+    expect(needsAnswer(november(), '2026-12-01')).toBe(true);
+    const endedEarly = november({ endedAt: new Date('2026-11-14T10:00:00Z') });
+    expect(needsAnswer(endedEarly, '2026-11-14')).toBe(true);
+    expect(needsAnswer(november({ createdHabit: false }), '2026-12-01')).toBe(
+      false,
+    );
+    expect(needsAnswer(november({ habitId: null }), '2026-12-01')).toBe(false);
+    expect(needsAnswer(november({ adoption: 'kept' }), '2026-12-01')).toBe(
+      false,
+    );
+    expect(needsAnswer(november({ adoption: 'retired' }), '2026-12-01')).toBe(
+      false,
+    );
+  });
+
+  it('holds its Daily while to come or running, and closed until answered', () => {
+    const december = november({ month: '2026-12-01', startDate: '2026-12-01' });
+    expect(holdsDaily(december, '2026-11-23')).toBe(true);
+    expect(holdsDaily(november(), '2026-11-23')).toBe(true);
+    expect(holdsDaily(november(), '2026-12-01')).toBe(true);
+    expect(holdsDaily(november({ adoption: 'kept' }), '2026-12-01')).toBe(
+      false,
+    );
+    // On a Daily of its own, the Daily is back in its group once closed.
+    expect(holdsDaily(november({ createdHabit: false }), '2026-11-23')).toBe(
+      true,
+    );
+    expect(holdsDaily(november({ createdHabit: false }), '2026-12-01')).toBe(
+      false,
+    );
+    expect(holdsDaily(november({ habitId: null }), '2026-11-23')).toBe(false);
+  });
+
+  it('takes the answer only when it may be given', () => {
+    const closed = '2026-12-01';
+    expect(adoptionRefusal(november(), closed, 'kept', false)).toBeNull();
+    expect(adoptionRefusal(november(), closed, 'retired', false)).toBeNull();
+    expect(adoptionRefusal(november(), '2026-11-23', 'kept', false)).toEqual({
+      status: 409,
+      message:
+        'Übernehmen lässt sich das Daily erst nach der Monats-Challenge.',
+    });
+    expect(
+      adoptionRefusal(november({ createdHabit: false }), closed, 'kept', false)
+        ?.status,
+    ).toBe(400);
+    expect(
+      adoptionRefusal(november({ habitId: null }), closed, 'kept', false)
+        ?.status,
+    ).toBe(409);
+    // Retired, it can still be kept; kept, it is not retired here.
+    expect(
+      adoptionRefusal(november({ adoption: 'retired' }), closed, 'kept', false),
+    ).toBeNull();
+    expect(
+      adoptionRefusal(november({ adoption: 'kept' }), closed, 'kept', false),
+    ).toBeNull();
+    expect(
+      adoptionRefusal(november({ adoption: 'kept' }), closed, 'retired', false)
+        ?.status,
+    ).toBe(409);
+    // Not retired while it carries December's challenge.
+    expect(adoptionRefusal(november(), closed, 'retired', true)?.status).toBe(
+      409,
+    );
+    expect(adoptionRefusal(november(), closed, 'kept', true)).toBeNull();
   });
 });

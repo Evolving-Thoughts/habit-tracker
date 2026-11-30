@@ -2,6 +2,7 @@ import {
   berlinTime,
   cardMenu,
   dragCard,
+  fieldDate,
   openView,
   today,
   daysAfter,
@@ -246,7 +247,9 @@ test("Quest forms plan a day; only an appointment gets a time", async ({
   await appointment.click();
   await expect(dialog.locator('[name="timeOfDay"]')).toBeDisabled();
   await dialog.getByRole("button", { name: "Heute", exact: true }).click();
-  await expect(dialog.locator('[name="scheduledDate"]')).toHaveValue(date);
+  await expect(dialog.locator('[name="scheduledDate"]')).toHaveValue(
+    fieldDate(date),
+  );
   await dialog.locator('[name="timeOfDay"]').fill("23:57");
   await dialog
     .getByRole("button", { name: "Quest erstellen", exact: true })

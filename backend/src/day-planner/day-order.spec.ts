@@ -87,4 +87,73 @@ describe('sortInDay', () => {
       ).map(({ title }) => title),
     ).toEqual(['a', 'b']);
   });
+
+  describe('a run that follows another Daily (its cue)', () => {
+    /** A run `id` of Daily `habitId`, following Daily `cueHabitId`. */
+    const run = (
+      id: number,
+      habitId: number,
+      cueHabitId: number | null = null,
+      dayPosition: number | null = null,
+      timeOfDay: string | null = null,
+      scheduledDate = '2026-11-17',
+    ): Orderable => ({
+      ...item(id, dayPosition, timeOfDay, scheduledDate),
+      habitId,
+      cueHabitId,
+    });
+
+    it('stands right after its cue run when it was never sorted', () => {
+      expect(
+        order([item(1, 0), run(2, 20, null, 1), item(3, 2), run(4, 40, 20)]),
+      ).toEqual([1, 2, 4, 3]);
+    });
+
+    it('follows a timed cue run like any item, without being an anchor', () => {
+      expect(
+        order([item(1, 0), run(2, 20, null, null, '07:00'), run(3, 30, 20)]),
+      ).toEqual([2, 3, 1]);
+    });
+
+    it('chains: a follower of a follower comes next, then later followers of the cue', () => {
+      expect(
+        order([
+          run(5, 50, 20),
+          run(4, 40, 30),
+          run(3, 30, 20),
+          run(2, 20, null, 0),
+          item(1, 1),
+        ]),
+      ).toEqual([2, 3, 4, 5, 1]);
+    });
+
+    it('keeps the place it was sorted into', () => {
+      expect(
+        order([run(2, 20, null, 0), item(1, 1), run(3, 30, 20, 2)]),
+      ).toEqual([2, 1, 3]);
+    });
+
+    it('is an untimed item on a day without its cue run', () => {
+      expect(
+        order([
+          run(2, 20, null, 0, null, '2026-11-18'),
+          item(1, 0),
+          run(3, 30, 20),
+          item(4),
+        ]),
+      ).toEqual([1, 3, 4, 2]);
+    });
+
+    it('never stands before its cue run when the cue run itself comes late', () => {
+      expect(order([item(1, 0), run(3, 30, 20), run(2, 20)])).toEqual([
+        1, 2, 3,
+      ]);
+    });
+
+    it('still lists runs whose cues would close a cycle', () => {
+      expect(
+        order([item(1, 0), run(2, 20, 30), run(3, 30, 20)]).sort(),
+      ).toEqual([1, 2, 3]);
+    });
+  });
 });

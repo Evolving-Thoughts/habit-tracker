@@ -122,11 +122,18 @@ test("Fokus-Modus: 'Später' puts a quest behind the rest; keys start it and lea
     ).items.map(({ title }) => title);
   await expect.poll(order).toEqual(["Zweites", "Drittes", "Erstes"]);
 
-  // Space starts the stopwatch when no control has the focus.
+  // Space starts the stopwatch when no control has the focus, once the
+  // write of the order is through (the buttons are free again).
+  await expect(
+    page.getByRole("button", { name: "Später", exact: true }),
+  ).toBeEnabled();
   await page.locator("main").focus();
   await page.keyboard.press("Space");
   await expect(page.getByText("Läuft", { exact: true })).toBeVisible();
-  expect((await timer(request))?.title).toBe("Zweites");
+  // Shown at once; the server has it once the start is written.
+  await expect
+    .poll(async () => (await timer(request))?.title)
+    .toBe("Zweites");
 
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/#\/heute$/);

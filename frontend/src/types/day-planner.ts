@@ -1,7 +1,11 @@
 // ".js": the backend's contract check resolves these files as Node modules.
-import type { MonthChallenge } from "./month-challenge.js";
+import type {
+  ChallengeQuestion,
+  MonthChallenge,
+} from "./month-challenge.js";
 import type { Postponed } from "./postpone.js";
 import type { StreakProgress } from "./streak.js";
+import type { Cue } from "./cue.js";
 
 export type TodoStatus = "pending" | "completed";
 
@@ -75,6 +79,8 @@ export type DayPlannerHabitItem = {
   monthChallenge?: boolean;
   /** Fokus-Sperre: the daily's own choice (see focus-block.ts). */
   focusBlock?: "default" | "always" | "never";
+  /** When the Daily happens as a situation (see cue.ts); null for none. */
+  cue: Cue | null;
 } & DayPlannerItemContext;
 
 export type DayPlannerItem = DayPlannerTodoItem | DayPlannerHabitItem;
@@ -105,4 +111,9 @@ export type DayPlannerResponse = {
    * meta line and its evening place below the focus card (`today-agenda.ts`).
    */
   monthChallenge?: MonthChallenge | null;
+  /**
+   * The oldest closed challenge whose Daily was created for it, still
+   * asking "in den Alltag übernehmen?" (Heute's question card).
+   */
+  challengeQuestion: ChallengeQuestion | null;
 };

@@ -3,8 +3,10 @@ import { computed, ref, useId } from "vue";
 import { createMonthChallenge } from "../api/month-challenges.api";
 import CreateHabitForm from "./CreateHabitForm.vue";
 import ModalDialog from "./ModalDialog.vue";
-import type { HabitResponse } from "../types/habit";
+import TimeField from "./TimeField.vue";
+import type { CreateHabitInput, HabitResponse } from "../types/habit";
 import { shortDate } from "../utils/history";
+import { isTimeValue } from "../utils/field-format";
 import {
   daysLeftInMonth,
   monthKeyOf,
@@ -15,8 +17,8 @@ import {
  * "Monats-Challenge starten": the month (this one, or the next to prepare
  * it), the daily reminder (19:00 unless changed) and the Daily, an existing
  * one or a new one from the same form as "Neues Daily". Nothing is saved
- * before the last button; a new Daily is created first, then the challenge
- * starts on it.
+ * before the last button; a new Daily and its challenge are created in one
+ * request, so a refused challenge leaves no Daily behind.
  */
 const props = defineProps<{
   /** The active Dailies to choose from. */
@@ -31,45 +33,36 @@ const emit = defineEmits<{ close: []; created: [title: string] }>();
 
 const id = useId();
 const month = ref(props.initialMonth);
-/** A Daily created here whose challenge did not start: it stays choosable. */
-const created = ref<HabitResponse[]>([]);
-const choices = computed(() => [...props.habits, ...created.value]);
-const mode = ref<"existing" | "new">(choices.value.length ? "existing" : "new");
-const habitId = ref<number | null>(choices.value[0]?.id ?? null);
+const mode = ref<"existing" | "new">(props.habits.length ? "existing" : "new");
+const habitId = ref<number | null>(props.habits[0]?.id ?? null);
 const reminderOn = ref(true);
 const reminderTime = ref("19:00");
 const busy = ref(false);
 const formBusy = ref(false);
 const errorMessage = ref<string | null>(null);
-/** The Daily the form just created, until its challenge has started. */
-let fresh: HabitResponse | null = null;
 
+const running = computed(() => month.value === monthKeyOf(props.today));
 /* Started in the running month, only the days from today count. */
 const startNote = computed(() => {
-  if (month.value !== monthKeyOf(props.today))
-    return `Gezählt wird der ganze ${monthName(month.value)}.`;
+  if (!running.value) return `Gezählt wird der ganze ${monthName(month.value)}.`;
   const left = daysLeftInMonth(props.today);
   return `Gezählt wird ab heute, ${shortDate(props.today)}: ${left === 1 ? "1 Tag" : `${left} Tage`}.`;
 });
+/* A new Daily for next month starts on its first, as the challenge does. */
+const startDefault = computed(() =>
+  running.value ? undefined : `${month.value}-01`,
+);
 
 function reminder(): string | null {
-  return reminderOn.value ? reminderTime.value : null;
-}
-
-async function start(habit: { id: number; title: string }): Promise<void> {
-  if (reminderOn.value && !/^\d{2}:\d{2}$/.test(reminderTime.value))
+  if (!reminderOn.value) return null;
+  if (!isTimeValue(reminderTime.value))
     throw new Error("Bitte gib eine Uhrzeit für die Erinnerung ein.");
-  await createMonthChallenge({
-    habitId: habit.id,
-    month: month.value,
-    reminderTime: reminder(),
-  });
-  emit("created", habit.title);
+  return reminderTime.value;
 }
 
 async function submitExisting(): Promise<void> {
   if (busy.value) return;
-  const habit = choices.value.find((item) => item.id === habitId.value);
+  const habit = props.habits.find((item) => item.id === habitId.value);
   if (!habit) {
     errorMessage.value = "Bitte wähle ein Daily.";
     return;
@@ -77,7 +70,12 @@ async function submitExisting(): Promise<void> {
   busy.value = true;
   errorMessage.value = null;
   try {
-    await start(habit);
+    await createMonthChallenge({
+      habitId: habit.id,
+      month: month.value,
+      reminderTime: reminder(),
+    });
+    emit("created", habit.title);
   } catch (error) {
     errorMessage.value =
       error instanceof Error
@@ -88,29 +86,14 @@ async function submitExisting(): Promise<void> {
   }
 }
 
-function keep(habit: HabitResponse): void {
-  fresh = habit;
-}
-
-/** The form created the Daily; now its challenge starts. */
-async function startOnNew(): Promise<void> {
-  const habit = fresh;
-  fresh = null;
-  if (!habit) return;
-  busy.value = true;
-  errorMessage.value = null;
-  try {
-    await start(habit);
-  } catch (error) {
-    // The Daily is there: offer it to try again without a second one.
-    created.value = [...created.value, habit];
-    habitId.value = habit.id;
-    mode.value = "existing";
-    const detail = error instanceof Error ? error.message : "";
-    errorMessage.value = `Das Daily „${habit.title}“ ist angelegt, die Challenge aber noch nicht gestartet. ${detail}`.trim();
-  } finally {
-    busy.value = false;
-  }
+/** The form's input: the Daily and its challenge in one request. */
+async function startOnNew(newHabit: CreateHabitInput): Promise<void> {
+  await createMonthChallenge({
+    newHabit,
+    month: month.value,
+    reminderTime: reminder(),
+  });
+  emit("created", newHabit.title);
 }
 
 function close(): void {
@@ -170,16 +153,16 @@ function close(): void {
             </span>
           </button>
         </div>
-        <label v-if="reminderOn" class="field challenge-dialog__time">
-          Um
-          <input
+        <div v-if="reminderOn" class="field challenge-dialog__time">
+          <label :for="`${id}-time`">Um</label>
+          <TimeField
+            :id="`${id}-time`"
             v-model="reminderTime"
-            type="time"
             name="challengeReminder"
-            step="60"
             required
+            :disabled="busy || formBusy"
           />
-        </label>
+        </div>
         <p :id="`${id}-reminder-hint`" class="challenge-dialog__hint">
           Nur wenn der Lauf des Tages dann noch offen ist, höchstens einmal am
           Tag, auf Geräten mit Benachrichtigungen.
@@ -189,7 +172,7 @@ function close(): void {
       <fieldset class="challenge-dialog__group" :disabled="busy || formBusy">
         <legend>Daily</legend>
         <div class="segmented" role="radiogroup" aria-label="Daily">
-          <label v-if="choices.length">
+          <label v-if="habits.length">
             <input
               v-model="mode"
               type="radio"
@@ -214,7 +197,7 @@ function close(): void {
         <label class="field">
           Welches Daily?
           <select v-model="habitId" name="challengeHabit" :disabled="busy">
-            <option v-for="habit in choices" :key="habit.id" :value="habit.id">
+            <option v-for="habit in habits" :key="habit.id" :value="habit.id">
               {{ habit.title }}
             </option>
           </select>
@@ -238,18 +221,14 @@ function close(): void {
           </div>
         </div>
       </form>
-      <template v-else>
-        <p v-if="errorMessage" class="form-error" role="alert">
-          {{ errorMessage }}
-        </p>
-        <CreateHabitForm
-          submit-label="Daily anlegen und Challenge starten"
-          @habit="keep"
-          @busy="formBusy = $event"
-          @created="startOnNew"
-          @cancel="close"
-        />
-      </template>
+      <CreateHabitForm
+        v-else
+        submit-label="Daily anlegen und Challenge starten"
+        :submit="startOnNew"
+        :start-default="startDefault"
+        @busy="formBusy = $event"
+        @cancel="close"
+      />
     </div>
   </ModalDialog>
 </template>
@@ -310,13 +289,7 @@ function close(): void {
 }
 
 .challenge-dialog__time {
-  justify-self: start;
-}
-
-.challenge-dialog__time input {
-  width: auto;
-  min-width: 8rem;
-  font-variant-numeric: tabular-nums;
+  width: 9rem;
 }
 
 .challenge-dialog__form {

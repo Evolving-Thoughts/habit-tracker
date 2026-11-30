@@ -40,7 +40,7 @@ describe("NudgeSettings", () => {
     );
     expect(wrapper.find('[role="switch"]').exists()).toBe(false);
     expect(wrapper.findAll('input[type="checkbox"]')).toHaveLength(7);
-    expect(wrapper.findAll('input[type="time"]')).toHaveLength(0);
+    expect(wrapper.findAll('input[name$="-from"]')).toHaveLength(0);
   });
 
   it("adds a weekday with 09:00–17:00 and shows its range", async () => {

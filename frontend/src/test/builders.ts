@@ -9,6 +9,7 @@ import type {
   DayPlannerTodoItem,
 } from "../types/day-planner";
 import type { HabitResponse } from "../types/habit";
+import type { MonthChallenge } from "../types/month-challenge";
 import type { HistoryItem, HistoryPlannedItem } from "../types/history";
 import type { TodoResponse } from "../types/todo";
 import type { HierarchyTodo, TodoProgress } from "../types/todo-hierarchy";
@@ -88,6 +89,10 @@ export function aHabit(overrides: Partial<HabitResponse> = {}): HabitResponse {
     campaignId: null,
     campaign: null,
     inheritedWhy: null,
+    cueHabitId: null,
+    cueText: null,
+    cueHabit: null,
+    followers: [],
     isActive: true,
     plannedDurationMinutes: null,
     timeOfDay: null,
@@ -96,6 +101,37 @@ export function aHabit(overrides: Partial<HabitResponse> = {}): HabitResponse {
     currentSchedule: null,
     upcomingSchedule: null,
     streak: NO_STREAK,
+    inChallenge: null,
+    ...overrides,
+  };
+}
+
+/** A Monats-Challenge on Sport, running on its 12th day of November 2026. */
+export function aMonthChallenge(
+  overrides: Partial<MonthChallenge> = {},
+): MonthChallenge {
+  return {
+    id: 1,
+    month: "2026-11",
+    startDate: "2026-11-01",
+    endDate: "2026-11-30",
+    habitId: 7,
+    title: "Sport",
+    reminderTime: "19:00",
+    status: "running",
+    endedAt: null,
+    day: 12,
+    days: 30,
+    done: 11,
+    missed: 1,
+    remaining: 18,
+    total: 30,
+    percent: 36,
+    todayRun: "done",
+    todayOccurrenceId: null,
+    createdHabit: false,
+    adoption: null,
+    needsAnswer: false,
     ...overrides,
   };
 }
@@ -138,6 +174,7 @@ export function aPlannerHabit(
     type: "habit",
     occurrenceId: 20,
     habitId: 10,
+    cue: null,
     title: "Joggen",
     status: "pending",
     scheduledDate: "2026-10-02",
@@ -168,6 +205,7 @@ export function aDayPlanner(
     externalEvents: [],
     workedMinutes: 0,
     questHours: NO_QUEST_HOURS,
+    challengeQuestion: null,
     ...overrides,
   };
 }
@@ -209,6 +247,7 @@ export function aWeekHabitEntry(
     moveUntil: null,
     timerEligible: false,
     streak: NO_STREAK,
+    cue: null,
     ...overrides,
   };
 }
@@ -236,6 +275,7 @@ const HISTORY_CONTEXT = {
   why: null,
   campaign: null,
   timeOfDay: null,
+  cue: null,
   plannedDurationMinutes: null,
 };
 

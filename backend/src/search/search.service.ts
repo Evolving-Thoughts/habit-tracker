@@ -157,7 +157,7 @@ export class SearchService {
     );
     const habits = await manager.query<HabitRow[]>(
       `SELECT h.id, h.title FROM habits h
-       WHERE h."userId" = $1 AND h."deletedAt" IS NULL
+       WHERE h."userId" = $1 AND h."deletedAt" IS NULL AND h."retiredAt" IS NULL
          AND ${like('h.title', '$2')}
        ORDER BY h."isActive" DESC, h."updatedAt" DESC
        LIMIT ${SEARCH_LIMIT}`,

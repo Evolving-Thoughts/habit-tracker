@@ -1344,6 +1344,7 @@ describe('Habit domain and day planner (e2e)', () => {
           weeklyTargetMinutes: null,
         },
         monthChallenge: null,
+        challengeQuestion: null,
       });
     });
   });

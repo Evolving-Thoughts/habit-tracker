@@ -11,6 +11,7 @@ import {
 } from 'typeorm';
 import { UserEntity } from '../auth/auth.entities';
 import { HabitEntity } from '../habits/entities/habit.entity';
+import type { Adoption } from './challenge-rules';
 
 /** Where the daily reminder stands without a choice of one's own: 19:00. */
 export const DEFAULT_REMINDER_MINUTES = 19 * 60;
@@ -35,6 +36,7 @@ export const DEFAULT_REMINDER_MINUTES = 19 * 60;
   'CHK_month_challenges_result',
   '("doneCount" IS NULL AND "dueCount" IS NULL) OR ("doneCount" >= 0 AND "doneCount" <= "dueCount")',
 )
+@Check('CHK_month_challenges_adoption', `"adoption" IN ('kept', 'retired')`)
 export class MonthChallengeEntity {
   @PrimaryGeneratedColumn()
   id!: number;
@@ -95,4 +97,12 @@ export class MonthChallengeEntity {
   /** When it was ended before the month was over (by hand or by deletion). */
   @Column({ type: 'timestamptz', nullable: true })
   endedAt!: Date | null;
+
+  /** The Daily was created for this challenge: closed, it asks whether to keep it. */
+  @Column({ type: 'boolean', default: false })
+  createdHabit!: boolean;
+
+  /** The answer to "in den Alltag übernehmen?"; null while not given. */
+  @Column({ type: 'varchar', length: 7, nullable: true })
+  adoption!: Adoption | null;
 }

@@ -1,0 +1,214 @@
+import type { Cue, HabitLink } from "../types/cue";
+import type { DayPlannerHabitItem, DayPlannerItem } from "../types/day-planner";
+import type { HabitResponse } from "../types/habit";
+
+/*
+ * A Daily's "Wann?" (docs/routine-cues.md): a clock time, right after
+ * another Daily, or the person's own words; at most one of them. The rules
+ * of the editor field, the words cards say, the chain in Heute and what
+ * follows once a cue is ticked.
+ */
+
+export type WhenChoice = "time" | "habit" | "text";
+
+/** The field as it stands: the chosen segment and its value. */
+export type WhenDraft = {
+  choice: WhenChoice | null;
+  /** HH:mm or "". */
+  timeOfDay: string;
+  cueHabitId: number | null;
+  cueText: string;
+};
+
+/** What is sent: one value at most, null for the others. */
+export type WhenValues = {
+  timeOfDay: string | null;
+  cueHabitId: number | null;
+  cueText: string | null;
+};
+
+export const CUE_TEXT_MAX = 80;
+export const CUE_SUGGESTIONS = [
+  "nach dem Aufstehen",
+  "nach dem Mittagessen",
+  "wenn ich heimkomme",
+] as const;
+
+export function emptyWhen(): WhenDraft {
+  return { choice: null, timeOfDay: "", cueHabitId: null, cueText: "" };
+}
+
+/** The field of a stored Daily: the segment of the value it holds. */
+export function whenDraftOf(
+  habit: Pick<HabitResponse, "timeOfDay" | "cueHabitId" | "cueText">,
+): WhenDraft {
+  if (habit.timeOfDay)
+    return { ...emptyWhen(), choice: "time", timeOfDay: habit.timeOfDay };
+  if (habit.cueHabitId !== null)
+    return { ...emptyWhen(), choice: "habit", cueHabitId: habit.cueHabitId };
+  if (habit.cueText)
+    return { ...emptyWhen(), choice: "text", cueText: habit.cueText };
+  return emptyWhen();
+}
+
+/**
+ * A segment tapped: switching keeps the other values in the form, so
+ * switching back finds them again (`whenValues` sends only the chosen one);
+ * the pressed one tapped again empties all.
+ */
+export function chooseWhen(draft: WhenDraft, choice: WhenChoice): WhenDraft {
+  return draft.choice === choice ? emptyWhen() : { ...draft, choice };
+}
+
+/** The values to send; throws the form's message for words that are too long. */
+export function whenValues(draft: WhenDraft): WhenValues {
+  const text = draft.choice === "text" ? draft.cueText.trim() : "";
+  if (text.length > CUE_TEXT_MAX)
+    throw new Error(
+      `Die eigenen Worte dürfen höchstens ${CUE_TEXT_MAX} Zeichen haben.`,
+    );
+  return {
+    timeOfDay:
+      draft.choice === "time" && draft.timeOfDay ? draft.timeOfDay : null,
+    cueHabitId: draft.choice === "habit" ? draft.cueHabitId : null,
+    cueText: text || null,
+  };
+}
+
+type CueCandidate = Pick<
+  HabitResponse,
+  "id" | "title" | "isActive" | "cueHabitId"
+>;
+
+/**
+ * The Dailies `selfId` may follow: the active ones without itself and
+ * without every Daily hanging behind it, directly or through a chain (the
+ * server refuses a cycle). `chosenId` stays on offer while paused, so the
+ * field keeps naming it. `selfId` is null for a Daily not stored yet.
+ */
+export function cueChoices(
+  habits: readonly CueCandidate[],
+  selfId: number | null,
+  chosenId: number | null = null,
+): HabitLink[] {
+  const behind = new Set<number>();
+  if (selfId !== null) {
+    const queue = [selfId];
+    while (queue.length) {
+      const id = queue.shift()!;
+      if (behind.has(id)) continue;
+      behind.add(id);
+      for (const habit of habits)
+        if (habit.cueHabitId === id) queue.push(habit.id);
+    }
+  }
+  return habits
+    .filter(
+      (habit) =>
+        !behind.has(habit.id) && (habit.isActive || habit.id === chosenId),
+    )
+    .map(({ id, title }) => ({ id, title }));
+}
+
+/** Under "Nach welchem Daily?": where it will stand in Heute. */
+export function cueHint(title: string, cueTitle: string): string {
+  const own = title.trim();
+  return own
+    ? `In Heute steht „${own}“ direkt dahinter. An Tagen ohne „${cueTitle}“ steht es am Ende.`
+    : `In Heute steht es direkt dahinter. An Tagen ohne „${cueTitle}“ steht es am Ende.`;
+}
+
+/** What a card says: "nach Zähneputzen", or the person's words as they are. */
+export function cueWords(cue: Cue): string {
+  return cue.kind === "habit" ? `nach ${cue.title}` : cue.text;
+}
+
+/** A Daily's cue as its cards read it. */
+export function cueOfHabit(
+  habit: Pick<HabitResponse, "cueHabit" | "cueText">,
+): Cue | null {
+  if (habit.cueHabit)
+    return {
+      kind: "habit",
+      habitId: habit.cueHabit.id,
+      title: habit.cueHabit.title,
+    };
+  return habit.cueText ? { kind: "text", text: habit.cueText } : null;
+}
+
+const MAX_FOLLOWER_LINES = 3;
+
+/**
+ * The delete confirmation of a cue Daily: each follower keeps "nach
+ * <title>" as its own words; at most three lines, then "und N weitere."
+ */
+export function keptCueLines(
+  title: string,
+  followers: readonly HabitLink[],
+): string[] {
+  const lines = followers
+    .slice(0, MAX_FOLLOWER_LINES)
+    .map(
+      (follower) =>
+        `„${follower.title}“ behält „nach ${title}“ als eigene Worte.`,
+    );
+  const rest = followers.length - MAX_FOLLOWER_LINES;
+  return rest > 0 ? [...lines, `und ${rest} weitere.`] : lines;
+}
+
+/** A row of Heute's order as the chain reads it: a run's Daily and cue, else null. */
+export type ChainRow = { habitId: number; cue: Cue | null } | null;
+
+/**
+ * Which rows of Heute's order hang in a chain: a run right after its cue's
+ * run, or right after another run of the same chain (Zähneputzen, Dehnen,
+ * Tagesplan; or two followers of Zähneputzen in a row).
+ */
+export function chainLinks(rows: readonly ChainRow[]): boolean[] {
+  let chain = new Set<number>();
+  return rows.map((row) => {
+    const linked =
+      !!row && row.cue?.kind === "habit" && chain.has(row.cue.habitId);
+    if (linked) chain.add(row.habitId);
+    else chain = new Set(row ? [row.habitId] : []);
+    return linked;
+  });
+}
+
+/**
+ * Whether `item` is a run whose cue Daily still has an open run in
+ * `pending`: then the cue comes first, and the follower is not what is due.
+ */
+export function waitsForCue(
+  item: DayPlannerItem,
+  pending: readonly DayPlannerItem[],
+): boolean {
+  if (item.type !== "habit" || item.cue?.kind !== "habit") return false;
+  const cueHabitId = item.cue.habitId;
+  return pending.some(
+    (other) =>
+      other.type === "habit" &&
+      other.habitId === cueHabitId &&
+      other.status === "pending",
+  );
+}
+
+/**
+ * The first open run due today of a Daily that follows `cueHabitId`, in the
+ * order of the day (`sequence`): what comes next once the cue is ticked.
+ */
+export function nextInRoutine(
+  sequence: readonly DayPlannerItem[],
+  cueHabitId: number,
+): DayPlannerHabitItem | null {
+  return (
+    sequence.find(
+      (item): item is DayPlannerHabitItem =>
+        item.type === "habit" &&
+        item.status === "pending" &&
+        !item.isOverdue &&
+        item.cue?.kind === "habit" &&
+        item.cue.habitId === cueHabitId,
+    ) ?? null
+  );
+}

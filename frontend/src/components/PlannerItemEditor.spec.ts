@@ -23,6 +23,7 @@ import type {
 import type { TodoResponse } from "../types/todo";
 import { getCategories } from "../api/categories.api";
 import { request } from "../api/http";
+import DateField from "./DateField.vue";
 import PlannerItemEditor from "./PlannerItemEditor.vue";
 
 vi.mock("../api/categories.api", () => ({
@@ -558,7 +559,7 @@ describe("PlannerItemEditor", () => {
         at("planner-edit-campaign"),
       );
       expect(at("planner-edit-campaign")).toBeLessThan(at("planner-edit-why"));
-      expect(at("planner-edit-why")).toBeLessThan(at('name="timeOfDay"'));
+      expect(at("planner-edit-why")).toBeLessThan(at("Wann? · optional"));
     });
   });
 
@@ -672,10 +673,8 @@ describe("PlannerItemEditor", () => {
     expect(
       wrapper.get<HTMLInputElement>('input[name="effectiveFrom"]').element
         .value,
-    ).toBe("2026-10-02");
-    expect(wrapper.get('input[name="effectiveFrom"]').attributes("min")).toBe(
-      "2026-10-02",
-    );
+    ).toBe("02.10.2026");
+    expect(wrapper.getComponent(DateField).props("min")).toBe("2026-10-02");
     await wrapper.get('input[name="intervalDays"]').setValue("4");
     await save(wrapper);
     expect(updateHabit).not.toHaveBeenCalled();
@@ -704,7 +703,7 @@ describe("PlannerItemEditor", () => {
     expect(
       wrapper.get<HTMLInputElement>('input[name="effectiveFrom"]').element
         .value,
-    ).toBe("2026-10-10");
+    ).toBe("10.10.2026");
     expect(
       wrapper.get<HTMLInputElement>('input[name="weeklyTarget"]').element.value,
     ).toBe("5");
@@ -808,7 +807,10 @@ describe("PlannerItemEditor", () => {
     await save(wrapper);
     expect(updateHabit).not.toHaveBeenCalled();
     expect(changeHabitSchedule).not.toHaveBeenCalled();
-    expect(wrapper.get('[role="alert"]').text()).toContain(
+    // The field names its limit; the form refuses to save.
+    const alerts = wrapper.findAll('[role="alert"]').map((alert) => alert.text());
+    expect(alerts).toContain("Bitte gib einen Tag ab dem 02.10.2026 ein.");
+    expect(alerts.join(" ")).toContain(
       "heute oder ein zukünftiges gültiges Datum",
     );
   });
@@ -897,6 +899,40 @@ describe("PlannerItemEditor", () => {
       expect(wrapper.emitted("changed")).toEqual([[]]);
     },
   );
+
+  it("opens a Daily's Wann? on its own words and sends a switch to a time with null for the words", async () => {
+    vi.mocked(getHabit).mockResolvedValue(
+      makeHabit({ cueText: "nach dem Frühstück" }),
+    );
+    const wrapper = mountHabitEditor();
+    await flushPromises();
+    expect(
+      wrapper.get("[data-test='when-text']").attributes("aria-pressed"),
+    ).toBe("true");
+    expect(
+      wrapper.get<HTMLInputElement>('input[name="cueText"]').element.value,
+    ).toBe("nach dem Frühstück");
+    await wrapper.get("[data-test='when-time']").trigger("click");
+    await wrapper.get('input[name="timeOfDay"]').setValue("07:30");
+    await save(wrapper);
+    expect(updateHabit).toHaveBeenCalledWith(10, {
+      timeOfDay: "07:30",
+      cueText: null,
+    });
+  });
+
+  it("names the Dailies that keep its title as their own words before it goes", async () => {
+    vi.mocked(getHabit).mockResolvedValue(
+      makeHabit({ title: "Zähneputzen", followers: [{ id: 2, title: "Dehnen" }] }),
+    );
+    const wrapper = mountHabitEditor();
+    await flushPromises();
+    await wrapper.get('[data-test="request-delete"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-test='kept-cue']").text()).toBe(
+      "„Dehnen“ behält „nach Zähneputzen“ als eigene Worte.",
+    );
+  });
 
   it("keeps the editor open when deletion fails", async () => {
     vi.mocked(deleteHabit).mockRejectedValueOnce(

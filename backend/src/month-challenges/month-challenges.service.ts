@@ -9,7 +9,10 @@ import { Clock } from '../common/clock';
 import { dayOf } from '../common/date/local-day';
 import { UserUnitOfWork } from '../common/user-unit-of-work';
 import { minutesOfTime } from '../day-bests/day-best-rules';
+import { refuseIf } from '../common/refusal';
+import type { CreateHabitDto } from '../habits/dto/create-habit.dto';
 import { HabitEntity } from '../habits/entities/habit.entity';
+import { HabitsService } from '../habits/habits.service';
 import { HabitSchedulingService } from '../habits/scheduling/habit-scheduling.service';
 import {
   awaitsFreeze,
@@ -18,12 +21,16 @@ import {
   freezeIfClosed,
 } from './challenge-store';
 import {
+  adoptionRefusal,
   assertChallengeMonth,
   challengeStatus,
+  habitStartDate,
+  isClosed,
   monthFromKey,
   monthOf,
   nextMonth,
   startDateFor,
+  type Adoption,
 } from './challenge-rules';
 import type {
   MonthChallengeResponse,
@@ -61,6 +68,7 @@ export class MonthChallengesService {
     private readonly clock: Clock,
     private readonly unitOfWork: UserUnitOfWork,
     private readonly scheduling: HabitSchedulingService,
+    private readonly habits: HabitsService,
   ) {}
 
   /**
@@ -135,28 +143,57 @@ export class MonthChallengesService {
     };
   }
 
-  /** A Daily of one's own, still active, for this month or the next. */
+  /**
+   * A Daily of one's own, still active, for this month or the next; or a
+   * new Daily created with it in the same transaction, starting where the
+   * challenge begins counting unless it names its own start.
+   */
   create(
     userId: string,
-    input: { habitId: number; month: string; reminderTime?: string | null },
+    input: {
+      habitId?: number;
+      newHabit?: CreateHabitDto;
+      month: string;
+      reminderTime?: string | null;
+    },
   ): Promise<MonthChallengeResponse> {
+    if ((input.habitId === undefined) === (input.newHabit === undefined))
+      throw new BadRequestException(
+        'Eine Monats-Challenge braucht ein Daily: ein bestehendes oder ein neues.',
+      );
     return this.unitOfWork.run(userId, async (manager) => {
       const now = this.clock.now();
       const today = dayOf(now);
       const month = monthFromKey(input.month);
       assertChallengeMonth(month, today);
-      const habit = await manager
-        .getRepository(HabitEntity)
-        .findOneBy({ id: input.habitId, userId });
-      if (!habit) throw new NotFoundException('Das Daily gibt es nicht.');
-      if (!habit.isActive)
-        throw new BadRequestException(
-          'Ein pausiertes Daily kann keine Monats-Challenge tragen.',
-        );
       const repository = manager.getRepository(MonthChallengeEntity);
       if (await repository.existsBy({ userId, month }))
         throw new ConflictException(
           `Für ${monthName(month)} gibt es schon eine Monats-Challenge.`,
+        );
+      const habit = input.newHabit
+        ? (
+            await this.habits.insert(
+              manager,
+              userId,
+              {
+                ...input.newHabit,
+                startDate: habitStartDate(
+                  month,
+                  today,
+                  input.newHabit.startDate,
+                ),
+              },
+              now,
+            )
+          ).habit
+        : await manager
+            .getRepository(HabitEntity)
+            .findOneBy({ id: input.habitId, userId });
+      if (!habit) throw new NotFoundException('Das Daily gibt es nicht.');
+      if (!habit.isActive)
+        throw new BadRequestException(
+          'Ein pausiertes Daily kann keine Monats-Challenge tragen.',
         );
       const saved = await repository.save(
         repository.create({
@@ -175,6 +212,8 @@ export class MonthChallengesService {
           doneCount: null,
           dueCount: null,
           endedAt: null,
+          createdHabit: input.newHabit !== undefined,
+          adoption: null,
         }),
       );
       saved.habit = habit;
@@ -225,6 +264,57 @@ export class MonthChallengesService {
         endedAt: now,
       });
       await freezeIfClosed(manager, challenge, now);
+      return this.respond(manager, userId, challenge, now);
+    });
+  }
+
+  /**
+   * The answer to "in den Alltag übernehmen?" for a closed challenge whose
+   * Daily was created for it. Kept, the Daily goes on as it is (and one
+   * retired before comes back from today, like un-pausing); retired, it is
+   * paused and left out of every list. Its runs and the result stay.
+   */
+  adopt(
+    userId: string,
+    id: number,
+    answer: Adoption,
+  ): Promise<MonthChallengeResponse> {
+    return this.unitOfWork.run(userId, async (manager) => {
+      const now = this.clock.now();
+      const today = dayOf(now);
+      const repository = manager.getRepository(MonthChallengeEntity);
+      const challenge = await repository.findOne({
+        where: { id, userId },
+        relations: { habit: true },
+      });
+      if (!challenge)
+        throw new NotFoundException('Die Monats-Challenge gibt es nicht.');
+      const carriesOpenChallenge =
+        challenge.habitId !== null &&
+        (await repository.findBy({ userId, habitId: challenge.habitId })).some(
+          (other) => other.id !== challenge.id && !isClosed(other, today),
+        );
+      refuseIf(adoptionRefusal(challenge, today, answer, carriesOpenChallenge));
+      await freezeIfClosed(manager, challenge, now);
+      const retire = answer === 'retired';
+      if (retire !== ((challenge.habit?.retiredAt ?? null) !== null)) {
+        const { habit } = await this.habits.editHabit(
+          manager,
+          userId,
+          challenge.habitId!,
+          now,
+          (habit) => {
+            Object.assign(habit, {
+              isActive: !retire,
+              retiredAt: retire ? now : null,
+            });
+            return Promise.resolve();
+          },
+        );
+        challenge.habit = habit;
+      }
+      challenge.adoption = answer;
+      await repository.update(challenge.id, { adoption: answer });
       return this.respond(manager, userId, challenge, now);
     });
   }

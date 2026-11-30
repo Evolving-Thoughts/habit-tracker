@@ -1,6 +1,7 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { watch } from "vue";
 import FormDisclosure from "./FormDisclosure.vue";
+import TimeField from "./TimeField.vue";
 
 /**
  * "Termin (feste Uhrzeit)": the one optional time of a quest. Only an
@@ -28,11 +29,10 @@ watch(
   >
     <div class="field">
       <label :for="`${idPrefix}-time`">Uhrzeit</label>
-      <input
+      <TimeField
         :id="`${idPrefix}-time`"
         v-model="time"
         name="timeOfDay"
-        type="time"
         :disabled="!date"
         :aria-describedby="`${idPrefix}-time-hint`"
       />

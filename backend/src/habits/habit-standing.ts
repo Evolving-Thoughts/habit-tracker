@@ -2,7 +2,10 @@ import { EntityManager, In } from 'typeorm';
 import { loadAbsenceRanges } from '../absences/absence-store';
 import { dayOf } from '../common/date/local-day';
 import { HabitOccurrenceEntity } from '../habit-occurrences/entities/habit-occurrence.entity';
-import { findRunningChallenge } from '../month-challenges/challenge-store';
+import {
+  challengeHolds,
+  findRunningChallenge,
+} from '../month-challenges/challenge-store';
 import { monthEnd } from '../month-challenges/challenge-rules';
 import {
   loadTodoAncestry,
@@ -10,6 +13,8 @@ import {
   type TodoAncestry,
 } from '../todos/todo-ancestry';
 import type { InheritedWhy } from '../todos/todo-hierarchy';
+import { cueLinks, loadCueHabits, type CueHabit, type HabitLink } from './cue';
+import type { HabitChallenge } from './dto/habit-response.dto';
 import { HabitScheduleVersionEntity } from './entities/habit-schedule-version.entity';
 import {
   loadProgressChanges,
@@ -20,8 +25,9 @@ import { habitStreak, NO_STREAK, type Streak } from './streaks';
 /**
  * Where a Daily stands as of now, beside its own fields: its series or
  * level, the campaign it works towards, the reason it takes over, its
- * history of modes and difficulties, and whether it carries the running
- * Monats-Challenge.
+ * history of modes and difficulties, the Daily it follows and those
+ * following it, whether it carries the running Monats-Challenge and which
+ * challenge holds it.
  */
 export type HabitStanding = {
   streak: Streak;
@@ -30,6 +36,10 @@ export type HabitStanding = {
   progressHistory: ProgressChangeResponse[];
   /** It carries this month's running Monats-Challenge (the marker). */
   monthChallenge: boolean;
+  /** The Monats-Challenge holding it: to come, running, or waiting for the answer. */
+  inChallenge: HabitChallenge | null;
+  cueHabit: HabitLink | null;
+  followers: HabitLink[];
 };
 
 /** The standing of the habits one read loaded. */
@@ -40,6 +50,9 @@ export class HabitStandings {
     /** The todo tree as of today, which the campaigns and reasons come from. */
     readonly ancestry: TodoAncestry,
     private readonly challenge: { habitId: number; month: string } | null,
+    private readonly holds: ReadonlyMap<number, HabitChallenge>,
+    /** The user's Dailies (retired ones too), for the cue links. */
+    private readonly cueHabits: readonly CueHabit[],
     private readonly today: string,
   ) {}
 
@@ -50,6 +63,15 @@ export class HabitStandings {
       inheritedWhy: this.ancestry.inheritedHabitWhy(habitId),
       progressHistory: this.histories.get(habitId) ?? [],
       monthChallenge: this.carriesChallengeOn(habitId, this.today),
+      inChallenge: this.holds.get(habitId) ?? null,
+      ...cueLinks(
+        {
+          id: habitId,
+          cueHabitId:
+            this.cueHabits.find(({ id }) => id === habitId)?.cueHabitId ?? null,
+        },
+        this.cueHabits,
+      ),
     };
   }
 
@@ -69,10 +91,10 @@ export class HabitStandings {
 
 /**
  * The standing of these habits as of `now`, in one read of their versions,
- * runs (only the columns the series needs), progress history, Auszeiten and
- * the running challenge. `recentDays` adds the 14-day strip of the Dailies
- * screen to each series; `ancestry` spares a second read of the todo tree
- * when the caller has it.
+ * runs (only the columns the series needs), progress history, Auszeiten,
+ * the challenges and the user's Dailies (for the cue links). `recentDays`
+ * adds the 14-day strip of the Dailies screen to each series; `ancestry`
+ * spares a second read of the todo tree when the caller has it.
  */
 export async function loadHabitStandings(
   manager: EntityManager,
@@ -91,7 +113,15 @@ export async function loadHabitStandings(
       ? { habitId: challenge.habitId, month: challenge.month }
       : null;
   if (!ids.length)
-    return new HabitStandings(new Map(), new Map(), ancestry, running, today);
+    return new HabitStandings(
+      new Map(),
+      new Map(),
+      ancestry,
+      running,
+      new Map(),
+      [],
+      today,
+    );
 
   const versions = await manager
     .getRepository(HabitScheduleVersionEntity)
@@ -124,5 +154,13 @@ export async function loadHabitStandings(
       ),
     ]),
   );
-  return new HabitStandings(streaks, changes.history, ancestry, running, today);
+  return new HabitStandings(
+    streaks,
+    changes.history,
+    ancestry,
+    running,
+    await challengeHolds(manager, userId, today),
+    await loadCueHabits(manager, userId),
+    today,
+  );
 }

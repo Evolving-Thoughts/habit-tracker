@@ -1,4 +1,12 @@
-import { Brackets, EntityManager, IsNull, LessThanOrEqual, Not } from 'typeorm';
+import {
+  Brackets,
+  EntityManager,
+  IsNull,
+  LessThanOrEqual,
+  MoreThanOrEqual,
+  Not,
+} from 'typeorm';
+import type { HabitChallenge } from '../habits/dto/habit-response.dto';
 import { dayOf, daysBetween, endOfDay } from '../common/date/local-day';
 import { HabitOccurrenceEntity } from '../habit-occurrences/entities/habit-occurrence.entity';
 import { HabitScheduleVersionEntity } from '../habits/entities/habit-schedule-version.entity';
@@ -16,11 +24,16 @@ import {
   challengeDay,
   challengeStatus,
   challengeWindow,
+  holdsDaily,
   isClosed,
   monthEnd,
   monthOf,
+  needsAnswer,
 } from './challenge-rules';
-import type { MonthChallengeResponse } from './month-challenge.dto';
+import type {
+  ChallengeQuestion,
+  MonthChallengeResponse,
+} from './month-challenge.dto';
 import { MonthChallengeEntity } from './month-challenge.entity';
 
 /**
@@ -173,6 +186,82 @@ export function challengeResponse(
       running && counted.today.state === 'open'
         ? counted.today.occurrenceId
         : null,
+    createdHabit: challenge.createdHabit,
+    adoption: challenge.adoption,
+    needsAnswer: needsAnswer(challenge, today),
+  };
+}
+
+/**
+ * The Dailies held by a challenge (to come, running, or closed and waiting
+ * for the answer), each by its oldest such challenge.
+ */
+export async function challengeHolds(
+  manager: EntityManager,
+  userId: string,
+  today: string,
+): Promise<Map<number, HabitChallenge>> {
+  const habitId = Not(IsNull());
+  const challenges = await manager.getRepository(MonthChallengeEntity).find({
+    where: [
+      { userId, habitId, month: MoreThanOrEqual(monthOf(today)) },
+      { userId, habitId, createdHabit: true, adoption: IsNull() },
+    ],
+    order: { month: 'ASC' },
+  });
+  const holds = new Map<number, HabitChallenge>();
+  for (const challenge of challenges)
+    if (holdsDaily(challenge, today) && !holds.has(challenge.habitId!))
+      holds.set(challenge.habitId!, {
+        id: challenge.id,
+        month: challenge.month.slice(0, 7),
+        needsAnswer: needsAnswer(challenge, today),
+      });
+  return holds;
+}
+
+/**
+ * The oldest closed challenge still waiting for "in den Alltag
+ * übernehmen?", with its result: frozen, or counted as freezing would (a
+ * read; the freeze itself is stored by the challenge's own routes).
+ */
+export async function openQuestion(
+  manager: EntityManager,
+  userId: string,
+  now: Date,
+): Promise<ChallengeQuestion | null> {
+  const today = dayOf(now);
+  const challenge = (
+    await manager.getRepository(MonthChallengeEntity).find({
+      where: {
+        userId,
+        createdHabit: true,
+        adoption: IsNull(),
+        habitId: Not(IsNull()),
+      },
+      relations: { habit: true },
+      order: { month: 'ASC' },
+    })
+  ).find((item) => needsAnswer(item, today));
+  if (!challenge) return null;
+  let done = challenge.doneCount;
+  let due = challenge.dueCount;
+  if (done === null || due === null) {
+    const { tally } = await countChallenge(
+      manager,
+      challenge,
+      challenge.endedAt ?? now,
+    );
+    done = tally.done;
+    due = tally.done + tally.missed;
+  }
+  return {
+    id: challenge.id,
+    title: challenge.habit?.title ?? challenge.title,
+    month: challenge.month.slice(0, 7),
+    done,
+    due,
+    percent: donePercent(done, due),
   };
 }
 
