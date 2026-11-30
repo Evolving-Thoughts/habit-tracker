@@ -137,13 +137,13 @@ describe("parseDate", () => {
   });
 
   it("says why a date is refused", () => {
-    expect(dateRefusal(null)).toBe("Bitte ein Datum wie 01.12.2026 eingeben.");
+    expect(dateRefusal(null)).toBe("Bitte gib ein Datum wie 01.12.2026 ein.");
     expect(dateRefusal("")).toBeNull();
     expect(dateRefusal("2026-11-20", "2026-11-23")).toBe(
-      "Frühestens am 23.11.2026.",
+      "Bitte gib einen Tag ab dem 23.11.2026 ein.",
     );
     expect(dateRefusal("2026-12-20", undefined, "2026-12-07")).toBe(
-      "Spätestens am 07.12.2026.",
+      "Bitte gib einen Tag bis zum 07.12.2026 ein.",
     );
     expect(dateRefusal("2026-11-25", "2026-11-23", "2026-12-07")).toBeNull();
     expect(clampDate("2026-11-20", "2026-11-23")).toBe("2026-11-23");

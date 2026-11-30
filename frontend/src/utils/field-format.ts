@@ -31,10 +31,10 @@ const FORMATS: Record<AppLocale, FieldFormat> = {
     timePattern: "HH:MM",
     days: { heute: 0, morgen: 1, übermorgen: 2, gestern: -1 },
     weekStartsOn: 1,
-    dateError: "Bitte ein Datum wie 01.12.2026 eingeben.",
-    timeError: "Bitte eine Uhrzeit wie 13:30 eingeben.",
-    earliest: (date) => `Frühestens am ${date}.`,
-    latest: (date) => `Spätestens am ${date}.`,
+    dateError: "Bitte gib ein Datum wie 01.12.2026 ein.",
+    timeError: "Bitte gib eine Uhrzeit wie 13:30 ein.",
+    earliest: (date) => `Bitte gib einen Tag ab dem ${date} ein.`,
+    latest: (date) => `Bitte gib einen Tag bis zum ${date} ein.`,
   },
 };
 

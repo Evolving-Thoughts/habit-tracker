@@ -61,7 +61,7 @@ describe("DateField", () => {
     expect(value.value).toBe("2026-12-01");
     expect(input().attributes("aria-invalid")).toBe("true");
     const error = wrapper.get('[role="alert"]');
-    expect(error.text()).toBe("Bitte ein Datum wie 01.12.2026 eingeben.");
+    expect(error.text()).toBe("Bitte gib ein Datum wie 01.12.2026 ein.");
     expect(input().attributes("aria-describedby")).toContain(
       error.attributes("id"),
     );
@@ -77,7 +77,7 @@ describe("DateField", () => {
     await input().trigger("change");
     expect(value.value).toBe("2026-11-20");
     expect(wrapper.get('[role="alert"]').text()).toBe(
-      "Frühestens am 23.11.2026.",
+      "Bitte gib einen Tag ab dem 23.11.2026 ein.",
     );
   });
 
@@ -141,6 +141,40 @@ describe("DateField", () => {
     expect(
       wrapper.get('button[aria-label="Voriger Monat"]').attributes("disabled"),
     ).toBeDefined();
+  });
+
+  it("keeps the keyboard away after a day picked by touch", async () => {
+    const { wrapper, input, value } = render("2026-12-10");
+    await input().trigger("click");
+    await flushPromises();
+    const tap = new MouseEvent("click", { bubbles: true });
+    Object.defineProperty(tap, "pointerType", { value: "touch" });
+    wrapper.get('[data-date="2026-12-12"]').element.dispatchEvent(tap);
+    await flushPromises();
+    expect(value.value).toBe("2026-12-12");
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    expect(document.activeElement).not.toBe(input().element);
+  });
+
+  it("shows the kept value again when the form refuses the new one", async () => {
+    const value = ref("2026-12-10");
+    const Host = defineComponent({
+      components: { DateField },
+      setup: () => ({
+        value,
+        keepFilled: (next: string) => {
+          if (next) value.value = next;
+        },
+      }),
+      template: `<DateField name="day" today="2026-11-30" :model-value="value" @update:model-value="keepFilled" />`,
+    });
+    const wrapper = mount(Host, { attachTo: document.body });
+    const input = wrapper.get<HTMLInputElement>('input[name="day"]');
+    await input.setValue("");
+    await input.trigger("change");
+    await flushPromises();
+    expect(value.value).toBe("2026-12-10");
+    expect(input.element.value).toBe("10.12.2026");
   });
 
   it("shows a value set from outside", async () => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from "vue";
+import { computed, nextTick, ref, useId, watch } from "vue";
 import { usePopover } from "../composables/usePopover";
 import AppIcon from "./AppIcon.vue";
 import DateCalendar from "./DateCalendar.vue";
@@ -46,9 +46,12 @@ const root = ref<HTMLElement | null>(null);
 const input = ref<HTMLInputElement | null>(null);
 const popover = ref<HTMLElement | null>(null);
 const calendar = ref<InstanceType<typeof DateCalendar> | null>(null);
-const { open, above, shift, show, close } = usePopover(root, popover, () =>
-  input.value?.focus(),
-);
+/* A day picked by touch leaves the focus off the field: no keyboard pops up. */
+let refocus = true;
+const { open, above, shift, show, close } = usePopover(root, popover, () => {
+  if (refocus) input.value?.focus();
+  refocus = true;
+});
 
 const shown = (value: string) => (value ? formatDate(value) : "");
 const text = ref(shown(model.value));
@@ -71,6 +74,14 @@ function take(value: string): void {
   if (value !== model.value) model.value = value;
 }
 
+/** Takes the value; if the form does not keep it, shows what is kept. */
+async function settle(value: string): Promise<void> {
+  take(value);
+  text.value = shown(value);
+  await nextTick();
+  if (model.value !== value) text.value = shown(model.value);
+}
+
 function onInput(event: Event): void {
   text.value = (event.target as HTMLInputElement).value;
   error.value = null;
@@ -88,14 +99,13 @@ function commit(): void {
   const value = parseDate(text.value, props.today);
   error.value = dateRefusal(value, props.min, props.max);
   if (value === null) return;
-  take(value);
-  text.value = shown(value);
+  void settle(value);
 }
 
-function pick(date: string): void {
-  take(date);
-  text.value = shown(date);
+function pick(date: string, byTouch = false): void {
+  void settle(date);
   error.value = null;
+  refocus = !byTouch;
   close();
 }
 

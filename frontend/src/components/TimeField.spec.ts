@@ -40,7 +40,7 @@ describe("TimeField", () => {
     expect(value.value).toBe("19:00");
     expect(input().attributes("aria-invalid")).toBe("true");
     expect(wrapper.get('[role="alert"]').text()).toBe(
-      "Bitte eine Uhrzeit wie 13:30 eingeben.",
+      "Bitte gib eine Uhrzeit wie 13:30 ein.",
     );
   });
 
@@ -76,6 +76,27 @@ describe("TimeField", () => {
     await nextTick();
     expect(escape.defaultPrevented).toBe(true);
     expect(input().attributes("aria-expanded")).toBe("false");
+  });
+
+  it("shows the kept time again when the form refuses the new one", async () => {
+    const value = ref("19:00");
+    const Host = defineComponent({
+      components: { TimeField },
+      setup: () => ({
+        value,
+        keepFilled: (next: string) => {
+          if (next) value.value = next;
+        },
+      }),
+      template: `<TimeField name="at" :model-value="value" @update:model-value="keepFilled" />`,
+    });
+    const wrapper = mount(Host, { attachTo: document.body });
+    const input = wrapper.get<HTMLInputElement>('input[name="at"]');
+    await input.setValue("");
+    await input.trigger("change");
+    await flushPromises();
+    expect(value.value).toBe("19:00");
+    expect(input.element.value).toBe("19:00");
   });
 
   it("picks with a tap", async () => {

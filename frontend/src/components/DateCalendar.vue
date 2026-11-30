@@ -27,7 +27,10 @@ const props = defineProps<{
   min?: string;
   max?: string;
 }>();
-const emit = defineEmits<{ pick: [date: string] }>();
+/** `byTouch`: picked with a finger, so the field keeps the keyboard away. */
+const emit = defineEmits<{ pick: [date: string, byTouch: boolean] }>();
+const isTouch = (event: MouseEvent) =>
+  "pointerType" in event && event.pointerType === "touch";
 
 const titleId = useId();
 const grid = ref<HTMLElement | null>(null);
@@ -150,7 +153,7 @@ function onKey(event: KeyboardEvent): void {
               :aria-label="calendarDayName(day)"
               :aria-current="day === today ? 'date' : undefined"
               :disabled="!offered(day)"
-              @click="emit('pick', day)"
+              @click="emit('pick', day, isTouch($event))"
               @keydown="onKey"
               @focus="active = day"
             >
@@ -277,5 +280,12 @@ function onKey(event: KeyboardEvent): void {
   background: transparent;
   color: var(--color-ink-soft);
   cursor: not-allowed;
+}
+
+/* A chosen day outside min/max stays recognisable as the value. */
+.date-calendar .date-calendar__day--chosen:disabled {
+  background: var(--color-ink);
+  color: var(--color-surface);
+  font-weight: 800;
 }
 </style>

@@ -63,6 +63,14 @@ function take(value: string): void {
   if (value !== model.value) model.value = value;
 }
 
+/** Takes the value; if the form does not keep it, shows what is kept. */
+async function settle(value: string): Promise<void> {
+  take(value);
+  text.value = formatTime(value);
+  await nextTick();
+  if (model.value !== value) text.value = formatTime(model.value);
+}
+
 /** The step the list starts on: the typed time, the value, or now. */
 function startStep(): number {
   const typed = parseTime(text.value);
@@ -102,15 +110,13 @@ function commit(): void {
     return;
   }
   error.value = null;
-  take(value);
-  text.value = formatTime(value);
+  void settle(value);
 }
 
 function pick(index: number): void {
   const value = steps[index];
   if (!value) return;
-  take(value);
-  text.value = formatTime(value);
+  void settle(value);
   error.value = null;
   close();
 }

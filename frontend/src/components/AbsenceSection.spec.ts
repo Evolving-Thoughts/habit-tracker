@@ -98,7 +98,9 @@ describe("AbsenceSection", () => {
     // An earlier day is refused, and not offered in the month.
     const from = wrapper.get("input[name='absenceFrom']");
     await from.setValue("18.11.2026");
-    expect(wrapper.text()).toContain("Frühestens am 19.11.2026.");
+    expect(wrapper.text()).toContain(
+      "Bitte gib einen Tag ab dem 19.11.2026 ein.",
+    );
     await from.setValue("heute");
     expect(wrapper.text()).toContain("Bis zu 7 Tage im Nachhinein möglich.");
     await box(wrapper, 1).setValue(false);

@@ -809,7 +809,7 @@ describe("PlannerItemEditor", () => {
     expect(changeHabitSchedule).not.toHaveBeenCalled();
     // The field names its limit; the form refuses to save.
     const alerts = wrapper.findAll('[role="alert"]').map((alert) => alert.text());
-    expect(alerts).toContain("Frühestens am 02.10.2026.");
+    expect(alerts).toContain("Bitte gib einen Tag ab dem 02.10.2026 ein.");
     expect(alerts.join(" ")).toContain(
       "heute oder ein zukünftiges gültiges Datum",
     );
