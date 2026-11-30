@@ -142,7 +142,7 @@ onUnmounted(() => {
     "
     @link-cleared="clearLink"
   />
-  <TicksProvider v-else :key="user.id">
+  <TicksProvider v-else :key="user.id" :immersive="route.meta.immersive">
     <TimerProvider :hide-bar="route.meta.immersive">
       <AppNavigation v-if="!route.meta.immersive" />
       <AppShortcuts />

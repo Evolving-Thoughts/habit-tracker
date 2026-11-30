@@ -10,6 +10,11 @@ import UndoToast from "./UndoToast.vue";
  * all ask and offer the undo here. Closing or reloading the page sends a
  * held step (a Logbuch delete) on its way.
  */
+defineProps<{
+  /** The view stands alone (the Fokus-Modus): the toast sits at the bottom. */
+  immersive?: boolean;
+}>();
+
 const ticks = createTicksController();
 provide(TICKS, ticks);
 
@@ -30,5 +35,9 @@ onUnmounted(() => {
     @confirm="ticks.answerCampaign(true)"
     @cancel="ticks.answerCampaign(false)"
   />
-  <UndoToast :label="ticks.undo.value?.label ?? null" @undo="ticks.undoLast" />
+  <UndoToast
+    :label="ticks.undo.value?.label ?? null"
+    :bare="immersive"
+    @undo="ticks.undoLast"
+  />
 </template>
