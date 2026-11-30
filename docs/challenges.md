@@ -31,7 +31,7 @@ warning. The code lives in `backend/src/month-challenges/`; the UI in
 - `userId` references `users` (`ON DELETE CASCADE`); `habitId` references
   `habits` (`ON DELETE SET NULL`). Dailies are deleted softly, so deleting
   one sets `habitId` to null itself (`closeChallengesOfHabit`, called from
-  `HabitSchedulingService.removeHabit`).
+  `HabitsService.remove`).
 - Migration `1796500000000-MonthChallenges` creates the table and lets
   `push_deliveries` hold the reminder (see Reminder).
 
@@ -160,7 +160,9 @@ Beside its own routes:
   on Heute, and every habit item says `monthChallenge: true` when its Daily
   carries it (the marker);
 - `GET /day-planner/plan` marks runs of that Daily within its month, `GET
-  /habits` and `GET /habits/:id` mark the Daily;
+  /habits` and `GET /habits/:id` mark the Daily; one rule decides it for
+  all of them (`HabitStandings.carriesChallengeOn` in
+  `habits/habit-standing.ts`);
 - `GET /week-review` answers `monthChallenge: { title, done, due }`: the
   challenge of the month of the week's last day (today in the running
   week), counted as of the end of that day: done of the decided runs. Null

@@ -7,11 +7,8 @@ import { createHash } from 'node:crypto';
 import { EntityManager } from 'typeorm';
 import { Clock } from '../common/clock';
 import { UserUnitOfWork } from '../common/user-unit-of-work';
-import {
-  findOpenTimer,
-  focusOverrideOf,
-  startFocusFor,
-} from '../timers/timer-target';
+import { findOpenTimer } from '../timers/stopwatch-store';
+import { focusOverrideOf, startFocusFor } from '../timers/stopwatch-target';
 import type {
   AddFocusEntryDto,
   FocusBlockRequestDto,
@@ -174,7 +171,7 @@ export class FocusBlocksService {
       await startFocusFor(
         manager,
         timer,
-        await focusOverrideOf(manager, timer),
+        await focusOverrideOf(manager, timer, now),
         { mode: dto.mode, force: true },
         now,
       );

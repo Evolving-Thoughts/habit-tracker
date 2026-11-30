@@ -527,7 +527,7 @@ describe('Habit domain and day planner (e2e)', () => {
       const other = await create({ title: 'Other' });
       const sweep = jest.spyOn(scheduling, 'getToday');
       const open = jest.spyOn(scheduling, 'openHabit');
-      const versions = jest.spyOn(scheduling, 'getVersions');
+      const versions = jest.spyOn(scheduling, 'versionsOf');
       try {
         const response = await request(server)
           .get(`/habits/${target.id}/schedule-versions`)
@@ -583,7 +583,7 @@ describe('Habit domain and day planner (e2e)', () => {
         .getRepository(HabitEntity)
         .save({ userId: foreignUser.id, title: 'Private', isActive: true });
       const sweep = jest.spyOn(scheduling, 'getToday');
-      const versions = jest.spyOn(scheduling, 'getVersions');
+      const versions = jest.spyOn(scheduling, 'versionsOf');
       try {
         for (const id of [hidden.id, foreign.id, 999999]) {
           await request(server).get(`/habits/${id}`).expect(404);

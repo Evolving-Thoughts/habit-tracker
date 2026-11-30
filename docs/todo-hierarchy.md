@@ -74,7 +74,8 @@ Adding or reopening a child, or moving an open subtree below a completed parent,
 leaves that parent completed with its original `completedAt`, so its entry in
 the history stays where it was. The parent's progress shows the open work below
 it. Repeated completion preserves the original timestamp. Completing a Todo stops
-its timer in the same transaction (see `timers/timer-target.ts`).
+its timer in the same transaction (`targetsBecameIneligible` in
+`timers/stopwatch-target.ts`).
 
 Because completing a campaign leaves its quests open, the frontend asks first
 when a top-level todo with open todos below it is completed by its ring (or
@@ -186,7 +187,7 @@ whole user's tree; pagination/virtualization would require further load testing.
 4. Under the same per-user lock, the server computes the current snapshot again.
    If the subtree, relevant properties or timer state changed, it returns **409**.
    The user must request and review a fresh preview.
-5. Otherwise all attached timers are deleted (via `timer-target.ts`), their pending delivery
+5. Otherwise all attached timers are deleted (`todosDeleted` in `timers/stopwatch-target.ts`), their pending delivery
    records follow existing FK cascades, and the entire Todo subtree is soft-deleted.
    Any failure rolls all changes back. No visible orphan children remain.
 

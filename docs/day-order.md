@@ -60,6 +60,36 @@ The time-based replanner ("Neu planen"), the day-end setting and the per-calenda
   acted on and end a resolved run's stopwatch; the Google sync moves runs
   through `moveRun` too.
 
+## Tageseinträge Stand jetzt
+
+`backend/src/day-planner/day-entries.ts` is the one answer to "what stands
+on these days, as of now": `readDayEntries(manager, userId, now, scope)`
+with the days, whether what is overdue and what is done count, and which
+kinds. It decides
+
+- which entries stand on which day: open quests on their day (overdue ones
+  on today), done ones on the day they were done; the open runs of the
+  habit forecast (stored where they exist, forecast where they do not yet),
+  a completed run on the day it was done, a skipped one on its due day;
+  Google events on every day they occupy (at 00:00 on a day they began
+  before);
+- every flag: `timerEligible` (`stopwatchRefusal` in
+  `timers/stopwatch-target.ts`: a quest while open, a run by `runRefusal`,
+  a forecast never), `postponed`, `moveUntil`, the
+  labels (`agenda-context.ts`) and the Daily's standing
+  (`habits/habit-standing.ts`: series and the Monats-Challenge marker, only
+  within the challenge's month);
+- the order of each day (`sortInDay`), forecast runs at their places
+  (`habit_forecast_places`).
+
+Heute (`GET /day-planner/today`), the Plan (`GET /day-planner/plan`) and
+the Kalender's planned rows (`GET /history` › `days[].planned`) project it
+into their own shapes; it only reads, so Heute and the Plan call it inside
+`answerAsOfNow` (today's runs stored) and the Kalender in its read-only
+snapshot (the forecast stands in for runs not stored yet). The same module
+stores a day's order (`storeDayOrder`, below), so reading and writing
+places live together.
+
 ## API
 
 - `CreateTodoDto` / `UpdateTodoDto`: `scheduledDate` (`YYYY-MM-DD` or null) and
@@ -70,7 +100,8 @@ The time-based replanner ("Neu planen"), the day-end setting and the per-calenda
   entries (category, effective reason, campaign) through one module,
   `day-planner/agenda-context.ts`.
 - `PUT /day-planner/order` with `{ items: [{ type: "todo" | "habit", id }] }`
-  stores an order: each item takes its index as position. A habit's `id` is its
+  stores an order (`storeDayOrder` in `day-entries.ts`): each item takes its
+  index as position. A habit's `id` is its
   occurrence id. All items must be the caller's own (Google events too, see
   below), otherwise 404 and nothing is written. It runs in the per-user unit of work. It orders any day, not only
   today: a position only counts among the items of the day an item is on. The
@@ -200,12 +231,11 @@ and its tick live on the row; a sync never writes them.
   stored order is untouched; a drag of the run, or onto it, sorts by what
   is on screen like the focus card, and its menu has no "Nach unten" then.
 - The Kalender lists a day's open entries in the same order: `GET /history`
-  sorts `days[].planned` with `sortInDay` (`sortedLikeToday` in
-  `history-planning.ts`): carried-over first, then the stored order with the
-  appointments anchored in it; forecast runs are never sorted, so untimed
-  ones come last by title and timed ones stand right after the appointment
-  before them on the clock. See
-  `history.md`.
+  takes `days[].planned` from the day entries (below) like Heute and the
+  Plan: carried-over first, then the stored order with the appointments
+  anchored in it, forecast runs at the place they were sorted into, or,
+  never sorted, untimed ones last by title and timed ones right after the
+  appointment before them on the clock. See `history.md`.
 - Heute sorts by drag and drop: the focus card and the rows after it are one
   list (`useSortable`, SortableJS). Quests, stored runs and appointments drag.
   Timed cards can cross flexible cards and stop at the adjacent appointment
@@ -323,8 +353,9 @@ it from the schedule. It still takes a place in that day's order:
   `dragData`, `boardDrop` kind `forecast`, `planMove`) and is written as
   `{ type: "forecast", id: habitId, date }` among the day's items
   (`PUT /day-planner/order`).
-- `habit_forecast_places` (habit, day, position) keeps the place; the Plan
-  sorts the forecast by it (`plannedHabitCandidate`).
+- `habit_forecast_places` (habit, day, position) keeps the place; the day
+  entries sort the forecast by it, so the Plan and the Kalender show it
+  there.
 - When its day comes and the run is stored (`reconcile`), the run takes the
   place over as its `dayPosition`, and the habit's places up to today go.
 - It never moves to another day: dropped there, or on "Heute" in the head,
@@ -386,7 +417,7 @@ around them. Their time and day never change.
   Google. An event deleted in Google meanwhile is not found: the write
   answers 404 like for any other item, and nothing is written.
 - `GET /day-planner/plan` puts them among each day's entries
-  (`type: "event"`, `eventCandidates`), sorted by the one rule
+  (`type: "event"`, from the day entries), sorted by the one rule
   (`sortInDay`); one that began the day before stands at 00:00 there.
 - `GET /day-planner/today` sends each event's `dayPosition`. Heute joins
   them into the server's order (`withAnchors` in `utils/day-order.ts`):

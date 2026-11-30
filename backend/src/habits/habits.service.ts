@@ -7,7 +7,10 @@ import {
 import { DataSource, EntityManager, In } from 'typeorm';
 import { HabitOccurrenceEntity } from '../habit-occurrences/entities/habit-occurrence.entity';
 import { assertOwnedCategory, normalizeWhy } from '../categories/assignment';
-import { initialScheduleInstant } from '../common/date/date-only.utils';
+import {
+  changeScheduleInstant,
+  initialScheduleInstant,
+} from '../common/date/date-only.utils';
 import { dayOf } from '../common/date/local-day';
 import { Clock } from '../common/clock';
 import { UserUnitOfWork } from '../common/user-unit-of-work';
@@ -18,15 +21,22 @@ import {
   HabitResponseDto,
   ScheduleVersionResponse,
 } from './dto/habit-response.dto';
+import { habitResponse, versionResponse } from './habit-response';
+import { lockedHabit } from './locked-habit';
+import { activeVersion } from './scheduling/occurrence-lifecycle';
+import { closeChallengesOfHabit } from '../month-challenges/challenge-store';
+import { targetsBecameIneligible } from '../timers/stopwatch-target';
 import { HabitEntity } from './entities/habit.entity';
 import { HabitScheduleVersionEntity } from './entities/habit-schedule-version.entity';
 import { HabitSchedulingService } from './scheduling/habit-scheduling.service';
 import { runRefusal } from './scheduling/run-actionability';
-import { loadTodoAncestry } from '../todos/todo-ancestry';
-import { buildVersion, normalizeSchedule } from './scheduling/schedule-rules';
+import {
+  buildVersion,
+  normalizeSchedule,
+  sameSchedule,
+} from './scheduling/schedule-rules';
 import { assertCampaignTarget } from './habit-campaign';
-import { loadStreaks } from './streaks';
-import { challengeHabitIds } from '../month-challenges/challenge-store';
+import { loadHabitStandings } from './habit-standing';
 import { HeldSeriesDecisionDto } from './dto/held-series-decision.dto';
 import {
   DEFAULT_PROGRESS,
@@ -34,7 +44,7 @@ import {
   progressEdit,
   type ProgressChange,
 } from './progress/progress-rules';
-import { loadProgressHistory, recordProgress } from './progress/progress-store';
+import { recordProgress } from './progress/progress-store';
 import { isRefusal, refuseIf, type Refusal } from '../common/refusal';
 
 @Injectable()
@@ -53,7 +63,6 @@ export class HabitsService {
    */
   findAll(userId: string): Promise<HabitResponseDto[]> {
     return this.scheduling.answerAsOfNow(userId, async (manager, now) => {
-      const today = dayOf(now);
       const due = await this.scheduling.todayRuns(manager, userId, now);
       const habits = await manager.getRepository(HabitEntity).find({
         where: { userId },
@@ -67,33 +76,25 @@ export class HabitsService {
             order: { effectiveAt: 'ASC', id: 'ASC' },
           })
         : [];
-      const ancestry = await loadTodoAncestry(manager, userId, today);
-      const streaks = await loadStreaks(
+      const standings = await loadHabitStandings(
         manager,
+        userId,
         habits.map((habit) => habit.id),
         now,
-        true,
-      );
-      const challenged = await challengeHabitIds(manager, userId, today);
-      const histories = await loadProgressHistory(
-        manager,
-        habits.map((habit) => habit.id),
+        { recentDays: true },
       );
 
       return habits.map((habit) =>
-        this.scheduling.habitResponse(
+        habitResponse(
           habit,
           versions.filter((version) => version.habitId === habit.id),
-          ancestry,
+          standings.of(habit.id),
           now,
           due.find(
             (item) =>
               item.habitId === habit.id &&
               item.status === HabitOccurrenceStatus.PENDING,
           ),
-          streaks.get(habit.id),
-          challenged.has(habit.id),
-          histories.get(habit.id),
         ),
       );
     });
@@ -126,14 +127,7 @@ export class HabitsService {
           }) === null,
       );
 
-      return this.scheduling.respond(
-        manager,
-        userId,
-        habit,
-        versions,
-        now,
-        pending,
-      );
+      return this.respond(manager, userId, habit, versions, now, pending);
     });
   }
 
@@ -148,12 +142,11 @@ export class HabitsService {
     if (!habit)
       throw new NotFoundException(`Habit with ID ${id} was not found`);
 
-    const versions = await this.scheduling.getVersions(
+    const versions = await this.scheduling.versionsOf(
       this.dataSource.manager,
       id,
     );
-
-    return versions.map((version) => this.scheduling.versionResponse(version));
+    return versions.map(versionResponse);
   }
 
   async create(userId: string, dto: CreateHabitDto): Promise<HabitResponseDto> {
@@ -201,7 +194,7 @@ export class HabitsService {
         .getRepository(HabitScheduleVersionEntity)
         .save(buildVersion(habit.id, definition, effectiveAt));
 
-      return this.scheduling.respond(manager, userId, habit, [version], now);
+      return this.respond(manager, userId, habit, [version], now);
     });
   }
 
@@ -228,7 +221,7 @@ export class HabitsService {
 
     return this.unitOfWork.run(userId, async (manager) => {
       const now = this.clock.now();
-      const { habit, versions } = await this.scheduling.editHabit(
+      const { habit, versions } = await this.editHabit(
         manager,
         userId,
         id,
@@ -236,7 +229,9 @@ export class HabitsService {
         (habit) => this.applyUpdate(manager, userId, habit, dto),
       );
       // Judged once its runs are up to date, so a series that just broke is held.
-      const standing = await this.scheduling.streakOf(manager, id, now);
+      const { streak: standing } = (
+        await loadHabitStandings(manager, userId, [id], now)
+      ).of(id);
       await this.applyProgress(
         manager,
         habit,
@@ -253,7 +248,7 @@ export class HabitsService {
         now,
       );
 
-      return this.scheduling.respond(manager, userId, habit, versions, now);
+      return this.respond(manager, userId, habit, versions, now);
     });
   }
 
@@ -275,7 +270,9 @@ export class HabitsService {
         id,
         now,
       );
-      const standing = await this.scheduling.streakOf(manager, id, now);
+      const { streak: standing } = (
+        await loadHabitStandings(manager, userId, [id], now)
+      ).of(id);
       await this.applyProgress(
         manager,
         habit,
@@ -286,7 +283,7 @@ export class HabitsService {
         ),
         now,
       );
-      return this.scheduling.respond(manager, userId, habit, versions, now);
+      return this.respond(manager, userId, habit, versions, now);
     });
   }
 
@@ -340,17 +337,131 @@ export class HabitsService {
     }
   }
 
+  /**
+   * Changes the habit's schedule from `effectiveFrom` on: the version in
+   * force ends there, versions still to come are cancelled, and its runs
+   * follow (`catchUpRuns`) before and after.
+   */
   changeSchedule(
     userId: string,
-    id: number,
+    habitId: number,
     dto: ChangeHabitScheduleDto,
   ): Promise<HabitResponseDto> {
-    return this.scheduling.changeSchedule(userId, id, dto);
+    const definition = normalizeSchedule(dto.schedule);
+
+    return this.unitOfWork.run(userId, async (manager) => {
+      const habit = await lockedHabit(manager, userId, habitId);
+
+      // Erst nach dem Lock bestimmen: parallele Änderungen erhalten
+      // ihre tatsächliche Reihenfolge.
+      const now = this.clock.now();
+      const effectiveAt = changeScheduleInstant(dto.effectiveFrom, now);
+
+      const versions = await this.scheduling.catchUpRuns(manager, habit, now);
+      const active = activeVersion(versions, now);
+
+      const upcoming = versions.filter(
+        (version) => version.cancelledAt === null && version.effectiveAt > now,
+      );
+
+      const identicalUpcoming = upcoming.find(
+        (version) =>
+          version.effectiveAt.getTime() === effectiveAt.getTime() &&
+          sameSchedule(version, definition),
+      );
+
+      if (identicalUpcoming)
+        return this.respond(manager, userId, habit, versions, now);
+
+      const repository = manager.getRepository(HabitScheduleVersionEntity);
+
+      for (const version of upcoming) {
+        version.cancelledAt = now;
+        await repository.save(version);
+      }
+
+      const immediate = effectiveAt.getTime() === now.getTime();
+
+      if (immediate && active && sameSchedule(active, definition)) {
+        // Dieselbe aktuelle Regel: eine vorhandene Vormerkung
+        // wird entfernt, ohne eine unnötige Version anzulegen.
+        active.endsAt = null;
+        await repository.save(active);
+      } else {
+        if (active) {
+          active.endsAt = effectiveAt;
+          await repository.save(active);
+        }
+
+        await repository.save(buildVersion(habitId, definition, effectiveAt));
+      }
+
+      return this.respond(
+        manager,
+        userId,
+        habit,
+        await this.scheduling.catchUpRuns(manager, habit, now),
+        now,
+      );
+    });
   }
 
+  /**
+   * Deletes a habit (softly, its runs stay) and ends the stopwatch of its
+   * runs. Its Monats-Challenges stay in the history under its title, with
+   * their result frozen.
+   */
   async remove(userId: string, id: number): Promise<void> {
-    await this.unitOfWork.run(userId, (manager) =>
-      this.scheduling.removeHabit(manager, userId, id, this.clock.now()),
+    await this.unitOfWork.run(userId, async (manager) => {
+      const now = this.clock.now();
+      const habit = await lockedHabit(manager, userId, id);
+      await closeChallengesOfHabit(manager, habit, now);
+      await manager.getRepository(HabitEntity).softRemove(habit);
+      await targetsBecameIneligible(manager, userId, { habitId: id }, now);
+    });
+  }
+
+  /**
+   * Changes one of the user's habits: takes the user lock, lets `edit`
+   * change the habit as it is stored, saves it, ends the stopwatch of its
+   * runs when it is paused now, and only then brings its runs up to `now`
+   * (so they follow the new state). Returns the habit and its versions.
+   */
+  private async editHabit(
+    manager: EntityManager,
+    userId: string,
+    habitId: number,
+    now: Date,
+    edit: (habit: HabitEntity) => Promise<void>,
+  ): Promise<{ habit: HabitEntity; versions: HabitScheduleVersionEntity[] }> {
+    const habit = await lockedHabit(manager, userId, habitId);
+    await edit(habit);
+    await manager.getRepository(HabitEntity).save(habit);
+    if (!habit.isActive)
+      await targetsBecameIneligible(manager, userId, { habitId }, now);
+    const versions = await this.scheduling.catchUpRuns(manager, habit, now);
+    return { habit, versions };
+  }
+
+  /**
+   * One habit's whole response as of `now`, with its standing
+   * (`loadHabitStandings`). `pending` is the run the stopwatch can start
+   * on, when the caller knows it.
+   */
+  private async respond(
+    manager: EntityManager,
+    userId: string,
+    habit: HabitEntity,
+    versions: HabitScheduleVersionEntity[],
+    now: Date,
+    pending?: HabitOccurrenceEntity,
+  ): Promise<HabitResponseDto> {
+    const standings = await loadHabitStandings(
+      manager,
+      userId,
+      [habit.id],
+      now,
     );
+    return habitResponse(habit, versions, standings.of(habit.id), now, pending);
   }
 }

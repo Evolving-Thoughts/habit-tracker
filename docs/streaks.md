@@ -155,7 +155,8 @@ Every habit response also carries `progressMode`, `difficulty` and
 `progressHistory: { mode, difficulty, changedAt, reason }[]` (oldest first).
 Create takes `progressMode` and `difficulty`; update also `newSeries`.
 
-Only `GET /habits` (`HabitsService.findAll`, `loadStreaks(..., true)`) adds
+Only `GET /habits` (`HabitsService.findAll`, `loadHabitStandings` with
+`recentDays`) adds
 `recentDays?: { date: string; state: 'done' | 'missed' | 'open' | 'skipped' | 'free' }[]`
 to the streak: exactly 14 entries, the Berlin days from 13 days ago up to
 today, oldest first (`habitStreak` with `includeRecentDays`). A run of a
@@ -172,9 +173,15 @@ The category-grouped Dailies list shows the strip on each card
 the same component (`HistoryDayMark.vue`, glyphs and words in
 `utils/day-marks.ts`).
 
-`loadStreaks(manager, habitIds, now)` reads the versions, the few occurrence
-columns the rule needs, the progress history and the Auszeiten for all
-habits at once; the readers call it once per request.
+`loadHabitStandings(manager, userId, habitIds, now, { recentDays? })` in
+`habits/habit-standing.ts` is the one loader of where Dailies stand as of
+now: it reads the versions, the few occurrence columns the rule needs, the
+progress history (once, for the series and for `progressHistory`), the
+Auszeiten and the running Monats-Challenge for all habits at once, and
+answers each habit's series, campaign, inherited reason, history and
+challenge marker (`of(habitId)`, `carriesChallengeOn(habitId, date)`). Heute,
+the Plan and the Kalender (through the day entries, `day-order.md`) and the
+habit responses all read through it, once per request.
 
 ## Frontend
 
