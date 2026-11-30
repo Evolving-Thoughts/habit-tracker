@@ -5,9 +5,10 @@ challenge, a reference to a Daily plus the month. It is done only when every
 run the Daily's own rhythm made due in the month was done; otherwise the
 result is an honest percentage ("90 % geschafft (27 von 30)"), never a
 warning. The code lives in `backend/src/month-challenges/`; the UI in
-`MonthChallengeSection.vue` and `MonthChallengeDialog.vue` (Dailies),
-`ChallengeMark.vue` (the rows' marker), today's run in Heute's order
-(`TodayView.vue`, `PlannerItem.vue`, the evening place in
+`MonthChallengeSection.vue`, `MonthChallengeDialog.vue` and
+`PastChallenges.vue` (Dailies), `AdoptionQuestion.vue` (the question, on
+Heute and on the card), `ChallengeMark.vue` (the rows' marker), today's run
+in Heute's order (`TodayView.vue`, `PlannerItem.vue`, the evening place in
 `utils/today-agenda.ts`) and the words in `utils/month-challenge.ts`.
 
 ## Data
@@ -203,6 +204,14 @@ December has its first run on 1 December, not before. An explicit
 `startDate` wins. Such a challenge has `createdHabit = true`; one on an
 existing Daily never has.
 
+In the frontend `MonthChallengeDialog` shows the same `CreateHabitForm` as
+"Neues Daily", given `submit`: the form validates and hands its input over
+instead of posting `/habits`, and the dialog sends it as `newHabit`. A
+refusal stands in the form as its error, with what was typed. For next
+month the form's start date shows the month's first ("01.12.2026", hint
+"Ab 1. Dezember, wenn die Challenge beginnt.", `startDefault`); it is sent
+only when the person changed it, so the server's default stays the rule.
+
 ## One card per challenge
 
 Habit responses carry `inChallenge: { id, month, needsAnswer } | null`:
@@ -213,10 +222,19 @@ two:
 - one closed and still waiting for the answer (`needsAnswer`), so the
   Daily does not show again in its group while the question stands.
 
-The Dailies list such a Daily only in the challenge's card. A challenge on
+The Dailies list such a Daily only in the challenge's card (`HabitsView`
+leaves every Daily with `inChallenge` out of its groups). A challenge on
 a Daily of its own holds it only until it is closed: then the Daily is back
 in its group. Heute, Plan, Kalender and the Fokus-Modus show its runs as
 before.
+
+The cards (`MonthChallengeSection`): first the closed challenges still
+waiting for the answer (from `past`, the oldest first), then this month's
+and next month's. Each follows the card contract: a tap anywhere but its
+own controls (`utils/card-click.ts`) opens its Daily's editor, the same one
+as the row would, and the title is the button for keys ("Sport
+bearbeiten"). A card whose Daily is gone (or not in the list) opens
+nothing.
 
 ## In den Alltag übernehmen
 
@@ -242,6 +260,21 @@ challenge on a Daily that existed before asks nothing.
 - `PATCH /habits/:id` with `isActive: true` on a retired Daily is refused
   (409): it comes back only through the answer, so `adoption` and the
   Daily never disagree.
+
+**The question in the frontend** (`AdoptionQuestion`, words in
+`utils/month-challenge.ts`): on Heute a calm card above the list, under
+the quick add, while `challengeQuestion` is set: "„Sport“ in den Alltag
+übernehmen?", the honest result ("Dezember: 90 % geschafft (27 von 30)" or
+"Dezember geschafft: alle 31", `adoptionResult`), "Dann bleibt es ein
+Daily mit seiner Serie und seinem Verlauf.", "Als Daily behalten"
+(primary, `kept`) and "Nicht übernehmen" (`retired`). The answer reloads
+Heute, and the status line says what it did. The same question stands on
+the challenge's card in the Dailies while `needsAnswer` (the card says the
+result already). At the bottom of the Dailies, after the Auszeit,
+"Vergangene Challenges" (`PastChallenges`, folded away, the count in its
+header) lists `past` newest first: month, title, result; one with
+`adoption = 'retired'` offers "Doch als Daily behalten" (`kept`). The
+Wochenrückblick keeps showing the challenge of its week.
 
 **Where a retired Daily is left out.** Being paused already keeps it out
 of everything that reads only active Dailies: the scheduler creates no runs
@@ -302,11 +335,18 @@ Challenge" / "Sport ist heute noch offen." with the tag
   kept, retired and back, a retired Daily out of the Dailies, Heute and the
   search;
   `backend/test/push.e2e-spec.ts` ("daily reminder of the Monats-Challenge");
-- `frontend/src/utils/month-challenge.spec.ts`,
-  `MonthChallengeSection.spec.ts`, `scripts/push-worker.test.mjs`;
+- `frontend/src/utils/month-challenge.spec.ts` (also the question's
+  words), `scripts/push-worker.test.mjs`;
+- `MonthChallengeSection.spec.ts`: the card opens the Daily's editor, the
+  question on a closed card, a new Daily with its challenge in one request
+  (start on the 1st shown, not sent); `CreateHabitForm.spec.ts`: `submit`
+  and `startDefault`; `HabitsView.spec.ts`: the held Daily only in the
+  card, "Vergangene Challenges" with "Doch als Daily behalten";
 - `frontend/src/utils/today-agenda.spec.ts` and `today-order.spec.ts`: the
   evening place (before and after the threshold, own reminder time, none →
   19:00, done or skipped, run as focus, no run today, carried over, drag and
-  steps); `TodayView.spec.ts`: the row's line, the focus card, the menu link;
+  steps); `TodayView.spec.ts`: the row's line, the focus card, the menu
+  link, the question card answered;
 - `frontend/e2e/month-challenge.spec.ts`: started on a Daily in the
-  Dailies, its run on Heute with its progress, the menu link, ticked there.
+  Dailies, the Daily only in the card (whose tap opens its editor), its run
+  on Heute with its progress, the menu link, ticked there.
