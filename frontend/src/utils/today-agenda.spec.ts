@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { aDayPlanner, aPlannerHabit, aPlannerTodo } from "../test/builders";
 import type {
+  DayPlannerHabitItem,
   DayPlannerResponse,
   DayPlannerTodoItem,
 } from "../types/day-planner";
@@ -16,29 +17,46 @@ import {
   formatWindow,
   nextChangeAt,
   soonAppointment,
-  withQueueOrder,
+  withDayOrder,
 } from "./today-agenda";
-import { withEventDone } from "./day-entry";
+import {
+  entryKey,
+  isItem,
+  plannerEntry,
+  todayRead,
+  withEventDone,
+  type ItemEntry,
+  type QuestEntry,
+  type RunEntry,
+  type TodayRead,
+} from "./day-entry";
 
-/* A quest without a Soll; a case adds what it is about. */
+/* Today's entries, built from Heute's read; a quest without a Soll. */
 const todo = (overrides: Partial<DayPlannerTodoItem> = {}) =>
-  aPlannerTodo({ plannedDurationMinutes: null, ...overrides });
-const habit = aPlannerHabit;
+  plannerEntry(
+    aPlannerTodo({ plannedDurationMinutes: null, ...overrides }),
+  ) as QuestEntry;
+const habit = (overrides: Partial<DayPlannerHabitItem> = {}) =>
+  plannerEntry(aPlannerHabit(overrides)) as RunEntry;
+/** Today's read with these entries, then its events (`todayRead`). */
 const planner = (
-  items: DayPlannerResponse["items"],
+  items: ItemEntry[],
   events: (Omit<
     DayPlannerResponse["externalEvents"][number],
     "dayPosition" | "done"
   > & { done?: boolean })[] = [],
-): DayPlannerResponse =>
-  aDayPlanner({
-    items,
-    externalEvents: events.map((event) => ({
-      dayPosition: null,
-      done: false,
-      ...event,
-    })),
-  });
+): TodayRead => {
+  const read = todayRead(
+    aDayPlanner({
+      externalEvents: events.map((event) => ({
+        dayPosition: null,
+        done: false,
+        ...event,
+      })),
+    }),
+  );
+  return { ...read, entries: [...items, ...read.entries] };
+};
 const at = (hours: number, minutes = 0) => hours * 60 + minutes;
 const monthChallenge = (
   change: Partial<MonthChallenge> = {},
@@ -157,9 +175,9 @@ describe("arrangeToday", () => {
       at(8),
     );
     // Berlin is UTC+2 on 2 October.
-    expect(agenda.appointments.map((entry) => [entry.kind, entry.time])).toEqual([
+    expect(agenda.appointments.map(({ entry, time }) => [entry.kind, time])).toEqual([
       ["event", "11:00"],
-      ["item", "14:00"],
+      ["quest", "14:00"],
     ]);
     const later = arrangeToday(
       planner(
@@ -203,7 +221,7 @@ describe("arrangeToday", () => {
     const day = planner([first, second, run]);
     const onTodo = arrangeToday(day, at(8), "todo-2");
     expect(onTodo.focus).toBe(second);
-    expect(onTodo.list.map((entry) => "item" in entry && entry.item)).toEqual([
+    expect(onTodo.list.map(({ entry }) => entry)).toEqual([
       first,
       run,
     ]);
@@ -221,7 +239,7 @@ describe("arrangeToday", () => {
     const agenda = arrangeToday(day, at(8), "todo-3");
     expect(agenda.focus).toBe(overdue);
     expect(agenda.carriedOver).toEqual([]);
-    expect(agenda.list).toEqual([{ kind: "row", item: head }]);
+    expect(agenda.list).toEqual([{ entry: head, time: null, past: false }]);
     expect(arrangeToday(day, at(8), "todo-4").focus).toBe(head);
     expect(arrangeToday(day, at(8), "todo-99").focus).toBe(head);
   });
@@ -247,7 +265,7 @@ describe("arrangeToday: a Google event ticked off", () => {
   it("leaves the list for the resolved, counts in no tally and is no longer next", () => {
     const day = withEventDone(planner([todo()], [lunch]), 5, true);
     const agenda = arrangeToday(day, 9 * 60);
-    expect(agenda.list.some((entry) => entry.kind === "event")).toBe(false);
+    expect(agenda.list.some(({ entry }) => entry.kind === "event")).toBe(false);
     expect(agenda.resolvedEvents.map(({ title }) => title)).toEqual([
       "Mittagessen",
     ]);
@@ -258,7 +276,7 @@ describe("arrangeToday: a Google event ticked off", () => {
   it("opened again, it is back at its place in the list", () => {
     const ticked = withEventDone(planner([todo()], [lunch]), 5, true);
     const agenda = arrangeToday(withEventDone(ticked, 5, false), 9 * 60);
-    expect(agenda.list.some((entry) => entry.kind === "event")).toBe(true);
+    expect(agenda.list.some(({ entry }) => entry.kind === "event")).toBe(true);
     expect(agenda.resolvedEvents).toEqual([]);
   });
 });
@@ -275,16 +293,14 @@ describe("arrangeToday: the Monats-Challenge's run in the evening", () => {
   });
   const third = todo({ todoId: 3, title: "Drittes", dayPosition: 3 });
   const withChallenge = (
-    items: DayPlannerResponse["items"],
+    items: ItemEntry[],
     change: Partial<MonthChallenge> = {},
-  ): DayPlannerResponse => ({
+  ): TodayRead => ({
     ...planner(items),
     monthChallenge: monthChallenge(change),
   });
   const rows = (agenda: ReturnType<typeof arrangeToday>) =>
-    agenda.list.map((entry) =>
-      entry.kind === "event" ? entry.event.title : entry.item.title,
-    );
+    agenda.list.map(({ entry }) => entry.title);
 
   it("keeps its stored place before the reminder time", () => {
     const agenda = arrangeToday(
@@ -367,7 +383,7 @@ describe("arrangeToday: the Monats-Challenge's run in the evening", () => {
   });
 
   it("brings a run carried over from an earlier day up out of Nachholen", () => {
-    const earlier = { ...run, isOverdue: true, scheduledDate: "2026-10-01" };
+    const earlier = { ...run, isOverdue: true, date: "2026-10-01" };
     const day = withChallenge([earlier, first, second, third]);
     const morning = arrangeToday(day, at(10));
     expect(morning.carriedOver).toEqual([earlier]);
@@ -388,11 +404,7 @@ describe("arrangeToday: the Monats-Challenge's run in the evening", () => {
       withChallenge([first, second, third, timed]),
       at(19, 30),
     );
-    expect(agenda.list[0]).toMatchObject({
-      kind: "item",
-      time: "21:00",
-      item: timed,
-    });
+    expect(agenda.list[0]).toMatchObject({ time: "21:00", entry: timed });
     expect(agenda.eveningChallenge).toBe(timed);
   });
 
@@ -521,7 +533,7 @@ describe("soonAppointment: an appointment named ahead", () => {
       null,
     );
     const soon = soonAppointment(arrangeToday(day, at(15, 15)), at(15, 15));
-    expect(soon).toMatchObject({ kind: "item", time: "15:30" });
+    expect(soon).toMatchObject({ entry: dentist, time: "15:30" });
   });
 
   it("leaves it to the turn rule once it begins", () => {
@@ -531,20 +543,25 @@ describe("soonAppointment: an appointment named ahead", () => {
   });
 });
 
-describe("sorting the order of the day", () => {
-  it("reorders only the queue and keeps everything else in place", () => {
+describe("withDayOrder: a new order of the day, shown at once", () => {
+  it("reorders the open items, stores their places and keeps the rest in place", () => {
     const meeting = todo({ todoId: 1, timeOfDay: "09:00" });
     const first = todo({ todoId: 2 });
     const done = habit({ occurrenceId: 3, status: "completed" });
     const second = habit({ occurrenceId: 4 });
     const before = planner([meeting, first, done, second]);
-    expect(withQueueOrder(before, [second, first]).items).toEqual([
-      meeting,
-      second,
-      done,
-      first,
+    const after = withDayOrder(before, [meeting, second, first]);
+    expect(
+      after.entries
+        .filter(isItem)
+        .map((entry) => [entryKey(entry), entry.dayPosition]),
+    ).toEqual([
+      ["todo-1", 0],
+      ["habit-4", 1],
+      ["habit-3", null],
+      ["todo-2", 2],
     ]);
-    expect(before.items[1]).toBe(first);
+    expect(before.entries[1]).toBe(first);
   });
 });
 

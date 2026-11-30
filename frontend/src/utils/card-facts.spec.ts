@@ -34,6 +34,9 @@ const plannerFactsOf = (
   item: DayPlannerItem,
   options?: Parameters<typeof plannerFacts>[1],
 ) => plannerFacts(plannerEntry(item), options);
+const focusCardFactsOf = (item: DayPlannerItem, challengeLine: string | null) =>
+  focusCardFacts(plannerEntry(item), challengeLine);
+const stageFactsOf = (item: DayPlannerItem) => stageFacts(plannerEntry(item));
 const planFactsOf = (entry: WeekPlanEntry) =>
   planFacts(planEntry(entry, "2026-11-17"));
 
@@ -224,7 +227,7 @@ describe("focusCardFacts (Heute's focus card)", () => {
   it("names an appointment Termin and a daily's goal after the chip", () => {
     expect(
       said(
-        focusCardFacts(
+        focusCardFactsOf(
           run({ campaign: { ...CAMPAIGN, title: "Laufen" }, goal }),
           null,
         ),
@@ -234,27 +237,27 @@ describe("focusCardFacts (Heute's focus card)", () => {
       "Chip Laufen",
       "Halbmarathon: 9 von 24 bis 20.01.2027",
     ]);
-    expect(said(focusCardFacts(quest({ timeOfDay: "10:00" }), null))).toEqual([
+    expect(said(focusCardFactsOf(quest({ timeOfDay: "10:00" }), null))).toEqual([
       "Termin",
     ]);
   });
 
   it("never names the chip's campaign twice", () => {
     expect(
-      said(focusCardFacts(run({ campaign: CAMPAIGN, goal }), null)),
+      said(focusCardFactsOf(run({ campaign: CAMPAIGN, goal }), null)),
     ).toEqual(["Daily", "Chip Halbmarathon", "9 von 24 bis 20.01.2027"]);
   });
 
   it("leaves out a goal without a target", () => {
     expect(
-      said(focusCardFacts(quest({ goal: { ...goal, target: null } }), null)),
+      said(focusCardFactsOf(quest({ goal: { ...goal, target: null } }), null)),
     ).toEqual([]);
   });
 });
 
 describe("stageFacts (Fokus-Modus)", () => {
   it("says the Soll, the minutes so far and an appointment's range", () => {
-    const facts = stageFacts(
+    const facts = stageFactsOf(
       quest({
         timeOfDay: "10:00",
         plannedDurationMinutes: 90,
@@ -275,7 +278,7 @@ describe("stageFacts (Fokus-Modus)", () => {
   it("gives a run its mark and series, never Daily", () => {
     expect(
       said(
-        stageFacts(
+        stageFactsOf(
           run({
             monthChallenge: true,
             streak: { current: 4, best: 4, unit: "runs" },
@@ -599,7 +602,7 @@ describe("a Daily's progress on its cards", () => {
       );
   const everyCard = (streak: Progress) => [
     progressOf(plannerFactsOf(run({ streak }))),
-    progressOf(stageFacts(run({ streak }))),
+    progressOf(stageFactsOf(run({ streak }))),
     progressOf(planFactsOf(aWeekHabitEntry({ streak }))),
   ];
 

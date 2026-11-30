@@ -22,6 +22,7 @@ import {
   planRead,
   plannerEntry,
   plannerEventEntry,
+  todayRead,
   withEventDone,
   withinWindow,
   type DayEntry,
@@ -273,17 +274,37 @@ describe("the drag data pair", () => {
   });
 });
 
+describe("todayRead: Heute's whole read as entries", () => {
+  it("lists the items in the server's order, then the events on Berlin's clock", () => {
+    const read = todayRead(
+      aDayPlanner({
+        date: TODAY,
+        items: [plannerTodo, plannerRun],
+        externalEvents: [
+          { id: 9, title: "Zahnarzt", start: `${TODAY}T08:30:00Z`, end: `${TODAY}T09:00:00Z`, dayPosition: 1, done: false },
+        ],
+      }),
+    );
+    expect(read.entries.map(entryKey)).toEqual(["todo-7", "habit-20", `event-9-${TODAY}`]);
+    // November: Berlin is UTC+1.
+    expect(read.entries[2]).toMatchObject({ kind: "event", timeOfDay: "09:30", dayPosition: 1 });
+    expect(read.monthChallenge).toBeNull();
+  });
+});
+
 describe("withEventDone: a tick shown at once, in either read", () => {
   it("ticks Heute's event and leaves the others", () => {
-    const today = aDayPlanner({
-      date: TODAY,
-      externalEvents: [
-        { id: 9, title: "Zahnarzt", start: "s", end: "e", dayPosition: null, done: false },
-        { id: 4, title: "Essen", start: "s", end: "e", dayPosition: null, done: false },
-      ],
-    });
+    const today = todayRead(
+      aDayPlanner({
+        date: TODAY,
+        externalEvents: [
+          { id: 9, title: "Zahnarzt", start: `${TODAY}T09:00:00Z`, end: `${TODAY}T10:00:00Z`, dayPosition: null, done: false },
+          { id: 4, title: "Essen", start: `${TODAY}T11:00:00Z`, end: `${TODAY}T12:00:00Z`, dayPosition: null, done: false },
+        ],
+      }),
+    );
     const ticked = withEventDone(today, 9, true);
-    expect(ticked.externalEvents.map(({ done }) => done)).toEqual([true, false]);
+    expect(ticked.entries.map(({ status }) => status)).toEqual(["completed", "pending"]);
     expect(withEventDone(ticked, 9, false)).toEqual(today);
   });
 

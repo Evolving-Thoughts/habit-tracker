@@ -1,5 +1,11 @@
-import type { DayPlannerItem, DayPlannerResponse } from "../types/day-planner";
+import type {
+  DayPlannerGoal,
+  DayPlannerItem,
+  DayPlannerResponse,
+} from "../types/day-planner";
+import type { FocusBlockOverride } from "../types/focus-block";
 import type { HistoryPlannedItem } from "../types/history";
+import type { MonthChallenge } from "../types/month-challenge";
 import type { Postponed } from "../types/postpone";
 import type { StreakProgress } from "../types/streak";
 import type { WeekPlanEntry, WeekPlanResponse } from "../types/week-plan";
@@ -7,10 +13,11 @@ import type { OrderRef } from "./day-order";
 
 /*
  * One entry on a day, whichever read it came from: Heute's
- * (`GET /day-planner/today`), the Plan's (`GET /day-planner/plan`, also
- * Heute's other days) or the Kalender's planned rows (`GET /history`).
- * The three adapters below turn each response into it; cards, moves,
- * order and drags work on the entry only. See docs/day-order.md.
+ * (`GET /day-planner/today`, `todayRead`), the Plan's
+ * (`GET /day-planner/plan`, also Heute's other days, `planRead`) or the
+ * Kalender's planned rows (`GET /history`). The adapters below turn each
+ * response into it; cards, moves, order, drags and Heute's agenda
+ * (`today-agenda.ts`) work on the entry only. See docs/day-order.md.
  */
 
 /** Colour and icon are keys from `campaign.ts`. */
@@ -41,6 +48,16 @@ type Shared = {
   workedMinutes: number;
 };
 
+/** What only Heute's read knows of a quest or run. */
+type TodayFacts = {
+  /** Its stored place in today's order; null while never sorted. */
+  dayPosition?: number | null;
+  /** The goal it counts towards, for the focus card. */
+  goal?: DayPlannerGoal | null;
+  /** Its own Fokus-Sperre choice (see focus-block.ts). */
+  focusBlock?: FocusBlockOverride;
+};
+
 export type QuestEntry = Shared & {
   kind: "quest";
   todoId: number;
@@ -51,7 +68,7 @@ export type QuestEntry = Shared & {
   timerEligible: boolean;
   /** How often it was put off (types/postpone.ts); null while never. */
   postponed?: Postponed | null;
-};
+} & TodayFacts;
 
 /** A daily's stored run. */
 export type RunEntry = Shared & {
@@ -67,7 +84,7 @@ export type RunEntry = Shared & {
   /** Null where the read carries no series (the Kalender). */
   streak: EntryStreak | null;
   monthChallenge: boolean;
-};
+} & TodayFacts;
 
 /** A run the schedule only forecasts: nothing stored yet. */
 export type ForecastEntry = Shared & {
@@ -112,6 +129,20 @@ export type PlanRead = {
 };
 
 /**
+ * Heute's read as entries (`todayRead`): the day's quests and runs in the
+ * server's order (open ones from earlier days among them), then its Google
+ * events; `arrangeToday` puts the events at their places in the order.
+ */
+export type TodayRead = {
+  date: string;
+  entries: DayEntry[];
+  workedMinutes: number;
+  questHours: DayPlannerResponse["questHours"];
+  /** This month's running Monats-Challenge, for its run's line and evening place. */
+  monthChallenge: MonthChallenge | null;
+};
+
+/**
  * The one key of an entry: its `data-focus-key`, its list key and its
  * write key. A forecast or event is told apart by its day, since the same
  * daily or event can stand on several days of the Plan.
@@ -144,6 +175,11 @@ export function orderRef(entry: DayEntry): OrderRef {
     case "forecast":
       return { type: "forecast", id: entry.habitId, date: entry.date ?? "" };
   }
+}
+
+/** A quest or stored run, open or not: the person's own work. */
+export function isItem(entry: DayEntry): entry is ItemEntry {
+  return entry.kind === "quest" || entry.kind === "run";
 }
 
 /** An open quest or stored run: what ticks, moves and sorts. */
@@ -188,9 +224,15 @@ export function plannerEntry(item: DayPlannerItem): ItemEntry {
     why: item.why,
     workedMinutes: item.workedMinutes,
   };
+  const today: TodayFacts = {
+    dayPosition: item.dayPosition ?? null,
+    goal: item.goal,
+    focusBlock: item.focusBlock,
+  };
   if (item.type === "todo")
     return {
       ...shared,
+      ...today,
       kind: "quest",
       todoId: item.todoId,
       status: item.status,
@@ -200,6 +242,7 @@ export function plannerEntry(item: DayPlannerItem): ItemEntry {
     };
   return {
     ...shared,
+    ...today,
     kind: "run",
     occurrenceId: item.occurrenceId,
     habitId: item.habitId,
@@ -232,6 +275,35 @@ export function plannerEventEntry(
     campaign: null,
     isOverdue: false,
     dayPosition: event.dayPosition,
+  };
+}
+
+const berlinClock = new Intl.DateTimeFormat("de-DE", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Berlin",
+});
+
+/**
+ * Heute's whole read as entries: its items in the server's order, then its
+ * Google events, each at its start on Berlin's clock.
+ */
+export function todayRead(planner: DayPlannerResponse): TodayRead {
+  return {
+    date: planner.date,
+    entries: [
+      ...planner.items.map(plannerEntry),
+      ...planner.externalEvents.map((event) =>
+        plannerEventEntry(
+          event,
+          planner.date,
+          berlinClock.format(new Date(event.start)),
+        ),
+      ),
+    ],
+    workedMinutes: planner.workedMinutes,
+    questHours: planner.questHours,
+    monthChallenge: planner.monthChallenge ?? null,
   };
 }
 
@@ -371,29 +443,22 @@ export function historyEntry(
  * shown before the server answers: in Heute's read its event, in the
  * Plan's read every day it stands on.
  */
-export function withEventDone<T extends DayPlannerResponse | PlanRead>(
+export function withEventDone<T extends TodayRead | PlanRead>(
   read: T,
   eventId: number,
   done: boolean,
 ): T {
-  if ("externalEvents" in read)
-    return {
-      ...read,
-      externalEvents: read.externalEvents.map((event) =>
-        event.id === eventId ? { ...event, done } : event,
-      ),
-    };
   const status = done ? "completed" : "pending";
+  const ticked = (entries: readonly DayEntry[]) =>
+    entries.map((entry) =>
+      entry.kind === "event" && entry.eventId === eventId
+        ? { ...entry, status }
+        : entry,
+    );
+  if ("entries" in read) return { ...read, entries: ticked(read.entries) };
   return {
     ...read,
-    days: read.days.map((day) => ({
-      ...day,
-      entries: day.entries.map((entry) =>
-        entry.kind === "event" && entry.eventId === eventId
-          ? { ...entry, status }
-          : entry,
-      ),
-    })),
+    days: read.days.map((day) => ({ ...day, entries: ticked(day.entries) })),
   };
 }
 

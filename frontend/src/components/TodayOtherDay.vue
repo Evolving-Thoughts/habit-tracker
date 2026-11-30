@@ -26,9 +26,9 @@ import {
   type PlanRead,
 } from "../utils/day-entry";
 import { planMove, type Board } from "../utils/day-move";
-import { dayRelation, tallyLine } from "../utils/day-tally";
+import { dayRelation, tallyLine, tallyOfEntries } from "../utils/day-tally";
 import { dayLabel } from "../utils/history";
-import { relationLabel, tallyOfEntries } from "../utils/other-day";
+import { relationLabel } from "../utils/other-day";
 import { entryRow, type MenuEntry } from "../utils/row-actions";
 import { doneEntries, openEntries } from "../utils/week-plan";
 

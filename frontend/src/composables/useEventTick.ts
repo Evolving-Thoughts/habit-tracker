@@ -1,7 +1,6 @@
 import type { Ref } from "vue";
 import { setEventDone } from "../api/day-planner.api";
-import type { DayPlannerResponse } from "../types/day-planner";
-import { withEventDone, type PlanRead } from "../utils/day-entry";
+import { withEventDone, type PlanRead, type TodayRead } from "../utils/day-entry";
 import type { useWrites } from "./useWrites";
 
 /**
@@ -10,7 +9,7 @@ import type { useWrites } from "./useWrites";
  * (`withEventDone`), then it is written; a failure takes it back. Only the
  * app keeps the tick, the event in Google stays as it is.
  */
-export function useEventTick<T extends DayPlannerResponse | PlanRead>(
+export function useEventTick<T extends TodayRead | PlanRead>(
   data: Ref<T | null>,
   writes: ReturnType<typeof useWrites>,
   said: (line: string) => void,

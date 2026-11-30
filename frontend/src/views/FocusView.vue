@@ -24,11 +24,16 @@ import {
 } from "../composables/useTimer";
 import { useShortcutHandlers } from "../composables/useShortcuts";
 import { hrefOf } from "../routes";
-import type { DayPlannerItem, DayPlannerResponse } from "../types/day-planner";
 import CampaignChip from "../components/CampaignChip.vue";
 import CardMeta from "../components/CardMeta.vue";
 import { stageFacts } from "../utils/card-facts";
-import { entryKey, plannerEntry } from "../utils/day-entry";
+import {
+  entryKey,
+  isOpenItem,
+  todayRead,
+  type ItemEntry,
+  type TodayRead,
+} from "../utils/day-entry";
 import { entryRow, targetOf } from "../utils/row-actions";
 import { formatStopwatch } from "../utils/stopwatch";
 import {
@@ -38,7 +43,6 @@ import {
   nextChangeAt,
   plannedClock,
   soonAppointment,
-  type AppointmentEntry,
 } from "../utils/today-agenda";
 
 /**
@@ -55,10 +59,10 @@ const session = useViewSession({
 const { resource, write, busy } = session;
 
 const {
-  data: planner,
+  data: today,
   isLoading,
   errorMessage,
-} = resource<DayPlannerResponse | null>(getToday, {
+} = resource<TodayRead | null>(() => getToday().then(todayRead), {
   initial: null,
   fallbackError: "Der Tag konnte nicht geladen werden.",
 });
@@ -68,17 +72,17 @@ const {
  * comes close enough to be named.
  */
 const now = useDayClock((minutes) =>
-  planner.value
-    ? nextChangeAt(planner.value, minutes, APPOINTMENT_LEAD_MINUTES)
+  today.value
+    ? nextChangeAt(today.value, minutes, APPOINTMENT_LEAD_MINUTES)
     : null,
 );
 
 const agenda = computed(() =>
-  planner.value ? arrangeToday(planner.value, now.value) : null,
+  today.value ? arrangeToday(today.value, now.value) : null,
 );
 
-function isTimed(item: DayPlannerItem): boolean {
-  return timerStateOf(timer, targetOf(entryRow(plannerEntry(item)))) !== null;
+function isTimed(item: ItemEntry): boolean {
+  return timerStateOf(timer, targetOf(entryRow(item))) !== null;
 }
 
 /**
@@ -86,11 +90,10 @@ function isTimed(item: DayPlannerItem): boolean {
  * the rule Heute's focus card follows (`currentItem`): an appointment
  * during its turn, else the head of the order.
  */
-const current = computed<DayPlannerItem | null>(() => {
+const current = computed<ItemEntry | null>(() => {
   const day = agenda.value;
   if (!day) return null;
-  const open = planner.value!.items.filter((item) => item.status === "pending");
-  return open.find(isTimed) ?? day.focus;
+  return today.value!.entries.filter(isOpenItem).find(isTimed) ?? day.focus;
 });
 const timed = computed(() => !!current.value && isTimed(current.value));
 const running = computed(
@@ -121,11 +124,9 @@ const facts = computed(() =>
   current.value ? stageFacts(current.value) : null,
 );
 
-const titleOf = (entry: AppointmentEntry): string =>
-  entry.kind === "item" ? entry.item.title : entry.event.title;
 const nextAppointment = computed(() => {
-  const entry = agenda.value?.nextAppointment;
-  return entry ? `${entry.time} ${titleOf(entry)}` : null;
+  const next = agenda.value?.nextAppointment;
+  return next ? `${next.time} ${next.entry.title}` : null;
 });
 /**
  * A fixed appointment about to begin, named from its last minutes before;
@@ -137,14 +138,12 @@ const comingUp = computed(() => {
   const due = day.focus;
   if (due && due !== current.value && due.timeOfDay)
     return `Seit ${plannedClock(due)!.time}: ${due.title}`;
-  const entry = soonAppointment(day, now.value);
-  return entry ? `Gleich um ${entry.time}: ${titleOf(entry)}` : null;
+  const soon = soonAppointment(day, now.value);
+  return soon ? `Gleich um ${soon.time}: ${soon.entry.title}` : null;
 });
 /** Open appointments of today that are not their turn now. */
 const waitingAppointments = computed(() =>
-  (agenda.value?.appointments ?? []).some(
-    (entry) => entry.kind === "item" && entry.item.status === "pending",
-  ),
+  (agenda.value?.appointments ?? []).some(({ entry }) => isOpenItem(entry)),
 );
 /** Only what is part of the order can be put behind the rest of it. */
 const canPostpone = computed(
@@ -242,7 +241,7 @@ function toggleStopwatch(): boolean {
   // Starting or resuming here lets the chosen sound start with it. When no
   // other stopwatch has to end first (that asks), the sound follows the
   // press at once instead of waiting for the server's answer.
-  const target = targetOf(entryRow(plannerEntry(item)));
+  const target = targetOf(entryRow(item));
   if (!timerFreeFor(timer, target)) sound.gesture();
   else if (running.value) sound.gesture("pause");
   else if (timer?.timer.value || item.timerEligible) sound.gesture("start");
@@ -268,7 +267,7 @@ const ticks = useTicks((action, options) =>
 async function complete(): Promise<void> {
   const item = current.value;
   if (!item) return;
-  const row = entryRow(plannerEntry(item));
+  const row = entryRow(item);
   await ticks.complete(targetOf(row), {
     fallbackError: "Das Erledigen hat nicht geklappt.",
     campaign: row.type === "quest" && row.campaign ? "lookup" : undefined,
@@ -278,9 +277,9 @@ async function complete(): Promise<void> {
 
 async function skip(): Promise<void> {
   const item = current.value;
-  if (!item || item.type !== "habit") return;
+  if (!item || item.kind !== "run") return;
   await ticks.skip(
-    targetOf(entryRow(plannerEntry(item))),
+    targetOf(entryRow(item)),
     undefined,
     "Das Überspringen hat nicht geklappt.",
   );
@@ -290,7 +289,7 @@ async function skip(): Promise<void> {
  * Not now: its stopwatch ends, then it goes to the end of the order the way
  * every order changes (`useOrderChanges`), so the next quest shows at once.
  */
-const order = useOrderChanges(planner, session, {
+const order = useOrderChanges(today, session, {
   key: "order",
   said: () => undefined,
 });
@@ -299,7 +298,7 @@ async function postpone(): Promise<void> {
   if (!item || !canPostpone.value || busy.value) return;
   if (timed.value) await timer?.action("stop");
   await order.run(
-    (day) => agenda.value && postponedToEnd({ planner: day, agenda: agenda.value }, item),
+    (day) => agenda.value && postponedToEnd({ read: day, agenda: agenda.value }, item),
   );
 }
 
@@ -358,7 +357,7 @@ useShortcutHandlers({
 
     <section
       v-else-if="current"
-      :key="entryKey(plannerEntry(current))"
+      :key="entryKey(current)"
       class="focus-view__stage"
       aria-labelledby="focus-view-title"
     >
@@ -497,7 +496,7 @@ useShortcutHandlers({
           Später
         </button>
         <button
-          v-if="current.type === 'habit'"
+          v-if="current.kind === 'run'"
           class="btn btn--quiet"
           type="button"
           :disabled="busy"
@@ -526,13 +525,13 @@ useShortcutHandlers({
       <!-- A quest's notes, or those of this one run of a daily. -->
       <QuestNotes
         :key="
-          current.type === 'todo'
+          current.kind === 'quest'
             ? `todo-${current.todoId}`
             : `run-${current.occurrenceId}`
         "
         class="focus-view__notes"
         :target="
-          current.type === 'todo'
+          current.kind === 'quest'
             ? { kind: 'todo', id: current.todoId }
             : { kind: 'occurrence', id: current.occurrenceId }
         "
@@ -541,7 +540,7 @@ useShortcutHandlers({
 
     <!-- An appointment only comes into view during its turn. -->
     <section
-      v-else-if="planner && waitingAppointments"
+      v-else-if="today && waitingAppointments"
       class="focus-view__stage focus-view__empty"
     >
       <h1 class="focus-view__title">Nichts in der Reihenfolge</h1>
@@ -554,12 +553,12 @@ useShortcutHandlers({
       </p>
       <a class="btn btn--primary" :href="hrefOf('today')">Zurück zu Heute</a>
     </section>
-    <section v-else-if="planner" class="focus-view__stage focus-view__empty">
+    <section v-else-if="today" class="focus-view__stage focus-view__empty">
       <h1 class="focus-view__title">Alles erledigt</h1>
       <p>
         Für heute ist nichts mehr offen.
-        <template v-if="planner.workedMinutes > 0">
-          Du hast {{ formatDuration(planner.workedMinutes) }} gearbeitet.
+        <template v-if="today.workedMinutes > 0">
+          Du hast {{ formatDuration(today.workedMinutes) }} gearbeitet.
         </template>
       </p>
       <a class="btn btn--primary" :href="hrefOf('today')">Zurück zu Heute</a>

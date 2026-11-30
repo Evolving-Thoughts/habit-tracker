@@ -1,74 +1,59 @@
-import type {
-  DayPlannerHabitItem,
-  DayPlannerItem,
-  DayPlannerResponse,
-} from "../types/day-planner";
 import type { MonthChallenge } from "../types/month-challenge";
 import {
   entryKey,
-  plannerEntry,
-  plannerEventEntry,
-  type DayEntry,
+  isItem,
   type EventEntry,
+  type ItemEntry,
+  type RunEntry,
+  type TodayRead,
 } from "./day-entry";
 import { anchoredOrder, withAnchors } from "./day-order";
-import { tallyOfPlanner, type DayTally } from "./day-tally";
+import { tallyOfEntries, type DayTally } from "./day-tally";
 
-export type ExternalEvent = DayPlannerResponse["externalEvents"][number];
+/*
+ * Heute's agenda: today's entries (`todayRead`) arranged around what is up
+ * now. Heute and the Fokus-Modus read the day through it; the other days
+ * read theirs straight from the Plan (`TodayOtherDay`). Cards, moves and
+ * keys work on the same entries (`day-entry.ts`, `day-move.ts`).
+ */
 
 /**
- * A row of the order of the day: an own item or a Google event, which holds
- * a place among the quests and dailies, at its start on the clock, but
- * never moves in time.
+ * A row of the order of the day: an own quest or run, or a Google event,
+ * which holds a place among them, at its start on the clock, but never
+ * moves in time.
  */
-export type OrderRow = DayPlannerItem | EventEntry;
-
-export function isEventRow(row: OrderRow): row is EventEntry {
-  return "kind" in row;
-}
-
-/** A row of the order as a day entry, for the order and drag rules. */
-export function rowEntry(row: OrderRow): DayEntry {
-  return isEventRow(row) ? row : plannerEntry(row);
-}
+export type OrderRow = ItemEntry | EventEntry;
 
 /**
- * An appointment of the day: a timed item or a calendar event, at its start.
- * `past` once it is over: an item after its window, an event after its end.
+ * An appointment of the day at its start: a timed quest or run, or a
+ * calendar event. `past` once it is over: an item after its window, an
+ * event after its end.
  */
-export type AppointmentEntry =
-  | {
-      kind: "item";
-      minutes: number;
-      time: string;
-      past: boolean;
-      item: DayPlannerItem;
-    }
-  | {
-      kind: "event";
-      minutes: number;
-      time: string;
-      past: boolean;
-      event: ExternalEvent;
-      slot: EventEntry;
-    };
+export type AppointmentEntry = {
+  entry: ItemEntry | EventEntry;
+  minutes: number;
+  time: string;
+  past: boolean;
+};
 
 /**
  * One entry of Heute's list below the focus card: an item that only has its
- * day, or an appointment anchored by its time (`AppointmentEntry`).
+ * day (no time), or an appointment anchored by its time.
  */
-export type ListEntry = { kind: "row"; item: DayPlannerItem } | AppointmentEntry;
+export type ListEntry =
+  | AppointmentEntry
+  | { entry: ItemEntry; time: null; past: false };
 
 export type TodayAgenda = {
   /**
    * The one thing that is up now, shown large with its why: the open item
    * the stopwatch is on (`timedKey`), else `currentItem`.
    */
-  focus: DayPlannerItem | null;
+  focus: ItemEntry | null;
   /** Start and end of the focus when it is an appointment whose turn it is. */
   focusWindow: AppointmentWindow | null;
   /** Open items from earlier days, offered for catching up. */
-  carriedOver: DayPlannerItem[];
+  carriedOver: ItemEntry[];
   /**
    * Today's open appointments, timed dailies and events by clock, without
    * the focus. Heute lists them in the order of the day, anchored by time.
@@ -89,12 +74,12 @@ export type TodayAgenda = {
    * `carriedOver` then. Null at any other time, and when the run is the
    * focus itself.
    */
-  eveningChallenge: DayPlannerHabitItem | null;
+  eveningChallenge: RunEntry | null;
   /**
    * Every open item of today in the order of the day, the focus included:
    * what a new order is written from, so appointments keep their place.
    */
-  sequence: DayPlannerItem[];
+  sequence: ItemEntry[];
   /** `sequence` with the Google events at their places: what a drag writes. */
   dayOrder: OrderRow[];
   /** The first of `appointments` that has not begun yet. */
@@ -103,13 +88,13 @@ export type TodayAgenda = {
    * Everything open that only has its day, in the order of the day. Its first
    * entry is the focus unless an appointment is running right now.
    */
-  queue: DayPlannerItem[];
-  resolved: DayPlannerItem[];
+  queue: ItemEntry[];
+  resolved: ItemEntry[];
   /**
    * Google events ticked off: under "abgeschlossen" with the resolved
    * items, never counted in the tally (they are no quests).
    */
-  resolvedEvents: ExternalEvent[];
+  resolvedEvents: EventEntry[];
   /** The day counted by the rule all views share (`day-tally.ts`). */
   tally: DayTally;
 };
@@ -136,20 +121,18 @@ function clockOf(instant: string): { minutes: number; time: string } {
   return { minutes: hours! * 60 + minutes!, time };
 }
 
-/** When a Google event starts today, on Berlin's clock ("09:00"). */
-export function eventTime(event: ExternalEvent): string {
-  return clockOf(event.start).time;
-}
-
-/** The clock time an appointment or timed daily is fixed to, if it has one. */
-export function plannedClock(
-  item: DayPlannerItem,
-): { minutes: number; time: string } | null {
-  if (!item.timeOfDay) return null;
-  const [hours, minutes] = item.timeOfDay.split(":").map(Number);
+/**
+ * The clock time an appointment, timed daily or event is fixed to, if it
+ * has one.
+ */
+export function plannedClock(entry: {
+  timeOfDay: string | null;
+}): { minutes: number; time: string } | null {
+  if (!entry.timeOfDay) return null;
+  const [hours, minutes] = entry.timeOfDay.split(":").map(Number);
   return {
     minutes: hours! * 60 + minutes!,
-    time: item.timeOfDay.slice(0, 5),
+    time: entry.timeOfDay.slice(0, 5),
   };
 }
 
@@ -172,25 +155,24 @@ export function challengeEveningAt(challenge: MonthChallenge): number {
  * (`todayOccurrenceId`), still open; on today or carried over into it from
  * an earlier day (a weekly target's run, say). Null without one.
  */
-export function openChallengeRun(
-  planner: DayPlannerResponse,
-): DayPlannerHabitItem | null {
-  const challenge = planner.monthChallenge;
+export function openChallengeRun(read: TodayRead): RunEntry | null {
+  const challenge = read.monthChallenge;
   if (!challenge || challenge.todayRun !== "open") return null;
   return (
-    planner.items.find(
-      (item): item is DayPlannerHabitItem =>
-        item.type === "habit" &&
-        item.occurrenceId === challenge.todayOccurrenceId &&
-        item.status === "pending",
+    read.entries.find(
+      (entry): entry is RunEntry =>
+        entry.kind === "run" &&
+        entry.occurrenceId === challenge.todayOccurrenceId &&
+        entry.status === "pending",
     ) ?? null
   );
 }
 
 /** When an appointment or timed daily is its turn; null without a time. */
-export function appointmentWindow(
-  item: DayPlannerItem,
-): AppointmentWindow | null {
+export function appointmentWindow(item: {
+  timeOfDay: string | null;
+  plannedDurationMinutes: number | null;
+}): AppointmentWindow | null {
   const clock = plannedClock(item);
   if (!clock) return null;
   return {
@@ -221,12 +203,12 @@ export function formatWindow(window: AppointmentWindow): string {
  * when only appointments are left and none is running.
  */
 export function currentItem(
-  pending: readonly DayPlannerItem[],
-  queue: readonly DayPlannerItem[],
+  pending: readonly ItemEntry[],
+  queue: readonly ItemEntry[],
   now: number,
-): DayPlannerItem | null {
+): ItemEntry | null {
   if (pending.some((item) => item.dayPosition != null)) return pending[0] ?? null;
-  let running: { item: DayPlannerItem; start: number } | null = null;
+  let running: { item: ItemEntry; start: number } | null = null;
   for (const item of pending) {
     const window = appointmentWindow(item);
     if (!window || window.start > now || now >= window.end) continue;
@@ -246,15 +228,20 @@ export function currentItem(
  * instead of polling the clock.
  */
 export function nextChangeAt(
-  planner: DayPlannerResponse,
+  read: TodayRead,
   now: number,
   leadMinutes = 0,
 ): number | null {
   const moments: number[] = [];
   const ahead = (start: number) => (leadMinutes ? [start - leadMinutes] : []);
-  for (const item of planner.items) {
-    if (item.status !== "pending" || item.isOverdue) continue;
-    const window = appointmentWindow(item);
+  for (const entry of read.entries) {
+    if (entry.kind === "event") {
+      const { minutes } = plannedClock(entry)!;
+      moments.push(...ahead(minutes), minutes + 1, eventEnd(entry));
+      continue;
+    }
+    if (entry.status !== "pending" || entry.isOverdue) continue;
+    const window = appointmentWindow(entry);
     if (window)
       moments.push(
         ...ahead(window.start),
@@ -263,18 +250,14 @@ export function nextChangeAt(
         window.end,
       );
   }
-  for (const event of planner.externalEvents) {
-    const { minutes } = clockOf(event.start);
-    moments.push(...ahead(minutes), minutes + 1, eventEnd(event));
-  }
-  if (openChallengeRun(planner))
-    moments.push(challengeEveningAt(planner.monthChallenge!));
+  if (openChallengeRun(read))
+    moments.push(challengeEveningAt(read.monthChallenge!));
   const later = moments.filter((moment) => moment > now && moment < 1440);
   return later.length ? Math.min(...later) : null;
 }
 
 /** Where an event ends today; one running past midnight ends at 1440. */
-function eventEnd(event: ExternalEvent): number {
+function eventEnd(event: EventEntry): number {
   const start = clockOf(event.start).minutes;
   const end = clockOf(event.end).minutes;
   const length = Date.parse(event.end) - Date.parse(event.start);
@@ -290,20 +273,20 @@ function eventEnd(event: ExternalEvent): number {
  * one carried over from an earlier day too.
  */
 export function arrangeToday(
-  planner: DayPlannerResponse,
+  read: TodayRead,
   now: number,
   timedKey: string | null = null,
 ): TodayAgenda {
+  const items = read.entries.filter(isItem);
   const onStopwatch = timedKey
-    ? (planner.items.find(
-        (item) =>
-          item.status === "pending" && entryKey(plannerEntry(item)) === timedKey,
+    ? (items.find(
+        (item) => item.status === "pending" && entryKey(item) === timedKey,
       ) ?? null)
     : null;
-  let carriedOver = planner.items.filter(
+  let carriedOver = items.filter(
     (item) => item.isOverdue && item.status === "pending" && item !== onStopwatch,
   );
-  const today = planner.items.filter((item) => !item.isOverdue);
+  const today = items.filter((item) => !item.isOverdue);
   const pending = today.filter((item) => item.status === "pending");
   const resolved = today.filter((item) => item.status !== "pending");
 
@@ -318,28 +301,24 @@ export function arrangeToday(
 
   // A ticked-off event leaves the open list for "abgeschlossen"; the day
   // calendar on the side keeps it.
-  const doneEvents = planner.externalEvents.filter((event) => event.done);
-  const events: AppointmentEntry[] = planner.externalEvents
-    .filter((event) => !event.done)
-    .map((event) => {
-    const clock = clockOf(event.start);
-    return {
-      kind: "event",
-      ...clock,
+  const events = read.entries.filter(
+    (entry): entry is EventEntry => entry.kind === "event",
+  );
+  const openEvents: AppointmentEntry[] = events
+    .filter((event) => event.status === "pending")
+    .map((event) => ({
+      entry: event,
+      ...plannedClock(event)!,
       past: eventEnd(event) <= now,
-      event,
-      slot: plannerEventEntry(event, planner.date, clock.time),
-    };
-  });
-  const items: AppointmentEntry[] = timed
+    }));
+  const timedItems: AppointmentEntry[] = timed
     .filter(({ item }) => item !== focus)
     .map(({ item, clock }) => ({
-      kind: "item",
+      entry: item,
       ...clock,
       past: appointmentWindow(item)!.end <= now,
-      item,
     }));
-  const appointments = [...items, ...events].sort(
+  const appointments = [...timedItems, ...openEvents].sort(
     (first, second) => first.minutes - second.minutes,
   );
 
@@ -347,32 +326,29 @@ export function arrangeToday(
   // (one never sorted right after the appointment before it on the clock).
   const dayOrder = withAnchors<OrderRow>(
     pending,
-    events.flatMap((entry) => (entry.kind === "event" ? [entry.slot] : [])),
+    openEvents.map(({ entry }) => entry),
+  );
+  const anchored = new Map<OrderRow, AppointmentEntry>(
+    appointments.map((appointment) => [appointment.entry, appointment]),
   );
   const list: ListEntry[] = dayOrder
     .filter((row) => row !== focus)
-    .map((row) =>
-      isEventRow(row)
-        ? events.find((entry) => entry.kind === "event" && entry.slot === row)!
-        : (items.find((entry) => entry.kind === "item" && entry.item === row) ?? {
-            kind: "row",
-            item: row,
-          }),
+    .map(
+      (row) =>
+        anchored.get(row) ?? { entry: row as ItemEntry, time: null, past: false },
     );
 
   // "Am Ende vom Tag": the challenge's open run moves up below the focus.
-  const run = openChallengeRun(planner);
+  const run = openChallengeRun(read);
   const eveningChallenge =
-    run && run !== focus && now >= challengeEveningAt(planner.monthChallenge!)
+    run && run !== focus && now >= challengeEveningAt(read.monthChallenge!)
       ? run
       : null;
   if (eveningChallenge?.isOverdue) {
     carriedOver = carriedOver.filter((item) => item !== eveningChallenge);
-    list.unshift({ kind: "row", item: eveningChallenge });
+    list.unshift({ entry: eveningChallenge, time: null, past: false });
   } else if (eveningChallenge) {
-    const index = list.findIndex(
-      (entry) => entry.kind !== "event" && entry.item === eveningChallenge,
-    );
+    const index = list.findIndex(({ entry }) => entry === eveningChallenge);
     if (index > 0) list.unshift(...list.splice(index, 1));
   }
 
@@ -383,14 +359,14 @@ export function arrangeToday(
     appointments,
     list,
     eveningChallenge,
-    sequence: dayOrder.filter((row): row is DayPlannerItem => !isEventRow(row)),
+    sequence: dayOrder.filter(isItem),
     dayOrder,
     nextAppointment:
       appointments.find((entry) => entry.minutes >= now) ?? null,
     queue,
     resolved,
-    resolvedEvents: doneEvents,
-    tally: tallyOfPlanner(planner.items),
+    resolvedEvents: events.filter((event) => event.status !== "pending"),
+    tally: tallyOfEntries(read.entries),
   };
 }
 
@@ -411,46 +387,29 @@ export function soonAppointment(
 }
 
 /**
- * The planner with today's open items and events in the order `sequence`
- * gives, appointments and events kept on the clock. Everything else keeps
- * its place, so the result reads like the server's answer.
+ * Today's read with its open items and events in the order `sequence`
+ * gives, appointments and events kept on the clock, each with its new
+ * stored place. Everything else keeps its place, so the result reads like
+ * the server's answer.
  */
 export function withDayOrder(
-  planner: DayPlannerResponse,
+  read: TodayRead,
   sequence: readonly OrderRow[],
-): DayPlannerResponse {
-  const order = anchoredOrder(sequence);
-  const places = new Map<number, number>();
-  const items = order.flatMap((row, dayPosition) => {
-    if (!isEventRow(row)) return [{ ...row, dayPosition }];
-    places.set(row.eventId, dayPosition);
-    return [];
-  });
+): TodayRead {
+  const placed = anchoredOrder(sequence).map((row, dayPosition) => ({
+    ...row,
+    dayPosition,
+  }));
+  const byKey = new Map(placed.map((row) => [entryKey(row), row]));
+  // The items take the places of the items they reorder, one after another.
+  const items = placed.filter(isItem);
   return {
-    ...withQueueOrder(planner, items),
-    externalEvents: planner.externalEvents.map((event) => ({
-      ...event,
-      dayPosition: places.get(event.id) ?? event.dayPosition,
-    })),
-  };
-}
-
-/**
- * The planner with its queue in a new order. Everything that is not part of
- * `queue` keeps its place, so the result reads like the server's answer.
- */
-export function withQueueOrder(
-  planner: DayPlannerResponse,
-  queue: readonly DayPlannerItem[],
-): DayPlannerResponse {
-  const keyOf = (item: DayPlannerItem) => entryKey(plannerEntry(item));
-  const keys = new Set(queue.map(keyOf));
-  const next = [...queue];
-  return {
-    ...planner,
-    items: planner.items.map((item) =>
-      keys.has(keyOf(item)) ? next.shift()! : item,
-    ),
+    ...read,
+    entries: read.entries.map((entry) => {
+      const row = byKey.get(entryKey(entry));
+      if (!row) return entry;
+      return entry.kind === "event" ? row : items.shift()!;
+    }),
   };
 }
 

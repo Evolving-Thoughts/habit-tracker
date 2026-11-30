@@ -6,10 +6,9 @@ import CardMeta from "./CardMeta.vue";
 import ItemPlayButton from "./ItemPlayButton.vue";
 import { timerStateOf, useTimer } from "../composables/useTimer";
 import { hrefOf } from "../routes";
-import type { DayPlannerItem } from "../types/day-planner";
 import { onCardClick } from "../utils/card-click";
 import { focusCardFacts } from "../utils/card-facts";
-import { plannerEntry } from "../utils/day-entry";
+import type { ItemEntry } from "../utils/day-entry";
 import { entryRow, measureOf, type MenuEntry } from "../utils/row-actions";
 
 /**
@@ -22,7 +21,7 @@ import { entryRow, measureOf, type MenuEntry } from "../utils/row-actions";
  * the card drags as a whole in it (`dragData` on the root).
  */
 const props = defineProps<{
-  item: DayPlannerItem;
+  item: ItemEntry;
   /** An appointment's turn: "10:00–10:45"; null for a flexible item. */
   timeRange: string | null;
   /** A write runs for it: its controls wait. */
@@ -36,7 +35,7 @@ const props = defineProps<{
 const emit = defineEmits<{ edit: []; toggle: [] }>();
 
 const facts = computed(() => focusCardFacts(props.item, props.challengeLine));
-const measure = computed(() => measureOf(entryRow(plannerEntry(props.item))));
+const measure = computed(() => measureOf(entryRow(props.item)));
 
 /** The card says in words when its stopwatch runs. */
 const controller = useTimer();

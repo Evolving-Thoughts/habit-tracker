@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
+  aDayPlanner,
   aHistoryItem,
   aPlannedItem,
   aPlannerHabit,
   aPlannerTodo,
+  aWeekEventEntry,
+  aWeekHabitEntry,
+  aWeekTodoEntry,
 } from "../test/builders";
 import type { HistoryItem, HistoryPlannedItem } from "../types/history";
+import { planEntry, todayRead } from "./day-entry";
 import {
   dayRelation,
   tallyLine,
+  tallyOfEntries,
   tallyOfHistoryDay,
-  tallyOfPlanner,
   untimedLine,
   untimedOfHistoryDay,
 } from "./day-tally";
@@ -36,14 +41,31 @@ const planned = (isOverdue = false): HistoryPlannedItem =>
 
 describe("the day's tally, the same in every view", () => {
   it("counts Heute: done, open for today, from earlier and skipped apart", () => {
-    const tally = tallyOfPlanner([
-      todo({ status: "completed" }),
-      todo({ todoId: 2 }),
-      habit({ timeOfDay: "18:00" }),
-      todo({ todoId: 3, isOverdue: true, scheduledDate: "2026-09-30" }),
-      habit({ occurrenceId: 2, status: "skipped" }),
-      habit({ occurrenceId: 3, status: "cancelled" }),
-    ]);
+    const tally = tallyOfEntries(
+      todayRead(
+        aDayPlanner({
+          items: [
+            todo({ status: "completed" }),
+            todo({ todoId: 2 }),
+            habit({ timeOfDay: "18:00" }),
+            todo({ todoId: 3, isOverdue: true, scheduledDate: "2026-09-30" }),
+            habit({ occurrenceId: 2, status: "skipped" }),
+            habit({ occurrenceId: 3, status: "cancelled" }),
+          ],
+          // A Google event is no quest: ticked off, it counts nowhere.
+          externalEvents: [
+            {
+              id: 9,
+              title: "Zahnarzt",
+              start: "2026-10-02T08:00:00Z",
+              end: "2026-10-02T09:00:00Z",
+              dayPosition: null,
+              done: true,
+            },
+          ],
+        }),
+      ).entries,
+    );
     expect(tally).toEqual({
       completed: 1,
       open: 2,
@@ -53,6 +75,19 @@ describe("the day's tally, the same in every view", () => {
     expect(tallyLine(tally, "today")).toBe(
       "1 von 3 erledigt · 1 von früher · 1 übersprungen",
     );
+  });
+
+  it("counts another day of Heute from the Plan's entries", () => {
+    expect(
+      tallyOfEntries(
+        [
+          aWeekTodoEntry({ todoId: 7 }),
+          aWeekTodoEntry({ todoId: 8, status: "completed" }),
+          aWeekHabitEntry({ status: "skipped" }),
+          aWeekEventEntry({ status: "completed" }),
+        ].map((entry) => planEntry(entry, "2026-11-26")),
+      ),
+    ).toEqual({ completed: 1, open: 1, carriedOver: 0, skipped: 1 });
   });
 
   it("counts a Kalender day from the same parts", () => {
