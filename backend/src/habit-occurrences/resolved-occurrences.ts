@@ -3,7 +3,8 @@ import { HabitOccurrenceEntity } from './entities/habit-occurrence.entity';
 import { ownedOccurrences } from './owned-occurrences';
 
 /**
- * Runs resolved on `firstDay`..`lastDay`, with their habit: a completed run
+ * Runs resolved on `firstDay`..`lastDay`, with their habit and schedule
+ * version: a completed run
  * belongs to the day it was done, a skipped one to the day it was due. The
  * habit counterpart of `completedTodos`; history includes deleted habits.
  */
@@ -21,6 +22,7 @@ export function resolvedOccurrences(
         .where('"habit"."userId" = :userId', { userId })
     : ownedOccurrences(manager, userId, { select: true });
   return query
+    .innerJoinAndSelect('occurrence.scheduleVersion', 'version')
     .andWhere(
       `(
         ("occurrence"."status" = 'completed' AND "occurrence"."resolvedDate" BETWEEN :firstDay AND :lastDay)

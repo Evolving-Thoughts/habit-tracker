@@ -40,7 +40,7 @@ in Heute's order (`TodayView.vue`, `PlannerItem.vue`, the evening place in
 - `userId` references `users` (`ON DELETE CASCADE`); `habitId` references
   `habits` (`ON DELETE SET NULL`). Dailies are deleted softly, so deleting
   one sets `habitId` to null itself (`closeChallengesOfHabit`, called from
-  `HabitSchedulingService.removeHabit`).
+  `HabitsService.remove`).
 - Migration `1796500000000-MonthChallenges` creates the table and lets
   `push_deliveries` hold the reminder (see Reminder);
   `1797800000000-ChallengeAdoption` adds `createdHabit`, `adoption` and
@@ -175,7 +175,10 @@ Beside its own routes:
   In den Alltag übernehmen);
 - `GET /day-planner/plan` marks runs of that Daily within its month, `GET
   /habits` and `GET /habits/:id` mark the Daily (`monthChallenge`) and say
-  which challenge holds it (`inChallenge`, see One card per challenge);
+  which challenge holds it (`inChallenge`, see One card per challenge); one
+  rule decides both for all of them (`HabitStandings` in
+  `habits/habit-standing.ts`: `carriesChallengeOn` for the marker,
+  `challengeHolds` for `inChallenge`);
 - `GET /week-review` answers `monthChallenge: { title, done, due }`: the
   challenge of the month of the week's last day (today in the running
   week), counted as of the end of that day: done of the decided runs. Null
@@ -249,7 +252,8 @@ challenge on a Daily that existed before asks nothing.
   it, since Heute only reads).
 - `POST /month-challenges/:id/adoption` with `kept`: the Daily stays as it
   is, the same row with its runs, series, level and history. With
-  `retired`: the Daily is paused (`isActive` false) and `retiredAt` set;
+  `retired`: the Daily is paused (`isActive` false) and `retiredAt` set,
+  through the same edit as pausing in the editor (`HabitsService.editHabit`);
   its runs and the challenge's result stay. The result is frozen first.
 - Answering again: `retired` → `kept` ("Doch als Daily behalten") clears
   `retiredAt` and makes the Daily active again; the scheduler goes on from

@@ -1,23 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
-import { loadHabitForecast } from './habit-forecast';
-import {
-  openTargetRuns,
-  plannedHabits,
-  type PlannedContext,
-  sortedLikeToday,
-  weeklyTargets,
-} from './history-planning';
-import { HabitEntity } from '../habits/entities/habit.entity';
+import { weeklyTargets } from './history-planning';
 import { DEFAULT_TIME_ZONE } from '../common/date/date-only.utils';
 import { dayOf, weekRange } from '../common/date/local-day';
 import { Clock } from '../common/clock';
 import { effectiveDuration } from '../habit-occurrences/entities/habit-occurrence.entity';
-import {
-  completedTodos,
-  openScheduledTodos,
-  placeOpenTodo,
-} from '../todos/todo-agenda';
+import { completedTodos } from '../todos/todo-agenda';
 import { HabitOccurrenceStatus } from '../habit-occurrences/enums/habit-occurrence-status.enum';
 import { resolvedOccurrences } from '../habit-occurrences/resolved-occurrences';
 import { historyRange } from './history-range';
@@ -25,6 +13,7 @@ import { eventsOfDays } from '../calendar/day-events';
 import { CategoryEntity } from '../categories/category.entity';
 import { categoryLabels } from '../categories/category-lookup';
 import { AgendaContext } from '../day-planner/agenda-context';
+import { type DayEntry, readDayEntries } from '../day-planner/day-entries';
 import { loadCues } from '../habits/cue';
 import { perfectWeekOf } from './perfect-week';
 import { loadWeekQuota } from './week-quota';
@@ -36,7 +25,6 @@ import {
   HistoryWeeklyTarget,
 } from './history.dto';
 import { loadTodoAncestry } from '../todos/todo-ancestry';
-import { postponedOf } from '../todos/postpone-count';
 import { logsOfDays, withCampaigns } from '../work-logs/day-logs';
 import { dayWork } from './history-work';
 
@@ -129,7 +117,6 @@ export class HistoryService {
         userId,
         filter,
         dates,
-        today,
         now,
         context,
       );
@@ -188,79 +175,80 @@ export class HistoryService {
     });
   }
 
+  /** The open entries of the days as they stand now (`readDayEntries`). */
   private async plan(
     manager: EntityManager,
     userId: string,
     filter: string,
     dates: string[],
-    today: string,
     now: Date,
     context: AgendaContext,
   ): Promise<{ items: HistoryPlannedItem[]; targets: HistoryWeeklyTarget[] }> {
-    const items: HistoryPlannedItem[] = [];
-    if (dates[dates.length - 1] < today) return { items, targets: [] };
-    /** Where each entry was sorted into its day, by key. */
-    const positions = new Map<string, number | null>();
-    if (filter !== 'habits') {
-      const todos = await openScheduledTodos(manager, userId, {
-        firstDay: dates[0],
-        lastDay: dates[dates.length - 1],
-        includeOverdue: dates.includes(today),
-      });
-      for (const todo of todos) {
-        const { scheduledDate, date, isOverdue } = placeOpenTodo(todo, today);
-        positions.set(`todo:${todo.id}`, todo.dayPosition);
-        if (dates.includes(date))
-          items.push({
-            key: `todo:${todo.id}`,
-            type: 'todo',
-            id: todo.id,
-            habitId: null,
-            title: todo.title,
-            ...context.todo(todo),
-            date,
-            scheduledDate,
-            isOverdue,
-            plannedDurationMinutes: todo.plannedDurationMinutes,
-            timeOfDay: todo.timeOfDay ?? null,
-            cue: null,
-            moveUntil: null,
-            postponed: postponedOf(todo, today),
-          });
-      }
-    }
-    if (filter === 'todos')
-      return { items: sortedLikeToday(items, positions), targets: [] };
-    const { habits, versions, occurrences, slots } = await loadHabitForecast(
-      manager,
-      userId,
+    const today = dayOf(now);
+    if (dates[dates.length - 1] < today) return { items: [], targets: [] };
+    const { entries, forecast } = await readDayEntries(manager, userId, now, {
       dates,
-      today,
-      now,
-    );
-    if (!habits.length)
-      return { items: sortedLikeToday(items, positions), targets: [] };
+      overdue: dates.includes(today),
+      done: false,
+      todos: filter !== 'habits',
+      runs: filter !== 'todos',
+      events: false,
+      context,
+    });
     // Target progress is scoped to the selected calendar week even in day view.
-    const { startDate: weekStart, endDate: weekEnd } = weekRange(dates[0]);
-    const labels = (habit: HabitEntity): PlannedContext => context.habit(habit);
-    items.push(
-      ...plannedHabits(habits, slots, occurrences, today, labels),
-      ...(dates.includes(today)
-        ? openTargetRuns(habits, versions, occurrences, today, labels)
-        : []),
-    );
-    const stored = new Map(
-      occurrences.map((occurrence) => [occurrence.id, occurrence.dayPosition]),
-    );
-    for (const item of items)
-      if (item.type === 'habit' && item.id !== null)
-        positions.set(item.key, stored.get(item.id) ?? null);
+    const { startDate, endDate } = weekRange(dates[0]);
     return {
-      items: sortedLikeToday(items, positions),
-      targets: weeklyTargets(habits, versions, occurrences, dates, today, now, {
-        startDate: weekStart,
-        endDate: weekEnd,
-      }),
+      items: entries.flatMap(plannedItem),
+      targets: weeklyTargets(
+        forecast.habits,
+        forecast.versions,
+        forecast.occurrences,
+        dates,
+        today,
+        now,
+        { startDate, endDate },
+      ),
     };
   }
+}
+
+function plannedItem(entry: DayEntry): HistoryPlannedItem[] {
+  if (entry.kind === 'event') return [];
+  const shared = {
+    key: entry.key,
+    title: entry.title,
+    categoryName: entry.categoryName,
+    categoryColor: entry.categoryColor,
+    why: entry.why,
+    campaign: entry.campaign,
+    date: entry.date,
+    isOverdue: entry.overdue,
+    plannedDurationMinutes: entry.plannedDurationMinutes,
+    timeOfDay: entry.timeOfDay,
+  };
+  if (entry.kind === 'todo')
+    return [
+      {
+        ...shared,
+        type: 'todo',
+        id: entry.todo.id,
+        habitId: null,
+        scheduledDate: entry.scheduledDate,
+        cue: null,
+        moveUntil: null,
+        postponed: entry.postponed,
+      },
+    ];
+  return [
+    {
+      ...shared,
+      type: 'habit',
+      id: entry.run?.id ?? null,
+      habitId: entry.habit.id,
+      scheduledDate: entry.slotDate,
+      cue: entry.cue,
+      moveUntil: entry.moveUntil,
+      postponed: null,
+    },
+  ];
 }

@@ -124,11 +124,15 @@ When a run is completed in Heute and an open run of a follower is due today:
   `cueHabitId`, `cueText` with a value clears the other two.
 - Habit responses add `cueHabitId`, `cueText`, `cueHabit: { id, title } |
   null` and `followers: { id, title }[]` (the Dailies following this one,
-  for the delete confirmation; there is no deletion preview for Dailies). Day-planner items for habit runs carry the same `cue` facts the
+  for the delete confirmation; there is no deletion preview for Dailies),
+  read with the rest of a Daily's standing (`HabitStandings` in
+  `habits/habit-standing.ts`). Day-planner items for habit runs carry the same `cue` facts the
   cards need: `cue: { kind: 'habit', habitId, title } | { kind: 'text',
   text } | null`: Heute's items, the Plan's habit entries (stored, forecast
   and resolved runs) and the Kalender's runs (`days[].items` and
   `days[].planned`, null for a quest). They come through the one labeller
-  `day-planner/agenda-context.ts`; the pure rules live in `habits/cue.ts`.
+  `day-planner/agenda-context.ts`, carried on each run of the day entries
+  (`readDayEntries`), which also sorts the followers; the pure rules live
+  in `habits/cue.ts`.
 - Changing a Daily's cue clears `dayPosition` of its open runs, like a new
   time does (docs/day-order.md), so they join their new place.

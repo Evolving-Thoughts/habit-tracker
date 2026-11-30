@@ -2,10 +2,8 @@ import {
   forecastSlots,
   openTargetRuns,
   plannedHabits,
-  sortedLikeToday,
   weeklyTargets,
 } from './history-planning';
-import type { HistoryPlannedItem } from './history.dto';
 import { addDays as addHistoryDays, dayOf } from '../common/date/local-day';
 import { lifecycleChanges } from '../habits/scheduling/occurrence-lifecycle';
 import { runRefusal } from '../habits/scheduling/run-actionability';
@@ -193,7 +191,7 @@ describe('Read-only weekly forecasts', () => {
       ['2026-10-09', '2026-10-11', 5],
     ]);
   });
-  it('preserves a pending slot identity and its occurrence-specific planned duration', () => {
+  it('keeps the stored run of a pending slot, carried over to today', () => {
     const slots = forecastSlots([version()], dates, today, now);
     const stored = Object.assign(new HabitOccurrenceEntity(), {
       id: 7,
@@ -205,40 +203,10 @@ describe('Read-only weekly forecasts', () => {
       plannedDurationMinutes: 12,
     });
     expect(plannedHabits([habit], slots, [stored], today)[0]).toMatchObject({
-      id: 7,
+      key: 'habit:1:2026-10-05',
+      run: { id: 7 },
       scheduledDate: '2026-10-05',
       date: today,
-      plannedDurationMinutes: 12,
-      isOverdue: true,
-    });
-  });
-  it('carries the category name and the why of the habit', () => {
-    const slots = forecastSlots([version()], dates, today, now);
-    const named = Object.assign(new HabitEntity(), {
-      ...habit,
-      categoryId: 4,
-      why: 'F�r ruhige Abende',
-    });
-    const campaign = { id: 9, title: 'Konzert', color: null, icon: null };
-    expect(
-      plannedHabits([named], slots, [], today, (entry) => ({
-        categoryName: entry.categoryId === 4 ? 'Musik' : null,
-        categoryColor: 'plum',
-        why: entry.why ?? null,
-        campaign,
-        cue: null,
-      }))[0],
-    ).toMatchObject({
-      categoryName: 'Musik',
-      categoryColor: 'plum',
-      campaign,
-      why: 'F�r ruhige Abende',
-    });
-    expect(plannedHabits([habit], slots, [], today)[0]).toMatchObject({
-      categoryName: null,
-      categoryColor: null,
-      why: null,
-      campaign: null,
     });
   });
   it('keeps interval calendar spacing through both Berlin DST transitions', () => {
@@ -294,7 +262,7 @@ describe('Read-only weekly forecasts', () => {
     ).toEqual([]);
   });
 });
-describe('Open weekly target runs and the order of a day', () => {
+describe('Open weekly target runs', () => {
   const target = () => version(Type.WEEKLY_TARGET);
   const run = (overrides: Partial<HabitOccurrenceEntity> = {}) =>
     Object.assign(new HabitOccurrenceEntity(), {
@@ -314,13 +282,10 @@ describe('Open weekly target runs and the order of a day', () => {
     expect(openTargetRuns([habit], [target()], [run()], today)).toEqual([
       expect.objectContaining({
         key: `habit:1:${today}`,
-        type: 'habit',
-        id: 5,
-        habitId: 1,
+        habit,
+        run: expect.objectContaining({ id: 5 }) as unknown,
         date: today,
         scheduledDate: today,
-        isOverdue: false,
-        plannedDurationMinutes: 20,
       }),
     ]);
   });
@@ -340,54 +305,6 @@ describe('Open weekly target runs and the order of a day', () => {
     ).toEqual([]);
     v.cancelledAt = now;
     expect(openTargetRuns([habit], [v], [run()], today)).toEqual([]);
-  });
-
-  it('sorts like Heute: carried over first, appointments by clock, then the order, forecasts last', () => {
-    const entry = (
-      key: string,
-      overrides: Partial<HistoryPlannedItem> = {},
-    ): HistoryPlannedItem => ({
-      key,
-      type: 'todo',
-      id: Number(key.replace(/\D/g, '')) || null,
-      habitId: null,
-      title: key,
-      categoryName: null,
-      categoryColor: null,
-      why: null,
-      campaign: null,
-      cue: null,
-      date: today,
-      scheduledDate: today,
-      isOverdue: false,
-      plannedDurationMinutes: null,
-      timeOfDay: null,
-      moveUntil: null,
-      postponed: null,
-      ...overrides,
-    });
-    const items = [
-      entry('Zebra 1'),
-      entry('Apfel 2'),
-      entry('Termin 3', { timeOfDay: '15:00' }),
-      entry('Frueh 4', { timeOfDay: '08:30' }),
-      entry('Alt 5', { isOverdue: true, scheduledDate: '2026-10-05' }),
-      entry('Lauf', { type: 'habit', id: null, habitId: 1 }),
-      entry('Bad', { type: 'habit', id: null, habitId: 2 }),
-    ];
-    const positions = new Map<string, number | null>([
-      ['Zebra 1', 0],
-      ['Apfel 2', 1],
-    ]);
-    expect(sortedLikeToday(items, positions).map((item) => item.key)).toEqual([
-      'Alt 5',
-      'Frueh 4',
-      'Termin 3',
-      'Zebra 1',
-      'Apfel 2',
-      'Bad',
-      'Lauf',
-    ]);
   });
 });
 

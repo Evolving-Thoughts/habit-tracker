@@ -1,12 +1,9 @@
-import { EntityManager, In } from 'typeorm';
 import { midnightInTimeZone } from '../common/date/date-only.utils';
 import { addDays, DateRange, dayOf, weekRange } from '../common/date/local-day';
-import { HabitOccurrenceEntity } from '../habit-occurrences/entities/habit-occurrence.entity';
+import type { HabitOccurrenceEntity } from '../habit-occurrences/entities/habit-occurrence.entity';
 import { HabitOccurrenceStatus as Status } from '../habit-occurrences/enums/habit-occurrence-status.enum';
 import { HabitScheduleVersionEntity } from './entities/habit-schedule-version.entity';
 import { HabitScheduleType } from './enums/habit-schedule-type.enum';
-import { loadAbsenceRanges } from '../absences/absence-store';
-import { loadSeriesChanges } from './progress/progress-store';
 import type { ProgressMode, Difficulty } from './progress/progress-rules';
 import {
   series,
@@ -329,52 +326,4 @@ function streakUnit(
   const started = usable.filter((version) => version.effectiveAt <= now);
   const rhythm = started[started.length - 1] ?? usable[0];
   return rhythm?.type === HabitScheduleType.WEEKLY_TARGET ? 'weeks' : 'runs';
-}
-
-/**
- * The progress of each of the habits, from one read of their versions,
- * runs (only the columns the rule needs), history and Auszeiten.
- */
-export async function loadStreaks(
-  manager: EntityManager,
-  habitIds: number[],
-  now: Date,
-  includeRecentDays = false,
-): Promise<Map<number, Streak>> {
-  const ids = [...new Set(habitIds)];
-  const result = new Map<number, Streak>();
-  if (!ids.length) return result;
-  const versions = await manager
-    .getRepository(HabitScheduleVersionEntity)
-    .find({
-      where: { habitId: In(ids) },
-    });
-  const occurrences = await manager.getRepository(HabitOccurrenceEntity).find({
-    select: {
-      id: true,
-      habitId: true,
-      scheduleVersionId: true,
-      scheduledDate: true,
-      status: true,
-      resolvedDate: true,
-    },
-    where: { habitId: In(ids) },
-  });
-  const changes = await loadSeriesChanges(manager, ids);
-  const absences = await loadAbsenceRanges(manager, ids);
-  for (const id of ids)
-    result.set(
-      id,
-      habitStreak(
-        versions.filter((version) => version.habitId === id),
-        occurrences.filter((occurrence) => occurrence.habitId === id),
-        now,
-        {
-          changes: changes.get(id) ?? [],
-          absences: absences.get(id) ?? [],
-          includeRecentDays,
-        },
-      ),
-    );
-  return result;
 }

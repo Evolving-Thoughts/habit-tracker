@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import { assertDateOnly } from '../common/date/date-only.utils';
 import { dayOf } from '../common/date/local-day';
-import { releaseTimers } from '../timers/timer-target';
+import { targetsBecameIneligible } from '../timers/stopwatch-target';
 import { endFocusBlocksOfDone } from '../focus-blocks/focus-block-store';
 import { TodoEntity } from './entities/todo.entity';
 import {
@@ -38,7 +38,7 @@ import { afterMove, NO_POSTPONE } from './postpone-count';
  *   (`postpone-count.ts`).
  *
  * Callers hold the per-user unit of work (`UserUnitOfWork`), so the timer
- * writes of `releaseTimers` keep the lock order user row → todo/timer rows.
+ * writes of `targetsBecameIneligible` keep the lock order user row → todo/timer rows.
  */
 export type QuestChange = {
   /** A day (`YYYY-MM-DD`), or null for the Questlog. */
@@ -105,7 +105,12 @@ export async function saveQuest(
   // A completed quest is no stopwatch target any more, and its
   // Fokus-Sperre ends, Locked included.
   if (todo.completed) {
-    await releaseTimers(manager, todo.userId, { todoIds: [todo.id] }, now);
+    await targetsBecameIneligible(
+      manager,
+      todo.userId,
+      { todoIds: [todo.id] },
+      now,
+    );
     await endFocusBlocksOfDone(
       manager,
       todo.userId,
@@ -131,7 +136,12 @@ export async function setQuestAside(
     setAside(todo, blocked, now),
     'Erledigte Quests können nicht zurückgelegt werden.',
   );
-  await releaseTimers(manager, todo.userId, { todoIds: [todo.id] }, now);
+  await targetsBecameIneligible(
+    manager,
+    todo.userId,
+    { todoIds: [todo.id] },
+    now,
+  );
   return manager.getRepository(TodoEntity).save(todo);
 }
 

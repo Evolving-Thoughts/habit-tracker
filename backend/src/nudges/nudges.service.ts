@@ -6,7 +6,7 @@ import { refuseIf } from '../common/refusal';
 import { UserUnitOfWork } from '../common/user-unit-of-work';
 import { DayPlannerService } from '../day-planner/day-planner.service';
 import { MAX_SEGMENT_MS } from '../timers/timer-math';
-import { findOpenTimer } from '../timers/timer-target';
+import { findOpenTimer } from '../timers/stopwatch-store';
 import { logsOfDays } from '../work-logs/day-logs';
 import { workedMinutes, type WorkInterval } from '../work-logs/work-time';
 import type {

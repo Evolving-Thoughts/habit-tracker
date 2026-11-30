@@ -571,46 +571,62 @@ describe('Synced timers and Dump completion (e2e)', () => {
       .expect(204);
     expect((await read()).timer).toBeNull();
   });
-  it('stops the stored timer in the same request that ends its target', async () => {
-    // No later read may be needed: the row itself is stopped immediately.
-    const stored = async () =>
+  describe('a target that became ineligible stops its stopwatch in the same request', () => {
+    // No later read may be needed: the row itself is stopped at once.
+    const open = async () =>
       (await db.getRepository(TimerEntity).find())
         .filter((t) => t.state !== 'stopped')
         .map((t) => t.state);
-    const id = await todo();
-    await start({ kind: 'todo', targetId: id });
-    await client().patch(`/todos/${id}`).send({ completed: true }).expect(200);
-    expect(await stored()).toEqual([]);
-    const h = await habit();
-    const available = (await client().get(`/habits/${h.id}`).expect(200))
-      .body as HabitResponseDto;
-    await start({ kind: 'occurrence', targetId: available.timerOccurrenceId! });
-    await client().delete(`/habits/${h.id}`).expect(204);
-    expect(await stored()).toEqual([]);
-  });
-  it('stops when the linked Habit is paused or its occurrence is skipped', async () => {
-    const h = await habit();
-    const getAvailable = async () =>
-      (await client().get(`/habits/${h.id}`).expect(200))
+    const startOnRun = async () => {
+      const h = await habit();
+      const available = (await client().get(`/habits/${h.id}`).expect(200))
         .body as HabitResponseDto;
-    const available = await getAvailable();
-    await start({ kind: 'occurrence', targetId: available.timerOccurrenceId! });
-    await client()
-      .patch(`/habits/${h.id}`)
-      .send({ isActive: false })
-      .expect(200);
-    expect((await read()).timer).toBeNull();
-    await client()
-      .patch(`/habits/${h.id}`)
-      .send({ isActive: true })
-      .expect(200);
-    const again = await getAvailable();
-    await start({ kind: 'occurrence', targetId: again.timerOccurrenceId! });
-    await client()
-      .patch(`/habit-occurrences/${again.timerOccurrenceId!}/status`)
-      .send({ status: 'skipped' })
-      .expect(200);
-    expect((await read()).timer).toBeNull();
+      await start({
+        kind: 'occurrence',
+        targetId: available.timerOccurrenceId!,
+      });
+      expect(await open()).toEqual(['running']);
+      return { habitId: h.id, runId: available.timerOccurrenceId! };
+    };
+
+    it('a completed quest', async () => {
+      const id = await todo();
+      await start({ kind: 'todo', targetId: id });
+      await client()
+        .patch(`/todos/${id}`)
+        .send({ completed: true })
+        .expect(200);
+      expect(await open()).toEqual([]);
+    });
+    it('a deleted Daily', async () => {
+      const { habitId } = await startOnRun();
+      await client().delete(`/habits/${habitId}`).expect(204);
+      expect(await open()).toEqual([]);
+    });
+    it('a paused Daily', async () => {
+      const { habitId } = await startOnRun();
+      await client()
+        .patch(`/habits/${habitId}`)
+        .send({ isActive: false })
+        .expect(200);
+      expect(await open()).toEqual([]);
+      // Active again, its run may carry one again.
+      await client()
+        .patch(`/habits/${habitId}`)
+        .send({ isActive: true })
+        .expect(200);
+      const again = (await client().get(`/habits/${habitId}`).expect(200))
+        .body as HabitResponseDto;
+      await start({ kind: 'occurrence', targetId: again.timerOccurrenceId! });
+    });
+    it.each(['completed', 'skipped'])('a %s run', async (status) => {
+      const { runId } = await startOnRun();
+      await client()
+        .patch(`/habit-occurrences/${runId}/status`)
+        .send({ status })
+        .expect(200);
+      expect(await open()).toEqual([]);
+    });
   });
   it('validates and clears Habit default duration independently of schedule versions', async () => {
     const h = await habit();

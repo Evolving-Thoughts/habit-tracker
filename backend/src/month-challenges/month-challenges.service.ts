@@ -298,7 +298,7 @@ export class MonthChallengesService {
       await freezeIfClosed(manager, challenge, now);
       const retire = answer === 'retired';
       if (retire !== ((challenge.habit?.retiredAt ?? null) !== null)) {
-        const { habit } = await this.scheduling.editHabit(
+        const { habit } = await this.habits.editHabit(
           manager,
           userId,
           challenge.habitId!,

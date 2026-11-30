@@ -49,10 +49,11 @@ stopwatch runs on. Nothing is completed automatically.
   the moment the target is reached moves. It is stored on the Todo or **only on
   that Habit occurrence**, never on the Habit default.
 - Completing/deleting the linked Todo, pausing/deleting the Habit, or resolving its
-  occurrence ends the stopwatch in the same transaction (`releaseTimers` in
-  `backend/src/timers/timer-target.ts`, called by `saveQuest` in
-  `todos/quest-commands.ts` and by the run and habit commands of
-  `HabitSchedulingService`).
+  occurrence ends the stopwatch in the same transaction. The command tells
+  the timers through one entry point, `targetsBecameIneligible` in
+  `backend/src/timers/stopwatch-target.ts` (deleted quests: `todosDeleted`),
+  called by `saveQuest` and `setQuestAside` in `todos/quest-commands.ts` and
+  by the run and habit commands; none of them touches timer rows itself.
 - **Fokus-Modus** (`#/fokus`, `FocusView.vue`): one quest in view with its campaign,
   its why and the stopwatch large; no navigation and no timer bar. What the
   stopwatch runs on stays in view; otherwise `currentItem` decides, the rule of
@@ -106,7 +107,7 @@ The stopwatch logs **blocks**, not every stretch. The rules are one pure
 function, `transition(state, event, now) → { state, logOps }` in
 `backend/src/timers/timer-transition.ts` (events `pause`, `stop`, `resume`;
 constants `BLOCK_GAP_MS` and `MIN_BLOCK_MS`, both 60 seconds), tested in
-`timer-transition.spec.ts`. `recordTransition` in `timer-target.ts` is its
+`timer-transition.spec.ts`. `recordTransition` in `stopwatch-store.ts` is its
 adapter: it reads the block's log (locked), runs the log operations
 (`extend` or `insert`) and puts the next state on the timer row.
 
@@ -188,11 +189,22 @@ Protected endpoints, ownership taken exclusively from the session:
   whole minutes from 1 to 10080, the bound of every planned duration
   (`IsPlannedMinutes` in `common/validation/field-rules.ts`).
 
-A daily run can carry a stopwatch while `runRefusal`
-(`habits/scheduling/run-actionability.ts`, the rule status changes and moves
-ask too) allows it: an open run of an active habit, of the schedule version
-in force, due by today and its window still open; `timerEligible` on Heute
-and `timerOccurrenceId` on a habit say the same.
+What a stopwatch is attached to and whether it may run now is one module,
+`backend/src/timers/stopwatch-target.ts`: a target is a quest or a run
+(`StopwatchTargetRef`), and one decision, `stopwatchRefusal`, says whether
+it may carry a stopwatch: a quest while it is open, a daily run while
+`runRefusal` (`habits/scheduling/run-actionability.ts`, the rule status
+changes and moves ask too) allows it: an open run of an active habit, of
+the schedule version in force, due by today and its window still open.
+`timerEligible` on Heute, the Plan and quests, and `timerOccurrenceId` on a
+habit say the same. The locked read (`targetUnderLock`: a quest locked, a
+run opened with `openRun`) and the lock-free one (`targetAsStored`) both
+read the target and ask that one decision; a start answers 404 for a target
+the user does not have and 409 for one that may not carry a stopwatch.
+`hasOpenStopwatch` is the guard of a move (a quest or run with a running or
+paused stopwatch does not move). The stopwatch rows themselves (the open
+stopwatch, `recordTransition`, `stopTimer`, the logged time a new one counts
+on from) are in `stopwatch-store.ts`.
 
 Foreign target/timer IDs return 404. Per-user row locks serialize transitions
 across devices and server processes; a partial unique index enforces at most one

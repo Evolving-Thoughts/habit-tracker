@@ -26,34 +26,40 @@ move and open them:
 { startDate, endDate, today, days: [{ date, entries: WeekPlanEntry[] }], overdue: WeekPlanEntry[] }
 ```
 
-Each day lists its open entries in the order of the day, then the resolved
-ones in that same order (`arrangePlan`, sorting with `day-order.ts`
-`sortInDay`; appointments are anchors and take part in a day's
-written order, so a quest can be dropped between two of them). An entry is a todo (`todoId`, `status`, `scheduledDate`) or a
-habit run (`habitId`, `occurrenceId`, `status`, `moveUntil`, the last
-day an open stored run may move to, `timerEligible` and `streak`, see
-`streaks.md`), both with `title`, `timeOfDay`, `plannedDurationMinutes`,
-`campaign` (`todo-ancestry.ts`) and `isOverdue`.
+The board is a projection of the day entries (`day-planner/day-entries.ts`
+`readDayEntries`, see `day-order.md` › Tageseinträge Stand jetzt), the one
+answer Heute and the Kalender also project: which entries stand on which
+day, their flags and the order of each day. Each day lists its open
+entries in the order of the day, then the resolved ones in that same order
+(`arrangePlan` in `week-plan.ts`; appointments are anchors and take part
+in a day's written order, so a quest can be dropped between two of them).
+An entry is a todo (`todoId`, `status`, `scheduledDate`, `postponed`,
+`timerEligible`: open, as on Heute) or a habit run (`habitId`,
+`occurrenceId`, `status`, `moveUntil`, the last day an open stored run may
+move to, `timerEligible` by Heute's rule `runRefusal`, `streak`, see
+`streaks.md`, and `monthChallenge`, only within the challenge's month),
+both with `title`, `timeOfDay`, `plannedDurationMinutes`, `campaign`
+(`todo-ancestry.ts`) and `isOverdue`.
 
-Where things show up, built from the existing definitions instead of a second
-projection:
+Where things show up:
 
 - **Open todos** follow the todo agenda (`todo-agenda.ts`): on their day.
 - **Overdue** (`overdue`) is what Heute offers under Nachholen, whatever days
   were asked for: open todos planned before today (`overdueTodos`, the rule
   of `placeOpenTodo`) and open runs the forecast carries to today from an
-  earlier slot (`isOverdue` of `plannedHabits`). Earliest day first, then the
-  order they had. They never stand on today's column.
+  earlier slot. Earliest day first, then the order they had. They never stand on today's column.
 - **Completed todos** sit on the day they were completed (`completedTodos`).
-- **Open habit runs** come from the forecast history uses
+- **Open habit runs** come from the habit forecast
   (`history/habit-forecast.ts` → `history-planning.ts` `plannedHabits`): a
   stored pending run where it exists, otherwise a run the schedule forecasts,
   with `occurrenceId: null`. Today's runs are stored before the answer
   reads, so only later days hold forecasts. Today is always part of
   the forecast, so its carried-over runs are found even when the board starts
-  later. A forecast has no stored position. A timed forecast follows the
-  preceding appointment on the clock, or heads the day if there is none.
-  An untimed forecast follows the stored entries. Weekly-target dailies have no day of their own and are
+  later. A forecast stands at the place it was sorted into
+  (`habit_forecast_places`, see `day-order.md` › Vorhergesagte Läufe);
+  never sorted, a timed forecast follows the preceding appointment on the
+  clock, or heads the day if there is none, and an untimed one follows the
+  stored entries, by title. Weekly-target dailies have no day of their own and are
   not shown, except today's stored run (`openTargetRuns`), as in the
   calendar.
 - **Resolved runs** (`resolvedOccurrences`): a completed one on the day it

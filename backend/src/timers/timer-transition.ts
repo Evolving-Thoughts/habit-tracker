@@ -9,7 +9,7 @@ import {
  * How a stopwatch and the Logbuch move together, as one pure function: the
  * state of the stopwatch, an event and its moment go in, the next state and
  * the work log writes that belong to it come out (`transition`). Nothing
- * here touches the database; `recordTransition` in `timer-target.ts` loads
+ * here touches the database; `recordTransition` in `stopwatch-store.ts` loads
  * what an event needs, stores the state and runs the log writes.
  *
  * The stopwatch logs **blocks**, not every stretch (`docs/timers-and-completion.md`):

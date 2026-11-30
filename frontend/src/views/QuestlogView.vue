@@ -18,6 +18,7 @@ import CreateButton from "../components/CreateButton.vue";
 import QuickAddQuest from "../components/QuickAddQuest.vue";
 import CreateItemDialog from "../components/CreateItemDialog.vue";
 import RowDialogs from "../components/RowDialogs.vue";
+import CampaignCompletionDialog from "../components/CampaignCompletionDialog.vue";
 import UndoToast from "../components/UndoToast.vue";
 import type { TodoResponse } from "../types/todo";
 import { questFacts } from "../utils/card-facts";
@@ -353,6 +354,13 @@ useShortcutHandlers({
       </template>
     </template>
 
+    <CampaignCompletionDialog
+      v-if="ticks.campaignQuestion.value"
+      :title="ticks.campaignQuestion.value.title"
+      :open="ticks.campaignQuestion.value.open"
+      @confirm="ticks.answerCampaign(true)"
+      @cancel="ticks.answerCampaign(false)"
+    />
     <UndoToast :label="undo?.label ?? null" @undo="undoLast" />
     <!-- After the content in reading order; fixed in place, it looks the same. -->
     <CreateButton

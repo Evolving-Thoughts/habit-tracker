@@ -12,11 +12,8 @@ import { assertOwnedCategory, normalizeWhy } from '../categories/assignment';
 import { Clock } from '../common/clock';
 import { assertDateOnly } from '../common/date/date-only.utils';
 import { UserUnitOfWork } from '../common/user-unit-of-work';
-import {
-  discardTimersOfTodos,
-  hasOpenTimer,
-  timersOfTodos,
-} from '../timers/timer-target';
+import { timersOfTodos } from '../timers/stopwatch-store';
+import { hasOpenStopwatch, todosDeleted } from '../timers/stopwatch-target';
 import { TimerEntity } from '../timers/timer.entity';
 import { CreateTodoDto } from './dto/create-todo.dto';
 import { RescheduleTodoDto } from './dto/reschedule-todo.dto';
@@ -299,7 +296,7 @@ export class TodosService {
         throw new ConflictException(
           'Feste Termine müssen ausdrücklich bestätigt werden.',
         );
-      if (await hasOpenTimer(manager, userId, { todoId: id }))
+      if (await hasOpenStopwatch(manager, userId, { kind: 'todo', id }))
         throw new ConflictException(
           'Beende zuerst die Stoppuhr, bevor du die Quest verschiebst.',
         );
@@ -377,7 +374,7 @@ export class TodosService {
           'Deletion preview changed. Review the preview again.',
         );
       const ids = snapshot.todos.map((t) => t.id);
-      await discardTimersOfTodos(manager, userId, ids, this.clock.now());
+      await todosDeleted(manager, userId, ids, this.clock.now());
       await manager
         .getRepository(TodoEntity)
         .createQueryBuilder()

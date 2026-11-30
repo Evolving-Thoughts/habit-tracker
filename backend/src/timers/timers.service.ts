@@ -6,29 +6,35 @@ import {
 import { EntityManager } from 'typeorm';
 import { TodoEntity } from '../todos/entities/todo.entity';
 import { resumeQuestWork } from '../todos/quest-commands';
-import {
-  effectiveDuration,
-  HabitOccurrenceEntity,
-} from '../habit-occurrences/entities/habit-occurrence.entity';
+import { HabitOccurrenceEntity } from '../habit-occurrences/entities/habit-occurrence.entity';
 import { HabitSchedulingService } from '../habits/scheduling/habit-scheduling.service';
-import { runRefusal } from '../habits/scheduling/run-actionability';
-import { ownedOccurrences } from '../habit-occurrences/owned-occurrences';
 import { TimerEntity } from './timer.entity';
 import { StartTimerDto } from './timer.dto';
 import type { FocusBlockRequestDto } from '../focus-blocks/focus-block.dto';
 import {
   findOpenTimer,
-  isTodoTimerEligible,
   loggedMilliseconds,
   recordTransition,
-  startFocusFor,
   stopTimer,
-} from './timer-target';
+} from './stopwatch-store';
+import {
+  refOf,
+  startFocusFor,
+  type StopwatchTarget,
+  type StopwatchTargetRef,
+  targetAsStored,
+  targetColumns,
+  targetUnderLock,
+} from './stopwatch-target';
 import { Clock } from '../common/clock';
 import { UserUnitOfWork } from '../common/user-unit-of-work';
 import { elapsedAt } from './timer-math';
 import { startedStopwatch } from './timer-transition';
 import { stopwatchCatchUp, type TargetAtHand } from './stopwatch-catch-up';
+
+/** What the catch-up reads of a target: gone, or whether it may carry one. */
+const atHand = (target: StopwatchTarget | null): TargetAtHand =>
+  target && { eligible: target.refusal === null, title: target.title };
 
 export interface TimerResponse {
   serverNow: string;
@@ -69,8 +75,8 @@ export class TimersService {
           ? null
           : {
               id: timer.id,
-              kind: timer.todoId !== null ? 'todo' : 'occurrence',
-              targetId: timer.todoId ?? timer.occurrenceId!,
+              kind: refOf(timer).kind,
+              targetId: refOf(timer).id,
               title: timer.title,
               state: timer.state,
               elapsedMilliseconds: elapsedAt(timer, now),
@@ -79,108 +85,40 @@ export class TimersService {
             },
     };
   }
-  private async target(
+  /**
+   * The target a stopwatch is to start or go on with, read under the lock
+   * (`targetUnderLock`): 404 when the user has none, 409 when it may not
+   * carry a stopwatch now (`stopwatchRefusal`).
+   */
+  private async eligibleTarget(
     manager: EntityManager,
     userId: string,
-    kind: 'todo' | 'occurrence',
-    id: number,
+    ref: StopwatchTargetRef,
     now: Date,
-  ): Promise<TodoEntity | HabitOccurrenceEntity> {
-    if (kind === 'todo') {
-      const todo = await manager.findOne(TodoEntity, {
-        where: { id, userId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!todo) throw new NotFoundException('Quest nicht gefunden.');
-      if (!isTodoTimerEligible(todo))
-        throw new ConflictException('Erledigte Quests zuerst wieder öffnen.');
-      return todo;
-    }
-    const { habit, occurrence, version } = await this.scheduling
-      .openRun(manager, userId, id, now)
-      .catch((error: unknown) => {
-        if (error instanceof NotFoundException)
-          throw new NotFoundException('Daily-Ausführung nicht gefunden.');
-        throw error;
-      });
-    if (runRefusal({ run: occurrence, version, habit, now }) !== null)
-      throw new ConflictException('Keine offene fällige Daily-Ausführung.');
-    occurrence.habit = habit;
-    return occurrence;
+  ): Promise<StopwatchTarget> {
+    const target = await this.underLock(manager, userId, ref, now);
+    const quest = ref.kind === 'todo';
+    if (!target)
+      throw new NotFoundException(
+        quest ? 'Quest nicht gefunden.' : 'Daily-Ausführung nicht gefunden.',
+      );
+    if (target.refusal !== null)
+      throw new ConflictException(
+        quest
+          ? 'Erledigte Quests zuerst wieder öffnen.'
+          : 'Keine offene fällige Daily-Ausführung.',
+      );
+    return target;
   }
-  private targetOf(
+  private underLock(
     manager: EntityManager,
     userId: string,
-    timer: TimerEntity,
+    ref: StopwatchTargetRef,
     now: Date,
-  ): Promise<TodoEntity | HabitOccurrenceEntity> {
-    return this.target(
-      manager,
-      userId,
-      timer.todoId !== null ? 'todo' : 'occurrence',
-      timer.todoId ?? timer.occurrenceId!,
-      now,
+  ): Promise<StopwatchTarget | null> {
+    return targetUnderLock(manager, userId, ref, now, (...args) =>
+      this.scheduling.openRun(...args),
     );
-  }
-  /**
-   * The target as `stopwatchCatchUp` needs it, read under the lock the way
-   * a start reads it: a Daily's runs are brought up to `now` first
-   * (`openRun`), so a run that ran out is resolved and its stopwatch freed.
-   */
-  private async targetUnderLock(
-    manager: EntityManager,
-    userId: string,
-    timer: TimerEntity,
-    now: Date,
-  ): Promise<TargetAtHand> {
-    try {
-      const target = await this.targetOf(manager, userId, timer, now);
-      return {
-        eligible: true,
-        title: target instanceof TodoEntity ? target.title : target.habit.title,
-      };
-    } catch (error) {
-      if (error instanceof NotFoundException) return null;
-      if (error instanceof ConflictException)
-        return { eligible: false, title: timer.title };
-      throw error;
-    }
-  }
-  /**
-   * The target as stored, for the lock-free read: nothing is brought up to
-   * date. A run that only a reconcile would settle (ran out, other version)
-   * counts as not eligible, so the read leaves it to the locked path.
-   */
-  private async targetAsStored(
-    manager: EntityManager,
-    userId: string,
-    timer: TimerEntity,
-    now: Date,
-  ): Promise<TargetAtHand> {
-    if (timer.todoId !== null) {
-      const todo = await manager.findOne(TodoEntity, {
-        select: { id: true, title: true, completed: true },
-        where: { id: timer.todoId, userId },
-      });
-      return todo
-        ? { eligible: isTodoTimerEligible(todo), title: todo.title }
-        : null;
-    }
-    const run = await ownedOccurrences(manager, userId, { select: true })
-      .innerJoinAndSelect('occurrence.scheduleVersion', 'version')
-      .andWhere('occurrence.id = :id', { id: timer.occurrenceId })
-      .getOne();
-    if (!run) return null;
-    return {
-      eligible:
-        runRefusal({
-          run,
-          version: run.scheduleVersion,
-          habit: run.habit,
-          now,
-        }) === null,
-      title: run.habit.title,
-    };
   }
   /**
    * Brings a stored stopwatch up to `now` under the user lock: decides with
@@ -193,8 +131,8 @@ export class TimersService {
     now: Date,
   ): Promise<TimerEntity | null> {
     if (!timer || timer.state === 'stopped') return timer;
-    const target = await this.targetUnderLock(manager, userId, timer, now);
-    const decision = stopwatchCatchUp(timer, target, now);
+    const target = await this.underLock(manager, userId, refOf(timer), now);
+    const decision = stopwatchCatchUp(timer, atHand(target), now);
     if (decision.outcome === 'keep') return timer;
     if (decision.outcome === 'stop')
       // Reading the target may have released this timer in the meantime.
@@ -247,7 +185,7 @@ export class TimersService {
   private async startFocus(
     manager: EntityManager,
     timer: TimerEntity,
-    target: TodoEntity | HabitOccurrenceEntity,
+    target: StopwatchTarget,
     request: FocusBlockRequestDto | undefined,
     now: Date,
   ): Promise<void> {
@@ -255,9 +193,7 @@ export class TimersService {
     await startFocusFor(
       manager,
       timer,
-      target instanceof TodoEntity
-        ? target.focusBlock
-        : target.habit.focusBlock,
+      target.focusBlock,
       { mode: request?.mode },
       now,
     );
@@ -265,9 +201,9 @@ export class TimersService {
   /** A quest worked on again leaves the board's "Geblockt" (`resumeQuestWork`). */
   private async workResumed(
     manager: EntityManager,
-    target: TodoEntity | HabitOccurrenceEntity,
+    target: StopwatchTarget,
   ): Promise<void> {
-    if (target instanceof TodoEntity) await resumeQuestWork(manager, target);
+    if (target.todo) await resumeQuestWork(manager, target.todo);
   }
   /**
    * The stopwatch as of now. Polled every few seconds, so it reads without
@@ -281,8 +217,8 @@ export class TimersService {
       // After the snapshot, as after the lock: nothing it shows lies ahead.
       const now = this.clock.now();
       if (!timer) return this.response(null, now);
-      const target = await this.targetAsStored(manager, userId, timer, now);
-      return stopwatchCatchUp(timer, target, now).outcome === 'keep'
+      const target = await targetAsStored(manager, userId, refOf(timer), now);
+      return stopwatchCatchUp(timer, atHand(target), now).outcome === 'keep'
         ? this.response(timer, now)
         : null;
     });
@@ -298,18 +234,15 @@ export class TimersService {
   }
   private async persistDuration(
     manager: EntityManager,
-    target: TodoEntity | HabitOccurrenceEntity,
+    target: StopwatchTarget,
     minutes: number,
   ): Promise<void> {
-    target.plannedDurationMinutes = minutes;
-    // Do not cascade-save or change the Habit identity/default.
-    if (target instanceof TodoEntity) await manager.save(TodoEntity, target);
-    else
-      await manager.update(
-        HabitOccurrenceEntity,
-        { id: target.id },
-        { plannedDurationMinutes: minutes },
-      );
+    // Only the concrete run, never the Habit's default.
+    await manager.update(
+      target.ref.kind === 'todo' ? TodoEntity : HabitOccurrenceEntity,
+      { id: target.ref.id },
+      { plannedDurationMinutes: minutes },
+    );
   }
   async start(userId: string, dto: StartTimerDto): Promise<TimerResponse> {
     return this.transaction(userId, async (manager) => {
@@ -320,18 +253,12 @@ export class TimersService {
         await findOpenTimer(manager, userId),
         now,
       );
-      const target = await this.target(
-        manager,
-        userId,
-        dto.kind,
-        dto.targetId,
-        now,
-      );
+      const ref: StopwatchTargetRef = { kind: dto.kind, id: dto.targetId };
+      const target = await this.eligibleTarget(manager, userId, ref, now);
       await this.workResumed(manager, target);
       if (active && active.state !== 'stopped') {
-        const same =
-          (dto.kind === 'todo' ? active.todoId : active.occurrenceId) ===
-          dto.targetId;
+        const current = refOf(active);
+        const same = current.kind === ref.kind && current.id === ref.id;
         if (same && !dto.replaceTimerId) {
           await this.startFocus(manager, active, target, dto.focusBlock, now);
           return this.response(active, now);
@@ -343,28 +270,21 @@ export class TimersService {
           });
         await stopTimer(manager, active, now);
       }
-      const todoId = dto.kind === 'todo' ? dto.targetId : null;
-      const occurrenceId = dto.kind === 'occurrence' ? dto.targetId : null;
+      const columns = targetColumns(ref);
       // A target worked on before counts on from what is logged for it.
-      const logged = await loggedMilliseconds(
-        manager,
-        userId,
-        todoId !== null ? { todoId } : { occurrenceId: occurrenceId! },
-      );
+      const logged = await loggedMilliseconds(manager, userId, columns);
       // The stretch starts only after every lock is held.
       now = this.clock.now();
       const timer = manager.create(TimerEntity, {
         userId,
-        todoId,
-        occurrenceId,
-        title: target instanceof TodoEntity ? target.title : target.habit.title,
+        todoId: columns.todoId ?? null,
+        occurrenceId: columns.occurrenceId ?? null,
+        title: target.title,
         ...startedStopwatch(
           logged,
           dto.targetMinutes !== undefined
             ? Math.ceil(logged / 60_000) + dto.targetMinutes
-            : target instanceof HabitOccurrenceEntity
-              ? effectiveDuration(target, target.habit)
-              : target.plannedDurationMinutes,
+            : target.plannedMinutes,
           now,
         ),
       });
@@ -403,7 +323,12 @@ export class TimersService {
         await recordTransition(manager, timer, { type: 'resume' }, now);
       const saved = await manager.save(timer);
       if (action === 'resume') {
-        const target = await this.targetOf(manager, userId, saved, now);
+        const target = await this.eligibleTarget(
+          manager,
+          userId,
+          refOf(saved),
+          now,
+        );
         await this.workResumed(manager, target);
         await this.startFocus(manager, saved, target, focusBlock, now);
       }
@@ -426,7 +351,7 @@ export class TimersService {
       const timer = await this.active(manager, userId, stored, now);
       await this.persistDuration(
         manager,
-        await this.targetOf(manager, userId, timer, now),
+        await this.eligibleTarget(manager, userId, refOf(timer), now),
         minutes,
       );
       await recordTransition(

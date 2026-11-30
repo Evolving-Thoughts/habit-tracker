@@ -40,6 +40,8 @@ export type WeekPlanTodoEntryDto = {
   scheduledDate: string;
   /** How often it was put off (postpone-count.ts); null while never. */
   postponed: Postponed | null;
+  /** It can be measured: it is open, as on Heute. */
+  timerEligible: boolean;
 } & WeekPlanEntryContext;
 
 export type WeekPlanHabitEntryDto = {
@@ -50,7 +52,7 @@ export type WeekPlanHabitEntryDto = {
   status: 'pending' | 'completed' | 'skipped';
   /** Last day an open stored run may move to; null for a forecast or once resolved. */
   moveUntil: string | null;
-  /** An open stored run due by today can be measured. */
+  /** A stopwatch may run on it now, by the rule Heute uses (`runRefusal`). */
   timerEligible: boolean;
   /** The daily's series (see habits/streaks.ts). */
   streak: Streak;
