@@ -13,6 +13,7 @@ import {
 } from "./day-entry";
 import { anchoredOrder, withAnchors } from "./day-order";
 import { tallyOfPlanner, type DayTally } from "./day-tally";
+import { waitsForCue } from "./routine-cue";
 
 export type ExternalEvent = DayPlannerResponse["externalEvents"][number];
 
@@ -233,7 +234,12 @@ export function currentItem(
     if (!running || window.start > running.start)
       running = { item, start: window.start };
   }
-  return running?.item ?? queue[0] ?? null;
+  return (
+    running?.item ??
+    queue.find((item) => !waitsForCue(item, pending)) ??
+    queue[0] ??
+    null
+  );
 }
 
 /**

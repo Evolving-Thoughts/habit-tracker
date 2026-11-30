@@ -425,6 +425,18 @@ describe("currentItem: what is up now, for Heute and the Fokus-Modus", () => {
     );
   });
 
+  it("passes over a run whose cue Daily is still open today", () => {
+    const meditate = aPlannerHabit({ habitId: 1, title: "Meditieren", timeOfDay: "07:00" });
+    const read = aPlannerHabit({
+      habitId: 2,
+      title: "Lesen",
+      cue: { kind: "habit", habitId: 1, title: "Meditieren" },
+    });
+    const pending = [meditate, read, first];
+    expect(currentItem(pending, [read, first], at(17))).toBe(first);
+    expect(currentItem([read, first], [read, first], at(17))).toBe(read);
+  });
+
   it("is the appointment from its start until its end", () => {
     const pending = [call, first, second];
     expect(currentItem(pending, [first, second], at(10))).toBe(call);

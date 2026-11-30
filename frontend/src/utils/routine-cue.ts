@@ -172,6 +172,24 @@ export function chainLinks(rows: readonly ChainRow[]): boolean[] {
 }
 
 /**
+ * Whether `item` is a run whose cue Daily still has an open run in
+ * `pending`: then the cue comes first, and the follower is not what is due.
+ */
+export function waitsForCue(
+  item: DayPlannerItem,
+  pending: readonly DayPlannerItem[],
+): boolean {
+  if (item.type !== "habit" || item.cue?.kind !== "habit") return false;
+  const cueHabitId = item.cue.habitId;
+  return pending.some(
+    (other) =>
+      other.type === "habit" &&
+      other.habitId === cueHabitId &&
+      other.status === "pending",
+  );
+}
+
+/**
  * The first open run due today of a Daily that follows `cueHabitId`, in the
  * order of the day (`sequence`): what comes next once the cue is ticked.
  */

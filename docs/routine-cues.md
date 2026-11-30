@@ -58,6 +58,7 @@ rule (`backend/src/day-planner/day-order.ts` and the frontend's
 - The frontend needs no mirror: Heute takes the server's order, and its
   local re-sorts (`anchoredOrder`) only run after a drag, when every row
   gets a place.
+- On an unsorted day the focus card (`currentItem`) passes over a follower whose cue Daily still has an open run today (`waitsForCue`): the cue comes first, even when its time is past.
 - A follower is not an anchor: it can be dragged anywhere, and the cue run
   can be dragged without taking its followers along (they keep their stored
   places once the day is sorted).
