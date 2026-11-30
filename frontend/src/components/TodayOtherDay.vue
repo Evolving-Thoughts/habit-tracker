@@ -24,6 +24,7 @@ import {
   DRAGGABLE,
   entryKey,
   isDragged,
+  orderRef,
   planRead,
   type DayEntry,
   type PlanRead,
@@ -182,6 +183,7 @@ function menu(entry: DayEntry): MenuEntry[] {
       v-if="ahead"
       :date="date"
       :label="`Quest für ${name} hinzufügen`"
+      :order="open.map(orderRef)"
       @created="session.applied()"
     />
 
