@@ -93,14 +93,22 @@ function runUnit(
   occurrence: StreakOccurrence,
   now: Date,
   absences: DateRange[],
-): { kind: 'run'; at: string; outcome: RunOutcome } {
+): { kind: 'run'; at: string; outcome: RunOutcome; everyDays: number } {
   const at = occurrence.scheduledDate;
   const outcome = runOutcome(version, occurrence, now);
   return {
     kind: 'run',
     at,
     outcome: outcome !== 'done' && within(at, absences) ? 'neutral' : outcome,
+    everyDays: everyDays(version),
   };
+}
+
+/** Days from one run to the next on average: the interval, or 7 / weekdays. */
+function everyDays(version: HabitScheduleVersionEntity): number {
+  if (version.type === HabitScheduleType.INTERVAL)
+    return Math.max(1, version.intervalDays ?? 1);
+  return 7 / Math.max(1, version.weekdays?.length ?? 7);
 }
 
 function runOutcome(

@@ -81,12 +81,23 @@ Normal, and only after 14 days without a missed unit; Normal → Streng only
 as a new series. Mode changes between streak, strength and none are always
 allowed and keep the stored history.
 
-### Strength (like Loop Habit Tracker)
+### Strength (Loop Habit Tracker's pace, per unit)
 
-Per unit, in order: `s = s·f + d·(1−f)` with `f = 0.5^(1/13)` (half-life of
-13 units), `d = 1` done, `0` missed; weekly goals use `d = completions/goal`
-(capped at 1) per week. Neutral units leave `s` unchanged. Starts at 0,
-shown rounded 0–100 („Stärke 72“) with a bar in the Dailies list.
+Per unit, in order: `s = s·f + d·(1−f)`, `d = 1` done, `0` missed; weekly
+goals use `d = completions/goal` (capped at 1) per week. `f` keeps Loop's
+half-life of `13/√(runs per day)` days, taken per unit:
+`f = 0.5^(√(days · runs) / 13)` for a unit of `runs` over `days` — a run
+every `n` days gives `√n / 13`, a week of a goal of `g` gives `√(7g) / 13`.
+Unlike Loop there is no rolling window, so a done unit raises `s` at once.
+
+Misses in a row cost more: the 1st costs only its step, the 2nd takes 10 %
+of `s` on top, the 3rd and every further one 15 %. A miss is a missed run
+or a week below half its goal; a done unit (a met week) ends the row, a
+week at half its goal or more neither adds to it nor ends it.
+
+Neutral units leave `s` unchanged. Starts at 0, shown rounded 0–100
+(„Stärke 72“) with a bar in the Dailies list. Without a miss a daily rhythm
+is at about 31 after a week, 80 after 30 days and 97 after 66 days.
 
 ## 2. Auszeit (absence)
 

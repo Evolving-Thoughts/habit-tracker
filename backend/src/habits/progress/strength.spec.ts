@@ -6,6 +6,14 @@ const run = (
   outcome: 'done' | 'missed' | 'skipped' | 'neutral',
 ): SeriesUnit => ({ kind: 'run', at, outcome });
 
+const week = (sunday: string, completions: number, target = 4): SeriesUnit => ({
+  kind: 'week',
+  at: sunday,
+  completions,
+  target,
+  settled: true,
+});
+
 const days = (count: number, outcome: 'done' | 'missed') =>
   Array.from({ length: count }, (_, index) =>
     run(`2026-10-${String(index + 1).padStart(2, '0')}`, outcome),
@@ -50,7 +58,64 @@ describe('strength', () => {
           settled: true,
         },
       ],
-      expected: 3,
+      expected: 9,
+    },
+    {
+      name: 'takes 10 % more at the second miss in a row',
+      units: [
+        ...days(13, 'done'),
+        run('2026-10-20', 'missed'),
+        run('2026-10-21', 'missed'),
+      ],
+      expected: 40,
+    },
+    {
+      name: 'takes 15 % more from the third miss in a row on',
+      units: [
+        ...days(13, 'done'),
+        run('2026-10-20', 'missed'),
+        run('2026-10-21', 'missed'),
+        run('2026-10-22', 'missed'),
+      ],
+      expected: 33,
+    },
+    {
+      name: 'ends a row of misses at a done unit',
+      units: [
+        ...days(13, 'done'),
+        run('2026-10-20', 'missed'),
+        run('2026-10-21', 'done'),
+        run('2026-10-22', 'missed'),
+      ],
+      expected: 48,
+    },
+    {
+      name: 'takes runs further apart as bigger steps',
+      units: days(9, 'done').map((unit) => ({ ...unit, everyDays: 7 / 3 })),
+      expected: 52,
+    },
+    {
+      name: 'counts a week below half its goal as a miss',
+      units: [
+        week('2026-10-04', 4),
+        week('2026-10-11', 4),
+        week('2026-10-18', 4),
+        week('2026-10-25', 1),
+        week('2026-11-01', 1),
+      ],
+      expected: 39,
+    },
+    {
+      name: 'lets a week at half its goal neither add to nor end a row',
+      units: [
+        week('2026-10-04', 4),
+        week('2026-10-11', 4),
+        week('2026-10-18', 4),
+        week('2026-10-25', 1),
+        week('2026-11-01', 2),
+        week('2026-11-08', 1),
+      ],
+      expected: 39,
     },
     {
       name: 'leaves an unsettled week below its goal out',

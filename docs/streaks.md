@@ -96,10 +96,15 @@ and `held` is null; breaks there end the series silently.
 
 ## Strength (`habits/progress/strength.ts`)
 
-Per unit in order `s = s·f + d·(1−f)`, `f = 0.5^(1/13)`; `d` is 1 for done,
-0 for missed or skipped by hand, `completions / goal` for a settled weekly
-goal week below its goal. Neutral units (Auszeit, pauses, open runs) leave
-`s` as it is. Shown rounded 0–100, only while the mode is `strength`.
+Per unit in order `s = s·f + d·(1−f)`; `d` is 1 for done, 0 for missed or
+skipped by hand, `completions / goal` for a settled weekly goal week below
+its goal. `f = 0.5^(√(days · runs) / 13)` keeps Loop's half-life per unit:
+a run carries `everyDays` (interval, or 7 / weekdays), a week `7 · goal`.
+The 2nd miss in a row takes another 10 % of `s`, the 3rd and later 15 %; a
+week below half its goal is a miss, one at half or more leaves the row as it
+is. Neutral units (Auszeit, pauses, open runs) leave `s` as it is. Shown
+rounded 0–100, only while the mode is `strength`. Rationale and numbers:
+docs/dranbleiben.md › Strength.
 
 ## Auszeit (`backend/src/absences`)
 

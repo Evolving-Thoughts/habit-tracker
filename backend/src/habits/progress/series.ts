@@ -19,6 +19,8 @@ export type SeriesUnit =
       kind: 'run';
       at: string;
       outcome: 'done' | 'missed' | 'skipped' | 'neutral';
+      /** Days from one run to the next on average; 1 when left out. */
+      everyDays?: number;
     }
   | {
       kind: 'week';

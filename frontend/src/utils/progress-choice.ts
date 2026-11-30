@@ -48,7 +48,7 @@ export function modeChoices(level: StreakLevel): ModeChoice[] {
     {
       mode: "strength",
       name: "Stärke",
-      text: "Eine Zahl von 0 bis 100, die mit jeder Erledigung steigt und bei Ausfällen langsam sinkt.",
+      text: "Eine Zahl von 0 bis 100, die mit jeder Erledigung steigt. Ein einzelner Ausfall kostet wenig, mehrere in Folge kosten mehr.",
       mark: "strength",
     },
     {
@@ -131,7 +131,10 @@ export function offersNewStrict(standing: ProgressStanding | null): boolean {
 }
 
 /** What the disclosure names while closed: „Serie · Normal“, „Stärke“. */
-export function progressSummary(mode: ProgressMode, level: StreakLevel): string {
+export function progressSummary(
+  mode: ProgressMode,
+  level: StreakLevel,
+): string {
   if (mode === "strength") return "Stärke";
   if (mode === "none") return "Nichts davon";
   return `Serie · ${PROGRESS_MARKS[level].name}`;
