@@ -20,12 +20,32 @@ import {
   notifyViewsChanged,
 } from "./data-sync";
 import type { FocusBlockRequest } from "../types/focus-block";
+/** "End the other stopwatch and start this one?" */
+export type SwitchChoice = { target: TimerTarget; previousId: string };
+
+/**
+ * What the controller is doing, one thing at a time: nothing, asking
+ * whether to end another stopwatch, sending a press (the question stays in
+ * view while its replacement is sent), or completing the stopwatch's quest
+ * or run, which reads the stopwatch again on its way.
+ */
+type TimerPhase =
+  | { kind: "idle" }
+  | { kind: "asking"; choice: SwitchChoice }
+  | { kind: "sending"; choice: SwitchChoice | null }
+  | { kind: "completing" };
+
 export function createTimerController() {
   const timer = ref<Timer | null>(null);
   const error = ref("");
-  const busy = ref(false);
-  const switching = ref<{ target: TimerTarget; previousId: string } | null>(
-    null,
+  const phase = ref<TimerPhase>({ kind: "idle" });
+  const busy = computed(
+    () => phase.value.kind === "sending" || phase.value.kind === "completing",
+  );
+  const switching = computed<SwitchChoice | null>(() =>
+    phase.value.kind === "asking" || phase.value.kind === "sending"
+      ? phase.value.choice
+      : null,
   );
   const tick = ref(performance.now());
   /**
@@ -86,7 +106,7 @@ export function createTimerController() {
       elapsed.value >= timer.value.targetMinutes * 60_000,
   );
   async function refresh(): Promise<void> {
-    if (!alive || busy.value || reading) return;
+    if (!alive || phase.value.kind === "sending" || reading) return;
     reading = true;
     const version = revision;
     const started = performance.now();
@@ -114,7 +134,12 @@ export function createTimerController() {
     assumed?: Timer,
   ): Promise<boolean> {
     if (!alive || busy.value) return false;
-    busy.value = true;
+    const was = phase.value;
+    phase.value = {
+      kind: "sending",
+      choice: was.kind === "asking" ? was.choice : null,
+    };
+    let sent = false;
     ++revision;
     const started = performance.now();
     const before = { timer: timer.value, sampledAt, sampledElapsed };
@@ -129,6 +154,7 @@ export function createTimerController() {
       const response = await operation();
       if (!alive) return false;
       apply(response, started);
+      sent = true;
       if (changed) notifyDataChanged();
       return true;
     } catch (cause) {
@@ -144,8 +170,25 @@ export function createTimerController() {
       }
       throw cause;
     } finally {
-      busy.value = false;
+      // Sent: the question is answered. Failed: back to where it was.
+      phase.value = sent ? { kind: "idle" } : was;
     }
+  }
+
+  /** Completes the stopwatch's target through `run`; refused while busy. */
+  async function completing<T>(run: () => Promise<T>): Promise<T | false> {
+    if (!alive || busy.value) return false;
+    phase.value = { kind: "completing" };
+    try {
+      return await run();
+    } finally {
+      if (phase.value.kind === "completing") phase.value = { kind: "idle" };
+    }
+  }
+
+  /** "Abbrechen" on the question whether to end the other stopwatch. */
+  function cancelSwitch(): void {
+    if (phase.value.kind === "asking") phase.value = { kind: "idle" };
   }
   async function start(
     target: TimerTarget,
@@ -168,24 +211,23 @@ export function createTimerController() {
           }
         : undefined;
     try {
-      if (
-        await withActionSound(
-          () =>
-            mutate(() => startTimer(target, replaceTimerId), true, assumed),
-          // Replacing ends the other stopwatch: its time may reach the goal.
-          {
-            sound: null,
-            kinds: replaceTimerId ? ["quest-hours"] : [],
-            ok: (done) => done,
-          },
-        )
-      )
-        switching.value = null;
+      await withActionSound(
+        () => mutate(() => startTimer(target, replaceTimerId), true, assumed),
+        // Replacing ends the other stopwatch: its time may reach the goal.
+        {
+          sound: null,
+          kinds: replaceTimerId ? ["quest-hours"] : [],
+          ok: (done) => done,
+        },
+      );
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === "ACTIVE_TIMER_EXISTS") {
         await refresh();
-        if (timer.value)
-          switching.value = { target, previousId: timer.value.id };
+        if (timer.value && !busy.value)
+          phase.value = {
+            kind: "asking",
+            choice: { target, previousId: timer.value.id },
+          };
       }
     }
   }
@@ -274,6 +316,8 @@ export function createTimerController() {
     error,
     busy,
     switching,
+    cancelSwitch,
+    completing,
     confirmed,
     elapsed,
     reached,
