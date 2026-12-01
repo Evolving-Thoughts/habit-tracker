@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { aHabit, aPlannerHabit, aPlannerTodo } from "../test/builders";
 import { plannerEntry } from "./day-entry";
 import {
+  CUE_TEXT_MAX,
   chainLinks,
   chooseWhen,
   cueChoices,
@@ -137,6 +138,18 @@ describe("words", () => {
       "und 2 weitere.",
     ]);
     expect(keptCueLines("Zähneputzen", [])).toEqual([]);
+  });
+
+  it("names the words the server keeps: cut to 80 characters with an ellipsis", () => {
+    // backend/src/habits/cue.ts keptCueText: the same cut.
+    const long = `${"Morgenroutine mit ".repeat(4)}Kaffee und Zeitung`;
+    const [line] = keptCueLines(` ${long} `, [{ id: 1, title: "Dehnen" }]);
+    const kept = `nach ${long}`.slice(0, CUE_TEXT_MAX - 1).trimEnd() + "…";
+    expect(kept).toHaveLength(CUE_TEXT_MAX);
+    expect(line).toBe(`„Dehnen“ behält „${kept}“ als eigene Worte.`);
+    expect(keptCueLines(" Zähneputzen ", [{ id: 1, title: "Dehnen" }])).toEqual([
+      "„Dehnen“ behält „nach Zähneputzen“ als eigene Worte.",
+    ]);
   });
 });
 

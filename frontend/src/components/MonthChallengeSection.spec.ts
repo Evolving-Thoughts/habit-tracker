@@ -1,5 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { aViewSession } from "../test/view-session";
 import {
   answerAdoption,
   createMonthChallenge,
@@ -29,7 +30,7 @@ vi.mock("../api/todo-hierarchy.api", () => ({
 vi.mock("vue-router", () => ({ useRoute: () => ({ query: {} }) }));
 enableAutoUnmount(afterEach);
 
-function render(overview: Partial<MonthChallenges> = {}) {
+function render(overview: Partial<MonthChallenges> = {}, view = aViewSession()) {
   return mount(MonthChallengeSection, {
     props: {
       overview: {
@@ -47,6 +48,7 @@ function render(overview: Partial<MonthChallenges> = {}) {
       busy: false,
     },
     attachTo: document.body,
+    global: { provide: view.provide },
   });
 }
 
@@ -243,14 +245,19 @@ describe("MonthChallengeSection in the Dailies", () => {
   it("ends and deletes only after asking", async () => {
     vi.mocked(endMonthChallenge).mockResolvedValue(challenge());
     vi.mocked(deleteMonthChallenge).mockResolvedValue(undefined);
-    const wrapper = render({ current: challenge() });
+    const view = aViewSession();
+    const wrapper = render({ current: challenge() }, view);
     await wrapper.get('button[aria-label="Aktionen für Sport"]').trigger("click");
     await wrapper.get('[role="menuitem"]').trigger("click");
     expect(endMonthChallenge).not.toHaveBeenCalled();
     expect(wrapper.text()).toContain("„Sport“ endet heute");
+    // Its dialog holds the view; the write reloads it once and lets it go.
+    expect(view.session.held.value).toBe(true);
     await wrapper.get("[data-primary]").trigger("click");
     await flushPromises();
     expect(endMonthChallenge).toHaveBeenCalledWith(1);
+    expect(view.reload).toHaveBeenCalledTimes(1);
+    expect(view.session.held.value).toBe(false);
 
     await wrapper.get('button[aria-label="Aktionen für Sport"]').trigger("click");
     await wrapper

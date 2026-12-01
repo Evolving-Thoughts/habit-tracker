@@ -126,6 +126,39 @@ describe("DateField", () => {
     expect(document.activeElement).toBe(input().element);
   });
 
+  it("puts the month away when the field is left or pressed outside, the focus where it went", async () => {
+    const { wrapper, input } = render("2026-12-10");
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    await wrapper.get('[aria-label="Kalender öffnen"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+    // Opened by the pointer, the field never had the focus: a press outside.
+    outside.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    await nextTick();
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    expect(document.activeElement).not.toBe(input().element);
+
+    await input().trigger("keydown", { key: "ArrowDown" });
+    await flushPromises();
+    await wrapper
+      .get('[data-date="2026-12-10"]')
+      .trigger("focusout", { relatedTarget: outside });
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    outside.remove();
+  });
+
+  it("stays open when its day is redrawn under the focus", async () => {
+    const { wrapper } = render("2026-12-10");
+    await wrapper.get('input[name="day"]').trigger("keydown", { key: "ArrowDown" });
+    await flushPromises();
+    const day = wrapper.get('[data-date="2026-12-10"]').element;
+    day.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
+    day.remove();
+    await flushPromises();
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+  });
+
   it("does not offer days outside min and max", async () => {
     const { wrapper, input } = render("", {
       min: "2026-11-23",

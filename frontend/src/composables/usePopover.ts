@@ -42,13 +42,21 @@ function boundsOf(element: HTMLElement): {
  * date): it opens below, or above when there is more room there, and moves
  * sideways so that it stays inside the window and a dialog's sheet. While
  * it is open it places itself again whenever the visible window changes
- * (the phone's keyboard comes or goes, the page scrolls). The phone's Back
- * closes it before its dialog, as Escape does.
+ * (the phone's keyboard comes or goes, the page scrolls).
+ *
+ * It also owns how it goes away. Escape (`listeners.keydown` on the field's
+ * root) and the phone's Back close it before its dialog, through `close`
+ * and `onClose` (the field takes the focus back). Leaving the field and its
+ * popover (`listeners.focusout`: Tab, a tap on something else) and a press
+ * anywhere outside it put it away quietly, the focus where it went. A
+ * control redrawn under the focus (the month's day buttons when the month
+ * turns) is no leaving: it stays open and `onRedrawn` gives the focus back.
  */
 export function usePopover(
   anchor: Ref<HTMLElement | null>,
   popover: Ref<HTMLElement | null>,
   onClose: () => void = () => {},
+  { onRedrawn }: { onRedrawn?: () => void } = {},
 ) {
   const open = ref(false);
   const above = ref(false);
@@ -60,7 +68,39 @@ export function usePopover(
     open.value = false;
     onClose();
   }
+  /** Away without taking the focus anywhere: it is already elsewhere. */
+  function dismiss(): void {
+    open.value = false;
+  }
   useOverlay(open, close);
+
+  function onKeydown(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || !open.value) return;
+    // The popover closes first; only a second Escape closes the dialog.
+    event.preventDefault();
+    event.stopPropagation();
+    close();
+  }
+
+  function onFocusOut(event: FocusEvent): void {
+    const next = event.relatedTarget;
+    if (next instanceof Node && anchor.value?.contains(next)) return;
+    const left = event.target;
+    if (next === null && left instanceof Node) {
+      void nextTick(() => {
+        if (left.isConnected) dismiss();
+        else if (open.value) onRedrawn?.();
+      });
+      return;
+    }
+    dismiss();
+  }
+
+  function onDocumentPointer(event: PointerEvent): void {
+    const target = event.target;
+    if (target instanceof Node && anchor.value?.contains(target)) return;
+    dismiss();
+  }
 
   async function place(reveal = true): Promise<void> {
     await nextTick();
@@ -100,15 +140,24 @@ export function usePopover(
       viewport?.addEventListener("resize", onResize);
       viewport?.addEventListener("scroll", onScroll);
       window.addEventListener("resize", onResize);
+      document.addEventListener("pointerdown", onDocumentPointer);
     } else {
       viewport?.removeEventListener("resize", onResize);
       viewport?.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
+      document.removeEventListener("pointerdown", onDocumentPointer);
     }
   }
-  // Watching `open` also catches a field that closes it directly (focus leaving).
   watch(open, listen);
   onScopeDispose(() => listen(false));
 
-  return { open, above, shift, show, close };
+  return {
+    open,
+    above,
+    shift,
+    show,
+    close,
+    /** Bind on the field's root: Escape and leaving it. */
+    listeners: { keydown: onKeydown, focusout: onFocusOut },
+  };
 }

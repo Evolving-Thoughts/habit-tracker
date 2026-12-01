@@ -283,6 +283,14 @@ header) lists `past` newest first: month, title, result; one with
 `adoption = 'retired'` offers "Doch als Daily behalten" (`kept`), in the past list and on the card of this month's ended challenge (`canKeepAgain`, `KeepAsDailyButton`). The
 Wochenrückblick keeps showing the challenge of its week.
 
+Both answers are one step, `useAdoptionAnswer`: it writes through the view's
+session (`useParentSession().childWrites`), so the view holds its refresh
+while the answer runs and reloads once after it; the message is said before
+that reload, which takes the asking card away. The challenge cards and the
+Auszeit write the same way and hold the view while their dialogs are open
+(`holdWhile`); the Dailies wait while any of them holds (`session.held`)
+instead of keeping a flag per card.
+
 **Where a retired Daily is left out.** Being paused already keeps it out
 of everything that reads only active Dailies: the scheduler creates no runs
 (`lifecycleChanges`), Heute (`todayRuns`), the Plan and the Kalender

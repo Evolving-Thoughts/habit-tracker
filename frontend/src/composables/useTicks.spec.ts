@@ -222,6 +222,55 @@ describe("useTicks under TicksProvider", () => {
     expect(updateTodoCompletion).not.toHaveBeenCalled();
   });
 
+  it("ticks a row: its target, a campaign's question and a run's Level from the row", async () => {
+    const { api, wrapper } = setup();
+    const questRow = {
+      type: "quest" as const,
+      todoId: 7,
+      title: "Steuer",
+      open: true,
+      date: null,
+      timeOfDay: null,
+      plannedDurationMinutes: null,
+      timerEligible: true,
+      campaign: true,
+    };
+    // A campaign asks with the open quests the caller knows, without a read.
+    const pending = api().toggle(questRow, { openQuests: 2 });
+    await flushPromises();
+    expect(getTodoHierarchy).not.toHaveBeenCalled();
+    expect(dialog()?.closest("dialog, [role=dialog]")?.textContent).toContain(
+      "2 Quests in „Steuer“",
+    );
+    (dialog() as HTMLButtonElement).click();
+    expect(await pending).toBe(true);
+    expect(updateTodoCompletion).toHaveBeenCalledWith(7, true);
+
+    const runRow = {
+      type: "run" as const,
+      occurrenceId: 3,
+      habitId: 9,
+      title: "Laufen",
+      open: true,
+      date: null,
+      moveUntil: null,
+      timerEligible: true,
+      monthChallenge: false,
+      doneNote: "Level 66 → 69",
+    };
+    await api().toggle(runRow, { next: "Dehnen" });
+    await flushPromises();
+    expect(toast(wrapper).text()).toContain(
+      "„Laufen“ erledigt · Level 66 → 69 · Als Nächstes: Dehnen",
+    );
+
+    // Done, it opens again straight away, after the caller's own step.
+    const onConfirmed = vi.fn();
+    await api().toggle({ ...runRow, open: false }, { onConfirmed });
+    expect(onConfirmed).toHaveBeenCalledTimes(1);
+    expect(updateOccurrenceStatus).toHaveBeenLastCalledWith(3, "pending");
+  });
+
   it("reopens without a toast, skips and moves by kind", async () => {
     const { api, wrapper, calls } = setup();
     await api().reopen(quest);

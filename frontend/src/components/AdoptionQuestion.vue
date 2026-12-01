@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { ref, useId } from "vue";
-import { answerAdoption } from "../api/month-challenges.api";
+import { useId } from "vue";
+import { useAdoptionAnswer } from "../composables/useAdoptionAnswer";
 import type {
   ChallengeAdoption,
   ChallengeQuestion,
 } from "../types/month-challenge";
 import {
   ADOPTION_NOTE,
-  adoptionMessage,
   adoptionResult,
   adoptionTitle,
 } from "../utils/month-challenge";
@@ -17,8 +16,8 @@ import {
  * übernehmen): asked once a challenge on a Daily made for it is closed. A
  * calm card on Heute (`card`, with the honest result) and the same question
  * on the challenge's card in the Dailies, whose card says the result
- * already. The answer goes to the server; the view reloads and says what it
- * did (`answered`).
+ * already. The answer is written for the view (`useAdoptionAnswer`), which
+ * holds meanwhile, reloads and says what it did (`answered`).
  */
 const props = defineProps<{
   question: ChallengeQuestion;
@@ -28,33 +27,17 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   answered: [message: string];
-  busy: [value: boolean];
 }>();
 
 const titleId = useId();
-const busy = ref(false);
-const error = ref<string | null>(null);
+const adoption = useAdoptionAnswer();
+const { busy, error } = adoption;
 
-async function answer(adoption: ChallengeAdoption): Promise<void> {
+function answer(choice: ChallengeAdoption): void {
   if (busy.value || props.disabled) return;
-  busy.value = true;
-  emit("busy", true);
-  error.value = null;
-  let done = false;
-  try {
-    await answerAdoption(props.question.id, adoption);
-    done = true;
-  } catch (cause) {
-    error.value =
-      cause instanceof Error
-        ? cause.message
-        : "Die Antwort konnte nicht gespeichert werden.";
-  } finally {
-    busy.value = false;
-    emit("busy", false);
-  }
-  // Only once it no longer holds the view, so the view's reload goes through.
-  if (done) emit("answered", adoptionMessage(adoption, props.question.title));
+  void adoption.answer(props.question, choice, (message) =>
+    emit("answered", message),
+  );
 }
 </script>
 

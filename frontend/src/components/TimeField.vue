@@ -38,7 +38,8 @@ const listId = useId();
 const errorId = useId();
 const root = ref<HTMLElement | null>(null);
 const list = ref<HTMLElement | null>(null);
-const { open, above, shift, show, close } = usePopover(root, list);
+/* The list goes on Escape, on leaving the field and on a press outside it. */
+const { open, above, shift, show, close, listeners } = usePopover(root, list);
 const steps = timeSteps();
 const active = ref(0);
 const optionId = (index: number) => `${listId}-${index}`;
@@ -150,11 +151,6 @@ function onKeydown(event: KeyboardEvent): void {
     }
     commit();
     if (error.value) event.preventDefault();
-  } else if (event.key === "Escape" && open.value) {
-    // The list closes first; only a second Escape closes the dialog.
-    event.preventDefault();
-    event.stopPropagation();
-    close();
   }
 }
 
@@ -163,13 +159,15 @@ function toggle(): void {
   else void openList();
 }
 
-function onBlur(): void {
-  close();
-}
 </script>
 
 <template>
-  <div ref="root" class="picker" :class="{ 'picker--compact': compact }">
+  <div
+    ref="root"
+    class="picker"
+    :class="{ 'picker--compact': compact }"
+    v-on="listeners"
+  >
     <input
       :id="id"
       class="input picker__input"
@@ -192,7 +190,6 @@ function onBlur(): void {
       @input="onInput"
       @change="commit"
       @click="openList"
-      @blur="onBlur"
       @keydown="onKeydown"
     />
     <!-- A pointer's way to the list; keys use the arrows instead. -->

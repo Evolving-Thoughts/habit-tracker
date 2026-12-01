@@ -23,7 +23,10 @@ import type { MenuEntry } from "../utils/row-actions";
  * The one menu "Aktionen für …" behind a row's "…" button. Below 40rem it
  * is a sheet from the bottom, from 40rem a popover at the button. It lives
  * at the end of the page (Teleport), so a scrolling board or a row's own
- * containment cannot cut it off.
+ * containment cannot cut it off. Entries with `checked` are a choice of one
+ * (the Kalender's filter): `menuitemradio`, the chosen one marked by a check,
+ * and the menu opens on it. A view can give the button its own face (the
+ * default slot, `triggerClass` instead of the round icon button).
  */
 const props = withDefaults(
   defineProps<{
@@ -35,8 +38,15 @@ const props = withDefaults(
     label?: string;
     /** Marks the button, so a view can find it again (data-menu-trigger). */
     triggerKey?: string | number;
+    /** The button's own classes in place of the round icon button. */
+    triggerClass?: string | Record<string, boolean>;
   }>(),
-  { disabled: false, label: undefined, triggerKey: undefined },
+  {
+    disabled: false,
+    label: undefined,
+    triggerKey: undefined,
+    triggerClass: "btn--icon",
+  },
 );
 
 const id = useId();
@@ -56,7 +66,7 @@ function shortcutOf(entry: MenuEntry) {
 function items(): HTMLElement[] {
   return Array.from(
     panel.value?.querySelectorAll<HTMLElement>(
-      "[role=menuitem]:not(:disabled)",
+      "[role=menuitem]:not(:disabled), [role=menuitemradio]:not(:disabled)",
     ) ?? [],
   );
 }
@@ -106,7 +116,8 @@ async function show(): Promise<void> {
   position();
   // Measured and placed first: a hidden popover cannot take the focus.
   await nextTick();
-  items()[0]?.focus();
+  const list = items();
+  (list.find((item) => item.getAttribute("aria-checked") === "true") ?? list[0])?.focus();
 }
 
 function close({ restoreFocus = true } = {}): void {
@@ -198,7 +209,8 @@ defineExpose({ close });
   <button
     ref="trigger"
     type="button"
-    class="btn btn--quiet btn--icon action-menu__trigger"
+    class="btn btn--quiet action-menu__trigger"
+    :class="triggerClass"
     aria-haspopup="menu"
     :aria-expanded="open"
     :aria-controls="menuId"
@@ -208,7 +220,7 @@ defineExpose({ close });
     :disabled="disabled"
     @click="toggle"
   >
-    <AppIcon name="more" />
+    <slot><AppIcon name="more" /></slot>
   </button>
   <Teleport to="body">
     <template v-if="open">
@@ -233,7 +245,8 @@ defineExpose({ close });
             v-for="entry in entries"
             :key="entry.id"
             type="button"
-            role="menuitem"
+            :role="entry.checked === undefined ? 'menuitem' : 'menuitemradio'"
+            :aria-checked="entry.checked"
             class="btn btn--quiet action-menu__item"
             :class="{ 'action-menu__item--last': entry.last }"
             :disabled="entry.disabled"
@@ -246,8 +259,13 @@ defineExpose({ close });
             :data-entry="entry.id"
             @click="choose(entry)"
           >
-            <AppIcon :name="entry.icon" />
+            <AppIcon v-if="entry.icon" :name="entry.icon" />
             <span class="action-menu__label">{{ entry.label }}</span>
+            <AppIcon
+              v-if="entry.checked"
+              class="action-menu__check"
+              name="check"
+            />
             <KeyCombo
               v-if="keyboardLikely && shortcutOf(entry)"
               class="action-menu__keys"
@@ -351,6 +369,12 @@ defineExpose({ close });
 }
 
 .action-menu__keys {
+  margin-left: auto;
+}
+
+/* The chosen one of a choice: a check, not a colour. */
+.action-menu__check {
+  flex: none;
   margin-left: auto;
 }
 

@@ -227,6 +227,69 @@ describe('Order of a day (e2e)', () => {
     expect(stored.map(({ dayPosition }) => dayPosition)).toEqual([null, null]);
   });
 
+  it('gives places back as they stood, never sorted included', async () => {
+    const first = await todo('Erstes');
+    const second = await todo('Zweites');
+    await sort([
+      { type: 'todo', id: second },
+      { type: 'todo', id: first },
+    ]).expect(204);
+    expect(await titles()).toEqual(['Zweites', 'Erstes']);
+
+    await request(server)
+      .put('/day-planner/places')
+      .send({
+        places: [
+          { type: 'todo', id: second, dayPosition: null },
+          { type: 'todo', id: first, dayPosition: null },
+        ],
+      })
+      .expect(204);
+    expect(await titles()).toEqual(['Erstes', 'Zweites']);
+    const stored = await db.getRepository(TodoEntity).find();
+    expect(stored.map(({ dayPosition }) => dayPosition)).toEqual([null, null]);
+
+    await request(server)
+      .put('/day-planner/places')
+      .send({ places: [{ type: 'todo', id: first, dayPosition: 3 }] })
+      .expect(204);
+    expect(
+      (await db.getRepository(TodoEntity).findOneByOrFail({ id: first }))
+        .dayPosition,
+    ).toBe(3);
+  });
+
+  it('gives no places back unless every item is the own', async () => {
+    const own = await todo('Eigenes');
+    const foreign = await db.getRepository(TodoEntity).save({
+      userId: OTHER_USER,
+      title: 'Fremd',
+      scheduledDate: today,
+      dayPosition: 4,
+    });
+    await request(server)
+      .put('/day-planner/places')
+      .send({
+        places: [
+          { type: 'todo', id: own, dayPosition: 1 },
+          { type: 'todo', id: foreign.id, dayPosition: null },
+        ],
+      })
+      .expect(404);
+    const placeOf = async (id: number) =>
+      (await db.getRepository(TodoEntity).findOneByOrFail({ id })).dayPosition;
+    expect(await placeOf(own)).toBeNull();
+    expect(await placeOf(foreign.id)).toBe(4);
+    await request(server)
+      .put('/day-planner/places')
+      .send({ places: [{ type: 'todo', id: own }] })
+      .expect(400);
+    await request(server)
+      .put('/day-planner/places')
+      .send({ places: [{ type: 'forecast', id: own, dayPosition: null }] })
+      .expect(400);
+  });
+
   it('rejects malformed orders', async () => {
     await sort([{ type: 'timer' as 'todo', id: 1 }]).expect(400);
     await request(server).put('/day-planner/order').send({}).expect(400);

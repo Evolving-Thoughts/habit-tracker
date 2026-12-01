@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import {
   deleteMonthChallenge,
@@ -10,6 +10,7 @@ import ActionMenu from "./ActionMenu.vue";
 import AdoptionQuestion from "./AdoptionQuestion.vue";
 import KeepAsDailyButton from "./KeepAsDailyButton.vue";
 import AppIcon from "./AppIcon.vue";
+import { useParentSession } from "../composables/useViewSession";
 import ModalDialog from "./ModalDialog.vue";
 import MonthChallengeDialog from "./MonthChallengeDialog.vue";
 import TimeField from "./TimeField.vue";
@@ -51,10 +52,8 @@ const props = defineProps<{
   busy: boolean;
 }>();
 const emit = defineEmits<{
-  /** A challenge changed; the view reloads and says `message` (if any). */
+  /** A challenge changed; the view reloaded and says `message` (if any). */
   changed: [message: string];
-  /** A dialog is open or a change runs: the view holds still. */
-  active: [value: boolean];
   /** The card was tapped: its Daily's editor. */
   edit: [habit: HabitResponse];
 }>();
@@ -94,19 +93,13 @@ function openFromCard(event: MouseEvent, challenge: MonthChallenge): void {
 const creating = ref<string | null>(null);
 const ending = ref<MonthChallenge | null>(null);
 const deleting = ref<MonthChallenge | null>(null);
-const writing = ref(false);
-const answering = ref(false);
 const errorMessage = ref<string | null>(null);
 const savedId = ref<number | null>(null);
-watch(
-  () =>
-    !!creating.value ||
-    !!ending.value ||
-    !!deleting.value ||
-    writing.value ||
-    answering.value,
-  (value) => emit("active", value),
-);
+/* Its changes write for the view, which holds while they or a dialog run. */
+const session = useParentSession();
+const writes = session.childWrites(errorMessage);
+const writing = writes.busy;
+session.holdWhile(() => !!creating.value || !!ending.value || !!deleting.value);
 
 let lastTrigger: HTMLElement | null = null;
 function remember(): void {
@@ -126,9 +119,11 @@ function openCreate(month: string): void {
   remember();
   creating.value = month;
 }
-function onCreated(title: string): void {
+/* The dialog wrote on its own; the view reloads now. */
+async function onCreated(title: string): Promise<void> {
   creating.value = null;
   emit("changed", `Monats-Challenge mit „${title}“ gestartet.`);
+  await session.applied();
 }
 
 /** Changes still go where the challenge runs or is to come. */
@@ -161,26 +156,16 @@ function menu(challenge: MonthChallenge): MenuEntry[] {
   return entries;
 }
 
-async function write(
-  step: () => Promise<unknown>,
-  message: string,
-): Promise<boolean> {
-  if (writing.value) return false;
-  writing.value = true;
-  errorMessage.value = null;
-  try {
-    await step();
-    emit("changed", message);
-    return true;
-  } catch (error) {
-    errorMessage.value =
-      error instanceof Error
-        ? error.message
-        : "Die Monats-Challenge konnte nicht geändert werden.";
-    return false;
-  } finally {
-    writing.value = false;
-  }
+/* A change says what it did before the view reloads. */
+function write(step: () => Promise<unknown>, message: string): Promise<boolean> {
+  if (writing.value) return Promise.resolve(false);
+  return writes.write(
+    async () => {
+      await step();
+      emit("changed", message);
+    },
+    { fallbackError: "Die Monats-Challenge konnte nicht geändert werden." },
+  );
 }
 
 async function confirmEnd(): Promise<void> {
@@ -365,7 +350,6 @@ onMounted(async () => {
           class="challenge-item__question"
           :question="questionOf(challenge)"
           :disabled="busy || writing"
-          @busy="answering = $event"
           @answered="emit('changed', $event)"
         />
         <KeepAsDailyButton
@@ -373,7 +357,6 @@ onMounted(async () => {
           class="challenge-item__question"
           :challenge="challenge"
           :disabled="busy || writing"
-          @busy="answering = $event"
           @changed="emit('changed', $event)"
         />
       </article>

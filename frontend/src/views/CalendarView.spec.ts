@@ -517,14 +517,17 @@ describe("CalendarView header", () => {
     expect(menuButton.attributes("aria-label")).toBe("Einträge: Quests");
   });
 
-  it("offers the filter as one menu that closes on Escape", async () => {
+  it("offers the filter as the one menu, the chosen entry checked, that closes on Escape", async () => {
     const wrapper = await render();
     const menuButton = wrapper.get('[aria-haspopup="menu"]');
+    const menu = () => wrapper.find('[role="menu"]');
     expect(menuButton.attributes("aria-expanded")).toBe("false");
-    expect(wrapper.find('[role="menu"]').exists()).toBe(false);
+    expect(menu().exists()).toBe(false);
     await menuButton.trigger("click");
     await flushPromises();
     expect(menuButton.attributes("aria-expanded")).toBe("true");
+    const title = menu().attributes("aria-labelledby")!;
+    expect(wrapper.get(`[id="${title}"]`).text()).toBe("Einträge");
     const options = wrapper.findAll('[role="menuitemradio"]');
     expect(options.map((o) => o.text())).toEqual(["Alle", "Quests", "Dailies"]);
     expect(options.map((o) => o.attributes("aria-checked"))).toEqual([
@@ -532,8 +535,15 @@ describe("CalendarView header", () => {
       "false",
       "false",
     ]);
-    await wrapper.get('[role="menu"]').trigger("keydown", { key: "Escape" });
-    expect(wrapper.find('[role="menu"]').exists()).toBe(false);
+    // The choice shows by a check mark, not by colour alone.
+    expect(options.map((o) => o.find(".action-menu__check").exists())).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await flushPromises();
+    expect(menu().exists()).toBe(false);
     expect(menuButton.attributes("aria-expanded")).toBe("false");
   });
 

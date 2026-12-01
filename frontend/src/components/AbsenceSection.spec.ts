@@ -1,5 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { aViewSession } from "../test/view-session";
 import {
   createAbsence,
   deleteAbsence,
@@ -32,6 +33,7 @@ function render(absences: Absence[] = []) {
   return mount(AbsenceSection, {
     props: { habits: HABITS, absences, today: TODAY },
     global: {
+      provide: aViewSession().provide,
       stubs: {
         ModalDialog: {
           props: ["title"],

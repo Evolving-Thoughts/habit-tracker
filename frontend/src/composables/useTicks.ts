@@ -14,6 +14,7 @@ import {
 } from "../api/day-planner.api";
 import { getTodoHierarchy } from "../api/todo-hierarchy.api";
 import type { ItemTarget } from "../types/item-target";
+import { targetOf, type QuestRow, type RunRow } from "../utils/row-actions";
 import { openBelow } from "../utils/todo-hierarchy";
 import { withActionSound } from "./action-sounds";
 import { askBeforePostpone, mayAskBeforePostpone } from "./usePostponeQuestion";
@@ -133,6 +134,15 @@ export type CompleteOptions = {
   note?: string | null;
   /** Said last in Heute: the routine's next run (docs/routine-cues.md). */
   next?: string | null;
+};
+
+/** How a row's ring ticks (`toggle`); the rest comes from the row. */
+export type RowTick = Pick<
+  CompleteOptions,
+  "key" | "fallbackError" | "onConfirmed" | "onUndone" | "next"
+> & {
+  /** A campaign's open quests when the caller knows them; else they are looked up. */
+  openQuests?: number;
 };
 
 /**
@@ -267,6 +277,33 @@ export function useTicks(
     return done;
   }
 
+  /**
+   * The ring of a row, the one way every view ticks one: an open row done,
+   * a done one open again. The row says the rest: its target, whether it
+   * is a campaign that asks first (with the open quests the caller knows,
+   * `openQuests`, else looked up) and a run's Level for the toast
+   * (`doneNote`). `onConfirmed` runs right before either write.
+   */
+  async function toggle(
+    row: QuestRow | RunRow,
+    options: RowTick = {},
+  ): Promise<boolean> {
+    const { openQuests, ...rest } = options;
+    const target = targetOf(row);
+    if (!row.open) {
+      options.onConfirmed?.();
+      return reopen(target, rest);
+    }
+    return complete(target, {
+      ...rest,
+      campaign:
+        row.type === "quest" && row.campaign
+          ? (openQuests ?? "lookup")
+          : undefined,
+      note: row.type === "run" ? row.doneNote : null,
+    });
+  }
+
   /** A completed target open again, straight away and without a toast. */
   function reopen(
     target: ItemTarget,
@@ -329,6 +366,7 @@ export function useTicks(
   }
 
   return {
+    toggle,
     complete,
     reopen,
     skip,

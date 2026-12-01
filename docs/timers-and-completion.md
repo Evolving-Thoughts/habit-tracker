@@ -40,6 +40,12 @@ stopwatch runs on. Nothing is completed automatically.
   `App.vue`, around the `TimerProvider`); leaving a view answers its open
   question with no and lets its held offer go through, closing the page
   (`pagehide`) does the same. The bar's offer outlives a change of view.
+  A row's ring ticks through one entry, `useTicks().toggle(row)`: from the
+  row (`row-actions.ts`: `entryRow`, `questRow`, `dailyRunRow`) it takes
+  the target, whether it is a campaign that asks (with the open quests the
+  caller knows, else looked up) and a run's Level for the toast
+  (`doneNote`). `useRowHost`, the Fokus-Modus, the Dailies, the Kampagnen
+  tree and the campaign board all call it.
 - Daily runs are completed through `PATCH /habit-occurrences/:id/status`
   wherever they have a ring: Heute, Kalender › Tag (today's runs; a forecast
   run first looks up its stored occurrence via `GET /habit-occurrences/today`)
