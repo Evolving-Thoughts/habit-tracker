@@ -7,6 +7,7 @@ import { ExternalEventIdentity1797200000000 } from '../src/database/migrations/1
 import { OccurrenceStates1798000000000 } from '../src/database/migrations/1798000000000-OccurrenceStates';
 import { HabitPause1798100000000 } from '../src/database/migrations/1798100000000-HabitPause';
 import { TodoStates1798200000000 } from '../src/database/migrations/1798200000000-TodoStates';
+import { ScheduleVersionOverlap1798300000000 } from '../src/database/migrations/1798300000000-ScheduleVersionOverlap';
 
 const MIGRATION_DB = 'habit_tracker_migration_test';
 
@@ -284,6 +285,56 @@ describe('Migrations (e2e)', () => {
     await before.runMigrations();
     return before;
   }
+
+  it('ends an overlapping schedule version where the next begins and refuses new overlaps', async () => {
+    const before = await schemaBefore(ScheduleVersionOverlap1798300000000);
+    const [{ id: userId }] = await before.query<{ id: string }[]>(
+      `INSERT INTO users (email, "passwordHash")
+       VALUES ('versionen@example.test', 'x') RETURNING id`,
+    );
+    const [{ id: habitId }] = await before.query<{ id: number }[]>(
+      `INSERT INTO habits ("userId", title) VALUES ($1, 'Lesen') RETURNING id`,
+      [userId],
+    );
+    const version = (effectiveAt: string, endsAt: string | null) =>
+      `($1, 'interval', '${effectiveAt}', ${endsAt ? `'${endsAt}'` : 'NULL'},
+        '2026-11-01', 1, 'skip')`;
+    await before.query(
+      `INSERT INTO habit_schedule_versions
+         ("habitId", type, "effectiveAt", "endsAt", "firstDueDate",
+          "intervalDays", "missedOccurrencePolicy")
+       VALUES ${version('2026-11-01T00:00:00Z', '2026-11-20T00:00:00Z')},
+              ${version('2026-11-10T00:00:00Z', null)}`,
+      [habitId],
+    );
+    await before.destroy();
+
+    await db.runMigrations();
+    expect(await remainingChanges()).toEqual([]);
+    expect(
+      await db.query(
+        `SELECT "effectiveAt", "endsAt" FROM habit_schedule_versions ORDER BY id`,
+      ),
+    ).toEqual([
+      {
+        effectiveAt: new Date('2026-11-01T00:00:00Z'),
+        endsAt: new Date('2026-11-10T00:00:00Z'),
+      },
+      { effectiveAt: new Date('2026-11-10T00:00:00Z'), endsAt: null },
+    ]);
+    const insert = (effectiveAt: string, cancelledAt: string | null) =>
+      db.query(
+        `INSERT INTO habit_schedule_versions
+           ("habitId", type, "effectiveAt", "endsAt", "cancelledAt",
+            "firstDueDate", "intervalDays", "missedOccurrencePolicy")
+         VALUES ($1, 'interval', $2, '2026-11-12T00:00:00Z', $3,
+                 '2026-11-01', 1, 'skip')`,
+        [habitId, effectiveAt, cancelledAt],
+      );
+    await expect(insert('2026-11-05T00:00:00Z', null)).rejects.toThrow();
+    // A cancelled version takes no time.
+    await insert('2026-11-05T00:00:00Z', '2026-11-04T00:00:00Z');
+  });
 
   it('brings quests in line with their completion before checking it', async () => {
     const before = await schemaBefore(TodoStates1798200000000);

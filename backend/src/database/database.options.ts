@@ -35,6 +35,7 @@ import { CalendarGeneration1797900000000 } from './migrations/1797900000000-Cale
 import { OccurrenceStates1798000000000 } from './migrations/1798000000000-OccurrenceStates';
 import { HabitPause1798100000000 } from './migrations/1798100000000-HabitPause';
 import { TodoStates1798200000000 } from './migrations/1798200000000-TodoStates';
+import { ScheduleVersionOverlap1798300000000 } from './migrations/1798300000000-ScheduleVersionOverlap';
 
 type PostgresOptions = Extract<DataSourceOptions, { type: 'postgres' }>;
 
@@ -92,6 +93,7 @@ export function databaseOptions(
       OccurrenceStates1798000000000,
       HabitPause1798100000000,
       TodoStates1798200000000,
+      ScheduleVersionOverlap1798300000000,
     ],
   };
 }

@@ -52,7 +52,10 @@ A week without any run (the Daily was paused) is no unit. Skipping a single
 day of a weekly goal changes nothing.
 
 A change of rhythm keeps the series: units of every version are sorted
-together.
+together. Versions that are not cancelled never overlap in time
+(`[effectiveAt, endsAt)` per Daily): the database refuses an overlapping one
+(`XCL_habit_schedule_versions_overlap`, an exclusion constraint with
+`btree_gist`), reading them still checks it (`assertNoOverlap`).
 
 ### Pause
 
