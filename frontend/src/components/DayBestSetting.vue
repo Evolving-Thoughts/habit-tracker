@@ -60,9 +60,8 @@ async function save(change: Partial<DayBestSettings>): Promise<void> {
   }
 }
 
-function onTime(value: string): void {
-  time.value = value;
-  // An emptied or half-typed field waits; only a whole time is saved.
+/** A time is settled (left, Enter, picked): a whole one is saved. */
+function onTimeSettled(value: string): void {
   if (!/^\d{2}:\d{2}$/.test(value) || value === settings.value?.cardTime)
     return;
   void save({ cardTime: value });
@@ -83,7 +82,8 @@ function onTime(value: string): void {
         required
         :model-value="shownTime"
         :disabled="!settings"
-        @update:model-value="onTime"
+        @update:model-value="time = $event"
+        @commit="onTimeSettled"
       />
     </div>
     <div class="day-best-setting__row">

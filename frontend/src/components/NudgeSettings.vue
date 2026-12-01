@@ -136,13 +136,19 @@ function toggle(day: Weekday): void {
 function onTime(day: Weekday, edge: "from" | "to", value: string): void {
   const current = rangeOf(day);
   if (!current) return;
-  const next = { ...current, [edge]: value };
-  draft.value = { ...draft.value, [day]: next };
-  // An emptied or half-typed field waits; only whole times in order are saved.
-  if (!/^\d{2}:\d{2}$/.test(next.from) || !/^\d{2}:\d{2}$/.test(next.to))
+  draft.value = { ...draft.value, [day]: { ...current, [edge]: value } };
+}
+
+/** A time is settled (left, Enter, picked): whole times in order are saved. */
+function onTimeSettled(day: Weekday): void {
+  const range = rangeOf(day);
+  if (!range) return;
+  if (!/^\d{2}:\d{2}$/.test(range.from) || !/^\d{2}:\d{2}$/.test(range.to))
     return;
-  const hours = hoursWith(day, next);
-  if (hours) void save({ workHours: hours });
+  const hours = hoursWith(day, range);
+  const stored = settings.value?.workHours ?? [];
+  if (hours && JSON.stringify(hours) !== JSON.stringify(stored))
+    void save({ workHours: hours });
 }
 
 /* The phone: what it still needs before a nudge can come. */
@@ -212,6 +218,7 @@ onMounted(readNotifications);
               :aria-label="`${option.label} ab`"
               :model-value="rangeOf(option.value)?.from ?? ''"
               @update:model-value="onTime(option.value, 'from', $event)"
+              @commit="onTimeSettled(option.value)"
             />
             <span aria-hidden="true">–</span>
             <TimeField
@@ -223,6 +230,7 @@ onMounted(readNotifications);
               :aria-invalid="wrongOrder(option.value)"
               :model-value="rangeOf(option.value)?.to ?? ''"
               @update:model-value="onTime(option.value, 'to', $event)"
+              @commit="onTimeSettled(option.value)"
             />
           </span>
           <span v-else class="nudge-settings__free">frei</span>
