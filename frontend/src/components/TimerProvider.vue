@@ -26,6 +26,7 @@ import ModalDialog from "./ModalDialog.vue";
 import NoticeToast from "./NoticeToast.vue";
 import FocusBlockSetupHint from "./FocusBlockSetupHint.vue";
 import { startLiveSync } from "../composables/live-sync";
+import { useConnection } from "../composables/connection";
 
 /**
  * Holds the one stopwatch of the signed-in user for everything below it and
@@ -48,6 +49,9 @@ useDevicePushRestore();
 const controller = createTimerController();
 provide(timerKey, controller);
 const { timer, elapsed, reached, error, busy, switching } = controller;
+// Offline, the app's ConnectionNotice says it once; the bar keeps quiet.
+const { online } = useConnection();
+const barError = computed(() => (online.value ? error.value : null));
 /*
  * The Fokus-Sperre lives beside the stopwatch: the server starts and ends
  * it with every start, resume, pause and stop, wherever they happen, so it
@@ -73,7 +77,6 @@ function openFocusFromBar(event: MouseEvent): void {
 const notice = useTargetNotice(controller);
 const editingId = ref<string>();
 const editing = ref(false);
-const completing = ref(false);
 const minutes = ref<string | number>("");
 const targetError = ref("");
 // A dialog about one stopwatch closes when another one takes its place.
@@ -132,23 +135,22 @@ async function replace(): Promise<void> {
  * open quests asks first, and the toast offers the undo. Its write reads
  * the stopwatch again and reports into the bar.
  */
-const ticks = useTicks(async (action, { fallbackError }) => {
-  completing.value = true;
-  try {
-    await action();
-    notifyDataChanged();
-    await controller.refresh();
-    return true;
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : fallbackError;
-    return false;
-  } finally {
-    completing.value = false;
-  }
-});
+const ticks = useTicks((action, { fallbackError }) =>
+  controller.completing(async () => {
+    try {
+      await action();
+      notifyDataChanged();
+      await controller.refresh();
+      return true;
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : fallbackError;
+      return false;
+    }
+  }),
+);
 async function complete(): Promise<void> {
   const target = timer.value;
-  if (!target || completing.value || busy.value) return;
+  if (!target || busy.value) return;
   await ticks.complete(
     { kind: target.kind, targetId: target.targetId, title: target.title },
     {
@@ -174,7 +176,7 @@ const moreActions = computed<MenuEntry[]>(() => {
       label: "Erledigen",
       icon: "check",
       ariaLabel: `${current.title} erledigen`,
-      disabled: busy.value || completing.value,
+      disabled: busy.value,
       run: () => void complete(),
     },
     {
@@ -182,7 +184,7 @@ const moreActions = computed<MenuEntry[]>(() => {
       label: "Beenden",
       icon: "stop",
       ariaLabel: "Stoppuhr beenden",
-      disabled: busy.value || completing.value,
+      disabled: busy.value,
       run: () => void controller.action("stop"),
     },
   ];
@@ -212,7 +214,7 @@ onUnmounted(() => {
 </script>
 <template>
   <aside
-    v-if="(timer || error) && !hideBar"
+    v-if="(timer || barError) && !hideBar"
     ref="bar"
     class="timer-bar"
     aria-label="Aktuelle Stoppuhr"
@@ -267,14 +269,14 @@ onUnmounted(() => {
           class="timer-bar__wide"
           icon="check"
           :label="`${timer.title} erledigen`"
-          :disabled="busy || completing"
+          :disabled="busy"
           @click="complete"
         />
         <TimerIconButton
           class="timer-bar__wide"
           icon="stop"
           label="Stoppuhr beenden"
-          :disabled="busy || completing"
+          :disabled="busy"
           @click="controller.action('stop')"
         />
         <span class="timer-bar__more">
@@ -286,8 +288,8 @@ onUnmounted(() => {
         </span>
       </div>
     </div>
-    <p v-if="error" role="alert" class="timer-bar__error">
-      {{ error }}
+    <p v-if="barError" role="alert" class="timer-bar__error">
+      {{ barError }}
       <button type="button" @click="controller.refresh()">
         Erneut synchronisieren
       </button>
@@ -304,7 +306,7 @@ onUnmounted(() => {
     title="Andere Stoppuhr starten?"
     :busy="busy"
     focus-selector="[data-confirm-switch]"
-    @close="switching = null"
+    @close="controller.cancelSwitch()"
   >
     <p>
       Die bisherige Stoppuhr beenden und „{{ switching.target.title }}“ starten?
@@ -313,7 +315,9 @@ onUnmounted(() => {
     <div class="timer-dialog-actions">
       <button data-confirm-switch type="button" @click="replace">
         Stoppuhr wechseln</button
-      ><button type="button" @click="switching = null">Abbrechen</button>
+      ><button type="button" @click="controller.cancelSwitch()">
+        Abbrechen
+      </button>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
   </ModalDialog>

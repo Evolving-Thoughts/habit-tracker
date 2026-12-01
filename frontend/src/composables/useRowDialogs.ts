@@ -1,4 +1,4 @@
-import { readonly, ref, shallowRef, type Ref } from "vue";
+import { computed, shallowRef, type Ref } from "vue";
 import type { DeleteTarget } from "../components/DeleteItemDialog.vue";
 import type { MoveTarget } from "../components/MoveItemDialog.vue";
 import { useListFocus } from "./useListFocus";
@@ -55,24 +55,33 @@ export function useRowDialogs({
   /** Runs once a dialog's change is loaded: the view's status line. */
   saved?: (dialog: RowDialog) => void;
 }) {
-  const dialog = shallowRef<RowDialog | null>(null);
-  const busy = ref(false);
+  /* Closed, or one dialog open and maybe saving: never saving without one. */
+  const state = shallowRef<{ dialog: RowDialog; saving: boolean } | null>(
+    null,
+  );
+  const dialog = computed(() => state.value?.dialog ?? null);
+  const busy = computed(() => state.value?.saving ?? false);
   const focus = useListFocus(root);
 
-  const holding = (): boolean => dialog.value !== null || busy.value;
+  const holding = (): boolean => state.value !== null;
 
   /** Opens `next` for the row `key` unless something runs or one is open. */
   function open(key: string, next: RowDialog): void {
     if (holding() || session.busy.value || blocked()) return;
     focus.remember(key);
     opened?.();
-    dialog.value = next;
+    state.value = { dialog: next, saving: false };
   }
 
   /** Closes whatever is open; the dialogs themselves refuse while saving. */
   function close(): void {
-    dialog.value = null;
-    busy.value = false;
+    state.value = null;
+  }
+
+  /** The open dialog's busy flag; one that comes after it closed is ignored. */
+  function report(saving: boolean): void {
+    if (state.value && state.value.saving !== saving)
+      state.value = { ...state.value, saving };
   }
 
   /** A dialog saved: load the change, say it, close. */
@@ -85,8 +94,8 @@ export function useRowDialogs({
   }
 
   return {
-    dialog: readonly(dialog),
-    busy: readonly(busy),
+    dialog: dialog as Readonly<Ref<RowDialog | null>>,
+    busy: busy as Readonly<Ref<boolean>>,
     holding,
     today,
     returnFocus: focus.returnFocus,
@@ -100,7 +109,7 @@ export function useRowDialogs({
     remove: (key: string, target: DeleteTarget) =>
       open(key, { kind: "delete", target }),
     /** For `RowDialogs`: the open dialog's busy flag, its close and its save. */
-    report: (value: boolean) => (busy.value = value),
+    report,
     close,
     done,
   };

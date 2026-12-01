@@ -144,6 +144,25 @@ describe("QuestNotes", () => {
     expect(setNotes).toHaveBeenLastCalledWith(TARGET, doc("Eins zwei"));
   });
 
+  it("sends newer text only after the older save has answered", async () => {
+    let finish: () => void = () => undefined;
+    vi.mocked(setNotes).mockReturnValueOnce(
+      new Promise((resolve) => (finish = () => resolve(null))),
+    );
+    const { type, status } = await mountNotes();
+    type("Eins");
+    await vi.advanceTimersByTimeAsync(800);
+    type("Eins zwei");
+    await vi.advanceTimersByTimeAsync(800);
+    // The older save still runs: the newer text waits, so it lands last.
+    expect(setNotes).toHaveBeenCalledTimes(1);
+    finish();
+    await flushPromises();
+    expect(setNotes).toHaveBeenCalledTimes(2);
+    expect(setNotes).toHaveBeenLastCalledWith(TARGET, doc("Eins zwei"));
+    expect(status()).toBe("Gespeichert");
+  });
+
   it("says so when the notes cannot be loaded", async () => {
     vi.mocked(getNotes).mockRejectedValue(new Error("Nicht gefunden"));
     const wrapper = mount(QuestNotes, { props: { target: TARGET } });

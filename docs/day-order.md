@@ -310,7 +310,11 @@ and its tick live on the row; a sync never writes them.
   carried over ("Nachholen"); an appointment keeps its time. What cannot
   move stays, and the question names it with its reason
   (`utils/postpone.ts`): a run whose window ends today, an entry whose
-  stopwatch runs. Google events are not part of it.
+  stopwatch runs. Google events are not part of it. It and "Alle heute
+  einplanen" run as one batch (`composables/useBatch.ts`): both stay shut
+  until the last card is written, and a failure stops the batch and says
+  how far it got ("1 von 3 Einträgen steht jetzt bei heute."); the failed
+  write names the reason.
 - Creating: below 64rem the floating plus button (`CreateButton.vue`, a long
   press dictates); in the split layout from 64rem, where it would cover the
   rows' ▶, "Neue Quest" in the head opens the same dialog instead, as a

@@ -18,7 +18,10 @@ import {
  * a list under the field (WAI-ARIA combobox with a listbox). The value is
  * "HH:MM" or "". A whole time is taken while typing; the rest when the
  * field is left or Enter is pressed. Something unreadable stays as typed,
- * says why, and leaves the value as it was.
+ * says why, and leaves the value as it was. A setting that saves on its own
+ * listens to `commit` instead: it comes only when the time is settled
+ * (left, Enter, picked), never for a half-typed one such as "1:00" on the
+ * way to "19:00".
  */
 const props = defineProps<{
   id?: string;
@@ -33,6 +36,7 @@ const props = defineProps<{
   compact?: boolean;
 }>();
 const model = defineModel<string>({ required: true });
+const emit = defineEmits<{ commit: [value: string] }>();
 
 const listId = useId();
 const errorId = useId();
@@ -67,6 +71,7 @@ function take(value: string): void {
 /** Takes the value; if the form does not keep it, shows what is kept. */
 async function settle(value: string): Promise<void> {
   take(value);
+  emit("commit", value);
   text.value = formatTime(value);
   await nextTick();
   if (model.value !== value) text.value = formatTime(model.value);

@@ -59,6 +59,20 @@ export function stayingLines(staying: readonly Staying[]): string[] {
   return lines;
 }
 
+/**
+ * What a batch of moves did, said after it: "3 Einträge stehen jetzt bei
+ * morgen.", and when it stopped on the way "1 von 3 Einträgen steht jetzt
+ * bei heute." (the failed write says why).
+ */
+export function batchLine(
+  { total, done, stopped }: { total: number; done: number; stopped: boolean },
+  day: "heute" | "morgen",
+): string {
+  const verb = done === 1 ? "steht" : "stehen";
+  if (stopped) return `${done} von ${total} Einträgen ${verb} jetzt bei ${day}.`;
+  return `${done === 1 ? "1 Eintrag" : `${done} Einträge`} ${verb} jetzt bei ${day}.`;
+}
+
 /** The dialog's lead: how many move, and that appointments keep their time. */
 export function movingLine(moving: readonly ItemEntry[]): string {
   const count =

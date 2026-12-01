@@ -1,6 +1,7 @@
 import {
   computed,
   inject,
+  ref,
   onScopeDispose,
   provide,
   shallowReactive,
@@ -31,8 +32,10 @@ export const VIEW_SESSION: InjectionKey<ViewSession> = Symbol("view session");
  * or while the view is `holding` (a dialog open, its save running): a
  * change heard meanwhile loads once the session is free (`useLoader`). A
  * write reloads every resource once, quietly and side by side, so its own
- * announcement fetches nothing more. Writes report into `writeError`, else
- * into the first resource's error. The view's components share the session
+ * announcement fetches nothing more. Writes report into the session's own
+ * `writeError` (or the one given), never into a resource's load error: the
+ * quiet reload after a failed write clears the load error, and the write's
+ * reason must stay in sight. The view's components share the session
  * (`useParentSession`).
  */
 export function useViewSession(
@@ -70,15 +73,7 @@ function createSession({
   const reloads = new Set<(showPageLoading?: boolean) => Promise<void>>();
   // Reactive, so a hold that ends lets a missed change load (`useLoader`).
   const holds = shallowReactive(new Set<() => boolean>());
-  let firstError: Ref<string | null> | undefined;
-  const reportTo =
-    writeError ??
-    computed<string | null>({
-      get: () => firstError?.value ?? null,
-      set: (message) => {
-        if (firstError) firstError.value = message;
-      },
-    });
+  const reportTo = writeError ?? ref<string | null>(null);
 
   async function reloadAll(): Promise<void> {
     await Promise.all([...reloads].map((reload) => reload(false)));
@@ -104,7 +99,6 @@ function createSession({
     const loader = useLoader(load, { ...options, refreshOnChange: free });
     reloads.add(loader.reload);
     onScopeDispose(() => reloads.delete(loader.reload));
-    firstError ??= loader.errorMessage;
     return loader;
   }
 
@@ -126,5 +120,12 @@ function createSession({
    */
   const held = computed(() => [...holds].some((condition) => condition()));
 
-  return { resource, holdWhile, childWrites, held, ...writes };
+  return {
+    resource,
+    holdWhile,
+    childWrites,
+    held,
+    writeError: reportTo,
+    ...writes,
+  };
 }

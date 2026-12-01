@@ -19,6 +19,7 @@ import {
   askBeforePostpone,
   usePostponeQuestion,
 } from "../composables/usePostponeQuestion";
+import { provideTestTicks } from "../test/ticks";
 import type { ItemTarget } from "../types/item-target";
 import PostponeQuestion from "./PostponeQuestion.vue";
 
@@ -40,6 +41,7 @@ vi.mock("../api/todo-hierarchy.api", () => ({
 }));
 vi.mock("./QuestNotes.vue", () => import("../test/quest-notes-stub"));
 enableAutoUnmount(afterEach);
+const ticks = provideTestTicks();
 
 const TODAY = "2026-11-25";
 const TOMORROW = "2026-11-26";
@@ -180,10 +182,26 @@ describe("PostponeQuestion", () => {
     await button(wrapper, "Nicht mehr wichtig, löschen").trigger("click");
     expect(await go).toBe(false);
     expect(deleteTodo).toHaveBeenCalledWith(7, "token");
-    expect(wrapper.text()).toContain("„Steuer sortieren“ gelöscht");
-    await button(wrapper, "Rückgängig").trigger("click");
+    // The app's one toast offers the undo, not a second one of its own.
+    expect(wrapper.findComponent({ name: "UndoToast" }).exists()).toBe(false);
+    expect(ticks.controller.undo.value?.label).toBe(
+      "„Steuer sortieren“ gelöscht",
+    );
+    await ticks.controller.undoLast();
     await flushPromises();
     expect(restoreTodo).toHaveBeenCalledWith(7);
+  });
+
+  it("offers the undo again when bringing the quest back fails", async () => {
+    vi.mocked(restoreTodo).mockRejectedValueOnce(new Error("Offline"));
+    const { wrapper } = await asked();
+    await button(wrapper, "Nicht mehr wichtig, löschen").trigger("click");
+    await flushPromises();
+    await ticks.controller.undoLast();
+    await flushPromises();
+    expect(ticks.controller.undo.value?.label).toBe(
+      "„Steuer sortieren“ gelöscht",
+    );
   });
 
   describe("after „Ja, heute machen“", () => {

@@ -165,11 +165,21 @@ const { writeShown, isWriting } = useParentSession().childWrites(error);
 type Dialog =
   | { kind: "edit"; log: HistoryWorkLog }
   | { kind: "add"; from?: string; to?: string };
-const dialog = ref<Dialog | null>(null);
+/* One thing at a time: an edge dragged or a dialog open, never both. */
+const interaction = ref<
+  { kind: "drag"; drag: Drag } | { kind: "dialog"; dialog: Dialog } | null
+>(null);
+const dialog = computed(() =>
+  interaction.value?.kind === "dialog" ? interaction.value.dialog : null,
+);
 let opener: HTMLElement | null = null;
 function openDialog(next: Dialog, from?: EventTarget | null): void {
+  if (interaction.value) return;
   opener = from instanceof HTMLElement ? from : null;
-  dialog.value = next;
+  interaction.value = { kind: "dialog", dialog: next };
+}
+function closeDialog(): void {
+  if (interaction.value?.kind === "dialog") interaction.value = null;
 }
 const returnFocus = (): HTMLElement | null =>
   opener?.isConnected ? opener : root.value?.querySelector("h2") ?? null;
@@ -221,7 +231,9 @@ type Drag = {
   end: number;
   handle: HTMLElement;
 };
-const drag = ref<Drag | null>(null);
+const drag = computed(() =>
+  interaction.value?.kind === "drag" ? interaction.value.drag : null,
+);
 /** After a save the block keeps its new place until the reload brings it. */
 const settled = ref<{ id: number; start: number; end: number } | null>(null);
 
@@ -235,22 +247,29 @@ function movable(block: LogBlock, edge: Edge): boolean {
 }
 
 function startResize(event: PointerEvent, block: LogBlock, edge: Edge): void {
-  if (event.button !== 0 || drag.value || isWriting(`log-${block.log.id}`))
+  if (
+    event.button !== 0 ||
+    interaction.value ||
+    isWriting(`log-${block.log.id}`)
+  )
     return;
   event.preventDefault();
   event.stopPropagation();
   const handle = event.currentTarget as HTMLElement;
   handle.setPointerCapture?.(event.pointerId);
-  drag.value = {
-    log: block.log,
-    edge,
-    pointerId: event.pointerId,
-    y: event.clientY,
-    scale: minutesPerPixel(),
-    original: { start: block.start, end: block.end },
-    start: block.start,
-    end: block.end,
-    handle,
+  interaction.value = {
+    kind: "drag",
+    drag: {
+      log: block.log,
+      edge,
+      pointerId: event.pointerId,
+      y: event.clientY,
+      scale: minutesPerPixel(),
+      original: { start: block.start, end: block.end },
+      start: block.start,
+      end: block.end,
+      handle,
+    },
   };
   error.value = null;
   window.addEventListener("keydown", onDragKey, true);
@@ -273,7 +292,7 @@ function stopDrag(): Drag | null {
   window.removeEventListener("keydown", onDragKey, true);
   if (current.handle.hasPointerCapture?.(current.pointerId))
     current.handle.releasePointerCapture(current.pointerId);
-  drag.value = null;
+  interaction.value = null;
   return current;
 }
 function endResize(event: PointerEvent): void {
@@ -295,7 +314,7 @@ onBeforeUnmount(stopDrag);
 // Heute hidden behind another view (KeepAlive): a drag ends, a dialog closes.
 onDeactivated(() => {
   stopDrag();
-  dialog.value = null;
+  closeDialog();
 });
 
 async function saveResize(done: Drag): Promise<void> {
@@ -408,7 +427,7 @@ watch(
   () => props.day.date,
   () => {
     stopDrag();
-    dialog.value = null;
+    closeDialog();
     error.value = null;
     void scrollToStart();
   },
@@ -609,7 +628,7 @@ watch(
       :to="dialog.kind === 'add' ? dialog.to : undefined"
       :return-focus="returnFocus"
       @remove="removeLog"
-      @close="dialog = null"
+      @close="closeDialog"
     />
   </section>
 </template>

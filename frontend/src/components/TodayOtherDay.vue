@@ -53,6 +53,7 @@ const emit = defineEmits<{
 }>();
 
 const session = useViewSession({ holding: () => props.held });
+const { writeError } = session;
 const {
   data: plan,
   isLoading,
@@ -218,6 +219,9 @@ function firstTwo(_row: unknown, index: number): boolean {
       >
         <AppIcon name="refresh" />Erneut versuchen
       </button>
+    </div>
+    <div v-if="writeError" class="alert other-day__error" role="alert">
+      <p>{{ writeError }}</p>
     </div>
 
     <div

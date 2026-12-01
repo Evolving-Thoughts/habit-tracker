@@ -62,9 +62,8 @@ const successMessage = ref<string | null>(null);
 const creationOpen = ref(false);
 /** Opened by a long press on Plus: a quest, its title dictated at once. */
 const creationDictate = ref(false);
-/** The empty list's starter idea the Daily form opens with, if one was tapped. */
-const starterTitle = ref<string | null>(null);
-const starterBusy = ref(false);
+/** The empty list's starter idea the Daily form opens with, and whether it saves. */
+const starter = ref<{ title: string; saving: boolean } | null>(null);
 /** Ideas the empty list offers; each opens "Neues Daily" with its title. */
 const STARTERS = ["Wasser trinken", "10 Min. lesen", "Spazieren gehen"];
 
@@ -126,7 +125,7 @@ async function loadAll(): Promise<HabitResponse[]> {
  */
 const session = useViewSession({
   holding: () =>
-    rows.holding() || creationOpen.value || starterTitle.value !== null,
+    rows.holding() || creationOpen.value || starter.value !== null,
 });
 const {
   data: habits,
@@ -138,7 +137,7 @@ const {
   initial: [] as HabitResponse[],
   fallbackError: "Die Dailies konnten nicht geladen werden.",
 });
-const { applied } = session;
+const { applied, writeError } = session;
 
 /**
  * Today's run of a Daily, where one is due or was done today: the open run
@@ -338,16 +337,15 @@ async function onCreated(): Promise<void> {
 function openStarter(title: string): void {
   if (isBusy.value || rows.holding()) return;
   successMessage.value = null;
-  starterTitle.value = title;
+  starter.value = { title, saving: false };
 }
 function closeStarter(): void {
-  if (!starterBusy.value) starterTitle.value = null;
+  if (!starter.value?.saving) starter.value = null;
 }
 async function onStarterCreated(): Promise<void> {
   successMessage.value = "Daily erstellt.";
   await applied();
-  starterBusy.value = false;
-  starterTitle.value = null;
+  starter.value = null;
 }
 </script>
 
@@ -374,19 +372,19 @@ async function onStarterCreated(): Promise<void> {
       @close="levelOf = null"
     />
     <ModalDialog
-      v-if="starterTitle !== null"
+      v-if="starter"
       title="Neues Daily"
-      :busy="starterBusy"
+      :busy="starter.saving"
       @close="closeStarter"
     >
       <CreateHabitForm
         :initial="{
-          title: starterTitle,
+          title: starter.title,
           why: '',
           categoryId: null,
           campaignId: null,
         }"
-        @busy="starterBusy = $event"
+        @busy="starter && (starter.saving = $event)"
         @created="onStarterCreated"
         @cancel="closeStarter"
       />
@@ -403,6 +401,9 @@ async function onStarterCreated(): Promise<void> {
       >
         Erneut versuchen
       </button>
+    </div>
+    <div v-if="writeError" class="alert habits-view__alert" role="alert">
+      <p>{{ writeError }}</p>
     </div>
     <p v-if="successMessage" class="habits-view__status" role="status">
       {{ successMessage }}

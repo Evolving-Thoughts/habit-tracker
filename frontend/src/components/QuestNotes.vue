@@ -15,6 +15,7 @@ import {
   type NotesTarget,
 } from "../api/todo-notes.api";
 import { useLoader } from "../composables/useLoader";
+import { latestOnly } from "../utils/latest-only";
 
 /**
  * The notes of one quest or of one run of a daily. They save themselves a
@@ -68,14 +69,14 @@ const status = computed(() => {
   return "";
 });
 
-async function save(): Promise<void> {
-  clearTimeout(timer);
+/* One save at a time: newer text waits for the older answer, so it lands last. */
+const send = latestOnly(async (document: NotesDocument | null) => {
   if (!props.target) return;
   const current = revision;
   state.value = "saving";
   saveError.value = "";
   try {
-    await setNotes(props.target, notes.value);
+    await setNotes(props.target, document);
     if (current === revision) state.value = "saved";
   } catch (cause) {
     if (current !== revision) return;
@@ -87,6 +88,13 @@ async function save(): Promise<void> {
           ? cause.message
           : "Die Notizen konnten nicht gespeichert werden.";
   }
+});
+
+function save(): Promise<void> {
+  clearTimeout(timer);
+  if (!props.target) return Promise.resolve();
+  state.value = "saving";
+  return send(notes.value);
 }
 
 function onEdit(document: NotesDocument | null): void {
