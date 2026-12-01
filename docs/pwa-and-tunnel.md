@@ -106,6 +106,7 @@ Browser-Tests prüfen Manifest/Icons, Service-Worker-Steuerung, reale Anmeldung/
 - Private API-Antworten tragen `Cache-Control: no-store`; der Worker fordert `/api` ohne HTTP-Cache an. Abmelden kann daher keine alten Antworten aus einem PWA-Cache zurückbringen.
 - Nur öffentliche, versionierte JS-/CSS-Assets dürfen im normalen HTTP-Cache liegen. HTML, Manifest und Worker werden nicht HTTP-gecacht.
 - Bei Netzausfall kann eine bereits offene Oberfläche zuletzt geladene Daten im Arbeitsspeicher zeigen; neue Requests/Speichern benötigen die Verbindung. Ein Offline-Neustart der App wird nicht unterstützt.
+- Den Offline-Zustand hält `frontend/src/composables/connection.ts` einmal für die ganze App: die `online`/`offline`-Ereignisse des Browsers und jeder Request (`api/http.ts`; einer, der den Server nicht erreicht, heißt offline, jede Antwort heißt wieder online). `ConnectionNotice` sagt es einmal über der Ansicht; ist die Verbindung zurück, laden alle offenen Ansichten und die Stoppuhr von selbst neu (`notifyDataChanged`). Ein Schreiben, das offline scheitert, sagt weiter an Ort und Stelle „Keine Verbindung zum Server …“.
 - Für Aktualisierungen Frontend neu bauen, Gateway neu starten und offene PWA-/Browser-Fenster schließen und neu öffnen. Es gibt kein erzwungenes Reload, das offene Formulare verliert.
 
 ## Tunnel beenden / zur lokalen Entwicklung zurückkehren
