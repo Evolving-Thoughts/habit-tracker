@@ -51,8 +51,11 @@ export type MenuIcon =
 export type MenuEntry = {
   id: string;
   label: string;
-  icon: MenuIcon;
+  /** Left of the label; a choice of one (`checked`) may go without. */
+  icon?: MenuIcon;
   run: () => void;
+  /** One of a choice of one: true for the chosen entry, which shows a check. */
+  checked?: boolean;
   /** Spoken name when the visible label needs the title ("Joggen überspringen"). */
   ariaLabel?: string;
   disabled?: boolean;

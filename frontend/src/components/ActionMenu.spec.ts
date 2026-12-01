@@ -28,6 +28,48 @@ function mountMenu(list = entries()) {
   });
 }
 
+describe("ActionMenu: a choice of one", () => {
+  it("offers radio entries, the chosen one checked by shape, and opens on it", async () => {
+    const choose = vi.fn();
+    const wrapper = mount(ActionMenu, {
+      props: {
+        title: "Einträge",
+        label: "Einträge: Quests",
+        triggerClass: "my-trigger",
+        entries: ["Alle", "Quests"].map((label) => ({
+          id: label,
+          label,
+          checked: label === "Quests",
+          run: () => choose(label),
+        })),
+      },
+      slots: { default: "Quests" },
+      attachTo: document.body,
+    });
+    const trigger = wrapper.get("button");
+    expect(trigger.text()).toBe("Quests");
+    expect(trigger.classes()).toContain("my-trigger");
+    expect(trigger.classes()).not.toContain("btn--icon");
+    await trigger.trigger("click");
+    await flushPromises();
+    const options = wrapper.findAll('[role="menuitemradio"]');
+    expect(options.map((o) => o.attributes("aria-checked"))).toEqual([
+      "false",
+      "true",
+    ]);
+    expect(options.map((o) => o.find(".action-menu__check").exists())).toEqual([
+      false,
+      true,
+    ]);
+    expect(document.activeElement).toBe(options[1]!.element);
+    await options[1]!.trigger("keydown", { key: "ArrowDown" });
+    expect(document.activeElement).toBe(options[0]!.element);
+    await options[0]!.trigger("click");
+    expect(choose).toHaveBeenCalledWith("Alle");
+    expect(document.activeElement).toBe(trigger.element);
+  });
+});
+
 describe("ActionMenu", () => {
   it("is one button named after its item that opens a labelled menu", async () => {
     const wrapper = mountMenu();

@@ -48,10 +48,16 @@ const popover = ref<HTMLElement | null>(null);
 const calendar = ref<InstanceType<typeof DateCalendar> | null>(null);
 /* A day picked by touch leaves the focus off the field: no keyboard pops up. */
 let refocus = true;
-const { open, above, shift, show, close } = usePopover(root, popover, () => {
-  if (refocus) input.value?.focus();
-  refocus = true;
-});
+/* The popover goes on Escape, on leaving the field and on a press outside it. */
+const { open, above, shift, show, close, listeners } = usePopover(
+  root,
+  popover,
+  () => {
+    if (refocus) input.value?.focus();
+    refocus = true;
+  },
+  { onRedrawn: () => calendar.value?.focusDay() },
+);
 
 const shown = (value: string) => (value ? formatDate(value) : "");
 const text = ref(shown(model.value));
@@ -129,31 +135,12 @@ function onKeydown(event: KeyboardEvent): void {
     // Enter takes the typed date; with nothing to correct the form goes on.
     commit();
     if (error.value) event.preventDefault();
-  } else if (event.key === "Escape" && open.value) {
-    event.preventDefault();
-    event.stopPropagation();
-    close();
   }
-}
-
-function onPopoverKeydown(event: KeyboardEvent): void {
-  if (event.key !== "Escape") return;
-  // The month closes first; only a second Escape closes the dialog.
-  event.preventDefault();
-  event.stopPropagation();
-  close();
-}
-
-/* Leaving the field and its month (Tab, a tap elsewhere) closes the month. */
-function onFocusOut(event: FocusEvent): void {
-  const next = event.relatedTarget;
-  if (next instanceof Node && root.value?.contains(next)) return;
-  open.value = false;
 }
 </script>
 
 <template>
-  <div ref="root" class="picker" @focusout="onFocusOut">
+  <div ref="root" class="picker" v-on="listeners">
     <input
       :id="id"
       ref="input"
@@ -199,7 +186,6 @@ function onFocusOut(event: FocusEvent): void {
       role="dialog"
       aria-label="Datum wählen"
       @mousedown.prevent
-      @keydown="onPopoverKeydown"
     >
       <DateCalendar
         ref="calendar"

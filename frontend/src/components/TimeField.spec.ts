@@ -78,6 +78,21 @@ describe("TimeField", () => {
     expect(input().attributes("aria-expanded")).toBe("false");
   });
 
+  it("puts the list away on leaving the field or a press outside", async () => {
+    const { wrapper, input } = render("19:00");
+    await wrapper.get('[aria-label="Uhrzeiten öffnen"]').trigger("click");
+    await flushPromises();
+    expect(input().attributes("aria-expanded")).toBe("true");
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    await nextTick();
+    expect(input().attributes("aria-expanded")).toBe("false");
+
+    await input().trigger("keydown", { key: "ArrowDown" });
+    expect(input().attributes("aria-expanded")).toBe("true");
+    await input().trigger("focusout", { relatedTarget: document.body });
+    expect(input().attributes("aria-expanded")).toBe("false");
+  });
+
   it("shows the kept time again when the form refuses the new one", async () => {
     const value = ref("19:00");
     const Host = defineComponent({
