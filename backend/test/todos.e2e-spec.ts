@@ -167,6 +167,7 @@ describe('Todos API (e2e)', () => {
         why: null,
         inheritedWhy: null,
         campaign: null,
+        isCampaign: false,
         title: 'Learn NestJS',
         completed: false,
         completedAt: null,

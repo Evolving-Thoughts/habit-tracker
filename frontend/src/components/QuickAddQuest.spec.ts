@@ -398,6 +398,7 @@ describe("QuickAddQuest", () => {
           title: "Buch schreiben",
           icon: "book",
           color: "pine",
+          isCampaign: true,
           categoryId: 11,
         }),
         aHierarchyTodo({ id: 2, title: "Kapitel 3", parentId: 1 }),
@@ -406,6 +407,7 @@ describe("QuickAddQuest", () => {
           id: 3,
           title: "Umzug",
           color: "plum",
+          isCampaign: true,
           completed: true,
         }),
         // A loose quest is no campaign.

@@ -149,13 +149,13 @@ describe("campaignTiles", () => {
       campaigns,
     }) as QuestHoursResponse;
 
-  it("makes a tile of every campaign and none of a loose quest", () => {
+  it("makes a tile of every campaign the server names and none of a loose quest", () => {
     const tiles = campaignTiles(
       [
-        todo(1, null),
+        todo(1, null, { isCampaign: true }),
         todo(2, 1),
-        todo(3, null, { color: "moss" }),
-        todo(4, null, { weeklyTargetMinutes: 60 }),
+        todo(3, null, { color: "moss", isCampaign: true }),
+        todo(4, null, { weeklyTargetMinutes: 60, isCampaign: true }),
         todo(5, null),
         todo(6, null),
       ],
@@ -181,7 +181,7 @@ describe("campaignTiles", () => {
 
   it("drops a colour or icon key it does not know", () => {
     const [tile] = campaignTiles(
-      [todo(1, null, { color: "orange", icon: "book" })],
+      [todo(1, null, { color: "orange", icon: "book", isCampaign: true })],
       null,
     );
     expect(tile).toMatchObject({ color: null, icon: "book", weeks: [] });

@@ -407,11 +407,16 @@ async function created(todo: TodoResponse) {
   creating.value = null;
   // A plain top-level quest is no campaign yet, so it does not show here.
   success.value =
-    todo.parentId === null && !campaignIds.value.has(todo.id)
+    todo.parentId === null && !todo.isCampaign
       ? "Quest angelegt. Sie wird zur Kampagne, sobald sie Unter-Quests, eine Farbe, ein Symbol oder ein Wochenziel hat; bis dahin steht sie im Questlog oder an ihrem Tag."
       : "Quest angelegt.";
 }
-/** At the top, a quest without quests below it (and no look or goal) is no campaign. */
+/*
+ * Before the move is saved: at the top, a quest becomes a campaign once
+ * quests stand below it (one below another carries no look or goal). The
+ * server decides after the move (`isCampaign`); the drop zone must say it
+ * before.
+ */
 const becomesCampaign = (id: number | null) =>
   id !== null &&
   (campaignIds.value.has(id) || Boolean(children.value.get(id)?.length));

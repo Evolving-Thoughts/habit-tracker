@@ -33,6 +33,7 @@ export function aTodo(overrides: Partial<TodoResponse> = {}): TodoResponse {
     why: null,
     inheritedWhy: null,
     campaign: null,
+    isCampaign: false,
     completed: false,
     completedAt: null,
     scheduledDate: null,

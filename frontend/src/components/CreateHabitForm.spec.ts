@@ -249,6 +249,7 @@ describe("CreateHabitForm", () => {
         why: "Gesund alt werden",
         categoryId: 7,
         color: "pine",
+        isCampaign: true,
       }),
     ]);
     const wrapper = mount(CreateHabitForm);

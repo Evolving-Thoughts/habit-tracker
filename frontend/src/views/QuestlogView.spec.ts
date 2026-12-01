@@ -343,7 +343,7 @@ describe("QuestlogView", () => {
   it("moves a quest into a campaign from the row's menu", async () => {
     backlogMock.mockResolvedValue([makeTodo()]);
     vi.mocked(getTodoHierarchy).mockResolvedValue([
-      aHierarchyTodo({ id: 9, title: "Buch", color: "berry" }),
+      aHierarchyTodo({ id: 9, title: "Buch", color: "berry", isCampaign: true }),
     ]);
     const wrapper = mountView();
     await flushPromises();

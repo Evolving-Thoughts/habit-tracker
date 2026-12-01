@@ -1,6 +1,5 @@
 import type { QuestHoursResponse } from "../types/quest-hours";
 import type { HierarchyTodo } from "../types/todo-hierarchy";
-import { isCampaign } from "./todo-hierarchy";
 import { nextQuest } from "./campaign-next";
 import { formatDuration } from "./today-agenda";
 import { isCampaignColor, isCampaignIcon } from "./campaign-style";
@@ -141,16 +140,16 @@ export type CampaignTile = {
 };
 
 /**
- * One tile per campaign: a quest without parent that has quests below it,
- * a goal, colour or icon, or measured time the server counts for it. Loose
- * top-level quests are no campaign and stay out (they live in the Questlog).
+ * One tile per campaign: a quest the server names a campaign
+ * (`isCampaign`), or one without parent the server counts measured time
+ * for. Loose top-level quests are no campaign and stay out (they live in
+ * the Questlog).
  */
 export function campaignTiles(
   todos: HierarchyTodo[],
   hours: QuestHoursResponse | null,
   today?: string,
 ): CampaignTile[] {
-  const parents = new Set(todos.map((todo) => todo.parentId));
   const counted = new Map(
     (hours?.campaigns ?? []).map((row) => [row.campaign.id, row]),
   );
@@ -158,7 +157,7 @@ export function campaignTiles(
   return todos
     .filter(
       (todo) =>
-        isCampaign(todo, parents) ||
+        todo.isCampaign ||
         (todo.parentId === null && counted.has(todo.id)),
     )
     .map((todo) => {

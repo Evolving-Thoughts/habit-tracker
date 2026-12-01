@@ -24,6 +24,7 @@ export class TodoMapper {
       why: todo.why ?? null,
       inheritedWhy: ancestry.inheritedWhy(todo),
       campaign: ancestry.campaignOf(todo),
+      isCampaign: ancestry.isCampaign(todo),
       title: todo.title,
       completed: todo.completed,
       completedAt: todo.completedAt?.toISOString() ?? null,

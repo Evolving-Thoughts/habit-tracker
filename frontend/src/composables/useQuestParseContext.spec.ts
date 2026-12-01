@@ -24,7 +24,7 @@ describe("useQuestParseContext › supply", () => {
 
     names.supply({
       todos: [
-        aHierarchyTodo({ id: 1, title: "Buch schreiben", categoryId: 11 }),
+        aHierarchyTodo({ id: 1, title: "Buch schreiben", categoryId: 11, isCampaign: true }),
         aHierarchyTodo({ id: 2, title: "Kapitel 3", parentId: 1 }),
       ],
     });

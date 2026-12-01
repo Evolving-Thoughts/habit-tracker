@@ -127,7 +127,7 @@ export function habitForm(habit: HabitResponse): EditorForm {
  * colour, icon or goal (the server names it its own campaign).
  */
 export function isCampaignTodo(todo: TodoResponse | null): boolean {
-  return !!todo && todo.campaign?.id === todo.id;
+  return !!todo?.isCampaign;
 }
 
 /** Which of a quest's groups its editor shows. */
