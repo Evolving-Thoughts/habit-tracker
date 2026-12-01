@@ -1,7 +1,11 @@
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
-import { endFocusBlock, getFocusBlock } from "../api/focus-block.api";
+import {
+  endFocusBlock,
+  getFocusBlock,
+  saveFocusSettings,
+} from "../api/focus-block.api";
 import { ApiError } from "../api/http";
 import type { FocusBlockNative } from "../native/focus-block-plugin";
 import type { FocusBlockState } from "../types/focus-block";
@@ -173,6 +177,22 @@ describe("when the Fokus-Sperre is read", () => {
     release();
     await Promise.all([first, changed]);
     expect(getFocusBlock).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads after a change of its own when the server changed while it ran", async () => {
+    let answer!: (next: FocusBlockState) => void;
+    vi.mocked(saveFocusSettings).mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    );
+    const focus = createFocusBlockController(null);
+    const saving = focus.saveSettings({ mode: "soft" });
+    // The stopwatch started meanwhile: the save's answer may predate it.
+    void focus.refresh(true);
+    expect(getFocusBlock).not.toHaveBeenCalled();
+    answer(state());
+    expect(await saving).toBe(true);
+    await flushPromises();
+    expect(getFocusBlock).toHaveBeenCalledTimes(1);
   });
 
   it("reads once now and once per trigger, until stopped", async () => {
