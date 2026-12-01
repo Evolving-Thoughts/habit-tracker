@@ -56,7 +56,10 @@ The time-based replanner ("Neu planen"), the day-end setting and the per-calenda
 - One module applies these rules to a todo: `saveQuest` in
   `backend/src/todos/quest-commands.ts` (day, time, completion; it ends the
   stopwatch of a completed quest in the same transaction). `TodosService`
-  and the Google sync both go through it. Daily runs move and change status
+  and the Google sync both go through it, also when the sync takes over a new
+  event of the own calendar as an appointment. The database checks what
+  follows from completion: done exactly with a `completedAt`, never "Geblockt"
+  and without a count of put-off days (`CHK_todos_*`). Daily runs move and change status
   through `HabitSchedulingService.moveRun` / `changeStatus`, which open the
   run (`openRun`: the user lock, its habit's runs brought up to now), ask
   `runRefusal` (`habits/scheduling/run-actionability.ts`) whether it may be

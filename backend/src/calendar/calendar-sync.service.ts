@@ -19,6 +19,7 @@ import { HabitOccurrenceEntity } from '../habit-occurrences/entities/habit-occur
 import { HabitOccurrenceStatus } from '../habit-occurrences/enums/habit-occurrence-status.enum';
 import { HabitSchedulingService } from '../habits/scheduling/habit-scheduling.service';
 import { TodoEntity } from '../todos/entities/todo.entity';
+import { NO_POSTPONE } from '../todos/postpone-count';
 import { saveQuest } from '../todos/quest-commands';
 import { loadTodoAncestry } from '../todos/todo-ancestry';
 import { withCampaigns } from '../work-logs/day-logs';
@@ -255,9 +256,23 @@ export class CalendarSyncService {
     event: GoogleEvent,
     appointment: Appointment,
   ): Promise<void> {
+    const { scheduledDate, timeOfDay, ...fields } = appointment;
     const repository = manager.getRepository(TodoEntity);
-    const todo = await repository.save(
-      repository.create({ userId, ...appointment }),
+    // Planned like any other quest: the normal write path places it on its day.
+    const todo = await saveQuest(
+      manager,
+      repository.create({
+        userId,
+        ...fields,
+        ...NO_POSTPONE,
+        completed: false,
+        completedAt: null,
+        scheduledDate: null,
+        timeOfDay: null,
+        backlogPosition: null,
+      }),
+      { scheduledDate, timeOfDay },
+      this.clock.now(),
     );
     await manager.getRepository(CalendarLinkEntity).save({
       userId,

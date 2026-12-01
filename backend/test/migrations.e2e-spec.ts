@@ -6,6 +6,7 @@ import { WeeklyQuestTargets1796000000000 } from '../src/database/migrations/1796
 import { ExternalEventIdentity1797200000000 } from '../src/database/migrations/1797200000000-ExternalEventIdentity';
 import { OccurrenceStates1798000000000 } from '../src/database/migrations/1798000000000-OccurrenceStates';
 import { HabitPause1798100000000 } from '../src/database/migrations/1798100000000-HabitPause';
+import { TodoStates1798200000000 } from '../src/database/migrations/1798200000000-TodoStates';
 
 const MIGRATION_DB = 'habit_tracker_migration_test';
 
@@ -283,6 +284,62 @@ describe('Migrations (e2e)', () => {
     await before.runMigrations();
     return before;
   }
+
+  it('brings quests in line with their completion before checking it', async () => {
+    const before = await schemaBefore(TodoStates1798200000000);
+    const [{ id: userId }] = await before.query<{ id: string }[]>(
+      `INSERT INTO users (email, "passwordHash")
+       VALUES ('quests@example.test', 'x') RETURNING id`,
+    );
+    await before.query(
+      `INSERT INTO todos ("userId", title, completed, "completedAt", blocked,
+                          "postponedCount", "postponedSince", "postponedThrough",
+                          "updatedAt")
+       VALUES ($1, 'fertig ohne Zeit', true, NULL, true, 2, '2026-11-01', '2026-11-02',
+               '2026-11-05T10:00:00Z'),
+              ($1, 'offen mit Zeit', false, '2026-11-03T10:00:00Z', false, 0, NULL, NULL,
+               '2026-11-05T10:00:00Z'),
+              ($1, 'Zähler ohne Tage', false, NULL, true, 3, NULL, NULL,
+               '2026-11-05T10:00:00Z')`,
+      [userId],
+    );
+    await before.destroy();
+
+    await db.runMigrations();
+    expect(await remainingChanges()).toEqual([]);
+    expect(
+      await db.query(
+        `SELECT title, completed, "completedAt", blocked, "postponedCount",
+                "postponedSince"
+         FROM todos ORDER BY id`,
+      ),
+    ).toEqual([
+      {
+        title: 'fertig ohne Zeit',
+        completed: true,
+        completedAt: new Date('2026-11-05T10:00:00Z'),
+        blocked: false,
+        postponedCount: 0,
+        postponedSince: null,
+      },
+      {
+        title: 'offen mit Zeit',
+        completed: false,
+        completedAt: null,
+        blocked: false,
+        postponedCount: 0,
+        postponedSince: null,
+      },
+      {
+        title: 'Zähler ohne Tage',
+        completed: false,
+        completedAt: null,
+        blocked: true,
+        postponedCount: 0,
+        postponedSince: null,
+      },
+    ]);
+  });
 
   it('gives paused Dailies the start of their pause and pauses retired ones', async () => {
     const before = await schemaBefore(HabitPause1798100000000);

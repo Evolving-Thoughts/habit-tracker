@@ -34,6 +34,7 @@ import { ChallengeAdoption1797800000000 } from './migrations/1797800000000-Chall
 import { CalendarGeneration1797900000000 } from './migrations/1797900000000-CalendarGeneration';
 import { OccurrenceStates1798000000000 } from './migrations/1798000000000-OccurrenceStates';
 import { HabitPause1798100000000 } from './migrations/1798100000000-HabitPause';
+import { TodoStates1798200000000 } from './migrations/1798200000000-TodoStates';
 
 type PostgresOptions = Extract<DataSourceOptions, { type: 'postgres' }>;
 
@@ -90,6 +91,7 @@ export function databaseOptions(
       CalendarGeneration1797900000000,
       OccurrenceStates1798000000000,
       HabitPause1798100000000,
+      TodoStates1798200000000,
     ],
   };
 }
