@@ -99,8 +99,13 @@ function failedText(target: ItemTarget, verb: string): string {
     : `Das Daily konnte nicht ${verb} werden.`;
 }
 
-/** Something else behind the same toast, e.g. a held Logbuch delete. */
-export type HeldOther = { kind: "log"; id: number };
+/**
+ * Something else behind the same toast: a held Logbuch delete, or a quest
+ * deleted from the postpone question that the undo brings back.
+ */
+export type HeldOther =
+  | { kind: "log"; id: number }
+  | { kind: "todo"; id: number; label: string };
 
 /**
  * Who ticked: its write, where another held step goes back to, and whether

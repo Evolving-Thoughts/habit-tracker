@@ -283,7 +283,9 @@ const openAppointments = computed(() =>
  * back a Logbuch delete (`useLogRemoval`).
  */
 const ticks = useTicks(session.write, {
-  onOtherUndo: (held) => restoreLog(held.id),
+  onOtherUndo: (held) => {
+    if (held.kind === "log") restoreLog(held.id);
+  },
 });
 const { hiddenLogs, removeLog, restoreLog } = useLogRemoval(
   ticks.offerUndo,

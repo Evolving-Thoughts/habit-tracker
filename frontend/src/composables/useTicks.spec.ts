@@ -12,7 +12,7 @@ import TicksProvider from "../components/TicksProvider.vue";
 import { withActionSound } from "./action-sounds";
 import type { ItemTarget } from "../types/item-target";
 import { usePostponeQuestion } from "./usePostponeQuestion";
-import { useTicks, type TickWrite } from "./useTicks";
+import { useTicks, type HeldOther, type TickWrite } from "./useTicks";
 
 vi.mock("../api/day-planner.api", () => ({
   rescheduleOccurrence: vi.fn(),
@@ -52,7 +52,7 @@ function fakeWriter() {
 type Api = ReturnType<typeof useTicks>;
 
 /** The provider with one caller below it; `shown` takes the caller away. */
-function setup(onOtherUndo?: (held: { kind: "log"; id: number }) => void) {
+function setup(onOtherUndo?: (held: HeldOther) => void) {
   const writer = fakeWriter();
   let api!: Api;
   const Caller = defineComponent({
