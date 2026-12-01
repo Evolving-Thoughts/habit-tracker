@@ -174,7 +174,8 @@ const dayBestKind: PushKind = {
 /**
  * The daily reminder of the Monats-Challenge: at the challenge's reminder
  * time, for everyone with a push device whose challenge runs today and
- * whose run of today is still open, at most once a day (`remindedOn`).
+ * whose run of today is still open (running as `challengePhase` says, in
+ * SQL), at most once a day (`remindedOn`).
  * The rule is `challengeReminderDecision`; a reminder whose window passed
  * unsent, or whose run was already done, is marked handled. It stops being
  * wanted once today's run is done; while wanted, the confirm answer carries
