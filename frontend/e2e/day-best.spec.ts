@@ -56,7 +56,7 @@ test("Das Beste des Tages: written in Heute in the evening, then in its timeline
   const todayRow = timeline.locator(`#best-${date}`);
   await expect(todayRow).toContainText("Abendlicht über dem Kanal");
   await expect(timeline.locator(".day-best-month__head").first()).toContainText(
-    /\d+ von \d+ Tagen?/,
+    /\d+ von \d+ Tag(en)?/,
   );
   // Today has its line: no extra field for it.
   await expect(timeline.locator(".day-best-view__today")).toHaveCount(0);

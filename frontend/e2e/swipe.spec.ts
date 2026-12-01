@@ -59,6 +59,13 @@ test("Plan: a swipe between the columns only scrolls, one on past the last day s
       element.scrollTo({ left: element.scrollWidth, behavior: "instant" }),
     );
     await expect(last).toBeInViewport({ ratio: 1, timeout: 1_000 });
+    // Only a board standing at its very end pages on (useSwipePages' edge).
+    expect(
+      await board.evaluate(
+        (element) =>
+          element.scrollLeft >= element.scrollWidth - element.clientWidth - 1,
+      ),
+    ).toBe(true);
   }).toPass();
   await swipe(page, { x: width - 80, y }, { x: 60, y });
   const next = daysAfter(date, 7);
