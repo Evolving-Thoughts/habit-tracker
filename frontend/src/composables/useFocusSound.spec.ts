@@ -170,6 +170,23 @@ describe("useFocusSound", () => {
     }
   });
 
+  it("plays on through the start shown before the server's answer", async () => {
+    vi.useFakeTimers();
+    try {
+      updateFocusSound({ soundId: "rain" });
+      const { focus, output, set } = await setup();
+      focus.gesture("start");
+      // The stopwatch shown ahead of the answer has no id yet.
+      await set({ id: "", state: "running" });
+      await set({ id: "t1", state: "running" });
+      expect(output.play).toHaveBeenCalledTimes(1);
+      expect(output.stop).not.toHaveBeenCalled();
+      expect(focus.state.value).toBe("playing");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("falls silent again when the server never confirms a Start", async () => {
     vi.useFakeTimers();
     try {

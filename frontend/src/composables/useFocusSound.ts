@@ -252,11 +252,12 @@ export function useFocusSound(options: FocusSoundOptions) {
     ([key, running, reached], [oldKey, wasRunning, wasReached]) => {
       const id = timerIdOf(key);
       if (key !== oldKey || running !== wasRunning) {
-        // The server answered the press here.
-        if (pending && pending.running === running) pending = null;
+        // The server answered the press here. A start shown ahead of the
+        // answer has no id yet and is no answer: the press still stands.
+        if (pending && pending.running === running && (id || !running))
+          pending = null;
         if (running) takeCarried();
         if (!running) armedFor = null;
-        // A start shown ahead of the server's answer has no id yet.
         else if (id && now() - gestureAt <= GESTURE_MS) {
           // The start pressed here: this stopwatch may sound.
           armedFor = id;
