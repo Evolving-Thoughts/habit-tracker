@@ -51,8 +51,11 @@ export type MenuIcon =
 export type MenuEntry = {
   id: string;
   label: string;
-  icon: MenuIcon;
+  /** Left of the label; a choice of one (`checked`) may go without. */
+  icon?: MenuIcon;
   run: () => void;
+  /** One of a choice of one: true for the chosen entry, which shows a check. */
+  checked?: boolean;
   /** Spoken name when the visible label needs the title ("Joggen überspringen"). */
   ariaLabel?: string;
   disabled?: boolean;
@@ -204,6 +207,31 @@ export function questRow(
 /** A Daily on the Dailies page. */
 export function dailyRow(habit: { title: string }): ActionRow {
   return { type: "daily", title: habit.title, open: true };
+}
+
+/** Today's run of a Daily on the Dailies page, as its ring ticks it. */
+export function dailyRunRow(
+  habit: {
+    id: number;
+    title: string;
+    streak: Parameters<typeof levelGainNote>[0];
+  },
+  run: { id: number; done: boolean },
+  today: string,
+): RunRow {
+  const note = levelGainNote(habit.streak);
+  return {
+    type: "run",
+    occurrenceId: run.id,
+    habitId: habit.id,
+    title: habit.title,
+    open: !run.done,
+    date: today,
+    moveUntil: null,
+    timerEligible: !run.done,
+    monthChallenge: false,
+    ...(note ? { doneNote: note } : {}),
+  };
 }
 
 /* What a step acts on */

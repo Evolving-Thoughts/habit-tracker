@@ -61,8 +61,7 @@ function view(
   { writing = [] as string[], entries = [call(quest())] } = {},
 ) {
   const ticks = {
-    complete: vi.fn(async () => true),
-    reopen: vi.fn(async () => true),
+    toggle: vi.fn(async () => true),
     skip: vi.fn(async () => true),
     move: vi.fn(async () => true),
   };
@@ -144,31 +143,29 @@ beforeEach(() => {
 });
 
 describe("useRowHost: each step takes its path", () => {
-  it.each<[string, ActionRow, unknown]>([
-    ["a quest", quest(), [QUEST, { key: "row-1", campaign: undefined }]],
-    [
-      "a quest that is itself a campaign, which asks first",
-      quest({ campaign: true }),
-      [QUEST, { key: "row-1", campaign: "lookup" }],
-    ],
-    ["a run", run(), [RUN, { key: "row-1", campaign: undefined }]],
-  ])("completes %s through useTicks", async (_name, row, args) => {
+  it("completes a quest or a run through the one tick of a row", async () => {
     const { host, ticks } = view();
-    host().complete(call(row));
+    host().complete(call(run(), { next: "Dehnen" }));
     await flushPromises();
-    expect(ticks.complete).toHaveBeenCalledWith(
-      ...(args as [unknown, unknown]).map((arg, index) =>
-        index ? expect.objectContaining(arg as object) : arg,
-      ),
+    expect(ticks.toggle).toHaveBeenCalledWith(
+      run(),
+      expect.objectContaining({ key: "row-1", next: "Dehnen" }),
     );
+    // A done row is not completed again.
+    host().complete(call(quest({ open: false })));
+    await flushPromises();
+    expect(ticks.toggle).toHaveBeenCalledTimes(1);
   });
 
   it("ticks with the ring: done when open, open again when done", async () => {
     const { host, ticks } = view();
     await host().tick(call(quest()));
-    expect(ticks.complete).toHaveBeenCalledTimes(1);
+    expect(ticks.toggle).toHaveBeenLastCalledWith(quest(), expect.objectContaining({ key: "row-1" }));
     await host().tick(call(quest({ open: false })));
-    expect(ticks.reopen).toHaveBeenCalledWith(QUEST, { key: "row-1" });
+    expect(ticks.toggle).toHaveBeenLastCalledWith(
+      quest({ open: false }),
+      expect.objectContaining({ key: "row-1" }),
+    );
   });
 
   it("tells the view a tick went through, and when it was taken back", async () => {
@@ -176,7 +173,7 @@ describe("useRowHost: each step takes its path", () => {
     const ticked = vi.fn();
     await host().tick(call(quest(), { ticked }));
     expect(ticked).toHaveBeenLastCalledWith(true);
-    const [, options] = ticks.complete.mock.calls[0] as unknown as [
+    const [, options] = ticks.toggle.mock.calls[0] as unknown as [
       unknown,
       { onUndone: () => void },
     ];
@@ -367,7 +364,7 @@ describe("useRowHost: the keys and the lifecycle", () => {
     hover("run-7");
     expect(press("x").defaultPrevented).toBe(true);
     await flushPromises();
-    expect(ticks.complete).toHaveBeenCalledWith(RUN, expect.anything());
+    expect(ticks.toggle).toHaveBeenCalledWith(run(), expect.anything());
     press("n");
     expect(newQuest).toHaveBeenCalled();
   });
@@ -376,7 +373,7 @@ describe("useRowHost: the keys and the lifecycle", () => {
     const { ticks } = view({ keys: false }, { entries: [call(quest(), { key: "todo-3" })] });
     hover("todo-3");
     expect(press("x").defaultPrevented).toBe(false);
-    expect(ticks.complete).not.toHaveBeenCalled();
+    expect(ticks.toggle).not.toHaveBeenCalled();
   });
 
   it("closes its dialog and rests its keys while put away", async () => {
@@ -390,7 +387,7 @@ describe("useRowHost: the keys and the lifecycle", () => {
     hover("todo-3");
     press("x");
     await flushPromises();
-    expect(ticks.complete).toHaveBeenCalledTimes(1);
+    expect(ticks.toggle).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -411,7 +408,7 @@ describe("useRowHost: a busy row waits", () => {
     steps.complete!();
     host().of(call(run()))!.skip!();
     await flushPromises();
-    expect(ticks.complete).not.toHaveBeenCalled();
+    expect(ticks.toggle).not.toHaveBeenCalled();
     expect(ticks.move).not.toHaveBeenCalled();
     expect(ticks.skip).not.toHaveBeenCalled();
     // Space as well: every key passes.

@@ -15,6 +15,7 @@ import {
   type DayEntry,
 } from "./day-entry";
 import {
+  dailyRunRow,
   entryRow,
   measureOf,
   movedLine,
@@ -157,6 +158,18 @@ describe("quick moves", () => {
 });
 
 describe("rows and what their steps act on", () => {
+  it("reads a Daily's run of today as a run, with its Level for the toast", () => {
+    const habit = {
+      id: 4,
+      title: "Lesen",
+      streak: { mode: "level", level: 66, levelIfDone: 69 } as never,
+    };
+    const row = dailyRunRow(habit, { id: 9, done: false }, "2026-11-18");
+    expect(targetOf(row)).toEqual({ kind: "occurrence", targetId: 9, title: "Lesen" });
+    expect(row).toMatchObject({ open: true, habitId: 4, doneNote: "Level 66 → 69" });
+    expect(dailyRunRow(habit, { id: 9, done: true }, "2026-11-18").open).toBe(false);
+  });
+
   it("acts on a quest as a todo and on a run as an occurrence", () => {
     expect(targetOf(quest())).toEqual({
       kind: "todo",

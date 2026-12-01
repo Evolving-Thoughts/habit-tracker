@@ -49,7 +49,8 @@ import { followedHabit } from '../habits/cue';
  * one answer Heute, the Plan and the Kalender's planned rows send, through
  * one serializer (`dayEntryDto` in entry-wire.ts). It decides which quests, runs (stored, forecast and
  * resolved) and Google events stand on which day, every flag they carry
- * and the order of each day; it also stores that order (`storeDayOrder`).
+ * and the order of each day; it also stores that order (`storeDayOrder`)
+ * and gives places back as they stood (`restoreDayPlaces`).
  */
 
 type EntryBase = {
@@ -444,6 +445,59 @@ export async function storeDayOrder(
   userId: string,
   items: readonly OrderedItem[],
 ): Promise<void> {
+  await assertOwned(manager, userId, items);
+  for (const [dayPosition, { type, id, date }] of items.entries()) {
+    if (type === 'forecast') {
+      const places = manager.getRepository(HabitForecastPlaceEntity);
+      await places.delete({ habitId: id, date });
+      await places.insert({ userId, habitId: id, date, dayPosition });
+    } else await storePlace(manager, { type, id, dayPosition }, userId);
+  }
+}
+
+/** A stored place as it stood; null while never sorted. */
+export type StoredPlace = {
+  type: 'todo' | 'habit' | 'event';
+  id: number;
+  dayPosition: number | null;
+};
+
+/**
+ * Gives items their places back exactly as they stood, "never sorted"
+ * (null) included: Heute's undo of an order it stored on its own after a
+ * cue was ticked (docs/routine-cues.md). Nothing is written unless all
+ * items are the user's own. The caller holds the user lock.
+ */
+export async function restoreDayPlaces(
+  manager: EntityManager,
+  userId: string,
+  places: readonly StoredPlace[],
+): Promise<void> {
+  await assertOwned(manager, userId, places);
+  for (const place of places) await storePlace(manager, place, userId);
+}
+
+async function storePlace(
+  manager: EntityManager,
+  { type, id, dayPosition }: StoredPlace,
+  userId: string,
+): Promise<void> {
+  if (type === 'event')
+    await manager
+      .getRepository(ExternalEventEntity)
+      .update({ id, userId }, { dayPosition });
+  else
+    await manager
+      .getRepository(type === 'todo' ? TodoEntity : HabitOccurrenceEntity)
+      .update({ id }, { dayPosition });
+}
+
+/** 404 unless every item is the user's own; a forecast names its habit. */
+async function assertOwned(
+  manager: EntityManager,
+  userId: string,
+  items: readonly { type: OrderedItem['type']; id: number }[],
+): Promise<void> {
   const idsOf = (type: OrderedItem['type']): number[] => [
     ...new Set(items.filter((item) => item.type === type).map(({ id }) => id)),
   ];
@@ -478,18 +532,4 @@ export async function storeDayOrder(
   ];
   if (owned.includes(false))
     throw new NotFoundException('An item to sort was not found');
-  for (const [dayPosition, { type, id, date }] of items.entries()) {
-    if (type === 'forecast') {
-      const places = manager.getRepository(HabitForecastPlaceEntity);
-      await places.delete({ habitId: id, date });
-      await places.insert({ userId, habitId: id, date, dayPosition });
-    } else if (type === 'event')
-      await manager
-        .getRepository(ExternalEventEntity)
-        .update({ id, userId }, { dayPosition });
-    else
-      await manager
-        .getRepository(type === 'todo' ? TodoEntity : HabitOccurrenceEntity)
-        .update({ id }, { dayPosition });
-  }
 }

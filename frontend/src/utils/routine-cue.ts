@@ -139,6 +139,18 @@ export function cueOfHabit(
 const MAX_FOLLOWER_LINES = 3;
 
 /**
+ * The own words a follower keeps when its cue Daily is deleted: "nach
+ * <title>", cut to the length own words may have, as the server stores
+ * them (`keptCueText` in backend/src/habits/cue.ts).
+ */
+function keptCueText(title: string): string {
+  const text = `nach ${title.trim()}`;
+  return text.length <= CUE_TEXT_MAX
+    ? text
+    : `${text.slice(0, CUE_TEXT_MAX - 1).trimEnd()}…`;
+}
+
+/**
  * The delete confirmation of a cue Daily: each follower keeps "nach
  * <title>" as its own words; at most three lines, then "und N weitere."
  */
@@ -146,11 +158,11 @@ export function keptCueLines(
   title: string,
   followers: readonly HabitLink[],
 ): string[] {
+  const kept = keptCueText(title);
   const lines = followers
     .slice(0, MAX_FOLLOWER_LINES)
     .map(
-      (follower) =>
-        `„${follower.title}“ behält „nach ${title}“ als eigene Worte.`,
+      (follower) => `„${follower.title}“ behält „${kept}“ als eigene Worte.`,
     );
   const rest = followers.length - MAX_FOLLOWER_LINES;
   return rest > 0 ? [...lines, `und ${rest} weitere.`] : lines;

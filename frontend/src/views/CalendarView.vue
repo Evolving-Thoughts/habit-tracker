@@ -1,16 +1,9 @@
 <script setup lang="ts">
-import { useOverlay } from "../composables/useOverlayStack";
-import {
-  computed,
-  inject,
-  nextTick,
-  onBeforeUnmount,
-  ref,
-  watch,
-} from "vue";
+import { computed, inject, nextTick, ref, watch } from "vue";
 import { routeLocationKey, routerKey } from "vue-router";
 import { openRunToday } from "../api/day-planner.api";
 import { getHistory } from "../api/history.api";
+import ActionMenu from "../components/ActionMenu.vue";
 import AppIcon from "../components/AppIcon.vue";
 import CalendarDay from "../components/CalendarDay.vue";
 import CalendarMonth from "../components/CalendarMonth.vue";
@@ -41,7 +34,7 @@ import {
   weekLabel,
 } from "../utils/history";
 import { historyEntry } from "../utils/day-entry";
-import { entryRow, measureOf } from "../utils/row-actions";
+import { entryRow, measureOf, type MenuEntry } from "../utils/row-actions";
 
 type Mode = "month" | "week" | "day";
 
@@ -114,8 +107,16 @@ const filterLabel = computed(
 const dateAnchor = ref<HTMLElement | null>(null);
 const datePopover = ref<HTMLElement | null>(null);
 const dateCalendar = ref<InstanceType<typeof DateCalendar> | null>(null);
-const datePicker = usePopover(dateAnchor, datePopover, () =>
-  titleButton.value?.focus(),
+/*
+ * Escape, leaving the title and its month, or a press elsewhere close the
+ * month (`usePopover`); a day redrawn under the focus when the range's data
+ * arrives is no leaving, its day takes the focus again.
+ */
+const datePicker = usePopover(
+  dateAnchor,
+  datePopover,
+  () => titleButton.value?.focus(),
+  { onRedrawn: () => dateCalendar.value?.focusDay() },
 );
 async function pickDate(): Promise<void> {
   if (datePicker.open.value) {
@@ -130,97 +131,16 @@ function chooseDate(day: string): void {
   datePicker.close();
 }
 /*
- * Leaving the title and its month (Tab, a tap elsewhere) closes the month.
- * A day redrawn under the focus (the range's data arrived) is no leaving:
- * the month stays and its day takes the focus again.
+ * The filter is the app's one menu (`ActionMenu`) with a choice of one:
+ * the chosen entry carries a check, the button names a chosen filter.
  */
-function onDateFocusOut(event: FocusEvent): void {
-  const next = event.relatedTarget;
-  if (next instanceof Node && dateAnchor.value?.contains(next)) return;
-  const left = event.target;
-  if (next === null && left instanceof Node) {
-    void nextTick(() => {
-      if (left.isConnected) datePicker.open.value = false;
-      else if (datePicker.open.value) dateCalendar.value?.focusDay();
-    });
-    return;
-  }
-  datePicker.open.value = false;
-}
-
-/* Filter menu */
-const filterOpen = ref(false);
-/* The phone's Back closes the filter first, as Escape does. */
-useOverlay(filterOpen, () => closeFilter());
-const filterButton = ref<HTMLButtonElement | null>(null);
-const filterMenu = ref<HTMLElement | null>(null);
-function menuItems(): HTMLButtonElement[] {
-  return Array.from(
-    filterMenu.value?.querySelectorAll<HTMLButtonElement>(
-      '[role="menuitemradio"]',
-    ) ?? [],
-  );
-}
-async function openFilter(): Promise<void> {
-  filterOpen.value = true;
-  await nextTick();
-  const items = menuItems();
-  (
-    items.find((item) => item.getAttribute("aria-checked") === "true") ??
-    items[0]
-  )?.focus();
-}
-function closeFilter(returnFocus = true): void {
-  if (!filterOpen.value) return;
-  filterOpen.value = false;
-  if (returnFocus) filterButton.value?.focus();
-}
-function toggleFilter(): void {
-  if (filterOpen.value) closeFilter();
-  else void openFilter();
-}
-function chooseFilter(value: HistoryFilter): void {
-  filter.value = value;
-  closeFilter();
-}
-function onMenuKeydown(event: KeyboardEvent): void {
-  if (event.key === "Escape") {
-    event.preventDefault();
-    closeFilter();
-    return;
-  }
-  if (event.key === "Tab") {
-    closeFilter(false);
-    return;
-  }
-  const items = menuItems();
-  const index = items.indexOf(document.activeElement as HTMLButtonElement);
-  const moves: Record<string, number> = {
-    ArrowDown: (index + 1) % items.length,
-    ArrowUp: (index - 1 + items.length) % items.length,
-    Home: 0,
-    End: items.length - 1,
-  };
-  const next = moves[event.key];
-  if (next === undefined) return;
-  event.preventDefault();
-  items[next]?.focus();
-}
-function onDocumentPointer(event: PointerEvent): void {
-  const target = event.target as Node | null;
-  if (
-    target &&
-    !filterMenu.value?.contains(target) &&
-    !filterButton.value?.contains(target)
-  )
-    closeFilter(false);
-}
-watch(filterOpen, (open) => {
-  if (open) document.addEventListener("pointerdown", onDocumentPointer);
-  else document.removeEventListener("pointerdown", onDocumentPointer);
-});
-onBeforeUnmount(() =>
-  document.removeEventListener("pointerdown", onDocumentPointer),
+const filterEntries = computed<MenuEntry[]>(() =>
+  FILTERS.map((option) => ({
+    id: option.value,
+    label: option.label,
+    checked: filter.value === option.value,
+    run: () => (filter.value = option.value),
+  })),
 );
 
 /** The day shown in Tag: the chosen one, or the only one loaded. */
@@ -407,7 +327,7 @@ const plannedActions: PlannedActions = {
         <div
           ref="dateAnchor"
           class="calendar-view__date"
-          @focusout="onDateFocusOut"
+          v-on="datePicker.listeners"
         >
           <h1 class="page-title calendar-view__title">
             <button
@@ -435,7 +355,6 @@ const plannedActions: PlannedActions = {
             role="dialog"
             aria-label="Datum wählen"
             @mousedown.prevent
-            @keydown.esc.prevent.stop="datePicker.close()"
           >
             <DateCalendar
               ref="dateCalendar"
@@ -446,46 +365,18 @@ const plannedActions: PlannedActions = {
           </div>
         </div>
         <div class="calendar-view__filter">
-          <button
-            ref="filterButton"
-            type="button"
-            class="btn btn--quiet calendar-view__filter-button"
-            :class="{
+          <ActionMenu
+            title="Einträge"
+            :label="`Einträge: ${filterLabel}`"
+            :entries="filterEntries"
+            :trigger-class="{
               'btn--icon': filter === 'all',
               'calendar-view__filter-button--active': filter !== 'all',
             }"
-            aria-haspopup="menu"
-            :aria-expanded="filterOpen"
-            aria-controls="calendar-filter-menu"
-            :aria-label="`Einträge: ${filterLabel}`"
-            :title="`Einträge: ${filterLabel}`"
-            @click="toggleFilter"
           >
             <AppIcon name="filter" />
             <template v-if="filter !== 'all'">{{ filterLabel }}</template>
-          </button>
-          <div
-            v-if="filterOpen"
-            id="calendar-filter-menu"
-            ref="filterMenu"
-            class="calendar-view__filter-menu"
-            role="menu"
-            aria-label="Einträge"
-            @keydown="onMenuKeydown"
-          >
-            <button
-              v-for="option in FILTERS"
-              :key="option.value"
-              type="button"
-              role="menuitemradio"
-              class="calendar-view__filter-option"
-              :aria-checked="filter === option.value"
-              @click="chooseFilter(option.value)"
-            >
-              {{ option.label }}
-              <AppIcon v-if="filter === option.value" name="check" />
-            </button>
-          </div>
+          </ActionMenu>
         </div>
       </div>
       <div class="calendar-view__controls">
@@ -701,56 +592,18 @@ const plannedActions: PlannedActions = {
 }
 
 .calendar-view__filter {
-  position: relative;
   flex: none;
 }
 
-/* Quiet while everything shows; a chosen filter names itself in ink on white. */
-.calendar-view__filter-button--active {
+/*
+ * Quiet while everything shows; a chosen filter names itself in ink on
+ * white. The button is ActionMenu's, so the rule reaches into it.
+ */
+.calendar-view__filter :deep(.calendar-view__filter-button--active) {
   padding: 0 var(--space-4) 0 var(--space-3);
   box-shadow: inset 0 0 0 1.5px var(--color-ink);
   background: var(--color-surface);
   color: var(--color-ink);
-}
-
-.calendar-view__filter-menu {
-  position: absolute;
-  z-index: 10;
-  top: calc(100% + var(--space-1));
-  right: 0;
-  display: grid;
-  min-width: 10rem;
-  padding: var(--space-1);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.calendar-view__filter-option {
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
-  justify-content: space-between;
-  min-height: var(--tap);
-  padding: 0 var(--space-3);
-  border: 0;
-  border-radius: calc(var(--radius-control) - var(--space-1));
-  background: transparent;
-  color: var(--color-ink);
-  font: inherit;
-  font-weight: 700;
-  text-align: left;
-  cursor: pointer;
-}
-
-.calendar-view__filter-option:hover,
-.calendar-view__filter-option:focus-visible {
-  background: var(--color-ground);
-}
-
-.calendar-view__filter-option :deep(svg) {
-  width: 1.125rem;
-  height: 1.125rem;
 }
 
 @media (min-width: 40rem) {

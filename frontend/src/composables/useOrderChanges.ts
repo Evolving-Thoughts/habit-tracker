@@ -1,5 +1,9 @@
 import { nextTick, type Ref } from "vue";
-import { reorderBacklog, reorderDay } from "../api/day-planner.api";
+import {
+  reorderBacklog,
+  reorderDay,
+  restoreDayPlaces,
+} from "../api/day-planner.api";
 import { planQuest, unplanQuest } from "../api/questlog.api";
 import type { MoveWrite, OrderOutcome } from "../utils/day-move";
 import { rowControl } from "../utils/row-actions";
@@ -20,6 +24,7 @@ export async function sendOrderWrites(
     else if (write.type === "plan") await planQuest(write.quest, write.date);
     else if (write.type === "unplan") await unplanQuest(write.todoId);
     else if (write.type === "order-day") await reorderDay(write.order);
+    else if (write.type === "places") await restoreDayPlaces(write.places);
     else await reorderBacklog(write.order);
   }
 }

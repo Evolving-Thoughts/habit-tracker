@@ -10,6 +10,16 @@ export type OrderRef =
   | { type: "forecast"; id: number; date: string };
 
 /**
+ * A row's stored place as it stood, null while never sorted
+ * (`PUT /day-planner/places`): what an undo of a stored order writes back.
+ */
+export type StoredPlace = {
+  type: "todo" | "habit" | "event";
+  id: number;
+  dayPosition: number | null;
+};
+
+/**
  * `items` in the order given, with the timed ones (appointments, timed
  * dailies) kept on the clock among each other: the server's rule
  * (`backend/src/day-planner/day-order.ts`). A forecast has no stored place.

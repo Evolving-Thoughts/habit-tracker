@@ -157,6 +157,19 @@ describe("useViewSession", () => {
       expect(load).toHaveBeenCalledTimes(3);
     });
 
+    it("tells the view while a component holds it", async () => {
+      const open = ref(false);
+      let session!: ReturnType<typeof useParentSession>;
+      nested(() => {
+        session = useParentSession();
+        session.holdWhile(() => open.value);
+      });
+      await flushPromises();
+      expect(session.held.value).toBe(false);
+      open.value = true;
+      expect(session.held.value).toBe(true);
+    });
+
     it("drops a child's resource from the view's reload when it leaves", async () => {
       const shown = ref(true);
       const childLoad = vi.fn(() => Promise.resolve("c"));

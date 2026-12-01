@@ -45,7 +45,7 @@ import { formatDuration } from "../utils/today-agenda";
 import { againstTargetParts, campaignTiles } from "../utils/quest-hours";
 import { readyToComplete } from "../utils/campaign-next";
 import type { QuestHoursResponse } from "../types/quest-hours";
-import { questRow, targetOf, type MenuEntry } from "../utils/row-actions";
+import { questRow, type MenuEntry } from "../utils/row-actions";
 const page = ref<HTMLElement | null>(null),
   listFocus = useListFocus(page);
 const collapsed = ref(new Set<number>());
@@ -331,8 +331,6 @@ async function run(
   { notify = true, fallbackError = "Änderung fehlgeschlagen." } = {},
 ): Promise<boolean> {
   if (busy.value) return false;
-  const activeLabel = document.activeElement?.getAttribute("aria-label");
-  const hadDialog = creating.value !== null || rows.dialog.value !== null;
   success.value = "";
   const done = await write(fn, {
     fallbackError,
@@ -342,11 +340,6 @@ async function run(
     success.value = text;
     creating.value = null;
   }
-  await nextTick();
-  if (!hadDialog && activeLabel)
-    page.value?.querySelectorAll<HTMLElement>("[aria-label]").forEach((el) => {
-      if (el.getAttribute("aria-label") === activeLabel) el.focus();
-    });
   return done;
 }
 // The ring fills on tap; the reload afterwards confirms or resets it.
@@ -354,34 +347,41 @@ const pendingCompletion = ref(new Map<number, boolean>());
 function checked(todo: HierarchyTodo) {
   return pendingCompletion.value.get(todo.id) ?? todo.completed;
 }
-/* A completion can be taken back in the toast, as on Heute. */
+/*
+ * The ring ticks as every row does (`ticks.toggle`, the undo toast as on
+ * Heute); a campaign with open quests asks first, they stay open either
+ * way. A row of the tree leaves its list, so the focus goes on to the row
+ * taking its place (`useListFocus`); the opened campaign's card stays.
+ */
 async function toggleCompletion(todo: HierarchyTodo) {
   if (busy.value) return;
-  const next = !checked(todo);
-  const target = targetOf(questRow(todo));
-  const fallbackError = "Die Quest konnte nicht aktualisiert werden.";
+  const done = checked(todo);
   const fill = () =>
     (pendingCompletion.value = new Map(pendingCompletion.value).set(
       todo.id,
-      next,
+      !done,
     ));
-  try {
-    if (next)
-      // A campaign with open quests asks first; they stay open either way.
-      await ticks.complete(target, {
-        fallbackError,
-        campaign: todo.parentId === null ? openBelow(todo.progress) : undefined,
-        onConfirmed: fill,
-      });
-    else {
-      fill();
-      await ticks.reopen(target, { fallbackError });
+  const tick = async () => {
+    try {
+      await ticks.toggle(
+        questRow(
+          { ...todo, completed: done },
+          { campaign: todo.parentId === null },
+        ),
+        {
+          fallbackError: "Die Quest konnte nicht aktualisiert werden.",
+          openQuests: openBelow(todo.progress),
+          onConfirmed: fill,
+        },
+      );
+    } finally {
+      const rest = new Map(pendingCompletion.value);
+      rest.delete(todo.id);
+      pendingCompletion.value = rest;
     }
-  } finally {
-    const rest = new Map(pendingCompletion.value);
-    rest.delete(todo.id);
-    pendingCompletion.value = rest;
-  }
+  };
+  if (todo.id === openTile.value?.todo.id) await tick();
+  else await listFocus.around(`todo-${todo.id}`, tick);
 }
 function toggleCollapse(id: number) {
   const next = new Set(collapsed.value);

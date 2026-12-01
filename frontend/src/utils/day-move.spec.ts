@@ -40,7 +40,8 @@ import {
   placeLine,
   planMove,
   postponedToEnd,
-  sortableRows,
+  restoredPlaces,
+  routineFollowUp,
   stepDrop,
   stepNeighbour,
   todayDrop,
@@ -53,7 +54,7 @@ import {
   type TodayDay,
 } from "./day-move";
 import { entryRow } from "./row-actions";
-import { arrangeToday } from "./today-agenda";
+import { arrangeToday, sortableRows } from "./today-agenda";
 import type { QuestlogQuest } from "./week-plan";
 
 /* The rules every screen shares: a place in the day, a step, the lines. */
@@ -361,6 +362,103 @@ describe("postponedToEnd: Nicht jetzt in the Fokus-Modus", () => {
         items(single)[0]!,
       ),
     ).toBeNull();
+  });
+});
+
+describe("routineFollowUp and restoredPlaces: after ticking a cue", () => {
+  const brushing = { kind: "habit" as const, habitId: 1, title: "Zähneputzen" };
+  const teeth = (status: "pending" | "completed" = "pending") =>
+    aPlannerHabit({ occurrenceId: 11, habitId: 1, title: "Zähneputzen", status });
+  const stretch = aPlannerHabit({
+    occurrenceId: 12,
+    habitId: 2,
+    title: "Dehnen",
+    cue: brushing,
+  });
+  /* Never sorted: no item carries a place. The meeting runs 8:45–9:45. */
+  const meeting = aPlannerTodo({
+    todoId: 5,
+    title: "Meeting",
+    timeOfDay: "08:45",
+    plannedDurationMinutes: 60,
+  });
+  const chapter = aPlannerTodo({ todoId: 1, title: "Kapitel", plannedDurationMinutes: null });
+  const dayOf = (read: TodayRead, timedKey: string | null = null): TodayDay => ({
+    read,
+    agenda: arrangeToday(read, nine, timedKey),
+  });
+  const cueOf = (read: TodayRead) =>
+    items(read).find((entry) => entry.kind === "run" && entry.habitId === 1) as Extract<
+      ItemEntry,
+      { kind: "run" }
+    >;
+
+  it("names the follower before the tick, and brings it up after", () => {
+    const before = heute([teeth(), chapter, stretch]);
+    expect(routineFollowUp(dayOf(before), cueOf(before)).next?.title).toBe("Dehnen");
+    const after = heute([teeth("completed"), meeting, chapter, stretch]);
+    const followUp = routineFollowUp(dayOf(after), cueOf(after));
+    expect(followUp.next?.title).toBe("Dehnen");
+    const brought = landed(followUp.bringUp)!;
+    expect(arrangeToday(brought.read, nine).focus?.title).toBe("Dehnen");
+  });
+
+  it("gives a day never sorted back never sorted, so the clock decides again", () => {
+    const after = heute([teeth("completed"), meeting, chapter, stretch]);
+    expect(arrangeToday(after, nine).focus?.title).toBe("Meeting");
+    const followUp = routineFollowUp(dayOf(after), cueOf(after));
+    const brought = landed(followUp.bringUp)!;
+
+    const undo = restoredPlaces(dayOf(brought.read), followUp.before);
+    expect(undo && "writes" in undo && undo.writes).toEqual([
+      {
+        type: "places",
+        places: [
+          { type: "todo", id: 5, dayPosition: null },
+          { type: "todo", id: 1, dayPosition: null },
+          { type: "habit", id: 12, dayPosition: null },
+        ],
+      },
+    ]);
+    const shown = undo && "shown" in undo ? undo.shown : null;
+    expect(arrangeToday(shown!, nine).focus?.title).toBe("Meeting");
+  });
+
+  it("gives a sorted day its places back as they were", () => {
+    const after = heute([
+      { ...teeth("completed"), dayPosition: 0 },
+      { ...chapter, dayPosition: 1 },
+      { ...stretch, dayPosition: 2 },
+    ]);
+    const followUp = routineFollowUp(dayOf(after), cueOf(after));
+    expect(ids(landed(followUp.bringUp)!.order)).toEqual([12, 1]);
+    expect(
+      followUp.before.map(({ id, dayPosition }) => [id, dayPosition]),
+    ).toEqual([
+      [1, 1],
+      [12, 2],
+    ]);
+  });
+
+  it("leaves the focus to the stopwatch on another card (the Turn Rule)", () => {
+    const after = heute([chapter, teeth("completed"), stretch]);
+    const held = routineFollowUp(dayOf(after, "todo-1"), cueOf(after));
+    expect(held.next?.title).toBe("Dehnen");
+    expect(held.bringUp).toBeNull();
+    // On the follower itself the stopwatch holds nothing back: it is the focus.
+    expect(routineFollowUp(dayOf(after, "habit-12"), cueOf(after)).bringUp).toBeNull();
+    expect(routineFollowUp(dayOf(after), cueOf(after)).bringUp).not.toBeNull();
+  });
+
+  it("asks nothing of a run without a follower, or one already in focus", () => {
+    const alone = heute([teeth("completed"), chapter]);
+    expect(routineFollowUp(dayOf(alone), cueOf(alone))).toMatchObject({
+      next: null,
+      bringUp: null,
+    });
+    const first = heute([teeth("completed"), stretch, chapter]);
+    expect(routineFollowUp(dayOf(first), cueOf(first)).bringUp).toBeNull();
+    expect(restoredPlaces(dayOf(first), [])).toBeNull();
   });
 });
 

@@ -1,12 +1,7 @@
 <script setup lang="ts">
 import { deviceChoice, oneOf } from "../composables/device-choice";
 import { computed, onDeactivated, ref, watch } from "vue";
-import {
-  getHabits,
-  getToday,
-  getTodos,
-  reorderDay,
-} from "../api/day-planner.api";
+import { getHabits, getToday, getTodos } from "../api/day-planner.api";
 import { useRowDialogs } from "../composables/useRowDialogs";
 import { useRowHost, type RowCall } from "../composables/useRowHost";
 import { useSortable } from "../composables/useSortable";
@@ -39,14 +34,13 @@ import type { TodoResponse } from "../types/todo";
 import { addDays, getCurrentDateInTimeZone } from "../utils/date";
 import {
   arrangeToday,
+  chainIndents,
   formatDayHeading,
   formatDuration,
   formatWindow,
   nextChangeAt,
-  type OrderRow,
+  sortableRows,
 } from "../utils/today-agenda";
-import { chainLinks, nextInRoutine } from "../utils/routine-cue";
-import type { OrderRef } from "../utils/day-order";
 import { useEventTick } from "../composables/useEventTick";
 import {
   dragData,
@@ -64,9 +58,11 @@ import {
 } from "../utils/day-entry";
 import { movingLine, postponePlan, stayingLines } from "../utils/postpone";
 import {
-  sortableRows,
+  restoredPlaces,
+  routineFollowUp,
   todayDrop,
   todayStep,
+  type DayPlace,
   type TodayDay,
 } from "../utils/day-move";
 import { useOrderChanges } from "../composables/useOrderChanges";
@@ -103,16 +99,14 @@ const creationKind = ref<"todo" | "habit">("todo");
 const creationMessage = ref<string | null>(null);
 const catchUpOpen = ref(false);
 const resolvedOpen = ref(false);
-/** The answer to "in den Alltag übernehmen?" is on its way. */
-const answering = ref(false);
 
-// A dialog or the campaign question holds the refresh until it is answered.
+// A dialog or the campaign question holds the refresh until it is answered;
+// the adoption card holds it itself while its answer runs.
 const session = useViewSession({
   holding: () =>
     rows.holding() ||
     postponeOpen.value ||
     creationOpen.value ||
-    answering.value ||
     ticks.asking.value,
 });
 /* A card's editor, "Anderer Tag …", campaign move and delete; another day's too. */
@@ -410,33 +404,10 @@ const orderRefs = computed(() =>
   (agenda.value?.dayOrder ?? []).map(orderRef),
 );
 
-/*
- * A run right after its cue's run, or after another run of the same chain,
- * hangs under it with a line (docs/routine-cues.md › Chain line).
- */
-const chained = computed(() => {
-  const rows = sortables.value;
-  const links = chainLinks(
-    rows.map((row) =>
-      row.kind === "run" ? { habitId: row.habitId, cue: row.cue } : null,
-    ),
-  );
-  // Under a timed cue the ring stands after the time column.
-  const timed = new Set(
-    (agenda.value?.appointments ?? []).map(({ entry }) => entry),
-  );
-  const indents = new Map<OrderRow, "ring" | "time">();
-  let head: OrderRow | undefined;
-  rows.forEach((row, index) => {
-    if (!links[index]) head = row;
-    else
-      indents.set(
-        row,
-        head && timed.has(head) ? "time" : "ring",
-      );
-  });
-  return indents;
-});
+/* A run right after its cue's run hangs under it with a line (`chainIndents`). */
+const chained = computed(() =>
+  agenda.value ? chainIndents(agenda.value) : new Map(),
+);
 function chainClass(item: ItemEntry): string[] {
   const indent = chained.value.get(item);
   return indent
@@ -445,51 +416,39 @@ function chainClass(item: ItemEntry): string[] {
 }
 
 /*
- * After ticking a cue: its first open follower due today becomes the focus
- * card, stored as the head of the order like a drag would, unless the
- * stopwatch holds another open card (The Turn Rule). The toast names it
- * either way; "Rückgängig" puts the order back as it was before the tick.
+ * After ticking a cue the toast names its follower, and the follower comes
+ * up as the focus card unless the stopwatch holds another (`routineFollowUp`).
+ * "Rückgängig" gives every place back as it stood (`restoredPlaces`).
  */
 function routineStep(item: ItemEntry): Pick<RowCall, "next" | "ticked"> {
-  if (item.kind !== "run" || item.status !== "pending" || !agenda.value)
-    return {};
-  const follower = nextInRoutine(agenda.value.sequence, item.habitId);
-  if (!follower) return {};
-  const key = entryKey(follower);
-  const before = orderRefs.value;
+  const day = read.value && todayDay(read.value);
+  if (item.kind !== "run" || item.status !== "pending" || !day) return {};
+  const { next } = routineFollowUp(day, item);
+  if (!next) return {};
+  let before: DayPlace[] = [];
   let broughtUp: Promise<boolean> = Promise.resolve(false);
   return {
-    next: follower.title,
+    next: next.title,
     ticked: (done) => {
-      if (done) broughtUp = bringUp(key);
+      if (done)
+        broughtUp = orderChanges.run((current) => {
+          const shown = todayDay(current);
+          if (!shown) return null;
+          const followUp = routineFollowUp(shown, item);
+          before = followUp.before;
+          return followUp.bringUp;
+        });
       else
-        void broughtUp.then((moved) => (moved ? restoreOrder(before) : false));
+        void broughtUp.then(
+          (moved) =>
+            moved &&
+            orderChanges.run((current) => {
+              const shown = todayDay(current);
+              return shown && restoredPlaces(shown, before);
+            }),
+        );
     },
   };
-}
-async function bringUp(key: string): Promise<boolean> {
-  const timed = timedItemKey(timer);
-  const heldElsewhere =
-    timed !== null &&
-    timed !== key &&
-    !!read.value?.entries.some(
-      (entry) => entry.status === "pending" && entryKey(entry) === timed,
-    );
-  if (heldElsewhere) return false;
-  const from = sortables.value.findIndex(
-    (row) => entryKey(row) === key,
-  );
-  if (from <= 0) return false;
-  return orderChanges.run((current) => {
-    const day = todayDay(current);
-    return day && todayDrop(day, from, 0);
-  });
-}
-function restoreOrder(order: OrderRef[]): Promise<boolean> {
-  return session.write(() => reorderDay(order), {
-    key: "order",
-    fallbackError: "Die Reihenfolge konnte nicht gespeichert werden.",
-  });
 }
 
 /*
@@ -545,10 +504,9 @@ function notice(line: string): void {
   creationMessage.value = line;
 }
 
-/* "In den Alltag übernehmen?" was answered: the day reads anew without the card. */
-async function onAdoptionAnswered(message: string): Promise<void> {
+/* "In den Alltag übernehmen?" was answered; the day reads anew without the card. */
+function onAdoptionAnswered(message: string): void {
   notice(message);
-  await session.applied();
 }
 // A line about one day does not follow to the next.
 watch(shownDate, () => (creationMessage.value = null));
@@ -908,7 +866,6 @@ onDeactivated(() => {
           card
           :question="read.challengeQuestion"
           :disabled="session.busy.value"
-          @busy="answering = $event"
           @answered="onAdoptionAnswered"
         />
 

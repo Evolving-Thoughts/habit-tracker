@@ -15,7 +15,13 @@ import {
   openQuestion,
   runningChallengeResponse,
 } from '../month-challenges/challenge-store';
-import { OrderedItem, readDayEntries, storeDayOrder } from './day-entries';
+import {
+  OrderedItem,
+  readDayEntries,
+  restoreDayPlaces,
+  storeDayOrder,
+  type StoredPlace,
+} from './day-entries';
 import {
   DayPlannerGoalDto,
   DayPlannerResponseDto,
@@ -166,6 +172,13 @@ export class DayPlannerService {
   reorder(userId: string, items: OrderedItem[]): Promise<void> {
     return this.unitOfWork.run(userId, (manager) =>
       storeDayOrder(manager, userId, items),
+    );
+  }
+
+  /** Gives places back as they stood, never sorted included (`restoreDayPlaces`). */
+  restorePlaces(userId: string, places: StoredPlace[]): Promise<void> {
+    return this.unitOfWork.run(userId, (manager) =>
+      restoreDayPlaces(manager, userId, places),
     );
   }
 

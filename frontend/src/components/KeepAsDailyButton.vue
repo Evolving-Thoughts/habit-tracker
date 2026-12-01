@@ -1,46 +1,29 @@
 <script setup lang="ts">
-import { ref } from "vue";
-import { answerAdoption } from "../api/month-challenges.api";
+import { useAdoptionAnswer } from "../composables/useAdoptionAnswer";
 import type { MonthChallenge } from "../types/month-challenge";
-import { adoptionMessage } from "../utils/month-challenge";
 
 /**
  * "Doch als Daily behalten" for a closed challenge whose Daily was not taken
  * over: on the card of this month's ended challenge and in "Vergangene
- * Challenges".
+ * Challenges". The answer is the question's own (`useAdoptionAnswer`).
  */
 const props = defineProps<{
   challenge: MonthChallenge;
   disabled: boolean;
 }>();
 const emit = defineEmits<{
-  busy: [value: boolean];
   /** Taken over; the view reloads and says `message`. */
   changed: [message: string];
 }>();
 
-const writing = ref(false);
-const error = ref<string | null>(null);
+const adoption = useAdoptionAnswer();
+const { busy: writing, error } = adoption;
 
-async function keep(): Promise<void> {
+function keep(): void {
   if (writing.value || props.disabled) return;
-  writing.value = true;
-  emit("busy", true);
-  error.value = null;
-  let done = false;
-  try {
-    await answerAdoption(props.challenge.id, "kept");
-    done = true;
-  } catch (cause) {
-    error.value =
-      cause instanceof Error
-        ? cause.message
-        : "Die Antwort konnte nicht gespeichert werden.";
-  } finally {
-    writing.value = false;
-    emit("busy", false);
-  }
-  if (done) emit("changed", adoptionMessage("kept", props.challenge.title));
+  void adoption.answer(props.challenge, "kept", (message) =>
+    emit("changed", message),
+  );
 }
 </script>
 
