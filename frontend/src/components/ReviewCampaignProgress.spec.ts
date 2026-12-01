@@ -6,6 +6,11 @@ import {
 } from "../test/week-review-fixtures";
 import ReviewCampaignProgress from "./ReviewCampaignProgress.vue";
 
+/** A bar's inline width in percent; jsdom rounds how it writes it. */
+function widthPercent(bar: { element: Element }): number {
+  return parseFloat((bar.element as HTMLElement).style.width);
+}
+
 describe("ReviewCampaignProgress", () => {
   it("names done against total and the week's change, and links to the campaign", () => {
     const wrapper = mount(ReviewCampaignProgress, {
@@ -33,12 +38,12 @@ describe("ReviewCampaignProgress", () => {
       "75 % erledigt, davon 4 Quests in dieser Woche",
     );
     // 5 of 12 before, 4 of 12 added.
-    expect(
-      track.get(".campaign-progress__before").attributes("style"),
-    ).toContain(`width: ${(5 / 12) * 100}%`);
-    expect(
-      track.get(".campaign-progress__added").attributes("style"),
-    ).toContain(`width: ${(4 / 12) * 100}%`);
+    expect(widthPercent(track.get(".campaign-progress__before"))).toBeCloseTo(
+      (5 / 12) * 100,
+    );
+    expect(widthPercent(track.get(".campaign-progress__added"))).toBeCloseTo(
+      (4 / 12) * 100,
+    );
     expect(wrapper.find(".campaign-progress__note").exists()).toBe(false);
   });
 
