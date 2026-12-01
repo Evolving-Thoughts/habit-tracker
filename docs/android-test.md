@@ -9,6 +9,17 @@ Die APK ist ein Fenster auf einen Server: Sie lädt die Web-App von dort, und di
 
 Die Fokus-Sperre (siehe `focus-block.md`) und die Wiedergabe der Fokus-Klänge gehören zur APK selbst: Nach Änderungen am Android-Code (`frontend/android`) braucht es eine neue APK, in beiden Varianten.
 
+## Voraussetzungen
+
+- Handy mit Android 8.0 oder neuer (`minSdk` 26). Gebaut wird gegen Android 17 (`compileSdk` und `targetSdk` 37).
+- Capacitor 9: Gradle 9.8.2 (lädt der Wrapper selbst), Android Gradle Plugin 9.4.1, Kotlin kommt mit dem Plugin. Im SDK-Manager muss die Plattform 37 installiert sein.
+- JDK 21. Am einfachsten das mitgelieferte JBR von Android Studio ab 2026.1.4 (`JAVA_HOME` wie unten); CI nimmt Temurin 21.
+- Node 24 oder neuer für die Capacitor-CLI (das Projekt nutzt 26, siehe `.node-version`).
+
+Ein Hauptversionssprung von Capacitor ändert auch das Android-Projekt (Gradle, SDK-Stände). Dependabot bringt die `@capacitor/*`-Pakete deshalb in einem gemeinsamen PR; danach `npx cap migrate` laufen lassen und die Anleitung unter capacitorjs.com/docs/updating durchgehen.
+
+Abstand zu Systemleisten und Tastatur hält die App selbst (`KeyboardInsets.java`): ab Android 15 endet die WebView über der Tastatur bzw. der Navigationsleiste. Capacitors eigene Behandlung (`SystemBars.insetsHandling`) ist in `capacitor.config.ts` aus, weil sie das Fenster für die Tastatur ein zweites Mal verkleinern würde.
+
 ## Live-APK bauen
 
 ```bash
@@ -44,6 +55,8 @@ CAP_SERVER_URL=http://192.168.178.22:5174 JAVA_HOME="C:/Program Files/Android/An
 ```bash
 cd android && CAP_SERVER_URL=http://192.168.178.22:5174 JAVA_HOME="C:/Program Files/Android/Android Studio/jbr" ./gradlew.bat assembleDebug
 ```
+
+Ab Android 17 fragt die WLAN-Dev-APK beim ersten Start nach „Geräte in der Nähe“ (Zugriff aufs lokale Netzwerk, `ACCESS_LOCAL_NETWORK`); ohne diese Erlaubnis erreicht sie den PC nicht. Nach dem Erlauben lädt sie die Seite neu. Die Live-APK fragt nie; die Fokus-Sperre braucht sie laut Android-Dokumentation auch nicht, weil DNS (Port 53) zum Server des Netzwerks davon ausgenommen ist.
 
 Grenzen: Push geht ohne HTTPS nicht, und unterwegs ohne dieses WLAN lädt die App nicht.
 

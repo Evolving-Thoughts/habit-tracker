@@ -40,6 +40,12 @@ function mountPage(
   return { wrapper, paged, content: () => wrapper.get(".content") };
 }
 
+/** How far the content is shifted sideways, in px; null when it is not. */
+function shiftX(content: { element: Element }): number | null {
+  const translate = (content.element as HTMLElement).style.translate;
+  return translate ? parseFloat(translate) : null;
+}
+
 function touch(
   target: Element,
   type: string,
@@ -136,11 +142,11 @@ describe("useSwipePages", () => {
     swipe(wrapper.get(".text").element, [300, 400], [240, 400], 160, false);
     await wrapper.vm.$nextTick();
     expect(content().attributes("data-swipe")).toBe("drag");
-    expect(content().attributes("style")).toContain("translate: -20px 0");
+    expect(shiftX(content())).toBe(-20);
     touch(wrapper.get(".text").element, "touchend", 240, 400, 400);
     await wrapper.vm.$nextTick();
     expect(content().attributes("data-swipe")).toBe("back");
-    expect(content().attributes("style") ?? "").not.toContain("translate");
+    expect(shiftX(content())).toBeNull();
     vi.advanceTimersByTime(420);
     await wrapper.vm.$nextTick();
     expect(content().attributes("data-swipe")).toBe("idle");
@@ -150,7 +156,7 @@ describe("useSwipePages", () => {
     const { wrapper, paged, content } = mountPage({ pages: ["next"] });
     swipe(wrapper.get(".text").element, [80, 400], [260, 400], 240, false);
     await wrapper.vm.$nextTick();
-    expect(content().attributes("style")).toContain("translate: 16px 0");
+    expect(shiftX(content())).toBe(16);
     touch(wrapper.get(".text").element, "touchend", 260, 400, 240);
     expect(paged).toEqual([]);
   });
@@ -163,12 +169,12 @@ describe("useSwipePages", () => {
     );
     swipe(wrapper.get(".text").element, [300, 400], [120, 400]);
     await wrapper.vm.$nextTick();
-    expect(content().attributes("style")).toContain("translate: 24px 0");
+    expect(shiftX(content())).toBe(24);
     frames.shift()!(0);
     frames.shift()!(0);
     await wrapper.vm.$nextTick();
     expect(content().attributes("data-swipe")).toBe("enter");
-    expect(content().attributes("style") ?? "").not.toContain("translate");
+    expect(shiftX(content())).toBeNull();
   });
 
   describe("a board that pages at its edges", () => {

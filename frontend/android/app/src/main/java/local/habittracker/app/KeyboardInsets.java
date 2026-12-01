@@ -11,13 +11,13 @@ import androidx.core.view.WindowInsetsCompat;
  * Keeps the WebView clear of the on-screen keyboard.
  *
  * <p>From Android 15 every app is drawn edge to edge, and {@code adjustResize}
- * no longer shrinks the window for the keyboard. Capacitor's own handler
- * ({@code adjustMarginsForEdgeToEdge}) only keeps the WebView clear of the
- * system bars, so the keyboard lay over the page: a dialog's sticky
- * "Quest erstellen" sat under it. This listener takes its place and also
- * counts the keyboard, so the WebView ends right above it, the page's
- * visual viewport shrinks as in a browser, and a bottom sheet's footer
- * stays in reach.
+ * no longer shrinks the window for the keyboard, so the keyboard lay over
+ * the page: a dialog's sticky "Quest erstellen" sat under it. This listener
+ * keeps the WebView clear of the system bars and the keyboard, so it ends
+ * right above the keyboard, the page's visual viewport shrinks as in a
+ * browser, and a bottom sheet's footer stays in reach. Capacitor's SystemBars
+ * handling is off (capacitor.config.ts); it would pad the window for the
+ * keyboard a second time.
  */
 final class KeyboardInsets {
     private KeyboardInsets() {}

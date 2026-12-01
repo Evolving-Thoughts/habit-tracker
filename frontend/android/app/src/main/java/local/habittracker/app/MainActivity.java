@@ -1,6 +1,11 @@
 package local.habittracker.app;
 
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 import local.habittracker.app.back.BackButtonPlugin;
 import local.habittracker.app.focus.FocusBlockPlugin;
@@ -9,6 +14,14 @@ import local.habittracker.app.sound.FocusSoundPlugin;
 import local.habittracker.app.speech.SpeechPlugin;
 
 public class MainActivity extends BridgeActivity {
+    // The first load of the dev server failed without the permission.
+    private final ActivityResultLauncher<String> localNetwork = registerForActivityResult(
+        new ActivityResultContracts.RequestPermission(),
+        granted -> {
+            if (granted) getBridge().reload();
+        }
+    );
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // The app's own plugins (Back, Fokus-Sperre, Erinnerungen, Fokus-Klänge, Spracheingabe); npm plugins register themselves.
@@ -18,7 +31,14 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(FocusSoundPlugin.class);
         registerPlugin(SpeechPlugin.class);
         super.onCreate(savedInstanceState);
-        // After Capacitor's own edge-to-edge handler, which it replaces.
         KeyboardInsets.apply(getBridge().getWebView());
+        askForLocalNetwork();
+    }
+
+    private void askForLocalNetwork() {
+        if (Build.VERSION.SDK_INT < LocalNetwork.ENFORCED_SDK) return;
+        if (!LocalNetwork.servesLocally(getBridge().getServerUrl())) return;
+        if (ContextCompat.checkSelfPermission(this, LocalNetwork.PERMISSION) == PackageManager.PERMISSION_GRANTED) return;
+        localNetwork.launch(LocalNetwork.PERMISSION);
     }
 }

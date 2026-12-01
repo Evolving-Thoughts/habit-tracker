@@ -88,7 +88,6 @@ public final class NudgeNotifier {
     }
 
     private static void ensureChannel(Context context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null || manager.getNotificationChannel(CHANNEL) != null) return;
         NotificationChannel channel = new NotificationChannel(

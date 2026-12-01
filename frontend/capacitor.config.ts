@@ -17,7 +17,10 @@ const config: CapacitorConfig = {
   appName: "Habit Tracker",
   webDir: "dist",
   server: { url, cleartext: url.startsWith("http://") },
-  android: { adjustMarginsForEdgeToEdge: "force" },
+  // The app keeps the WebView clear of the system bars and the keyboard
+  // itself (KeyboardInsets.java). Capacitor's own handling would pad the
+  // window for the keyboard a second time.
+  plugins: { SystemBars: { insetsHandling: "disable" } },
 };
 
 export default config;
