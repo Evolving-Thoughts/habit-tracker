@@ -46,8 +46,8 @@ import { followedHabit } from '../habits/cue';
 
 /*
  * Tageseinträge Stand jetzt: what stands on a range of days as of now, the
- * one answer Heute, the Plan and the Kalender's planned rows project into
- * their own shapes. It decides which quests, runs (stored, forecast and
+ * one answer Heute, the Plan and the Kalender's planned rows send, through
+ * one serializer (`dayEntryDto` in entry-wire.ts). It decides which quests, runs (stored, forecast and
  * resolved) and Google events stand on which day, every flag they carry
  * and the order of each day; it also stores that order (`storeDayOrder`)
  * and gives places back as they stood (`restoreDayPlaces`).

@@ -2,7 +2,7 @@ import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { aWeekHabitEntry, aWeekTodoEntry } from "../test/builders";
 import type { WeekPlanTodoEntry } from "../types/week-plan";
-import { planEntry, type DayEntry, type EntryDay } from "../utils/day-entry";
+import { wireEntry, type DayEntry, type EntryDay } from "../utils/day-entry";
 import PlanDay from "./PlanDay.vue";
 
 vi.mock("../api/day-planner.api", () => ({
@@ -13,7 +13,7 @@ vi.mock("../api/day-planner.api", () => ({
 enableAutoUnmount(afterEach);
 
 const quest = (todoId: number, overrides: Partial<WeekPlanTodoEntry> = {}) =>
-  planEntry(
+  wireEntry(
     aWeekTodoEntry({ todoId, scheduledDate: "2026-11-18", ...overrides }),
     "2026-11-18",
   );
@@ -70,7 +70,7 @@ describe("PlanDay", () => {
 
   it("lets a stored run drag like a quest; a forecast run stays put", () => {
     const run = (occurrenceId: number | null) =>
-      planEntry(
+      wireEntry(
         aWeekHabitEntry({ habitId: 4, occurrenceId, title: occurrenceId ? "Laufen" : "Lesen" }),
         "2026-11-18",
       );

@@ -3,11 +3,11 @@ import { aHierarchyTodo } from "../test/builders";
 import { categoryOfChoice, parentChoices } from "./parent-choice";
 
 const TODOS = [
-  aHierarchyTodo({ id: 1, title: "Buch", categoryId: 7 }),
+  aHierarchyTodo({ id: 1, title: "Buch", categoryId: 7, isCampaign: true }),
   aHierarchyTodo({ id: 2, title: "Kapitel 1", parentId: 1 }),
   aHierarchyTodo({ id: 3, title: "Szene", parentId: 2, categoryId: 8 }),
   aHierarchyTodo({ id: 4, title: "Kapitel 2", parentId: 1, completed: true }),
-  aHierarchyTodo({ id: 5, title: "Marathon", color: "pine" }),
+  aHierarchyTodo({ id: 5, title: "Marathon", color: "pine", isCampaign: true }),
   aHierarchyTodo({ id: 6, title: "Zahnarzt" }),
 ];
 const paths = (choices: ReturnType<typeof parentChoices>) =>

@@ -1,14 +1,14 @@
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { aWeekHabitEntry, aWeekTodoEntry } from "../test/builders";
-import { planEntry, type DayEntry } from "../utils/day-entry";
+import { wireEntry, type DayEntry } from "../utils/day-entry";
 import PlanOverdue from "./PlanOverdue.vue";
 
 enableAutoUnmount(afterEach);
 
 const left = (todoId: number) =>
-  planEntry(aWeekTodoEntry({ todoId, scheduledDate: "2026-11-14", isOverdue: true }), null);
-const run = planEntry(aWeekHabitEntry({ habitId: 3, isOverdue: true }), null);
+  wireEntry(aWeekTodoEntry({ todoId, scheduledDate: "2026-11-14", isOverdue: true }), null);
+const run = wireEntry(aWeekHabitEntry({ habitId: 3, isOverdue: true }), null);
 const menu = vi.fn((entry: DayEntry) => [
   {
     id: "edit",

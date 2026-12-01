@@ -224,7 +224,7 @@ function menu(entry: DayEntry): MenuEntry[] {
         ref="list"
         class="other-day__list"
       >
-        <template v-for="entry in open" :key="entryKey(entry)">
+        <template v-for="(entry, index) in open" :key="entryKey(entry)">
           <CalendarEventRow
             v-if="entry.kind === 'event'"
             v-bind="dragData(entry, today)"
@@ -248,6 +248,7 @@ function menu(entry: DayEntry): MenuEntry[] {
             :sortable="drags(entry, today)"
             :forecast="entry.kind === 'forecast'"
             :time="entry.timeOfDay"
+            :why-wide-only="index >= 2"
             @toggle="toggle(entry)"
             @edit="edit(entry)"
           />

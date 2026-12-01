@@ -12,6 +12,8 @@ export type TodoResponseDtoProperties = {
   inheritedWhy?: InheritedWhy | null;
   /** The campaign it works towards (see todo-ancestry); null for a loose todo. */
   campaign?: Campaign | null;
+  /** It is a campaign itself (`TodoAncestry.isCampaign`). */
+  isCampaign?: boolean;
   periodStart?: string | null;
   periodEnd?: string | null;
   goalHabitId?: number | null;
@@ -51,6 +53,11 @@ export class TodoResponseDto {
   readonly inheritedWhy: InheritedWhy | null;
   /** The topmost todo above it, as on Heute and in the Plan. */
   readonly campaign: Campaign | null;
+  /**
+   * A campaign itself: top-level with quests below it or a weekly goal,
+   * colour or icon (`TodoAncestry.isCampaign`).
+   */
+  readonly isCampaign: boolean;
   readonly title: string;
   readonly completed: boolean;
   readonly completedAt: string | null;
@@ -83,6 +90,7 @@ export class TodoResponseDto {
     this.why = properties.why ?? null;
     this.inheritedWhy = properties.inheritedWhy ?? null;
     this.campaign = properties.campaign ?? null;
+    this.isCampaign = properties.isCampaign ?? false;
     this.title = properties.title;
     this.completed = properties.completed;
     this.completedAt = properties.completedAt;

@@ -110,7 +110,12 @@ const view = () =>
 const campaignNode = (
   id: number,
   changes: Partial<HierarchyTodo> = {},
-): HierarchyTodo => ({ ...node(id, null), title: `Kampagne ${id}`, ...changes });
+): HierarchyTodo => ({
+  ...node(id, null),
+  title: `Kampagne ${id}`,
+  isCampaign: true,
+  ...changes,
+});
 
 describe("CampaignsView", () => {
   beforeEach(async () => {

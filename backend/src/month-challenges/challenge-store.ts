@@ -38,9 +38,10 @@ import { MonthChallengeEntity } from './month-challenge.entity';
 
 /**
  * What the Monats-Challenge reads and writes beside its own endpoints:
- * counting a challenge from the Daily's runs, freezing its result, and the
- * running challenge for Heute, the rows' marker, the reminder and the
- * deletion of its Daily. Callers hold the user's lock where they write.
+ * counting a challenge from the Daily's runs, its result once closed
+ * (`challengeResult`, stored once by `freezeResult`), and the running
+ * challenge for Heute, the rows' marker, the reminder and the deletion of
+ * its Daily. Callers hold the user's lock where they write.
  */
 
 type Counted = { tally: ChallengeTally; today: ChallengeToday };
@@ -118,46 +119,76 @@ export function awaitsFreeze(
   return challenge.dueCount === null && isClosed(challenge, dayOf(now));
 }
 
+/** A closed challenge's result: done runs against the due runs that were decided. */
+export type ChallengeResult = { done: number; due: number };
+
 /**
- * Fixes the result of a closed challenge once: done runs against the due
- * runs that were decided. Runs still open when it was ended early do not
- * count either way. Returns whether it wrote.
+ * The result of a closed challenge: the frozen one, else counted the way
+ * freezing stores it, as of its end (ended early: then; else now, past its
+ * month). Runs still open when it was ended early count neither way.
  */
-export async function freezeIfClosed(
+export async function challengeResult(
   manager: EntityManager,
   challenge: MonthChallengeEntity,
   now: Date,
-): Promise<boolean> {
-  if (!awaitsFreeze(challenge, now)) return false;
+): Promise<ChallengeResult> {
+  if (challenge.dueCount !== null)
+    return { done: challenge.doneCount ?? 0, due: challenge.dueCount };
   const { tally } = await countChallenge(
     manager,
     challenge,
     challenge.endedAt ?? now,
   );
-  challenge.doneCount = tally.done;
-  challenge.dueCount = tally.done + tally.missed;
+  return { done: tally.done, due: tally.done + tally.missed };
+}
+
+/**
+ * Stores the result of a closed challenge once (`challengeResult`), so
+ * later changes to the Daily's runs no longer move it. Returns whether it
+ * wrote.
+ */
+export async function freezeResult(
+  manager: EntityManager,
+  challenge: MonthChallengeEntity,
+  now: Date,
+): Promise<boolean> {
+  if (!awaitsFreeze(challenge, now)) return false;
+  const { done, due } = await challengeResult(manager, challenge, now);
+  challenge.doneCount = done;
+  challenge.dueCount = due;
   await manager.update(MonthChallengeEntity, challenge.id, {
-    doneCount: challenge.doneCount,
-    dueCount: challenge.dueCount,
+    doneCount: done,
+    dueCount: due,
   });
   return true;
 }
 
-/** What the API shows of a challenge; `counted` for one still open. */
+/**
+ * Where a challenge stands as of `now`: once closed its result, nothing
+ * left and no run today; before, its tally and today's run.
+ */
+export async function challengeStanding(
+  manager: EntityManager,
+  challenge: MonthChallengeEntity,
+  now: Date,
+): Promise<Counted> {
+  if (!isClosed(challenge, dayOf(now)))
+    return countChallenge(manager, challenge, now);
+  const { done, due } = await challengeResult(manager, challenge, now);
+  return {
+    tally: { done, missed: due - done, remaining: 0 },
+    today: { state: 'none' },
+  };
+}
+
+/** What the API shows of a challenge, from where it stands (`challengeStanding`). */
 export function challengeResponse(
   challenge: MonthChallengeEntity,
   today: string,
-  counted: Counted = NOTHING,
+  counted: Counted,
 ): MonthChallengeResponse {
   const status = challengeStatus(challenge, today);
-  const closed = challenge.dueCount !== null;
-  const tally: ChallengeTally = closed
-    ? {
-        done: challenge.doneCount ?? 0,
-        missed: challenge.dueCount! - (challenge.doneCount ?? 0),
-        remaining: 0,
-      }
-    : counted.tally;
+  const { tally } = counted;
   const total = tally.done + tally.missed + tally.remaining;
   const endDate = monthEnd(challenge.month);
   const running = status === 'running';
@@ -222,8 +253,8 @@ export async function challengeHolds(
 
 /**
  * The oldest closed challenge still waiting for "in den Alltag
- * übernehmen?", with its result: frozen, or counted as freezing would (a
- * read; the freeze itself is stored by the challenge's own routes).
+ * übernehmen?", with its result (`challengeResult`; a read, the freeze
+ * itself is stored by the challenge's own routes).
  */
 export async function openQuestion(
   manager: EntityManager,
@@ -244,17 +275,7 @@ export async function openQuestion(
     })
   ).find((item) => needsAnswer(item, today));
   if (!challenge) return null;
-  let done = challenge.doneCount;
-  let due = challenge.dueCount;
-  if (done === null || due === null) {
-    const { tally } = await countChallenge(
-      manager,
-      challenge,
-      challenge.endedAt ?? now,
-    );
-    done = tally.done;
-    due = tally.done + tally.missed;
-  }
+  const { done, due } = await challengeResult(manager, challenge, now);
   return {
     id: challenge.id,
     title: challenge.habit?.title ?? challenge.title,
@@ -362,7 +383,7 @@ export async function closeChallengesOfHabit(
       continue;
     }
     if (!isClosed(challenge, today)) challenge.endedAt = now;
-    await freezeIfClosed(manager, challenge, now);
+    await freezeResult(manager, challenge, now);
     await repository.update(challenge.id, {
       endedAt: challenge.endedAt,
       title: habit.title,

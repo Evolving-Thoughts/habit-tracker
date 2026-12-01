@@ -78,27 +78,6 @@ export function visibleHierarchy(
   }
   return rows;
 }
-/**
- * A top-level quest that is a campaign: one with quests below it or a
- * colour, icon or weekly goal (PRODUCT.md, Glossar). The server decides the
- * same in `TodoAncestry.campaignOf`; the Questlog leaves these out.
- */
-export function isCampaign(
-  todo: Pick<
-    HierarchyTodo,
-    "id" | "parentId" | "color" | "icon" | "weeklyTargetMinutes"
-  >,
-  parents: ReadonlySet<number | null>,
-): boolean {
-  return (
-    todo.parentId === null &&
-    (parents.has(todo.id) ||
-      todo.color !== null ||
-      todo.icon !== null ||
-      todo.weeklyTargetMinutes !== null)
-  );
-}
-
 /** A just-created quest as a row of the tree, until the next load. */
 export function asHierarchyTodo(todo: TodoResponse): HierarchyTodo {
   return {

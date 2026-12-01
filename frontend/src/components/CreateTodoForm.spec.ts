@@ -180,7 +180,7 @@ describe("CreateTodoForm", () => {
 
   it("belongs to a chosen quest: inherits its why and takes the campaign's category", async () => {
     vi.mocked(getTodoHierarchy).mockResolvedValue([
-      aHierarchyTodo({ id: 4, title: "Buch", why: "Erzählen", categoryId: 7 }),
+      aHierarchyTodo({ id: 4, title: "Buch", why: "Erzählen", categoryId: 7, isCampaign: true }),
       aHierarchyTodo({
         id: 5,
         title: "Kapitel 2",
@@ -551,11 +551,12 @@ describe("CreateTodoForm", () => {
           title: "Buch schreiben",
           icon: "book",
           color: "pine",
+          isCampaign: true,
           categoryId: 11,
           why: "Eine Geschichte erzählen",
         }),
         aHierarchyTodo({ id: 2, title: "Kapitel 3", parentId: 1 }),
-        aHierarchyTodo({ id: 5, title: "Garten", color: "plum" }),
+        aHierarchyTodo({ id: 5, title: "Garten", color: "plum", isCampaign: true }),
       ]);
       vi.mocked(getCategories).mockResolvedValue([
         { id: 10, name: "Sport" },
@@ -650,7 +651,7 @@ describe("CreateTodoForm", () => {
     });
 
     it("reads only the category inside a campaign: the place is set", async () => {
-      const garden = aHierarchyTodo({ id: 5, title: "Garten", color: "plum" });
+      const garden = aHierarchyTodo({ id: 5, title: "Garten", color: "plum", isCampaign: true });
       const wrapper = await mountForm({ parent: garden });
       await dictate(wrapper, "Hecke Kampagne Buch schreiben Kategorie Sport");
       expect(chipNames(wrapper)).toEqual(["Kategorie: Sport, entfernen"]);
@@ -799,7 +800,7 @@ describe("CreateTodoForm", () => {
       });
 
       it("offers no new campaign inside a campaign: the place is set", async () => {
-        const garden = aHierarchyTodo({ id: 5, title: "Garten", color: "plum" });
+        const garden = aHierarchyTodo({ id: 5, title: "Garten", color: "plum", isCampaign: true });
         const wrapper = await mountForm({ parent: garden });
         await dictate(wrapper, "Hecke Kampagne Vorgarten");
         expect(wrapper.find(".parse-chip").exists()).toBe(false);

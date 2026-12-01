@@ -14,6 +14,7 @@ import { CategoryEntity } from '../categories/category.entity';
 import { categoryLabels } from '../categories/category-lookup';
 import { AgendaContext } from '../day-planner/agenda-context';
 import { type DayEntry, readDayEntries } from '../day-planner/day-entries';
+import { dayEntryDto } from '../day-planner/entry-wire';
 import { loadCues } from '../habits/cue';
 import { perfectWeekOf } from './perfect-week';
 import { loadWeekQuota } from './week-quota';
@@ -212,43 +213,54 @@ export class HistoryService {
   }
 }
 
+/**
+ * A planned row of the Kalender: the facts of its card as Heute and the
+ * Plan send them (`dayEntryDto`), under the Kalender's own names; a run
+ * names the day of its slot.
+ */
 function plannedItem(entry: DayEntry): HistoryPlannedItem[] {
   if (entry.kind === 'event') return [];
+  const card = dayEntryDto(entry);
   const shared = {
     key: entry.key,
-    title: entry.title,
-    categoryName: entry.categoryName,
-    categoryColor: entry.categoryColor,
-    why: entry.why,
-    campaign: entry.campaign,
+    title: card.title,
+    categoryName: card.categoryName,
+    categoryColor: card.categoryColor,
+    why: card.why,
+    campaign: card.campaign,
     date: entry.date,
-    isOverdue: entry.overdue,
-    plannedDurationMinutes: entry.plannedDurationMinutes,
-    timeOfDay: entry.timeOfDay,
+    isOverdue: card.isOverdue,
+    plannedDurationMinutes: card.plannedDurationMinutes,
+    timeOfDay: card.timeOfDay,
+    timerEligible: card.timerEligible,
   };
-  if (entry.kind === 'todo')
+  if (card.type === 'todo')
     return [
       {
         ...shared,
         type: 'todo',
-        id: entry.todo.id,
+        id: card.todoId,
         habitId: null,
-        scheduledDate: entry.scheduledDate,
+        scheduledDate: card.scheduledDate,
         cue: null,
         moveUntil: null,
-        postponed: entry.postponed,
+        postponed: card.postponed,
+        streak: null,
+        monthChallenge: false,
       },
     ];
   return [
     {
       ...shared,
       type: 'habit',
-      id: entry.run?.id ?? null,
-      habitId: entry.habit.id,
-      scheduledDate: entry.slotDate,
-      cue: entry.cue,
-      moveUntil: entry.moveUntil,
+      id: card.occurrenceId,
+      habitId: card.habitId,
+      scheduledDate: entry.kind === 'run' ? entry.slotDate : card.scheduledDate,
+      cue: card.cue,
+      moveUntil: card.moveUntil,
       postponed: null,
+      streak: card.streak,
+      monthChallenge: card.monthChallenge,
     },
   ];
 }

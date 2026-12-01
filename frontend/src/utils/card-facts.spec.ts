@@ -27,7 +27,7 @@ import {
   upcomingSchedule,
   type CardFacts,
 } from "./card-facts";
-import { planEntry, plannerEntry } from "./day-entry";
+import { wireEntry, plannerEntry } from "./day-entry";
 
 /* The cards read day entries; the tests start from the server's shapes. */
 const plannerFactsOf = (
@@ -38,7 +38,7 @@ const focusCardFactsOf = (item: DayPlannerItem, challengeLine: string | null) =>
   focusCardFacts(plannerEntry(item), challengeLine);
 const stageFactsOf = (item: DayPlannerItem) => stageFacts(plannerEntry(item));
 const planFactsOf = (entry: WeekPlanEntry) =>
-  planFacts(planEntry(entry, "2026-11-17"));
+  planFacts(wireEntry(entry, "2026-11-17"));
 
 const CAMPAIGN = { id: 4, title: "Halbmarathon", color: "plum", icon: null };
 const SPORT = { name: "Sport", mark: "var(--color-mark-pine)" };

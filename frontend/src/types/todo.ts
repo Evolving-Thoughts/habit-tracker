@@ -61,6 +61,11 @@ export type TodoResponse = Required<TodoGoalInput> & {
     color: string | null;
     icon: string | null;
   } | null;
+  /**
+   * A campaign itself: top-level with quests below it or a colour, icon or
+   * weekly goal (the server's rule, PRODUCT.md › Glossar).
+   */
+  isCampaign: boolean;
   title: string;
   completed: boolean;
   completedAt: string | null;

@@ -33,6 +33,7 @@ export function aTodo(overrides: Partial<TodoResponse> = {}): TodoResponse {
     why: null,
     inheritedWhy: null,
     campaign: null,
+    isCampaign: false,
     completed: false,
     completedAt: null,
     scheduledDate: null,
@@ -215,6 +216,10 @@ const WEEK_ENTRY_CONTEXT = {
   plannedDurationMinutes: null,
   campaign: null,
   isOverdue: false,
+  dayPosition: null,
+  categoryName: null,
+  categoryColor: null,
+  why: null,
 };
 
 /** A quest on the Plan (`GET /day-planner/plan`), titled after its id. */
@@ -229,6 +234,8 @@ export function aWeekTodoEntry(
     title: `Quest ${todoId}`,
     status: "pending",
     scheduledDate: "2026-11-17",
+    completedAt: null,
+    timerEligible: true,
     ...overrides,
   };
 }
@@ -244,7 +251,9 @@ export function aWeekHabitEntry(
     occurrenceId: 9,
     title: "Laufen",
     status: "pending",
+    scheduledDate: "2026-11-17",
     moveUntil: null,
+    scheduleType: "interval",
     timerEligible: false,
     streak: NO_STREAK,
     cue: null,
@@ -313,6 +322,9 @@ export function aPlannedItem(
     scheduledDate: "2026-11-28",
     isOverdue: false,
     moveUntil: null,
+    timerEligible: true,
+    streak: null,
+    monthChallenge: false,
     ...overrides,
   };
 }

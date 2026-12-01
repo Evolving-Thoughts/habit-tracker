@@ -86,38 +86,38 @@ describe("questSections", () => {
     ["nothing loaded yet", null, all],
     ["a quest", todo(), all],
     ["a quest below a campaign", todo({ parentId: 2, campaign: { ...ownCampaign, id: 2 } }), all],
-    ["a campaign", todo({ campaign: ownCampaign }), none],
+    ["a campaign", todo({ campaign: ownCampaign, isCampaign: true }), none],
     [
       "a campaign with a day",
-      todo({ campaign: ownCampaign, scheduledDate: "2026-11-28" }),
+      todo({ campaign: ownCampaign, isCampaign: true, scheduledDate: "2026-11-28" }),
       { ...none, plan: true },
     ],
     [
       "a campaign with a duration",
-      todo({ campaign: ownCampaign, plannedDurationMinutes: 0 }),
+      todo({ campaign: ownCampaign, isCampaign: true, plannedDurationMinutes: 0 }),
       { ...none, duration: true },
     ],
     [
       "a campaign with an appointment",
-      todo({ campaign: ownCampaign, timeOfDay: "09:00" }),
+      todo({ campaign: ownCampaign, isCampaign: true, timeOfDay: "09:00" }),
       { ...none, appointment: true },
     ],
     [
       "a campaign with a goal",
-      todo({ campaign: ownCampaign, goalHabitId: 4 }),
+      todo({ campaign: ownCampaign, isCampaign: true, goalHabitId: 4 }),
       { ...none, goal: true },
     ],
     [
       "a campaign with a period",
-      todo({ campaign: ownCampaign, periodEnd: "2026-12-31" }),
+      todo({ campaign: ownCampaign, isCampaign: true, periodEnd: "2026-12-31" }),
       { ...none, goal: true },
     ],
   ])("shows for %s what is set or plannable", (_, loaded, sections) => {
     expect(questSections(loaded)).toEqual(sections);
   });
 
-  it("knows a campaign as the quest that is its own campaign", () => {
-    expect(isCampaignTodo(todo({ campaign: ownCampaign }))).toBe(true);
+  it("knows a campaign by the server's flag", () => {
+    expect(isCampaignTodo(todo({ campaign: ownCampaign, isCampaign: true }))).toBe(true);
     expect(isCampaignTodo(todo({ campaign: { ...ownCampaign, id: 2 } }))).toBe(false);
     expect(isCampaignTodo(null)).toBe(false);
   });
@@ -129,7 +129,7 @@ describe("canBecomeDaily", () => {
     ["before the tree is read", todo(), null, false],
     ["a quest with quests below", todo(), true, false],
     ["a done quest", todo({ completed: true }), false, false],
-    ["a campaign", todo({ campaign: ownCampaign }), false, false],
+    ["a campaign", todo({ campaign: ownCampaign, isCampaign: true }), false, false],
     ["nothing loaded (a daily)", null, false, false],
   ])("%s: %s", (_, loaded, hasChildren, offered) => {
     expect(canBecomeDaily(loaded, hasChildren)).toBe(offered);
@@ -142,7 +142,7 @@ describe("chosenCampaignId", () => {
     ["none at the top", null, [atKisten], below, null],
     ["the chosen place's campaign", 21, [atUmzug, atKisten], todo(), 20],
     ["the loaded quest's before the places load", 21, [], below, 20],
-    ["none while a campaign stays unloaded", 9, [], todo({ campaign: ownCampaign }), null],
+    ["none while a campaign stays unloaded", 9, [], todo({ campaign: ownCampaign, isCampaign: true }), null],
   ])("%s", (_, parentId, choices, loaded, campaignId) => {
     expect(chosenCampaignId(parentId, choices, loaded)).toBe(campaignId);
   });

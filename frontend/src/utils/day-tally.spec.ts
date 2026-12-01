@@ -10,7 +10,7 @@ import {
   aWeekTodoEntry,
 } from "../test/builders";
 import type { HistoryItem, HistoryPlannedItem } from "../types/history";
-import { planEntry, todayRead } from "./day-entry";
+import { wireEntry, todayRead } from "./day-entry";
 import {
   dayRelation,
   tallyLine,
@@ -50,7 +50,6 @@ describe("the day's tally, the same in every view", () => {
             habit({ timeOfDay: "18:00" }),
             todo({ todoId: 3, isOverdue: true, scheduledDate: "2026-09-30" }),
             habit({ occurrenceId: 2, status: "skipped" }),
-            habit({ occurrenceId: 3, status: "cancelled" }),
           ],
           // A Google event is no quest: ticked off, it counts nowhere.
           externalEvents: [
@@ -85,7 +84,7 @@ describe("the day's tally, the same in every view", () => {
           aWeekTodoEntry({ todoId: 8, status: "completed" }),
           aWeekHabitEntry({ status: "skipped" }),
           aWeekEventEntry({ status: "completed" }),
-        ].map((entry) => planEntry(entry, "2026-11-26")),
+        ].map((entry) => wireEntry(entry, "2026-11-26")),
       ),
     ).toEqual({ completed: 1, open: 1, carriedOver: 0, skipped: 1 });
   });

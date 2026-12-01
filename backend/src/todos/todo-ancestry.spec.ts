@@ -160,6 +160,21 @@ describe('TodoAncestry', () => {
       expect(ancestry.campaignOf(at(4, null))).toBeNull();
     });
 
+    it('says which todos are campaigns themselves, never one below another', () => {
+      const ancestry = sources([
+        node(1, null, null),
+        node(2, 1, null),
+        node(3, 2, null),
+        node(4, null, null, { color: 'moss' }),
+        node(5, null, null),
+      ]);
+      expect(
+        [1, 2, 3, 4, 5].filter((id) =>
+          ancestry.isCampaign(at(id, id === 2 ? 1 : id === 3 ? 2 : null)),
+        ),
+      ).toEqual([1, 4]);
+    });
+
     it('carries the stored colour and icon of the campaign', () => {
       const ancestry = sources([
         node(1, null, null, { color: 'berry', icon: 'music' }),

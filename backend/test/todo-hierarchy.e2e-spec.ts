@@ -76,6 +76,17 @@ describe('Todo hierarchy T2/T3 PostgreSQL API', () => {
       todoCount: 2,
       doneCount: 1,
     });
+    // The server says which quest is a campaign: the top one with quests below.
+    const loose = await create('Loose');
+    expect(
+      (await tree()).map(({ id, isCampaign }) => [id, isCampaign]),
+    ).toEqual(
+      expect.arrayContaining([
+        [root.id, true],
+        [a.id, false],
+        [loose.id, false],
+      ]),
+    );
     await patch(b.id, { plannedDurationMinutes: null });
     expect(
       (await tree()).find((t) => t.id === root.id)?.progress,

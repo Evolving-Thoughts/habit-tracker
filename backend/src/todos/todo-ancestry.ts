@@ -90,12 +90,20 @@ export class TodoAncestry {
     return habit.why ?? this.inheritedHabitWhy(habit.id)?.text ?? null;
   }
 
+  /**
+   * A campaign itself: a top-level todo with todos below it or a weekly
+   * goal, colour or icon. The one rule; the frontend reads it as `isCampaign`.
+   */
+  isCampaign(todo: { id: number; parentId?: number | null }): boolean {
+    if (todo.parentId != null) return false;
+    const own = this.byId.get(todo.id);
+    return !!own && (this.parents.has(own.id) || hasCampaignFields(own));
+  }
+
   campaignOf(todo: { id: number; parentId?: number | null }): Campaign | null {
     if (todo.parentId == null) {
       const own = this.byId.get(todo.id);
-      return own && (this.parents.has(own.id) || hasCampaignFields(own))
-        ? campaign(own)
-        : null;
+      return own && this.isCampaign(todo) ? campaign(own) : null;
     }
     const seen = new Set<number>([todo.id]);
     let top = this.byId.get(todo.parentId);

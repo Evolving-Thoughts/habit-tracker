@@ -85,9 +85,14 @@ kinds. It decides
 - the order of each day (`sortInDay`), forecast runs at their places
   (`habit_forecast_places`).
 
-Heute (`GET /day-planner/today`), the Plan (`GET /day-planner/plan`) and
-the Kalender's planned rows (`GET /history` › `days[].planned`) project it
-into their own shapes; it only reads, so Heute and the Plan call it inside
+One pure serializer puts an entry on the wire, `dayEntryDto` in
+`day-planner/entry-wire.ts` (shape in `dto/day-entry.dto.ts`): every fact
+a card shows, flags and labels included. The Plan
+(`GET /day-planner/plan`) sends it as it is; Heute
+(`GET /day-planner/today`) adds the goal and today's worked minutes
+(`todayItems`, also pure); the Kalender's planned rows (`GET /history` ›
+`days[].planned`) take its facts under their own names (`id`, `date`, a
+run's slot day as `scheduledDate`). It only reads, so Heute and the Plan call it inside
 `answerAsOfNow` (today's runs stored) and the Kalender in its read-only
 snapshot (the forecast stands in for runs not stored yet). The same module
 stores a day's order (`storeDayOrder`, below), so reading and writing
@@ -190,11 +195,12 @@ and its tick live on the row; a sync never writes them.
   both; `utils/todo-input.ts` validates them.
 - `utils/day-entry.ts`: one entry on a day (a quest, a stored run, a
   forecast run or a Google event) with one key (`entryKey`) and one name
-  in a day's order (`orderRef`), whichever read it came from: the
-  adapters turn Heute's (`todayRead`: its items, then its events on
-  Berlin's clock, with the challenge and the worked time), the Plan's
-  (`planRead`, `planEntry`) and the Kalender's planned rows
-  (`historyEntry`) into it, filling only what the read carries. It also
+  in a day's order (`orderRef`), whichever read it came from. Heute's and
+  the Plan's reads share one wire entry (`types/day-entry.ts`) and one
+  adapter (`wireEntry`; `todayRead` adds Heute's events on Berlin's clock,
+  the challenge and the worked time, `planRead` the Plan's days), the
+  Kalender's planned rows theirs (`historyEntry`). The adapters only
+  rename: the stopwatch flag, labels and series come from the server. It also
   holds the window rule of a run (`withinWindow`), the drag data every
   dragged card carries (`dragData`, read back by `dragOf`) and a Google
   event's tick shown at once (`withEventDone`). The row rules read an

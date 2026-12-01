@@ -206,7 +206,7 @@ it may carry a stopwatch: a quest while it is open, a daily run while
 `runRefusal` (`habits/scheduling/run-actionability.ts`, the rule status
 changes and moves ask too) allows it: an open run of an active habit, of
 the schedule version in force, due by today and its window still open.
-`timerEligible` on Heute, the Plan and quests, and `timerOccurrenceId` on a
+`timerEligible` on Heute, the Plan, the Kalender's planned rows and quests, and `timerOccurrenceId` on a
 habit say the same. The locked read (`targetUnderLock`: a quest locked, a
 run opened with `openRun`) and the lock-free one (`targetAsStored`) both
 read the target and ask that one decision; a start answers 404 for a target

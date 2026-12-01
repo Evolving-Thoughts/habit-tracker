@@ -372,6 +372,7 @@ describe("PlannerItemEditor", () => {
           title: "Buch",
           why: "Erzählen",
           categoryId: 7,
+          isCampaign: true,
         }),
         aHierarchyTodo({
           id: 5,
@@ -408,7 +409,7 @@ describe("PlannerItemEditor", () => {
       expect(lone.find("#planner-edit-parent-hint").exists()).toBe(false);
 
       vi.mocked(getTodoHierarchy).mockResolvedValue([
-        aHierarchyTodo({ id: 4, title: "Buch" }),
+        aHierarchyTodo({ id: 4, title: "Buch", isCampaign: true }),
         aHierarchyTodo({ id: 1, title: "NestJS lernen", parentId: 4 }),
         aHierarchyTodo({ id: 2, title: "Module", parentId: 1 }),
       ]);
@@ -447,6 +448,7 @@ describe("PlannerItemEditor", () => {
       plannedDurationMinutes: null,
       color: "pine",
       campaign: { id: 1, title: "NestJS lernen", color: "pine", icon: null },
+      isCampaign: true,
     };
 
     // Which groups a campaign keeps once set is told in editor-form.spec.ts.
@@ -536,6 +538,7 @@ describe("PlannerItemEditor", () => {
           why: "Gesund alt werden",
           categoryId: 7,
           color: "pine",
+          isCampaign: true,
         }),
       ]);
       const wrapper = mountHabitEditor();

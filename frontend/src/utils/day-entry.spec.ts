@@ -18,7 +18,7 @@ import {
   historyEntry,
   isDragged,
   orderRef,
-  planEntry,
+  wireEntry,
   planRead,
   plannerEntry,
   plannerEventEntry,
@@ -123,63 +123,64 @@ describe("the adapters: one entry from each read", () => {
       { kind: "event", eventId: 9, status: "completed", date: TODAY, timeOfDay: "11:00", dayPosition: 2 },
     ],
     [
-      "the Plan's open quest can be measured; the read has no context",
-      planEntry(weekTodo, TODAY),
-      { kind: "quest", date: TODAY, timerEligible: true, why: null, categoryName: null, workedMinutes: 0 },
-    ],
-    [
-      "the Plan's done quest cannot",
-      planEntry({ ...weekTodo, status: "completed" } as WeekPlanEntry, TODAY),
-      { kind: "quest", timerEligible: false },
+      "the Plan's quest keeps its own day, its context and the server's flag",
+      wireEntry(
+        aWeekTodoEntry({ todoId: 7, timerEligible: false, why: "Ruhe", categoryName: "Haus", dayPosition: 3 }),
+        TOMORROW,
+      ),
+      {
+        kind: "quest",
+        date: TODAY,
+        timerEligible: false,
+        why: "Ruhe",
+        categoryName: "Haus",
+        dayPosition: 3,
+        workedMinutes: 0,
+      },
     ],
     [
       "the Plan's stored run stands in its column",
-      planEntry(weekRun, TOMORROW),
+      wireEntry(weekRun, TOMORROW),
       { kind: "run", occurrenceId: 20, date: TOMORROW, timerEligible: true, monthChallenge: true },
     ],
     [
       "the Plan's run left behind has no column",
-      planEntry(weekRun, null),
+      wireEntry(weekRun, null),
       { kind: "run", date: null },
     ],
     [
       "the Plan's run without an occurrence is a forecast: nothing invented",
-      planEntry({ ...weekRun, occurrenceId: null } as WeekPlanEntry, TOMORROW),
+      wireEntry({ ...weekRun, occurrenceId: null } as WeekPlanEntry, TOMORROW),
       { kind: "forecast", habitId: 3, date: TOMORROW, status: "pending", streak: STREAK },
     ],
     [
       "the Plan's Google event on its day",
-      planEntry(weekEvent, TOMORROW),
+      wireEntry(weekEvent, TOMORROW),
       { kind: "event", eventId: 9, status: "completed", date: TOMORROW, dayPosition: null },
     ],
     [
-      "the Kalender's run due by today can be measured",
-      historyEntry(planned({}), TODAY),
-      { kind: "run", occurrenceId: 20, date: "2026-11-16", timerEligible: true, streak: null },
-    ],
-    [
-      "the Kalender's run of a later day cannot",
-      historyEntry(planned({ date: TOMORROW }), TODAY),
-      { kind: "run", timerEligible: false },
+      "the Kalender's run takes its flag, series and challenge from the read",
+      historyEntry(planned({ timerEligible: false, streak: STREAK, monthChallenge: true })),
+      { kind: "run", occurrenceId: 20, date: "2026-11-16", timerEligible: false, streak: STREAK, monthChallenge: true },
     ],
     [
       "the Kalender's forecast",
-      historyEntry(planned({ id: null }), TODAY),
+      historyEntry(planned({ id: null })),
       { kind: "forecast", habitId: 3, date: "2026-11-16" },
     ],
     [
       "the Kalender's quest",
-      historyEntry(planned({ type: "todo", id: 7, habitId: null }), TODAY),
+      historyEntry(planned({ type: "todo", id: 7, habitId: null })),
       { kind: "quest", todoId: 7, timerEligible: true },
     ],
     [
       "the Kalender's row without its quest has none",
-      historyEntry(planned({ type: "todo", id: null, habitId: null }), TODAY),
+      historyEntry(planned({ type: "todo", id: null, habitId: null })),
       null,
     ],
     [
       "the Kalender's row without its daily has none",
-      historyEntry(planned({ habitId: null }), TODAY),
+      historyEntry(planned({ habitId: null })),
       null,
     ],
   ])("%s", (_, entry, expected) => {
@@ -204,20 +205,20 @@ describe("the adapters: one entry from each read", () => {
 });
 
 describe("entryKey and orderRef", () => {
-  const forecast = planEntry({ ...weekRun, occurrenceId: null } as WeekPlanEntry, TOMORROW);
+  const forecast = wireEntry({ ...weekRun, occurrenceId: null } as WeekPlanEntry, TOMORROW);
   it.each<[string, DayEntry, string, ReturnType<typeof orderRef>]>([
-    ["a quest", planEntry(weekTodo, TODAY), "todo-7", { type: "todo", id: 7 }],
+    ["a quest", wireEntry(weekTodo, TODAY), "todo-7", { type: "todo", id: 7 }],
     ["a stored run", plannerEntry(plannerRun), "habit-20", { type: "habit", id: 20 }],
     ["a forecast, by its day", forecast, `forecast-3-${TOMORROW}`, { type: "forecast", id: 3, date: TOMORROW }],
-    ["an event, by its day", planEntry(weekEvent, TOMORROW), `event-9-${TOMORROW}`, { type: "event", id: 9 }],
+    ["an event, by its day", wireEntry(weekEvent, TOMORROW), `event-9-${TOMORROW}`, { type: "event", id: 9 }],
   ])("%s", (_, entry, key, ref) => {
     expect(entryKey(entry)).toBe(key);
     expect(orderRef(entry)).toEqual(ref);
   });
 
   it("keys a quest the same from every read", () => {
-    expect(entryKey(plannerEntry(plannerTodo))).toBe(entryKey(planEntry(weekTodo, TODAY)));
-    expect(entryKey(historyEntry(planned({ type: "todo", id: 7, habitId: null }), TODAY)!)).toBe(
+    expect(entryKey(plannerEntry(plannerTodo))).toBe(entryKey(wireEntry(weekTodo, TODAY)));
+    expect(entryKey(historyEntry(planned({ type: "todo", id: 7, habitId: null }))!)).toBe(
       "todo-7",
     );
   });
@@ -242,12 +243,12 @@ describe("the drag data pair", () => {
       node.setAttribute(name, String(value));
     return node;
   };
-  const forecast = planEntry({ ...weekRun, occurrenceId: null } as WeekPlanEntry, TOMORROW);
-  const openEvent = planEntry({ ...weekEvent, status: "pending" } as WeekPlanEntry, TOMORROW);
+  const forecast = wireEntry({ ...weekRun, occurrenceId: null } as WeekPlanEntry, TOMORROW);
+  const openEvent = wireEntry({ ...weekEvent, status: "pending" } as WeekPlanEntry, TOMORROW);
 
   it.each<[string, DayEntry]>([
-    ["an open quest", planEntry(weekTodo, TODAY)],
-    ["a stored run", planEntry(weekRun, TODAY)],
+    ["an open quest", wireEntry(weekTodo, TODAY)],
+    ["a stored run", wireEntry(weekRun, TODAY)],
     ["an event of a day from today on", openEvent],
     ["a forecast of a later day", forecast],
   ])("%s carries what it is and is read back as itself", (_, entry) => {
@@ -258,17 +259,17 @@ describe("the drag data pair", () => {
   });
 
   it.each<[string, DayEntry]>([
-    ["a done quest", planEntry({ ...weekTodo, status: "completed" } as WeekPlanEntry, TODAY)],
-    ["a ticked-off event", planEntry(weekEvent, TOMORROW)],
-    ["an event of a past day", planEntry({ ...weekEvent, status: "pending" } as WeekPlanEntry, "2026-11-16")],
-    ["a forecast left behind", planEntry({ ...weekRun, occurrenceId: null } as WeekPlanEntry, null)],
+    ["a done quest", wireEntry({ ...weekTodo, status: "completed" } as WeekPlanEntry, TODAY)],
+    ["a ticked-off event", wireEntry(weekEvent, TOMORROW)],
+    ["an event of a past day", wireEntry({ ...weekEvent, status: "pending" } as WeekPlanEntry, "2026-11-16")],
+    ["a forecast left behind", wireEntry({ ...weekRun, occurrenceId: null } as WeekPlanEntry, null)],
   ])("%s does not drag", (_, entry) => {
     expect(drags(entry, TODAY)).toBe(false);
     expect(dragData(entry, TODAY)).toEqual({});
   });
 
   it("tells a forecast of another day apart", () => {
-    const later = planEntry({ ...weekRun, occurrenceId: null } as WeekPlanEntry, "2026-11-20");
+    const later = wireEntry({ ...weekRun, occurrenceId: null } as WeekPlanEntry, "2026-11-20");
     expect(isDragged(later, dragOf(card(forecast))!)).toBe(false);
     expect(dragOf(document.createElement("li"))).toBeNull();
   });

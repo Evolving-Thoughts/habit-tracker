@@ -156,6 +156,23 @@ describe('Day entries as of now (e2e)', () => {
       timerEligible: false,
       monthChallenge: false,
     });
+    // One wire shape: the Plan sends Heute's entry, without what only today knows.
+    for (const title of ['Zweites', 'Lesen']) {
+      const item = heuteNow.items.find((entry) => entry.title === title)!;
+      const entry = board.days[0].entries.find((one) => one.title === title);
+      expect({
+        ...entry,
+        goal: item.goal,
+        workedMinutes: item.workedMinutes,
+      }).toEqual(item);
+    }
+    expect(
+      history.days[0].planned!.find((row) => row.type === 'habit'),
+    ).toMatchObject({
+      timerEligible: true,
+      monthChallenge: true,
+      streak: planRun.type === 'habit' ? planRun.streak : null,
+    });
 
     // Done, a quest leaves the open order everywhere and stays done today.
     await request(server)

@@ -17,8 +17,8 @@ import { HabitSchedulingService } from '../habits/scheduling/habit-scheduling.se
 import {
   awaitsFreeze,
   challengeResponse,
-  countChallenge,
-  freezeIfClosed,
+  challengeStanding,
+  freezeResult,
 } from './challenge-store';
 import {
   adoptionRefusal,
@@ -73,9 +73,10 @@ export class MonthChallengesService {
 
   /**
    * This month's challenge with its progress, next month's and the earlier
-   * ones, newest first. Closed results are frozen on the way; the running
-   * challenge's Daily is brought up to now first, so today's run is there.
-   * Both are stores, so it decides in a lock-free read whether one is due;
+   * ones, newest first. A closed result is stored on the way
+   * (`freezeResult`); the running challenge's Daily is brought up to now
+   * first, so today's run is there. Both are writes, so it decides in a
+   * lock-free read whether one is due;
    * in the common case none is and the read is the answer. Otherwise it
    * does them under the lock and answers from there.
    */
@@ -263,7 +264,7 @@ export class MonthChallengesService {
       await manager.update(MonthChallengeEntity, challenge.id, {
         endedAt: now,
       });
-      await freezeIfClosed(manager, challenge, now);
+      await freezeResult(manager, challenge, now);
       return this.respond(manager, userId, challenge, now);
     });
   }
@@ -295,7 +296,7 @@ export class MonthChallengesService {
           (other) => other.id !== challenge.id && !isClosed(other, today),
         );
       refuseIf(adoptionRefusal(challenge, today, answer, carriesOpenChallenge));
-      await freezeIfClosed(manager, challenge, now);
+      await freezeResult(manager, challenge, now);
       const retire = answer === 'retired';
       if (retire !== ((challenge.habit?.retiredAt ?? null) !== null)) {
         const { habit } = await this.habits.editHabit(
@@ -359,7 +360,7 @@ export class MonthChallengesService {
     challenge: MonthChallengeEntity,
     now: Date,
   ): Promise<MonthChallengeResponse> {
-    await freezeIfClosed(manager, challenge, now);
+    await freezeResult(manager, challenge, now);
     if (
       challengeStatus(challenge, dayOf(now)) === 'running' &&
       challenge.habit?.isActive
@@ -368,21 +369,20 @@ export class MonthChallengesService {
     return this.asStored(manager, challenge, now);
   }
 
-  /** The response from what is stored: frozen or not, runs as they are. */
+  /**
+   * The response from what is stored, runs as they are: a closed one's
+   * result (`challengeResult`), else its count; an upcoming one has no
+   * runs yet, so the Daily's rhythm says what will be due.
+   */
   private async asStored(
     manager: EntityManager,
     challenge: MonthChallengeEntity,
     now: Date,
   ): Promise<MonthChallengeResponse> {
-    const today = dayOf(now);
-    const status = challengeStatus(challenge, today);
-    // An upcoming one has nothing stored yet: the Daily's rhythm says what will be due.
-    if (status !== 'upcoming' && status !== 'running')
-      return challengeResponse(challenge, today);
     return challengeResponse(
       challenge,
-      today,
-      await countChallenge(manager, challenge, now),
+      dayOf(now),
+      await challengeStanding(manager, challenge, now),
     );
   }
 }

@@ -116,9 +116,8 @@ the open undated ones, so it costs one more light query, not one per todo.
 
 ### The Kampagnen view
 
-The overview shows campaigns only, as tiles (`campaignTiles`, using
-`isCampaign` from `utils/todo-hierarchy.ts`, the frontend twin of
-`TodoAncestry.campaignOf`, plus roots the quest hours count), without a tree.
+The overview shows campaigns only, as tiles (`campaignTiles`: the quests
+the server marks `isCampaign`, plus roots the quest hours count), without a tree.
 An opened campaign is its detail card and, below it, the tree of its quests
 (`visibleHierarchy` with `under`), so the campaign is not repeated as a
 root row with the same progress bar. The card takes the campaign's actions
@@ -211,7 +210,9 @@ moving a todo below another one clears all three in the same update, so a
 campaign that becomes a Questreihe loses its look and goal. The check
 constraint `CHK_todos_campaign_fields` holds the rule in the database. A
 top-level todo counts as a campaign once it has todos below it or carries one
-of these fields (`TodoAncestry.campaignOf`). See `quest-hours.md`.
+of these fields (`TodoAncestry.isCampaign`, the one rule; every todo response
+carries it as `isCampaign`, and the frontend only reads it). Only the drop
+zone of the tree predicts it before a move is saved. See `quest-hours.md`.
 
 ## Inherited why
 

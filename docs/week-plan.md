@@ -33,13 +33,20 @@ day, their flags and the order of each day. Each day lists its open
 entries in the order of the day, then the resolved ones in that same order
 (`arrangePlan` in `week-plan.ts`; appointments are anchors and take part
 in a day's written order, so a quest can be dropped between two of them).
-An entry is a todo (`todoId`, `status`, `scheduledDate`, `postponed`,
-`timerEligible`: open, as on Heute) or a habit run (`habitId`,
-`occurrenceId`, `status`, `moveUntil`, the last day an open stored run may
-move to, `timerEligible` by Heute's rule `runRefusal`, `streak`, see
-`streaks.md`, and `monthChallenge`, only within the challenge's month),
-both with `title`, `timeOfDay`, `plannedDurationMinutes`, `campaign`
-(`todo-ancestry.ts`) and `isOverdue`.
+Every entry goes on the wire as Heute's does (`dayEntryDto` in
+`day-planner/entry-wire.ts`, shape in `dto/day-entry.dto.ts`), only
+without what Heute alone knows (`goal`, `workedMinutes`). An entry is a
+todo (`todoId`, `status`, `scheduledDate`, `completedAt`, `postponed`,
+`focusBlock`, `timerEligible`: open), a habit run (`habitId`,
+`occurrenceId`, `status`, `scheduledDate`, `scheduleType`, `moveUntil`,
+the last day an open stored run may move to, `timerEligible` by
+`runRefusal`, `streak`, see `streaks.md`, `monthChallenge`, only within
+the challenge's month, `focusBlock`, `cue`) or a Google event (`eventId`,
+`status`, `start`, `end`), all with `title`, `timeOfDay`,
+`plannedDurationMinutes`, `dayPosition`, the labels (`categoryName`,
+`categoryColor`, `why`, `campaign`, see `agenda-context.ts`) and
+`isOverdue`. The board's cards stay compact and show no category or Warum
+(`planFacts`); Heute's other days show them on Heute's cards.
 
 Where things show up:
 

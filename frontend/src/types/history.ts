@@ -1,5 +1,6 @@
 import type { Postponed } from "./postpone.js";
 import type { Cue } from "./cue.js";
+import type { StreakProgress } from "./streak.js";
 
 export type HistoryItem = {
   type: "todo" | "habit";
@@ -46,6 +47,12 @@ export type HistoryPlannedItem = {
   moveUntil: string | null;
   /** A quest: how often it was put off; null while never and for a run. */
   postponed?: Postponed | null;
+  /** A stopwatch may run on it now (the server's rule, as on Heute). */
+  timerEligible: boolean;
+  /** A run: the daily's series; null for a quest. */
+  streak: StreakProgress | null;
+  /** A run of the Daily carrying the running Monats-Challenge, in its month. */
+  monthChallenge: boolean;
 };
 export type HistoryWeeklyTarget = {
   key: string;

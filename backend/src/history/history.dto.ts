@@ -3,6 +3,7 @@ import type { CampaignColor } from '../todos/campaign-style';
 import type { Campaign } from '../todos/todo-ancestry';
 import type { Cue } from '../habits/cue';
 import type { Postponed } from '../todos/postpone-count';
+import type { CardStreakDto } from '../day-planner/dto/day-entry.dto';
 import type { WorkLogSource } from '../work-logs/work-log.entity';
 import type { PerfectWeek } from './perfect-week';
 import type { WeekQuota } from './week-quota';
@@ -57,6 +58,12 @@ export type HistoryPlannedItem = {
   moveUntil: string | null;
   /** A quest: how often it was put off (postpone-count.ts); null while never and for a run. */
   postponed: Postponed | null;
+  /** A stopwatch may run on it now, as on Heute and in the Plan (`dayEntryDto`). */
+  timerEligible: boolean;
+  /** A run: the daily's series; null for a quest. */
+  streak: CardStreakDto | null;
+  /** A run of the Daily carrying the running Monats-Challenge, in its month. */
+  monthChallenge: boolean;
 };
 export type HistoryWeeklyTarget = {
   key: string;

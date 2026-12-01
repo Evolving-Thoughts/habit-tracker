@@ -1,5 +1,5 @@
 import type { HierarchyTodo } from "../types/todo-hierarchy";
-import { hierarchyChildren, isCampaign } from "./todo-hierarchy";
+import { hierarchyChildren } from "./todo-hierarchy";
 
 /**
  * Where a quest can belong ("Gehört zu"): a campaign, or a quest anywhere
@@ -32,7 +32,6 @@ export function parentChoices(
   } = {},
 ): ParentChoice[] {
   const groups = hierarchyChildren(todos);
-  const parents = new Set<number | null>(todos.map((todo) => todo.parentId));
   const shown = (todo: HierarchyTodo) =>
     todo.id !== exclude && (!todo.completed || todo.id === keep);
   const choices: ParentChoice[] = [];
@@ -40,7 +39,7 @@ export function parentChoices(
   type Step = { todo: HierarchyTodo; path: string[]; top: HierarchyTodo };
   // Iterative, like visibleHierarchy: a deep chain must not overflow the stack.
   const stack: Step[] = (groups.get(null) ?? [])
-    .filter((top) => isCampaign(top, parents) || top.id === keep)
+    .filter((top) => top.isCampaign || top.id === keep)
     .reverse()
     .map((top) => ({ todo: top, path: [], top }));
   while (stack.length) {

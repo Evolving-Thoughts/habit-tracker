@@ -18,7 +18,7 @@ import type {
 } from "../types/week-plan";
 import {
   orderRef,
-  planEntry,
+  wireEntry,
   planRead,
   isItem,
   todayRead,
@@ -127,7 +127,7 @@ describe("pillDrop: a card dropped on a day pill", () => {
   const TODAY = "2026-11-17";
   const TOMORROW = "2026-11-18";
   const shown = (entry: WeekPlanTodoEntry | WeekPlanHabitEntry | WeekPlanEventEntry) =>
-    planEntry(entry, TODAY);
+    wireEntry(entry, TODAY);
   const quest = shown(aWeekTodoEntry({ title: "Steuer", scheduledDate: TODAY }));
   const run = (moveUntil: string | null) => shown(aWeekHabitEntry({ moveUntil }));
   const event = shown(
@@ -1029,7 +1029,7 @@ describe("stepDrop", () => {
 describe("dropAt", () => {
   it("names a quest or a run the way a drop does", () => {
     const row = (entry: WeekPlanTodoEntry | WeekPlanHabitEntry) =>
-      entryRow(planEntry(entry, null) as ItemEntry);
+      entryRow(wireEntry(entry, null) as ItemEntry);
     expect(dropAt(row(quest(3)), WEDNESDAY, 2)).toEqual(day(3, WEDNESDAY, 2));
     expect(dropAt(row(run()), WEDNESDAY, 0)).toEqual(runTo(WEDNESDAY, 0));
   });

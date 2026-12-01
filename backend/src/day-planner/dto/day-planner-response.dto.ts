@@ -1,18 +1,9 @@
-import { HabitOccurrenceStatus } from '../../habit-occurrences/enums/habit-occurrence-status.enum';
-import { HabitScheduleType } from '../../habits/enums/habit-schedule-type.enum';
 import type { QuestHoursToday } from '../../quest-hours/quest-hours.dto';
-import type { CampaignColor } from '../../todos/campaign-style';
-import type { Campaign } from '../../todos/todo-ancestry';
-import type { Streak } from '../../habits/streaks';
-import type { Cue } from '../../habits/cue';
 import type {
   ChallengeQuestion,
   MonthChallengeResponse,
 } from '../../month-challenges/month-challenge.dto';
-import type { FocusBlockOverride } from '../../focus-blocks/focus-block-rules';
-import type { Postponed } from '../../todos/postpone-count';
-
-export type DayPlannerTodoStatus = 'pending' | 'completed';
+import type { RunEntryDto, TodoEntryDto } from './day-entry.dto';
 
 /** The goal an item serves: a todo's parent, or the goal counting a habit. */
 export type DayPlannerGoalDto = {
@@ -23,65 +14,19 @@ export type DayPlannerGoalDto = {
   periodEnd: string | null;
 };
 
-/** What every planned item carries beside its own fields. */
-type DayPlannerItemContext = {
-  dayPosition?: number | null;
-  /** The reason to show: the item's own, else the inherited one. */
-  why: string | null;
+/** What only Heute says of a quest or run beside its card (`todayItems`). */
+type TodayFactsDto = {
   goal: DayPlannerGoalDto | null;
-  /** The campaign the item works towards; null for a loose item. */
-  campaign: Campaign | null;
   /** Minutes logged on this item today. */
   workedMinutes: number;
 };
 
-export type DayPlannerTodoItemDto = {
-  type: 'todo';
-  todoId: number;
-  title: string;
-  categoryName: string | null;
-  /** The category's chosen colour; null while its name picks one. */
-  categoryColor: CampaignColor | null;
-  status: DayPlannerTodoStatus;
-  scheduledDate: string;
-  /** HH:mm of an appointment; null for a todo that only has its day. */
-  timeOfDay: string | null;
-  completedAt: string | null;
-  plannedDurationMinutes: number | null;
-  isOverdue: boolean;
-  timerEligible: boolean;
-  /** Fokus-Sperre: the quest's own choice (focus-block-rules.ts). */
-  focusBlock: FocusBlockOverride;
-  /** How often it was put off (postpone-count.ts); null while never. */
-  postponed: Postponed | null;
-} & DayPlannerItemContext;
+export type DayPlannerTodoItemDto = TodoEntryDto & TodayFactsDto;
 
-export type DayPlannerHabitItemDto = {
-  type: 'habit';
-  plannedDurationMinutes: number | null;
-  timeOfDay: string | null;
+/** A run of today: always stored (`answerAsOfNow`). */
+export type DayPlannerHabitItemDto = RunEntryDto & {
   occurrenceId: number;
-  habitId: number;
-  title: string;
-  categoryName: string | null;
-  /** The category's chosen colour; null while its name picks one. */
-  categoryColor: CampaignColor | null;
-  status: HabitOccurrenceStatus;
-  scheduledDate: string;
-  /** Last day this pending occurrence can be moved to; null once resolved. */
-  moveUntil: string | null;
-  scheduleType: HabitScheduleType;
-  isOverdue: boolean;
-  timerEligible: boolean;
-  /** The daily's series (see habits/streaks.ts). */
-  streak: Streak;
-  /** The Daily carries the running Monats-Challenge (the row's marker). */
-  monthChallenge: boolean;
-  /** Fokus-Sperre: the daily's own choice (focus-block-rules.ts). */
-  focusBlock: FocusBlockOverride;
-  /** When the Daily happens as a situation (routine-cues.md); null for none. */
-  cue: Cue | null;
-} & DayPlannerItemContext;
+} & TodayFactsDto;
 
 export type DayPlannerItemDto = DayPlannerTodoItemDto | DayPlannerHabitItemDto;
 

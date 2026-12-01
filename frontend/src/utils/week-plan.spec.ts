@@ -5,7 +5,7 @@ import {
   aWeekTodoEntry,
 } from "../test/builders";
 import type { WeekPlanEntry } from "../types/week-plan";
-import { planEntry } from "./day-entry";
+import { wireEntry } from "./day-entry";
 import {
   boardColumns,
   firstDayFromQuery,
@@ -74,7 +74,7 @@ describe("openSummary", () => {
           aWeekHabitEntry({ occurrenceId: 2, plannedDurationMinutes: 30 }),
           aWeekTodoEntry({ todoId: 3 }),
           aWeekTodoEntry({ todoId: 4, status: "completed", plannedDurationMinutes: 90 }),
-        ].map((entry: WeekPlanEntry) => planEntry(entry, TODAY)),
+        ].map((entry: WeekPlanEntry) => wireEntry(entry, TODAY)),
       }),
     ).toBe("3 offen · 1 Std. 30 Min.");
   });
@@ -87,7 +87,7 @@ describe("openSummary", () => {
     expect(
       openSummary({
         date: WEDNESDAY,
-        entries: [planEntry(aWeekEventEntry({ eventId: 9, timeOfDay: "11:00" }), WEDNESDAY)],
+        entries: [wireEntry(aWeekEventEntry({ eventId: 9, timeOfDay: "11:00" }), WEDNESDAY)],
       }),
     ).toBe("");
   });
