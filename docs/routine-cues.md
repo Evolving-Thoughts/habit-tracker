@@ -73,15 +73,20 @@ When a run is completed in Heute and an open run of a follower is due today:
   else, the focus card stays there and only the toast names the follower.
 - The undo toast says "„Zähneputzen“ erledigt · Als Nächstes: Dehnen" (the
   first open follower in the order of the day). "Rückgängig" reopens the run
-  and restores the previous order.
+  and gives every place of the day back exactly as it stood: a day that was
+  never sorted is never sorted again, so its appointments take the focus at
+  their time as before (`PUT /day-planner/places`, below).
 - Only in the app, no notification. Other views (Plan, Kalender, Dailies)
   show the usual toast.
-- In code: `TodayView` gives an open run's row call a `next` (the toast
-  line is built once, `doneLabel` in `useTicks`) and a `ticked` hook
-  (`routineStep`): after the tick it moves the follower to the head with
-  `moveInOrder`, the drag's store call, unless the Turn Rule holds; undo
-  writes the order as it stood before the tick. `nextInRoutine` in
-  `utils/routine-cue.ts` finds the follower.
+- In code: `routineFollowUp` in `utils/day-move.ts` is the one rule: the
+  follower (`nextInRoutine` in `utils/routine-cue.ts`), the bring-up as an
+  order change (`todayDrop` onto the focus card's place), null while the
+  agenda's `timed` (the stopwatch's open card, `arrangeToday`) is another
+  card, and the places as they stood (`before`). `TodayView` gives an open
+  run's row call a `next` (the toast line is built once, `doneLabel` in
+  `useTicks`) and a `ticked` hook (`routineStep`) that runs the bring-up
+  and its undo (`restoredPlaces`) through `useOrderChanges`, shown at once
+  and taken back on failure.
 
 ## UI
 
@@ -111,7 +116,8 @@ When a run is completed in Heute and an open run of a follower is due today:
   after another follower of the same chain) gets a 2px line in strong line
   ink at its left that reaches the row above (the focus card too), in
   addition to the words, never colour alone (`chainLinks` in
-  `utils/routine-cue.ts`). Below 40rem the row is a shallow indent with the
+  `utils/routine-cue.ts`, read over Heute's rows by `chainIndents` in
+  `utils/today-agenda.ts`). Below 40rem the row is a shallow indent with the
   line near the left edge; from 40rem it is indented under the cue's ring.
 - **Delete confirmation** (card menu and editor): `KeptCueNote` names the
   followers from the habit's `followers`; the card's dialog loads the habit
@@ -136,3 +142,9 @@ When a run is completed in Heute and an open run of a follower is due today:
   in `habits/cue.ts`.
 - Changing a Daily's cue clears `dayPosition` of its open runs, like a new
   time does (docs/day-order.md), so they join their new place.
+- `PUT /day-planner/places` with `{ places: [{ type: "todo" | "habit" |
+  "event", id, dayPosition: number | null }] }` gives places back exactly
+  as they stood, null for never sorted (`restoreDayPlaces` in
+  `day-planner/day-entries.ts`, beside `storeDayOrder`): Heute's undo of
+  the order it stored after a tick. All items must be the caller's own
+  (404, nothing written); it runs in the per-user unit of work.

@@ -1,6 +1,7 @@
 import type { ItemTarget } from "../types/item-target";
 import {
   dragOf,
+  entryKey,
   isOpenItem,
   orderRef,
   withinWindow,
@@ -9,9 +10,15 @@ import {
   type ItemEntry,
   type PlanRead,
   type QuestEntry,
+  type RunEntry,
   type TodayRead,
 } from "./day-entry";
-import { anchoredOrder, clockBoundIndex, type OrderRef } from "./day-order";
+import {
+  anchoredOrder,
+  clockBoundIndex,
+  type OrderRef,
+  type StoredPlace,
+} from "./day-order";
 import { eventStaysLine, forecastStaysLine, runWindowLine } from "./day-drop";
 import {
   entryRow,
@@ -20,7 +27,14 @@ import {
   type QuestRow,
   type RunRow,
 } from "./row-actions";
-import { withDayOrder, type OrderRow, type TodayAgenda } from "./today-agenda";
+import { nextInRoutine } from "./routine-cue";
+import {
+  sortableRows,
+  withDayOrder,
+  withPlaces,
+  type OrderRow,
+  type TodayAgenda,
+} from "./today-agenda";
 import {
   doneEntries,
   openEntries,
@@ -50,6 +64,8 @@ export type MoveWrite =
   /** Takes a quest's day away: it goes back into the Questlog. */
   | { type: "unplan"; todoId: number }
   | { type: "order-day"; order: OrderRef[] }
+  /** Gives rows their stored places back as they stood, never sorted included. */
+  | { type: "places"; places: StoredPlace[] }
   | { type: "order-questlog"; order: number[] };
 
 /** A change that lands: `shown` at once, then written; a failure takes it back. */
@@ -130,18 +146,6 @@ export function placeLine(sequence: readonly DayEntry[], at: number): string {
 }
 
 /* Heute */
-
-/**
- * The rows Heute lets you sort, top to bottom: the focus card first, then
- * the list below it. A Google event holds its row: it never lifts on its
- * own day's clock, but a card dropped next to it keeps that place.
- */
-export function sortableRows(agenda: TodayAgenda): OrderRow[] {
-  return [
-    ...(agenda.focus ? [agenda.focus] : []),
-    ...agenda.list.map(({ entry }) => entry),
-  ];
-}
 
 /** Heute's day: today's read and how it is arranged on screen. */
 export type TodayDay = { read: TodayRead; agenda: TodayAgenda };
@@ -237,6 +241,81 @@ export function todayStep(
     (row) => row.kind === "event" || row === pinned,
   );
   return to === null ? null : todayDrop(day, rows.indexOf(item), to);
+}
+
+/** A row's stored place on Heute, named by its key: what `restoredPlaces` gives back. */
+export type DayPlace = StoredPlace & { key: string };
+
+function placeOf(row: OrderRow): DayPlace {
+  const { type, id } = orderRef(row) as Extract<
+    OrderRef,
+    { type: StoredPlace["type"] }
+  >;
+  return { key: entryKey(row), type, id, dayPosition: row.dayPosition ?? null };
+}
+
+/** What follows a ticked cue on Heute (docs/routine-cues.md › After ticking the cue). */
+export type RoutineFollowUp = {
+  /** The first open follower due today, named in the toast; null without one. */
+  next: RunEntry | null;
+  /**
+   * The follower brought up as the focus card, stored as the head of the
+   * order like a drag. Null while the stopwatch holds another card (the
+   * Turn Rule, read from the agenda), when it is the focus already, or
+   * without a follower.
+   */
+  bringUp: OrderOutcome<TodayRead>;
+  /** Every open row's place as it stands, for the undo (`restoredPlaces`). */
+  before: DayPlace[];
+};
+
+/**
+ * What follows once `ticked` is done. `day` is the day as it stands after
+ * the tick (reloaded); asked before the tick it still names `next` alike,
+ * since the followers stay open either way.
+ */
+export function routineFollowUp(
+  day: TodayDay,
+  ticked: RunEntry,
+): RoutineFollowUp {
+  const { agenda } = day;
+  const next = nextInRoutine(agenda.sequence, ticked.habitId);
+  const before = agenda.dayOrder.map(placeOf);
+  if (!next || (agenda.timed && agenda.timed !== next))
+    return { next, bringUp: null, before };
+  const from = sortableRows(agenda).indexOf(next);
+  return {
+    next,
+    bringUp: from > 0 ? todayDrop(day, from, 0) : null,
+    before,
+  };
+}
+
+/**
+ * The undo of an order Heute stored on its own: every place back as it
+ * stood, so a day never sorted is never sorted again and the clock decides
+ * its focus. Null without places.
+ */
+export function restoredPlaces(
+  day: TodayDay,
+  places: readonly DayPlace[],
+): OrderOutcome<TodayRead> {
+  if (!places.length) return null;
+  return {
+    shown: withPlaces(day.read, places),
+    writes: [
+      {
+        type: "places",
+        places: places.map(({ type, id, dayPosition }) => ({
+          type,
+          id,
+          dayPosition,
+        })),
+      },
+    ],
+    line: "",
+    fallbackError: ORDER_FAILED,
+  };
 }
 
 /**

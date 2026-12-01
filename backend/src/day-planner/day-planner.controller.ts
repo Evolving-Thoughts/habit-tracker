@@ -14,6 +14,7 @@ import { DayPlannerService } from './day-planner.service';
 import { DayPlannerResponseDto } from './dto/day-planner-response.dto';
 import { EventDoneDto } from './dto/event-done.dto';
 import { ReorderDayDto } from './dto/reorder-day.dto';
+import { RestoreDayPlacesDto } from './dto/restore-day-places.dto';
 import { PlanQueryDto, WeekPlanResponseDto } from './dto/week-plan.dto';
 
 @Controller('day-planner')
@@ -40,6 +41,16 @@ export class DayPlannerController {
     @Body() dto: ReorderDayDto,
   ): Promise<void> {
     return this.dayPlannerService.reorder(user.id, dto.items);
+  }
+
+  /** Heute's undo of an order it stored: every place back as it stood. */
+  @Put('places')
+  @HttpCode(204)
+  restorePlaces(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: RestoreDayPlacesDto,
+  ): Promise<void> {
+    return this.dayPlannerService.restorePlaces(user.id, dto.places);
   }
 
   /** Ticks a Google event off in the app; Google itself stays untouched. */

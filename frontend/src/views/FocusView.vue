@@ -18,7 +18,7 @@ import { useDayClock } from "../composables/useDayClock";
 import { useViewSession } from "../composables/useViewSession";
 import {
   timerFreeFor,
-  timerStateOf,
+  timedItemKey,
   toggleTimer,
   useTimer,
 } from "../composables/useTimer";
@@ -77,25 +77,18 @@ const now = useDayClock((minutes) =>
     : null,
 );
 
-const agenda = computed(() =>
-  today.value ? arrangeToday(today.value, now.value) : null,
-);
-
-function isTimed(item: ItemEntry): boolean {
-  return timerStateOf(timer, targetOf(entryRow(item))) !== null;
-}
-
-/**
- * What the stopwatch runs on stays in view; otherwise what is up now, by
- * the rule Heute's focus card follows (`currentItem`): an appointment
- * during its turn, else the head of the order.
+/*
+ * In view is Heute's focus card (`arrangeToday`): what the stopwatch runs
+ * on, else what is up now (an appointment during its turn, else the head
+ * of the order).
  */
-const current = computed<ItemEntry | null>(() => {
-  const day = agenda.value;
-  if (!day) return null;
-  return today.value!.entries.filter(isOpenItem).find(isTimed) ?? day.focus;
-});
-const timed = computed(() => !!current.value && isTimed(current.value));
+const agenda = computed(() =>
+  today.value
+    ? arrangeToday(today.value, now.value, timedItemKey(timer))
+    : null,
+);
+const current = computed<ItemEntry | null>(() => agenda.value?.focus ?? null);
+const timed = computed(() => !!agenda.value?.timed);
 const running = computed(
   () => timed.value && timer?.timer.value?.state === "running",
 );
@@ -135,7 +128,7 @@ const nextAppointment = computed(() => {
 const comingUp = computed(() => {
   const day = agenda.value;
   if (!day) return null;
-  const due = day.focus;
+  const due = day.due;
   if (due && due !== current.value && due.timeOfDay)
     return `Seit ${plannedClock(due)!.time}: ${due.title}`;
   const soon = soonAppointment(day, now.value);

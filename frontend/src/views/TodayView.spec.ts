@@ -9,6 +9,7 @@ import {
   getToday,
   getTodos,
   reorderDay,
+  restoreDayPlaces,
   setEventDone,
   createTodo,
   createHabit,
@@ -92,6 +93,7 @@ vi.mock("../api/day-planner.api", () => ({
   getHabits: vi.fn(),
   getPlan: vi.fn(),
   reorderDay: vi.fn(),
+  restoreDayPlaces: vi.fn(),
   setEventDone: vi.fn(),
   createTodo: vi.fn(),
   createHabit: vi.fn(),
@@ -2089,38 +2091,16 @@ describe("TodayView: a routine's cue", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("hangs a run right after its cue's run, along its chain, under a line", async () => {
-    getTodayMock.mockResolvedValue(
-      aDayPlanner({
-        items: [
-          teeth(),
-          stretch,
-          aPlannerHabit({
-            occurrenceId: 13,
-            habitId: 3,
-            title: "Tagesplan",
-            cue: { kind: "habit", habitId: 2, title: "Dehnen" },
-          }),
-          chapter,
-        ],
-      }),
-    );
+  it("hangs a chained run under a line (chainIndents decides which)", async () => {
+    getTodayMock.mockResolvedValue(aDayPlanner({ items: [teeth(), stretch, chapter] }));
     const wrapper = mount(TodayView);
     await flushPromises();
-    const chained = (key: string) =>
-      wrapper
-        .get(`[data-focus-key="${key}"]`)
-        .classes()
-        .includes("today-view__chained");
-    expect(chained("habit-12")).toBe(true);
-    expect(chained("habit-13")).toBe(true);
-    expect(chained("todo-1")).toBe(false);
-    expect(wrapper.get('[data-focus-key="habit-12"]').text()).toContain(
-      "nach Zähneputzen",
-    );
+    const row = wrapper.get('[data-focus-key="habit-12"]');
+    expect(row.classes()).toContain("today-view__chained--ring");
+    expect(row.text()).toContain("nach Zähneputzen");
   });
 
-  it("makes the follower the focus card once the cue is done, and undo puts the order back", async () => {
+  it("makes the follower the focus card once the cue is done, and undo leaves the day never sorted", async () => {
     getTodayMock
       .mockResolvedValueOnce(aDayPlanner({ items: [teeth(), chapter, stretch] }))
       .mockResolvedValue(
@@ -2128,6 +2108,7 @@ describe("TodayView: a routine's cue", () => {
           items: [teeth({ status: "completed" }), chapter, stretch],
         }),
       );
+    vi.mocked(restoreDayPlaces).mockResolvedValue(undefined);
     const wrapper = mount(TodayView);
     await flushPromises();
 
@@ -2144,48 +2125,15 @@ describe("TodayView: a routine's cue", () => {
       "„Zähneputzen“ erledigt · Als Nächstes: Dehnen",
     );
 
+    // Never sorted before the tick: undo gives every place back as it was,
+    // none, so the clock decides the focus again (docs/routine-cues.md).
     await ticks.controller.undoLast();
     await flushPromises();
     expect(updateOccurrenceMock).toHaveBeenLastCalledWith(11, "pending");
-    expect(reorderDay).toHaveBeenLastCalledWith([
-      { type: "habit", id: 11 },
-      { type: "todo", id: 1 },
-      { type: "habit", id: 12 },
+    expect(reorderDay).toHaveBeenCalledTimes(1);
+    expect(restoreDayPlaces).toHaveBeenCalledWith([
+      { type: "todo", id: 1, dayPosition: null },
+      { type: "habit", id: 12, dayPosition: null },
     ]);
-  });
-
-  it("leaves the focus card to a running stopwatch and only names the follower", async () => {
-    getTodayMock
-      .mockResolvedValueOnce(aDayPlanner({ items: [chapter, teeth(), stretch] }))
-      .mockResolvedValue(
-        aDayPlanner({
-          items: [chapter, teeth({ status: "completed" }), stretch],
-        }),
-      );
-    const controller = createTimerController();
-    controller.timer.value = {
-      id: "t",
-      kind: "todo",
-      targetId: 1,
-      title: "Kapitel",
-      state: "paused",
-      elapsedMilliseconds: 1000,
-      targetMinutes: null,
-      targetReachedAt: null,
-    };
-    const wrapper = mount(TodayView, {
-      global: { provide: { [timerKey as symbol]: controller } },
-    });
-    await flushPromises();
-    await wrapper
-      .get('button[aria-label="Zähneputzen erledigen"]')
-      .trigger("click");
-    await flushPromises();
-    expect(reorderDay).not.toHaveBeenCalled();
-    expect(wrapper.get(".focus").attributes("data-focus-key")).toBe("todo-1");
-    expect(ticks.controller.undo.value?.label).toContain(
-      "Als Nächstes: Dehnen",
-    );
-    controller.dispose();
   });
 });

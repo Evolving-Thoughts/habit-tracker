@@ -109,6 +109,9 @@ places live together.
   below), otherwise 404 and nothing is written. It runs in the per-user unit of work. It orders any day, not only
   today: a position only counts among the items of the day an item is on. The
   Plan (`week-plan.md`) sorts every day of its board through it.
+- `PUT /day-planner/places` gives places back as they stood, never sorted
+  included (`restoreDayPlaces`): Heute's undo after a routine's cue; see
+  routine-cues.md › API.
 - `GET /day-planner/plan?from=<day>&days=<1–31>` answers the Plan's days in
   this order, with what is overdue apart; see `week-plan.md`.
 - `PUT /todos/backlog/order` with `{ ids: number[] }` stores the Questlog's
@@ -202,7 +205,9 @@ and its tick live on the row; a sync never writes them.
   (`stepNeighbour`), the status line (`placeLine`, `movedLine`), a drop on
   a day pill (`pillDrop`), the board's moves (`planMove`, `boardStep`,
   below in `week-plan.md`), Heute's drag and step (`todayDrop`,
-  `todayStep`), "Nicht jetzt" (`postponedToEnd`), a quick add on top
+  `todayStep`), what follows a ticked cue and its undo
+  (`routineFollowUp`, `restoredPlaces`; routine-cues.md), "Nicht jetzt"
+  (`postponedToEnd`), a quick add on top
   (`insertedOnTop`: an appointment stays where the clock anchors it) and
   the Questlog's own order (`backlogMove`, `backlogStep`, shared with the
   Plan's column). Every change answers alike (`OrderOutcome`): what to
@@ -221,7 +226,11 @@ and its tick live on the row; a sync never writes them.
 - `utils/today-agenda.ts` arranges Heute on today's entries
   (`arrangeToday` over `todayRead`), for Heute and the Fokus-Modus; the
   other days read theirs from the Plan (`planRead`), and both count a day
-  by `tallyOfEntries`. `currentItem` is the one rule for
+  by `tallyOfEntries`. Both hand it the stopwatch's card (`timedKey`):
+  the Turn Rule lives only here, so the focus is the open card the
+  stopwatch is on (`timed`), else what is due (`due`, `currentItem`). The
+  Fokus-Modus shows the focus and names a due appointment the stopwatch
+  keeps out of view. `currentItem` is the one rule for
   what is up now, shared by Heute's focus card and the Fokus-Modus. Once the
   day has a saved order (an open item carries a `dayPosition`), its first
   open item in that order is the focus, an appointment too, even one that

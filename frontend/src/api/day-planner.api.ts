@@ -1,4 +1,4 @@
-import type { OrderRef } from "../utils/day-order";
+import type { OrderRef, StoredPlace } from "../utils/day-order";
 import type {
   DayPlannerResponse,
   HabitOccurrenceStatus,
@@ -38,6 +38,14 @@ export function reorderDay(items: OrderRef[]): Promise<void> {
   return request<void>("/day-planner/order", {
     method: "PUT",
     body: JSON.stringify({ items }),
+  });
+}
+
+/** Gives rows their stored places back as they stood, never sorted included. */
+export function restoreDayPlaces(places: StoredPlace[]): Promise<void> {
+  return request<void>("/day-planner/places", {
+    method: "PUT",
+    body: JSON.stringify({ places }),
   });
 }
 

@@ -10,7 +10,7 @@ import {
 } from "./day-entry";
 import { anchoredOrder, withAnchors } from "./day-order";
 import { tallyOfEntries, type DayTally } from "./day-tally";
-import { waitsForCue } from "./routine-cue";
+import { chainLinks, waitsForCue } from "./routine-cue";
 
 /*
  * Heute's agenda: today's entries (`todayRead`) arranged around what is up
@@ -49,9 +49,14 @@ export type ListEntry =
 export type TodayAgenda = {
   /**
    * The one thing that is up now, shown large with its why: the open item
-   * the stopwatch is on (`timedKey`), else `currentItem`.
+   * the stopwatch is on (`timed`), else what is due (`due`). The Turn Rule:
+   * nothing else takes the focus from a stopwatch.
    */
   focus: ItemEntry | null;
+  /** The open item the stopwatch runs or is paused on (`timedKey`); null without one. */
+  timed: ItemEntry | null;
+  /** What is up now by the clock and the order (`currentItem`), whatever the stopwatch is on. */
+  due: ItemEntry | null;
   /** Start and end of the focus when it is an appointment whose turn it is. */
   focusWindow: AppointmentWindow | null;
   /** Open items from earlier days, offered for catching up. */
@@ -285,26 +290,27 @@ export function arrangeToday(
   timedKey: string | null = null,
 ): TodayAgenda {
   const items = read.entries.filter(isItem);
-  const onStopwatch = timedKey
+  const timed = timedKey
     ? (items.find(
         (item) => item.status === "pending" && entryKey(item) === timedKey,
       ) ?? null)
     : null;
   let carriedOver = items.filter(
-    (item) => item.isOverdue && item.status === "pending" && item !== onStopwatch,
+    (item) => item.isOverdue && item.status === "pending" && item !== timed,
   );
   const today = items.filter((item) => !item.isOverdue);
   const pending = today.filter((item) => item.status === "pending");
   const resolved = today.filter((item) => item.status !== "pending");
 
-  const timed = pending
+  const clocked = pending
     .flatMap((item) => {
       const clock = plannedClock(item);
       return clock ? [{ item, clock }] : [];
     })
     .sort((first, second) => first.clock.minutes - second.clock.minutes);
   const queue = pending.filter((item) => plannedClock(item) === null);
-  const focus = onStopwatch ?? currentItem(pending, queue, now);
+  const due = currentItem(pending, queue, now);
+  const focus = timed ?? due;
 
   // A ticked-off event leaves the open list for "abgeschlossen"; the day
   // calendar on the side keeps it.
@@ -318,7 +324,7 @@ export function arrangeToday(
       ...plannedClock(event)!,
       past: eventEnd(event) <= now,
     }));
-  const timedItems: AppointmentEntry[] = timed
+  const timedItems: AppointmentEntry[] = clocked
     .filter(({ item }) => item !== focus)
     .map(({ item, clock }) => ({
       entry: item,
@@ -361,6 +367,8 @@ export function arrangeToday(
 
   return {
     focus,
+    timed,
+    due,
     focusWindow: focus ? appointmentWindow(focus) : null,
     carriedOver,
     appointments,
@@ -375,6 +383,45 @@ export function arrangeToday(
     resolvedEvents: events.filter((event) => event.status !== "pending"),
     tally: tallyOfEntries(read.entries),
   };
+}
+
+/**
+ * The rows Heute lets you sort, top to bottom: the focus card first, then
+ * the list below it. A Google event holds its row: it never lifts on its
+ * own day's clock, but a card dropped next to it keeps that place.
+ */
+export function sortableRows(agenda: TodayAgenda): OrderRow[] {
+  return [
+    ...(agenda.focus ? [agenda.focus] : []),
+    ...agenda.list.map(({ entry }) => entry),
+  ];
+}
+
+/**
+ * The rows of `sortableRows` that hang in a routine's chain (`chainLinks`)
+ * and where their line stands: under the ring, or after the time column
+ * when the chain's head is an appointment (docs/routine-cues.md › Chain
+ * line).
+ */
+export function chainIndents(
+  agenda: TodayAgenda,
+): Map<OrderRow, "ring" | "time"> {
+  const rows = sortableRows(agenda);
+  const links = chainLinks(
+    rows.map((row) =>
+      row.kind === "run" ? { habitId: row.habitId, cue: row.cue } : null,
+    ),
+  );
+  const timed = new Set<OrderRow>(
+    agenda.appointments.map(({ entry }) => entry),
+  );
+  const indents = new Map<OrderRow, "ring" | "time">();
+  let head: OrderRow | undefined;
+  rows.forEach((row, index) => {
+    if (!links[index]) head = row;
+    else indents.set(row, head && timed.has(head) ? "time" : "ring");
+  });
+  return indents;
 }
 
 /** How long before its start the Fokus-Modus names an appointment. */
@@ -403,19 +450,40 @@ export function withDayOrder(
   read: TodayRead,
   sequence: readonly OrderRow[],
 ): TodayRead {
-  const placed = anchoredOrder(sequence).map((row, dayPosition) => ({
-    ...row,
-    dayPosition,
-  }));
-  const byKey = new Map(placed.map((row) => [entryKey(row), row]));
+  return withPlaces(
+    read,
+    anchoredOrder(sequence).map((row, dayPosition) => ({
+      key: entryKey(row),
+      dayPosition,
+    })),
+  );
+}
+
+/**
+ * Today's read with the rows `places` names (by `entryKey`) in that order
+ * and at the stored places given, null for never sorted; the rest keeps
+ * its place. What an undo of a stored order shows at once.
+ */
+export function withPlaces(
+  read: TodayRead,
+  places: readonly { key: string; dayPosition: number | null }[],
+): TodayRead {
+  const byKey = new Map(read.entries.map((entry) => [entryKey(entry), entry]));
+  const placed = places.flatMap(({ key, dayPosition }) => {
+    const entry = byKey.get(key);
+    return entry && (isItem(entry) || entry.kind === "event")
+      ? [{ ...entry, dayPosition }]
+      : [];
+  });
+  const named = new Map(placed.map((row) => [entryKey(row), row]));
   // The items take the places of the items they reorder, one after another.
   const items = placed.filter(isItem);
   return {
     ...read,
     entries: read.entries.map((entry) => {
-      const row = byKey.get(entryKey(entry));
+      const row = named.get(entryKey(entry));
       if (!row) return entry;
-      return entry.kind === "event" ? row : items.shift()!;
+      return row.kind === "event" ? row : items.shift()!;
     }),
   };
 }
