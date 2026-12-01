@@ -93,8 +93,11 @@ and what can still be done, today's open run included. Before anything is
 decided only "Tag 1 · noch 19".
 
 **Closed** is a challenge whose month is over or that was ended. Its result
-is frozen once (`freezeIfClosed`): `doneCount` done of `dueCount = done +
-missed` decided runs. A month that is over has nothing left; a challenge
+is one answer, `challengeResult` in `challenge-store.ts`: the stored one,
+else counted the way storing it would, `done` of `due = done + missed`
+decided runs. Every read of a closed challenge asks it (the overview, Heute's
+question); `freezeResult`, the one write, stores it once in `doneCount` and
+`dueCount`, so later changes to the Daily's runs no longer move it. A month that is over has nothing left; a challenge
 ended early drops what was still possible when it ended (today's open run
 counts neither way). Status:
 
