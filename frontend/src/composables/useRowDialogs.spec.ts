@@ -165,6 +165,17 @@ describe("useRowDialogs", () => {
     expect(blocked.wrapper.find("[role=dialog]").exists()).toBe(false);
   });
 
+  it("takes no busy report once its dialog is closed, so nothing stays held", async () => {
+    const { rows } = view();
+    await flushPromises();
+    rows().remove("todo-1", QUEST);
+    rows().close();
+    // A dialog that reports as it goes cannot hold the view for good.
+    rows().report(true);
+    expect(rows().busy.value).toBe(false);
+    expect(rows().holding()).toBe(false);
+  });
+
   it("returns the focus to the row the dialog came from", async () => {
     const { wrapper, rows } = view();
     await flushPromises();
