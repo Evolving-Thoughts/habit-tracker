@@ -32,7 +32,7 @@ says "nach …". In code it is the **cue** (`cueHabitId`, `cueText`), because
   (else 400 "Dieses Daily gibt es nicht."). A paused one may be chosen.
 - **Deleting** the cue Daily turns every follower's `cueHabitId` into
   `cueText` "nach <title of the deleted Daily>" in the same transaction, so
-  nothing is lost (cut to 80 characters with "…" for a very long title). The delete confirmation names it: "„Dehnen“ behält „nach
+  nothing is lost (cut to 80 characters with "…" for a very long title; the confirmation names the same cut words, `keptCueLines`). The delete confirmation names it: "„Dehnen“ behält „nach
   Zähneputzen“ als eigene Worte." (one line per follower, at most three, then
   "und N weitere").
 - Pausing the cue Daily changes nothing stored.
