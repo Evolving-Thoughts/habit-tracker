@@ -33,7 +33,7 @@ const quest = (overrides: Partial<TodoEntry> = {}): TodoEntry => ({
   why: 'Damit es fertig wird',
   campaign: CAMPAIGN,
   timerEligible: true,
-  postponed: { count: 3, since: '2026-11-12' },
+  postponed: { count: 3, since: '2026-11-12', question: null },
   ...overrides,
 });
 
@@ -101,7 +101,7 @@ describe('dayEntryDto', () => {
       completedAt: null,
       timerEligible: true,
       focusBlock: 'always',
-      postponed: { count: 3, since: '2026-11-12' },
+      postponed: { count: 3, since: '2026-11-12', question: null },
     });
   });
 
