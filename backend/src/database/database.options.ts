@@ -31,6 +31,11 @@ import { Nudges1797500000000 } from './migrations/1797500000000-Nudges';
 import { LockedFocusBlock1797600000000 } from './migrations/1797600000000-LockedFocusBlock';
 import { RoutineCues1797700000000 } from './migrations/1797700000000-RoutineCues';
 import { ChallengeAdoption1797800000000 } from './migrations/1797800000000-ChallengeAdoption';
+import { CalendarGeneration1797900000000 } from './migrations/1797900000000-CalendarGeneration';
+import { OccurrenceStates1798000000000 } from './migrations/1798000000000-OccurrenceStates';
+import { HabitPause1798100000000 } from './migrations/1798100000000-HabitPause';
+import { TodoStates1798200000000 } from './migrations/1798200000000-TodoStates';
+import { ScheduleVersionOverlap1798300000000 } from './migrations/1798300000000-ScheduleVersionOverlap';
 
 type PostgresOptions = Extract<DataSourceOptions, { type: 'postgres' }>;
 
@@ -84,6 +89,11 @@ export function databaseOptions(
       LockedFocusBlock1797600000000,
       RoutineCues1797700000000,
       ChallengeAdoption1797800000000,
+      CalendarGeneration1797900000000,
+      OccurrenceStates1798000000000,
+      HabitPause1798100000000,
+      TodoStates1798200000000,
+      ScheduleVersionOverlap1798300000000,
     ],
   };
 }

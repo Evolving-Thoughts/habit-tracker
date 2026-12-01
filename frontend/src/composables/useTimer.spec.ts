@@ -130,6 +130,27 @@ describe("synced Timer controller", () => {
     expect(c.switching.value).toBeNull();
     c.dispose();
   });
+  it("keeps the switch question while its replacement is sent and after it failed", async () => {
+    vi.mocked(startTimer).mockRejectedValueOnce(
+      new ApiError("Already active", 409, "ACTIVE_TIMER_EXISTS"),
+    );
+    const c = createTimerController();
+    await c.start(target);
+    let refuse!: (cause: unknown) => void;
+    vi.mocked(startTimer).mockReturnValueOnce(
+      new Promise((_resolve, reject) => (refuse = reject)),
+    );
+    const replacing = c.start(target, "timer-1");
+    expect(c.busy.value).toBe(true);
+    expect(c.switching.value).toEqual({ target, previousId: "timer-1" });
+    refuse(new ApiError("Kaputt", 500));
+    await replacing;
+    expect(c.busy.value).toBe(false);
+    expect(c.switching.value).toEqual({ target, previousId: "timer-1" });
+    c.cancelSwitch();
+    expect(c.switching.value).toBeNull();
+    c.dispose();
+  });
   it("shows a start, pause and resume at once, before the server answers", async () => {
     const c = createTimerController();
     let answer!: (r: TimerResponse) => void;
@@ -397,7 +418,9 @@ describe("toggleTimer", () => {
   it("does nothing without a controller or while one is busy", () => {
     expect(toggleTimer(null, target, true)).toBe(false);
     const controller = createTimerController();
-    controller.busy.value = true;
+    vi.mocked(startTimer).mockReturnValue(new Promise(() => {}));
+    void controller.start(target);
+    expect(controller.busy.value).toBe(true);
     expect(toggleTimer(controller, target, true)).toBe(false);
   });
 });

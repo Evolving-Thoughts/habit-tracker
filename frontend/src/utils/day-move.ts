@@ -318,6 +318,28 @@ export function restoredPlaces(
   };
 }
 
+/** The keys of today's order, top to bottom, to tell later whether it changed. */
+export function orderKeys(day: TodayDay): string[] {
+  return day.agenda.dayOrder.map(entryKey);
+}
+
+/**
+ * "Rückgängig" after a follower was brought up: only that one step goes
+ * back. While the order is still as the bring-up left it (`brought`) every
+ * place returns as it stood (`restoredPlaces`); once the person has sorted
+ * the day since, their order stays and nothing is written.
+ */
+export function bringUpUndone(
+  day: TodayDay,
+  before: readonly DayPlace[],
+  brought: readonly string[],
+): OrderOutcome<TodayRead> {
+  const now = orderKeys(day);
+  const unchanged =
+    now.length === brought.length && now.every((key, i) => key === brought[i]);
+  return unchanged ? restoredPlaces(day, before) : null;
+}
+
 /**
  * "Nicht jetzt" in the Fokus-Modus: `item` goes to the end of today's
  * order; appointments keep their place. Null for an appointment or a day

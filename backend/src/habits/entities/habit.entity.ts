@@ -33,6 +33,8 @@ import {
   'CHK_habits_difficulty',
   `"difficulty" IN ('hardcore', 'adventure', 'relaxed')`,
 )
+@Check('CHK_habits_paused', `"isActive" = ("pausedAt" IS NULL)`)
+@Check('CHK_habits_retired', `"retiredAt" IS NULL OR NOT "isActive"`)
 export class HabitEntity {
   @Index()
   @Column({ type: 'uuid' })
@@ -120,6 +122,13 @@ export class HabitEntity {
 
   @Column({ type: 'boolean', default: true })
   isActive!: boolean;
+
+  /**
+   * Since when it is paused, exactly while it is not active. Its runs that
+   * run out from then on are neutral (docs/streaks.md › Pause).
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  pausedAt!: Date | null;
 
   /**
    * A Daily created for a Monats-Challenge and not taken over afterwards:

@@ -1,3 +1,4 @@
+import { flushPromises } from "@vue/test-utils";
 import { computed, ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { reorderBacklog, reorderDay } from "../api/day-planner.api";
@@ -136,18 +137,61 @@ describe("useOrderChanges", () => {
     vi.useRealTimers();
   });
 
-  it("starts nothing while another write of the view runs", async () => {
+  it("waits while another write of the view runs, then changes what it left", async () => {
     const state = ref<string[] | null>(["a", "b"]);
-    const writeShown = vi.fn();
-    const make = vi.fn(() => change(["b", "a"]));
+    const busy = ref(true);
+    const writeShown = vi.fn(async (show: () => () => void) => {
+      show();
+      return true;
+    });
     const { run } = useOrderChanges(
       state,
-      { busy: computed(() => true), writeShown },
+      { busy: computed(() => busy.value), writeShown },
       { key: "order", said: () => {} },
     );
-    expect(await run(make)).toBe(false);
-    expect(make).not.toHaveBeenCalled();
+    const done = run((current) => change([...current].reverse()));
+    await flushPromises();
     expect(writeShown).not.toHaveBeenCalled();
+    // The other write lands and its reload brings a third row.
+    state.value = ["c", "a", "b"];
+    busy.value = false;
+    expect(await done).toBe(true);
+    expect(state.value).toEqual(["b", "a", "c"]);
+  });
+
+  it("sends a second change after the first, each on the order before it", async () => {
+    const { state, run } = harness(["a", "b", "c"]);
+    const first = run((current) => change([...current.slice(1), current[0]!]));
+    const second = run((current) => change([...current.slice(1), current[0]!]));
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    expect(state.value).toEqual(["c", "a", "b"]);
+    expect(sent).toEqual(["reorderDay", "reorderDay"]);
+  });
+
+  it("changes the order as it is after the question, not as it was before", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-17T10:00:00Z"));
+    const { state, run } = harness();
+    const question = usePostponeQuestion();
+    const target = {
+      kind: "todo" as const,
+      targetId: 2,
+      title: "Steuer",
+      postponed: { count: 2, since: "2026-11-17", question: 3 },
+    };
+    const done = run((current) =>
+      change([...current].reverse(), [
+        { type: "move", target, date: "2026-11-18", confirmFixed: false },
+      ]),
+    );
+    await vi.waitFor(() => expect(question.asking.value?.todoId).toBe(2));
+    // A reload while the question is open brings a new row.
+    state.value = ["a", "b", "n"];
+    question.settle(true);
+    question.close();
+    expect(await done).toBe(true);
+    expect(state.value).toEqual(["n", "b", "a"]);
+    vi.useRealTimers();
   });
 
   it("keeps the focus on the moved row's menu button after a step", async () => {

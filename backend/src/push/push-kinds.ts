@@ -62,7 +62,8 @@ function timerTargetKind(timers: TimersService): PushKind<TimerEntity> {
       db
         .getRepository(TimerEntity)
         .createQueryBuilder('t')
-        .where('t.pushHandledAt IS NULL')
+        .where("t.state IN ('running', 'paused')")
+        .andWhere('t.pushHandledAt IS NULL')
         .andWhere('(t.targetReachesAt <= :now OR t.targetReachedAt <= :now)', {
           now,
         })
@@ -131,14 +132,18 @@ const dayBestKind: PushKind = {
               s."remindedOn"::text AS "remindedOn"
        FROM users u
        LEFT JOIN day_best_settings s ON s."userId" = u.id
-       WHERE EXISTS (SELECT 1 FROM push_subscriptions p WHERE p."userId" = u.id)
+       WHERE EXISTS (
+         SELECT 1 FROM push_subscriptions p
+         JOIN auth_sessions a ON a.hash = p."sessionHash"
+         WHERE p."userId" = u.id AND a."expiresAt" > $2
+       )
          AND COALESCE(s."reminderEnabled", true)
          AND (s."remindedOn" IS NULL OR s."remindedOn" < $1)
          AND NOT EXISTS (
            SELECT 1 FROM day_bests b WHERE b."userId" = u.id AND b.date = $1
          )
        ORDER BY u.id`,
-      [dayOf(now)],
+      [dayOf(now), now],
     );
     return rows.filter((row) =>
       handles(
@@ -173,7 +178,8 @@ const dayBestKind: PushKind = {
 /**
  * The daily reminder of the Monats-Challenge: at the challenge's reminder
  * time, for everyone with a push device whose challenge runs today and
- * whose run of today is still open, at most once a day (`remindedOn`).
+ * whose run of today is still open (running as `challengePhase` says, in
+ * SQL), at most once a day (`remindedOn`).
  * The rule is `challengeReminderDecision`; a reminder whose window passed
  * unsent, or whose run was already done, is marked handled. It stops being
  * wanted once today's run is done; while wanted, the confirm answer carries
@@ -202,9 +208,13 @@ function challengeKind(scheduling: HabitSchedulingService): PushKind {
            AND c."habitId" IS NOT NULL
            AND c."reminderMinutes" IS NOT NULL
            AND (c."remindedOn" IS NULL OR c."remindedOn" < $1)
-           AND EXISTS (SELECT 1 FROM push_subscriptions p WHERE p."userId" = c."userId")
+           AND EXISTS (
+             SELECT 1 FROM push_subscriptions p
+             JOIN auth_sessions a ON a.hash = p."sessionHash"
+             WHERE p."userId" = c."userId" AND a."expiresAt" > $3
+           )
          ORDER BY c.id`,
-        [today, monthOf(today)],
+        [today, monthOf(today), now],
       );
       return rows.filter((row) =>
         handles(

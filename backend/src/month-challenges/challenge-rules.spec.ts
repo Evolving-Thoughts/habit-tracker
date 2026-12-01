@@ -4,11 +4,14 @@ import {
   adoptionRefusal,
   assertChallengeMonth,
   challengeDay,
+  challengePhase,
   challengeReminderDecision,
   challengeStatus,
   challengeWindow,
+  closedAt,
   habitStartDate,
   holdsDaily,
+  isClosed,
   monthEnd,
   monthFromKey,
   monthOf,
@@ -111,6 +114,33 @@ describe('Monats-Challenge: month and days', () => {
         '2026-11-12',
       ),
     ).toBe('ended');
+  });
+
+  it('closes in one place, at a moment that does not depend on the reader', () => {
+    const november = {
+      month: '2026-11-01',
+      startDate: '2026-11-05',
+      endedAt: null,
+      doneCount: null,
+      dueCount: null,
+    };
+    const ended = { ...november, endedAt: new Date('2026-11-10T10:00:00Z') };
+    for (const challenge of [november, ended])
+      for (const day of [
+        '2026-11-01',
+        '2026-11-10',
+        '2026-11-30',
+        '2026-12-01',
+      ])
+        expect(isClosed(challenge, day)).toBe(
+          challengePhase(challenge, day) === 'closed' &&
+            ['ended', 'succeeded', 'finished'].includes(
+              challengeStatus(challenge, day),
+            ),
+        );
+    // Midnight after the 30th, Berlin time.
+    expect(closedAt(november)).toEqual(new Date('2026-11-30T23:00:00Z'));
+    expect(closedAt(ended)).toEqual(ended.endedAt);
   });
 });
 

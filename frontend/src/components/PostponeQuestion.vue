@@ -20,7 +20,7 @@ import {
   usePostponeQuestion,
 } from "../composables/usePostponeQuestion";
 import { useTimer } from "../composables/useTimer";
-import { useUndo } from "../composables/useUndo";
+import { useTicks } from "../composables/useTicks";
 import {
   goOnLabel,
   questionTitle,
@@ -29,7 +29,6 @@ import {
 import ModalDialog from "./ModalDialog.vue";
 import QuestNotes from "./QuestNotes.vue";
 import TimeField from "./TimeField.vue";
-import UndoToast from "./UndoToast.vue";
 
 /**
  * The question before an often postponed quest moves to a later day
@@ -86,7 +85,21 @@ const reasons = computed(() =>
   timer ? REASONS : REASONS.filter((item) => item.key !== "drive"),
 );
 
-const { undo, offer, take } = useUndo<number>();
+/*
+ * A delete from here is undone with the app's one toast (`useTicks`); a
+ * failed restore offers it again.
+ */
+const ticks = useTicks(
+  (action, { fallbackError }) =>
+    run(async () => {
+      await action();
+    }, fallbackError),
+  {
+    onOtherUndo: (held) => {
+      if (held.kind === "todo") void undoDelete(held);
+    },
+  },
+);
 
 /** Runs a step; a failure stays in the dialog with its message. */
 async function run(
@@ -160,16 +173,16 @@ async function remove(): Promise<void> {
   }, "Die Quest konnte nicht gelöscht werden.");
   if (!ok) return;
   done(false);
-  offer(current.todoId, `„${current.title}“ gelöscht`);
+  const label = `„${current.title}“ gelöscht`;
+  ticks.offerUndo({ kind: "todo", id: current.todoId, label }, label);
 }
 
-async function undoDelete(): Promise<void> {
-  const id = take();
-  if (id === null) return;
+async function undoDelete(held: { id: number; label: string }): Promise<void> {
   try {
-    await restoreTodo(id);
-  } finally {
+    await restoreTodo(held.id);
     notifyDataChanged();
+  } catch {
+    ticks.offerUndo({ kind: "todo", ...held }, held.label);
   }
 }
 
@@ -391,7 +404,6 @@ async function setTime(): Promise<void> {
 
     <p v-if="error" class="form-error" role="alert">{{ error }}</p>
   </ModalDialog>
-  <UndoToast v-if="undo" :label="undo.label" @undo="undoDelete" />
 </template>
 
 <style scoped>

@@ -24,17 +24,43 @@ at its slot (`scheduledDate`):
 | `skipped` by the scheduler (its window closed) | missed |
 | `pending`, window still open (today's run, a run carried over) | neutral: today's open run breaks nothing |
 | `pending`, window over (not reconciled yet) | missed |
+| `skipped` by the pause (its window closed while the Daily was paused) | neutral |
+| `pending`, window closed after the Daily was paused (still paused) | neutral |
 | `cancelled` (schedule change, weekly goal reached, already done today) | neutral |
 | any but `completed`, on a day of an Auszeit of this Daily | neutral |
 
-Both skips store `status: skipped` with the day it happened in
-`resolvedDate`, so the day tells them apart (also for runs stored before the
-rule existed): a person can only skip while the run is still actionable,
-before `expiresAt(version, scheduledDate)` (`changeStatus` refuses later), so
-`resolvedDate` lies before the day the window closes; the scheduler skips a
-run on or after that day (`occurrence-lifecycle.ts` `endedSlot`). A missed
-run of the "carry over" policy is therefore missed only once its next slot
-arrived, a run of the "skip" policy the day after its slot.
+Both skips store `status: skipped`, and `skippedBy` says who skipped:
+`person` (`changeStatus`, only while the run is still actionable, before
+`expiresAt(version, scheduledDate)`) or `scheduler` (`occurrence-lifecycle.ts`
+`endedSlot`, once that moment passed). A missed run of the "carry over"
+policy is therefore missed only once its next slot arrived, a run of the
+"skip" policy the day after its slot. Runs stored before the column got the
+cause the day implied (migration `OccurrenceStates`: by hand when
+`resolvedDate` lay before the day the window closed).
+
+The database checks the fields of a run against its status: only a resolved
+run has a `resolvedDate`, only a pending one has no `resolvedAt`, exactly a
+cancelled one has a `cancellationReason`, exactly a skipped one a
+`skippedBy`.
+
+**Days and stamps.** The day of everything is the Europe/Berlin calendar
+day, the same for every person whatever their device's zone
+(`common/date/local-day.ts`): a run's window closes at Berlin midnight,
+summer time included. Nothing runs at midnight; runs are brought up to now
+when they are read or written (`HabitSchedulingService`), so a stamp written
+then comes in two kinds:
+
+- *the day it was noticed*: a run the scheduler skips gets `resolvedDate` of
+  the day the server looked, which can be days after its window closed.
+  No rule reads a meaning into that day: who skipped is `skippedBy`, and a
+  skip counts at its slot;
+- *the moment it happened*, back-dated: a stopwatch that reached its Soll or
+  ran past its limit while nobody looked stores the moment it did
+  (`stopwatch-catch-up.ts`), and a Fokus-Sperre past its end stores
+  `endedAt = endsAt` (focus-block.md).
+
+Both are pinned by tests (`occurrence-lifecycle.spec.ts`,
+`stopwatch-catch-up.spec.ts`, `local-day.spec.ts`).
 
 **Weekly goals** ("n× pro Woche", `weekly_target`) count weeks instead of
 runs. A week (Monday to Sunday) carries its completions (by `resolvedDate`)
@@ -45,7 +71,24 @@ A week without any run (the Daily was paused) is no unit. Skipping a single
 day of a weekly goal changes nothing.
 
 A change of rhythm keeps the series: units of every version are sorted
-together. Paused stretches are gaps without units.
+together. Versions that are not cancelled never overlap in time
+(`[effectiveAt, endsAt)` per Daily): the database refuses an overlapping one
+(`XCL_habit_schedule_versions_overlap`, an exclusion constraint with
+`btree_gist`), reading them still checks it (`assertNoOverlap`).
+
+### Pause
+
+A pause is neutral. `habits.pausedAt` holds since when a Daily is paused,
+exactly while `isActive` is false (`CHK_habits_paused`; a retired Daily is
+never active, `CHK_habits_retired`); `editHabit` keeps it in step. While
+paused, no runs are created and an open run whose window closes after
+`pausedAt` stays neutral. On resuming, the scheduler catches up with the
+pause's start (`catchUpRuns(…, resumedFrom)`): the run open when pausing and
+every slot of the paused days whose window closed after that moment are
+stored as `skipped` with `skippedBy: 'pause'`, neutral like an Auszeit. A run
+that had already run out before the pause stays missed. A weekly goal's week
+that a pause touched is not settled. Only the Monats-Challenge stays strict
+and counts paused days as missed (challenges.md).
 
 ## Series by difficulty (`habits/progress/series.ts`, `series`)
 
@@ -118,12 +161,22 @@ reminder of such a Daily stays quiet that day (`challenge-reminder.ts`).
   tomorrow or later; listing a Hardcore Daily with a start today or earlier is
   a 409.
 - `PATCH /absences/:id { to }`: a new last day, yesterday at the earliest
-  (to end it early); not for one that ended before yesterday.
+  (to end it early); not for one that ended before yesterday. Lengthening
+  one that ended yesterday into today is a 409 when it covers a Hardcore
+  Daily.
 - `DELETE /absences/:id`: only while it starts within the last 7 days (or
   later).
 
 The daily history strip marks a run of an Auszeit that was not done as
 `free`.
+
+**Auszeit and Hardcore.** Hardcore limits when an Auszeit may cover a
+Daily, not what it does: no Auszeit may reach a Hardcore Daily on today or
+an earlier day, neither a new one nor one lengthened (`absence-rules.ts`,
+so a run already at risk cannot be saved afterwards). On the days it covers,
+the runs are neutral whatever the difficulty, also for a Daily that switched
+to Hardcore (a new series) after the Auszeit was taken: it was taken in
+advance of those days.
 
 ## API
 

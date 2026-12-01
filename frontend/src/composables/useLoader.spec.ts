@@ -3,6 +3,7 @@ import { defineComponent, h, ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { notifyDataChanged } from "./data-sync";
 import { useLoader } from "./useLoader";
+import { ConnectionError } from "../api/http";
 
 function harness(load: () => Promise<string>, busy = ref(false)) {
   let api!: ReturnType<typeof useLoader<string>>;
@@ -48,6 +49,24 @@ describe("useLoader", () => {
     const { api } = harness(() => Promise.reject("nope"));
     await flushPromises();
     expect(api().errorMessage.value).toBe("kaputt");
+  });
+
+  it("keeps shown data without an error of its own when the connection is gone", async () => {
+    const load = vi
+      .fn<() => Promise<string>>()
+      .mockResolvedValueOnce("A")
+      .mockRejectedValueOnce(new ConnectionError());
+    const { wrapper, api } = harness(load);
+    await flushPromises();
+    await api().reload(false);
+    expect(wrapper.text()).toBe("A");
+    expect(api().errorMessage.value).toBeNull();
+  });
+
+  it("says so when the very first load finds no connection", async () => {
+    const { api } = harness(() => Promise.reject(new ConnectionError()));
+    await flushPromises();
+    expect(api().errorMessage.value).toContain("Keine Verbindung");
   });
 
   it("refreshes after data changes unless the view is busy", async () => {

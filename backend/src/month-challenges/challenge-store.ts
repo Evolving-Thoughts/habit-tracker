@@ -24,6 +24,7 @@ import {
   challengeDay,
   challengeStatus,
   challengeWindow,
+  closedAt,
   holdsDaily,
   isClosed,
   monthEnd,
@@ -124,20 +125,20 @@ export type ChallengeResult = { done: number; due: number };
 
 /**
  * The result of a closed challenge: the frozen one, else counted the way
- * freezing stores it, as of its end (ended early: then; else now, past its
- * month). Runs still open when it was ended early count neither way.
+ * freezing stores it, as of the moment it closed (`closedAt`: when it was
+ * ended, else the end of its month), so the clock of the first read does
+ * not change it. Runs still open when it was ended early count neither way.
  */
 export async function challengeResult(
   manager: EntityManager,
   challenge: MonthChallengeEntity,
-  now: Date,
 ): Promise<ChallengeResult> {
   if (challenge.dueCount !== null)
     return { done: challenge.doneCount ?? 0, due: challenge.dueCount };
   const { tally } = await countChallenge(
     manager,
     challenge,
-    challenge.endedAt ?? now,
+    closedAt(challenge),
   );
   return { done: tally.done, due: tally.done + tally.missed };
 }
@@ -153,7 +154,7 @@ export async function freezeResult(
   now: Date,
 ): Promise<boolean> {
   if (!awaitsFreeze(challenge, now)) return false;
-  const { done, due } = await challengeResult(manager, challenge, now);
+  const { done, due } = await challengeResult(manager, challenge);
   challenge.doneCount = done;
   challenge.dueCount = due;
   await manager.update(MonthChallengeEntity, challenge.id, {
@@ -174,7 +175,7 @@ export async function challengeStanding(
 ): Promise<Counted> {
   if (!isClosed(challenge, dayOf(now)))
     return countChallenge(manager, challenge, now);
-  const { done, due } = await challengeResult(manager, challenge, now);
+  const { done, due } = await challengeResult(manager, challenge);
   return {
     tally: { done, missed: due - done, remaining: 0 },
     today: { state: 'none' },
@@ -275,7 +276,7 @@ export async function openQuestion(
     })
   ).find((item) => needsAnswer(item, today));
   if (!challenge) return null;
-  const { done, due } = await challengeResult(manager, challenge, now);
+  const { done, due } = await challengeResult(manager, challenge);
   return {
     id: challenge.id,
     title: challenge.habit?.title ?? challenge.title,
@@ -286,7 +287,7 @@ export async function openQuestion(
   };
 }
 
-/** The challenge running today: this month's, begun, not ended, its Daily there. */
+/** The challenge running today (`challengePhase` in SQL): this month's, begun, not ended, its Daily there. */
 export function findRunningChallenge(
   manager: EntityManager,
   userId: string,

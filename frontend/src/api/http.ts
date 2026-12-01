@@ -1,3 +1,5 @@
+import { reportConnection } from "../composables/connection";
+
 /** Where the API lives: "/api" behind the same origin, or VITE_API_BASE_URL. */
 export const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || "/api").replace(
   /\/$/,
@@ -81,9 +83,13 @@ export async function request<T>(
     });
   } catch (cause) {
     // An abort is the caller's own doing and stays one.
-    if (cause instanceof TypeError) throw new ConnectionError();
+    if (cause instanceof TypeError) {
+      reportConnection(false);
+      throw new ConnectionError();
+    }
     throw cause;
   }
+  reportConnection(true);
   if (!response.ok) {
     const write = (options?.method ?? "GET").toUpperCase() !== "GET";
     let message =

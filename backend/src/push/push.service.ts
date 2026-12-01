@@ -6,6 +6,7 @@ import {
   UnauthorizedException,
   ServiceUnavailableException,
   ConflictException,
+  Logger,
 } from '@nestjs/common';
 import { DataSource, EntityManager, MoreThan, LessThanOrEqual } from 'typeorm';
 import { SessionEntity } from '../auth/auth.entities';
@@ -18,8 +19,33 @@ import { PushTransport, validSubscription } from './push.transport';
 import type { PushCandidate, PushKind } from './push-kind';
 import { PUSH_KINDS, type PushKinds } from './push-kinds';
 
+/**
+ * Queues one delivery, idempotently. A stopwatch whose Soll was raised after
+ * it was reached is armed again, so its row for the device is queued anew;
+ * a daily reminder already queued for the device and day stays as it is.
+ */
+async function queueDelivery(
+  manager: EntityManager,
+  row: Omit<PushDeliveryEntity, 'id' | 'user' | 'timer' | 'subscription'>,
+): Promise<void> {
+  const insert = manager
+    .createQueryBuilder()
+    .insert()
+    .into(PushDeliveryEntity)
+    .values(row);
+  await (
+    row.timerId
+      ? insert.orUpdate(
+          ['state', 'attempts', 'expiresAt', 'retryAt'],
+          ['timerId', 'subscriptionId'],
+        )
+      : insert.orIgnore()
+  ).execute();
+}
+
 @Injectable()
 export class PushService {
+  private readonly logger = new Logger('Push');
   constructor(
     private readonly db: DataSource,
     private readonly clock: Clock,
@@ -138,6 +164,7 @@ export class PushService {
    * Durable fan-out, separate from network delivery: each candidate of the
    * kind is decided again under its user's lock, and what is due is queued
    * once per live device. Restart/multiple workers use the same DB locks.
+   * A candidate that fails is left for the next pass; the others go on.
    */
   private async enqueue<C extends PushCandidate>(
     kind: PushKind<C>,
@@ -153,25 +180,28 @@ export class PushService {
           candidate.userId,
           at,
         ))
-          await manager.save(
-            PushDeliveryEntity,
-            manager.create(PushDeliveryEntity, {
-              ...due,
-              userId: candidate.userId,
-              kind: kind.name,
-              subscriptionId: subscription.id,
-              state: 'pending',
-              attempts: 0,
-              retryAt: at,
-            }),
-          );
-      });
+          await queueDelivery(manager, {
+            ...due,
+            userId: candidate.userId,
+            kind: kind.name,
+            subscriptionId: subscription.id,
+            state: 'pending',
+            attempts: 0,
+            retryAt: at,
+          });
+      }).catch(() =>
+        this.logger.warn(
+          `Push (${kind.name}) für eine Person nicht eingereiht; nächster Durchlauf.`,
+        ),
+      );
   }
   /**
    * Sends what is pending, one delivery at a time under its user's lock. A
    * delivery whose device, session or window is gone, or that its kind no
    * longer wants, is cancelled; a temporary failure is tried again after
    * 2 and 4 seconds, at most three attempts; a gone device is removed.
+   * A delivery whose handling throws counts as a failed attempt as well,
+   * so it neither stops the others nor stays first in line for good.
    */
   async sendPending(): Promise<void> {
     const candidates = await this.db.getRepository(PushDeliveryEntity).find({
@@ -180,66 +210,83 @@ export class PushService {
       take: 100,
     });
     for (const candidate of candidates)
-      await this.locked(candidate.userId, async (manager) => {
-        const delivery = await manager.findOneBy(PushDeliveryEntity, {
-          id: candidate.id,
-        });
-        if (!delivery || delivery.state !== 'pending') return;
-        const now = this.clock.now();
-        if (delivery.retryAt > now) return; // Another worker may just have deferred this row.
-        const subscription = await manager
-          .getRepository(PushSubscriptionEntity)
-          .createQueryBuilder('p')
-          .addSelect(['p.endpoint', 'p.p256dh', 'p.auth'])
-          .innerJoin('p.session', 's')
-          .where(
-            'p.id = :id AND p.userId = :userId AND s.userId = :userId AND s.expiresAt > :now',
-            { id: delivery.subscriptionId, userId: delivery.userId, now },
-          )
-          .getOne();
-        const kind = this.kinds[delivery.kind];
-        const wanted =
-          subscription &&
-          delivery.expiresAt > now &&
-          (await kind.stillWanted(manager, delivery, now));
-        if (!subscription || !wanted) {
-          delivery.state = 'cancelled';
-          await manager.save(delivery);
-          return;
-        }
-        delivery.attempts += 1;
-        const payload = {
-          ...kind.payload(delivery),
-          deliveryId: delivery.id,
-          subscriptionId: subscription.id,
-          expiresAt: delivery.expiresAt.toISOString(),
-        };
-        const seconds = Math.ceil(
-          (delivery.expiresAt.getTime() - now.getTime()) / 1000,
-        );
-        const ttl = Math.max(1, Math.min(kind.maxTtlSeconds, seconds));
-        // The bounded network request remains under the SAME user lock as timer transitions/logout.
-        const target = {
-          endpoint: subscription.endpoint,
-          keys: { p256dh: subscription.p256dh, auth: subscription.auth },
-        };
-        // A kind without options keeps the three-argument call (high urgency).
-        const result = await (kind.options
-          ? this.transport.send(target, payload, ttl, kind.options)
-          : this.transport.send(target, payload, ttl));
-        if (result === 'gone') {
-          await manager.delete(PushSubscriptionEntity, subscription.id);
-          return;
-        }
-        if (result === 'sent') delivery.state = 'sent';
-        else if (result === 'failed' || delivery.attempts >= 3)
-          delivery.state = 'failed';
-        else
-          delivery.retryAt = new Date(
-            this.clock.now().getTime() + 2000 * delivery.attempts,
-          );
-        await manager.save(delivery);
+      await this.sendOne(candidate).catch(() => this.deferBroken(candidate));
+  }
+  /** A delivery whose handling threw: one attempt used, like a retry. */
+  private async deferBroken(candidate: PushDeliveryEntity): Promise<void> {
+    this.logger.warn('Push-Lieferung fehlgeschlagen; wird zurückgestellt.');
+    await this.db
+      .query(
+        `UPDATE push_deliveries
+         SET attempts = LEAST(attempts + 1, 3),
+             state = CASE WHEN attempts + 1 >= 3 THEN 'failed' ELSE state END,
+             "retryAt" = $2::timestamptz + make_interval(secs => 2 * (attempts + 1))
+         WHERE id = $1 AND state = 'pending'`,
+        [candidate.id, this.clock.now()],
+      )
+      .catch(() => undefined);
+  }
+  private async sendOne(candidate: PushDeliveryEntity): Promise<void> {
+    await this.locked(candidate.userId, async (manager) => {
+      const delivery = await manager.findOneBy(PushDeliveryEntity, {
+        id: candidate.id,
       });
+      if (!delivery || delivery.state !== 'pending') return;
+      const now = this.clock.now();
+      if (delivery.retryAt > now) return; // Another worker may just have deferred this row.
+      const subscription = await manager
+        .getRepository(PushSubscriptionEntity)
+        .createQueryBuilder('p')
+        .addSelect(['p.endpoint', 'p.p256dh', 'p.auth'])
+        .innerJoin('p.session', 's')
+        .where(
+          'p.id = :id AND p.userId = :userId AND s.userId = :userId AND s.expiresAt > :now',
+          { id: delivery.subscriptionId, userId: delivery.userId, now },
+        )
+        .getOne();
+      const kind = this.kinds[delivery.kind];
+      const wanted =
+        subscription &&
+        delivery.expiresAt > now &&
+        (await kind.stillWanted(manager, delivery, now));
+      if (!subscription || !wanted) {
+        delivery.state = 'cancelled';
+        await manager.save(delivery);
+        return;
+      }
+      delivery.attempts += 1;
+      const payload = {
+        ...kind.payload(delivery),
+        deliveryId: delivery.id,
+        subscriptionId: subscription.id,
+        expiresAt: delivery.expiresAt.toISOString(),
+      };
+      const seconds = Math.ceil(
+        (delivery.expiresAt.getTime() - now.getTime()) / 1000,
+      );
+      const ttl = Math.max(1, Math.min(kind.maxTtlSeconds, seconds));
+      // The bounded network request remains under the SAME user lock as timer transitions/logout.
+      const target = {
+        endpoint: subscription.endpoint,
+        keys: { p256dh: subscription.p256dh, auth: subscription.auth },
+      };
+      // A kind without options keeps the three-argument call (high urgency).
+      const result = await (kind.options
+        ? this.transport.send(target, payload, ttl, kind.options)
+        : this.transport.send(target, payload, ttl));
+      if (result === 'gone') {
+        await manager.delete(PushSubscriptionEntity, subscription.id);
+        return;
+      }
+      if (result === 'sent') delivery.state = 'sent';
+      else if (result === 'failed' || delivery.attempts >= 3)
+        delivery.state = 'failed';
+      else
+        delivery.retryAt = new Date(
+          this.clock.now().getTime() + 2000 * delivery.attempts,
+        );
+      await manager.save(delivery);
+    });
   }
   /**
    * Whether the service worker may show a delivery it received: it is live,

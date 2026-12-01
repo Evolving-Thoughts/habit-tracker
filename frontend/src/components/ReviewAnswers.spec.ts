@@ -99,6 +99,31 @@ describe("ReviewAnswers", () => {
     expect(wrapper.emitted("saved")).toBeUndefined();
   });
 
+  it("sends newer answers only after the older save has answered", async () => {
+    let finish: () => void = () => undefined;
+    vi.mocked(saveWeekReview)
+      .mockReturnValueOnce(
+        new Promise((resolve) => (finish = () => resolve({ ...EMPTY, wentWell: "Gu" }))),
+      )
+      .mockResolvedValue({ ...EMPTY, wentWell: "Gut" });
+    const wrapper = mountAnswers();
+    await wrapper.get('[name="wentWell"]').setValue("Gu");
+    await wrapper.get('[name="wentWell"]').trigger("blur");
+    await wrapper.get('[name="wentWell"]').setValue("Gut");
+    await wrapper.get('[name="wentWell"]').trigger("blur");
+    await flushPromises();
+    expect(saveWeekReview).toHaveBeenCalledTimes(1);
+    finish();
+    await flushPromises();
+    expect(saveWeekReview).toHaveBeenCalledTimes(2);
+    expect(saveWeekReview).toHaveBeenLastCalledWith(MONDAY, {
+      wentWell: "Gut",
+      wentBadly: "",
+      changeNext: "",
+    });
+    expect(wrapper.get('[role="status"]').text()).toBe("Gespeichert");
+  });
+
   it("shows a failed save in place and keeps the text", async () => {
     vi.mocked(saveWeekReview).mockRejectedValue(new TypeError("fetch"));
     const wrapper = mountAnswers();

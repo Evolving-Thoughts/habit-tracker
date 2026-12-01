@@ -31,10 +31,10 @@ const emit = defineEmits<{
 
 const titleId = useId();
 const adoption = useAdoptionAnswer();
-const { busy, error } = adoption;
+const { busy, locked, error } = adoption;
 
 function answer(choice: ChallengeAdoption): void {
-  if (busy.value || props.disabled) return;
+  if (locked.value || props.disabled) return;
   void adoption.answer(props.question, choice, (message) =>
     emit("answered", message),
   );
@@ -63,7 +63,7 @@ function answer(choice: ChallengeAdoption): void {
         class="btn btn--primary"
         type="button"
         data-adoption="kept"
-        :disabled="busy || disabled"
+        :disabled="locked || disabled"
         :aria-busy="busy || undefined"
         @click="answer('kept')"
       >
@@ -73,7 +73,7 @@ function answer(choice: ChallengeAdoption): void {
         class="btn"
         type="button"
         data-adoption="retired"
-        :disabled="busy || disabled"
+        :disabled="locked || disabled"
         @click="answer('retired')"
       >
         Nicht übernehmen

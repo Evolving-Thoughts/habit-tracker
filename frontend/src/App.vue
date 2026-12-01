@@ -3,6 +3,7 @@ import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 import AppNavigation from "./components/AppNavigation.vue";
 import AppShortcuts from "./components/AppShortcuts.vue";
+import ConnectionNotice from "./components/ConnectionNotice.vue";
 import DayOffQuestion from "./components/DayOffQuestion.vue";
 import HeldSeriesQuestion from "./components/HeldSeriesQuestion.vue";
 import PostponeQuestion from "./components/PostponeQuestion.vue";
@@ -145,6 +146,7 @@ onUnmounted(() => {
   <TicksProvider v-else :key="user.id" :immersive="route.meta.immersive">
     <TimerProvider :hide-bar="route.meta.immersive">
       <AppNavigation v-if="!route.meta.immersive" />
+      <ConnectionNotice />
       <AppShortcuts />
       <PostponeQuestion />
       <!-- „Heute frei“ on a nudge on the phone (docs/nudges.md). -->

@@ -48,7 +48,7 @@ const {
   initial: [] as TodoResponse[],
   fallbackError: "Die Quests konnten nicht geladen werden.",
 });
-const { write, applied, busy: isSaving } = session;
+const { write, applied, busy: isSaving, writeError } = session;
 
 /*
  * A quest's dialogs: the shared editor (at its day for "Anderer Tag …"),
@@ -66,7 +66,7 @@ const rows = useRowDialogs({
   today: getCurrentDateInTimeZone,
   blocked: () => isLoading.value,
   opened: () => {
-    errorMessage.value = null;
+    writeError.value = null;
     successMessage.value = null;
   },
   saved: (dialog) => {
@@ -235,6 +235,13 @@ const host = useRowHost<TodoResponse>({
       >
         Erneut versuchen
       </button>
+    </div>
+    <div
+      v-if="writeError && !dialogOpen"
+      class="alert questlog__alert"
+      role="alert"
+    >
+      <p>{{ writeError }}</p>
     </div>
 
     <p v-if="successMessage" class="questlog__status" role="status">

@@ -94,6 +94,7 @@ describe('History API (e2e)', () => {
       status: Status.COMPLETED,
       resolvedDate: '2026-10-07',
       resolvedAt: new Date('2026-10-07T15:00:00Z'),
+      skippedBy: overrides.status === Status.SKIPPED ? 'person' : null,
       ...overrides,
     });
   }
@@ -228,7 +229,7 @@ describe('History API (e2e)', () => {
   it('keeps resolved soft-deleted and paused entries but never exposes another user', async () => {
     const t = await todo();
     await db.getRepository(TodoEntity).softDelete(t.id);
-    const o = await occurrence({}, { isActive: false });
+    const o = await occurrence({}, { isActive: false, pausedAt: new Date() });
     await db.getRepository(HabitEntity).softDelete(o.habitId);
     await todo({ userId: OTHER, title: 'Private Todo' });
     await occurrence(
@@ -490,7 +491,7 @@ describe('History API (e2e)', () => {
       weekdays: [Weekday.TUESDAY],
     });
     for (const changes of [
-      { isActive: false },
+      { isActive: false, pausedAt: new Date() },
       { deletedAt: new Date() },
       { userId: OTHER },
     ])
@@ -503,6 +504,7 @@ describe('History API (e2e)', () => {
       scheduledDate: dates[0],
       status: Status.SKIPPED,
       resolvedDate: dates[0],
+      skippedBy: 'person',
     });
     const before = await db.query<unknown[]>(
       'SELECT * FROM habit_occurrences ORDER BY id',

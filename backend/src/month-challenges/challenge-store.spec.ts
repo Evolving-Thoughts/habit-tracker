@@ -34,7 +34,7 @@ const december = atWallClockMinutes('2026-12-03', 9 * 60);
 describe('the result of a closed challenge', () => {
   it('is the frozen one once stored, without counting again', async () => {
     const frozen = november({ doneCount: 18, dueCount: 25 });
-    await expect(challengeResult(noReads, frozen, december)).resolves.toEqual({
+    await expect(challengeResult(noReads, frozen)).resolves.toEqual({
       done: 18,
       due: 25,
     });

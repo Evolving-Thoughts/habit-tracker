@@ -215,6 +215,30 @@ describe("QuickAddQuest", () => {
     expect(wrapper.emitted("created")).toBeUndefined();
   });
 
+  it("stays open while it saves: the next quest can be typed and follows", async () => {
+    let finish!: () => void;
+    vi.mocked(createTodo).mockImplementationOnce(
+      () => new Promise((resolve) => (finish = () => resolve(created))),
+    );
+    const { wrapper } = mountField();
+    const field = wrapper.get<HTMLInputElement>('input[name="quickTitle"]');
+    await field.setValue("Kapitel schreiben");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(field.element.disabled).toBe(false);
+    expect(field.element.value).toBe("");
+    await field.setValue("Wäsche");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(createTodo).toHaveBeenCalledTimes(1);
+    finish();
+    await flushPromises();
+    expect(vi.mocked(createTodo).mock.calls.map(([input]) => input.title)).toEqual(
+      ["Kapitel schreiben", "Wäsche"],
+    );
+    expect(wrapper.emitted("created")).toHaveLength(2);
+  });
+
   it("still shows the new quest when only sorting it to the top fails", async () => {
     vi.mocked(reorderDay).mockRejectedValueOnce(new Error("Offline"));
     const { wrapper, type } = mountField();
@@ -668,7 +692,13 @@ describe("QuickAddQuest", () => {
       });
 
       it("knows a category created before a failed campaign and never creates it twice", async () => {
-        vi.mocked(createCategory).mockResolvedValue({ id: 12, name: "Haushalt" });
+        vi.mocked(createCategory).mockImplementation(async () => {
+          // From now on the server's list has it too.
+          vi.mocked(getCategories).mockResolvedValue([
+            { id: 12, name: "Haushalt" },
+          ] as never);
+          return { id: 12, name: "Haushalt" } as never;
+        });
         vi.mocked(createTodo).mockRejectedValueOnce(new Error("Offline"));
         const wrapper = mountAt();
         await typeIn(wrapper, "Kisten Kampagne Umzug Kategorie Haushalt");

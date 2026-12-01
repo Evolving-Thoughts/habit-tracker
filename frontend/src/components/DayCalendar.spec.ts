@@ -210,6 +210,33 @@ describe("DayCalendar", () => {
     expect(wrapper.find(".log-handle--end").exists()).toBe(true);
   });
 
+  it("opens no dialog while an edge is dragged, and starts no drag under a dialog", async () => {
+    const wrapper = render();
+    const handle = wrapper.get(".log-handle--end");
+    await handle.trigger("pointerdown", { button: 0, pointerId: 1, clientY: 100 });
+    const addTime = () =>
+      wrapper
+        .findAll("button")
+        .find((button) => button.text() === "Zeit nachtragen")!;
+    await addTime().trigger("click");
+    await flushPromises();
+    expect(wrapper.find('select[name="target"]').exists()).toBe(false);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await flushPromises();
+
+    await addTime().trigger("click");
+    await flushPromises();
+    await handle.trigger("pointerdown", { button: 0, pointerId: 2, clientY: 100 });
+    await handle.trigger("pointermove", {
+      pointerId: 2,
+      clientY: 100 + 30 * PX_PER_MINUTE,
+    });
+    await handle.trigger("pointerup", { pointerId: 2 });
+    await flushPromises();
+    expect(updateWorkLog).not.toHaveBeenCalled();
+    expect(wrapper.find('select[name="target"]').exists()).toBe(true);
+  });
+
   it("adds time from the head or from a tap on empty time", async () => {
     const wrapper = render();
     await wrapper

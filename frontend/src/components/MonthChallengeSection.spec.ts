@@ -128,6 +128,17 @@ describe("MonthChallengeSection in the Dailies", () => {
       ["„Sport“ bleibt ein Daily und steht jetzt bei den anderen."],
     ]);
     expect(wrapper.emitted("edit")).toBeUndefined();
+    // Answered: no second answer while the card waits for the view to drop it.
+    expect(
+      cards[0]!.get<HTMLButtonElement>('[data-adoption="kept"]').element.disabled,
+    ).toBe(true);
+    expect(
+      cards[0]!.get<HTMLButtonElement>('[data-adoption="retired"]').element
+        .disabled,
+    ).toBe(true);
+    await cards[0]!.get('[data-adoption="retired"]').trigger("click");
+    await flushPromises();
+    expect(answerAdoption).toHaveBeenCalledTimes(1);
   });
 
   it("offers next month from the 16th", () => {
@@ -203,8 +214,44 @@ describe("MonthChallengeSection in the Dailies", () => {
     const time = wrapper.get('input[name="challengeReminder-1"]');
     expect((time.element as HTMLInputElement).value).toBe("19:00");
     await time.setValue("0730");
+    await time.trigger("change");
     await flushPromises();
     expect(updateMonthChallenge).toHaveBeenLastCalledWith(1, "07:30");
+  });
+
+  it("saves the reminder once its time is settled, never a half-typed one", async () => {
+    let finish: () => void = () => undefined;
+    vi.mocked(updateMonthChallenge)
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (finish = () => resolve(challenge()))),
+      )
+      .mockResolvedValue(challenge());
+    const wrapper = render({ current: challenge() });
+    const time = wrapper.get<HTMLInputElement>('input[name="challengeReminder-1"]');
+    const type = async (text: string) => {
+      time.element.value = text;
+      await time.trigger("input");
+    };
+    await type("2");
+    await type("2:00");
+    await flushPromises();
+    expect(updateMonthChallenge).not.toHaveBeenCalled();
+    await type("21:00");
+    await time.trigger("change");
+    await flushPromises();
+    expect(updateMonthChallenge).toHaveBeenCalledTimes(1);
+    expect(updateMonthChallenge).toHaveBeenLastCalledWith(1, "21:00");
+    // Typing goes on while it saves; the newer time follows the older one.
+    expect(time.element.disabled).toBe(false);
+    await type("21:30");
+    await time.trigger("change");
+    await flushPromises();
+    expect(updateMonthChallenge).toHaveBeenCalledTimes(1);
+    expect(time.element.value).toBe("21:30");
+    finish();
+    await flushPromises();
+    expect(updateMonthChallenge).toHaveBeenCalledTimes(2);
+    expect(updateMonthChallenge).toHaveBeenLastCalledWith(1, "21:30");
   });
 
   it("creates a new Daily for next month together with its challenge in one request", async () => {

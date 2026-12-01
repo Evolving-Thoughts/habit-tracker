@@ -17,10 +17,10 @@ const emit = defineEmits<{
 }>();
 
 const adoption = useAdoptionAnswer();
-const { busy: writing, error } = adoption;
+const { busy: writing, locked, error } = adoption;
 
 function keep(): void {
-  if (writing.value || props.disabled) return;
+  if (locked.value || props.disabled) return;
   void adoption.answer(props.challenge, "kept", (message) =>
     emit("changed", message),
   );
@@ -32,7 +32,7 @@ function keep(): void {
     <button
       class="btn"
       type="button"
-      :disabled="disabled || writing"
+      :disabled="disabled || locked"
       :aria-busy="writing || undefined"
       :aria-label="`Doch als Daily behalten: ${challenge.title}`"
       @click="keep"

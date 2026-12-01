@@ -18,14 +18,22 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-// Timers the open app has already announced itself (src/push/target-notification.ts).
+// Timers the open app has already announced itself (src/push/target-notification.ts),
+// with the moment. One announcement leaves out at most one push, and only a
+// recent one: a re-armed Soll of the same stopwatch must push again.
 // Kept in memory only; when the worker was stopped meanwhile, the shared tag still merges both.
-const announcedTimers = new Set();
+const announcedTimers = new Map();
+const ANNOUNCED_FOR_MS = 10 * 60 * 1000;
+function takeAnnounced(timerId) {
+  const at = announcedTimers.get(timerId);
+  announcedTimers.delete(timerId);
+  return at !== undefined && Date.now() - at < ANNOUNCED_FOR_MS;
+}
 self.addEventListener("message", (event) => {
   if (event.data?.type === "activate-push-worker")
     event.waitUntil(self.skipWaiting());
   if (event.data?.type === "timer-notified" && pushId(event.data.timerId))
-    announcedTimers.add(event.data.timerId);
+    announcedTimers.set(event.data.timerId, Date.now());
 });
 // Same metadata store as src/push/preferences.ts. No private app content or session tokens.
 async function pushPreference() {
@@ -121,7 +129,7 @@ self.addEventListener("push", (event) => {
           return;
         // The open app said it already: no second notification for the same Soll.
         const { tag } = message;
-        if (data.type === "timer-target-reached" && announcedTimers.has(data.timerId))
+        if (data.type === "timer-target-reached" && takeAnnounced(data.timerId))
           return;
         if ((await self.registration.getNotifications({ tag })).length) return;
         await self.registration.showNotification(message.title, {

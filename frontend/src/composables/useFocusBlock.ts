@@ -88,13 +88,20 @@ export function createFocusBlockController(
 
   let reading: Promise<void> | null = null;
   let stale = false;
+  /** The server changed while a change of ours ran: read once it is done. */
+  let missed = false;
   /**
    * Reads the block; a read already on its way answers instead of a second
    * one. `changed` says the server changed since then (the stopwatch, a
-   * target): its answer may predate that, so one more read follows it.
+   * target): its answer may predate that, so one more read follows it,
+   * also when it comes while a change of ours runs.
    */
   function refresh(changed = false): Promise<void> {
-    if (!alive || busy.value) return Promise.resolve();
+    if (!alive) return Promise.resolve();
+    if (busy.value) {
+      missed ||= changed;
+      return Promise.resolve();
+    }
     if (reading) {
       stale ||= changed;
       return reading;
@@ -105,6 +112,8 @@ export function createFocusBlockController(
           stale = false;
           await read();
         } while (stale && alive && !busy.value);
+        // A change of ours began meanwhile: the read follows it.
+        if (stale) missed = true;
       } finally {
         reading = null;
       }
@@ -132,6 +141,10 @@ export function createFocusBlockController(
       return false;
     } finally {
       busy.value = false;
+      if (missed) {
+        missed = false;
+        void refresh(true);
+      }
     }
   }
 

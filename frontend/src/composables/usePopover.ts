@@ -1,4 +1,4 @@
-import { nextTick, onScopeDispose, ref, watch, type Ref } from "vue";
+import { nextTick, onScopeDispose, readonly, ref, watch, type Ref } from "vue";
 import { useOverlay } from "./useOverlayStack";
 
 /** Room kept between a popover and the edge it would touch. */
@@ -152,7 +152,7 @@ export function usePopover(
   onScopeDispose(() => listen(false));
 
   return {
-    open,
+    open: readonly(open),
     above,
     shift,
     show,

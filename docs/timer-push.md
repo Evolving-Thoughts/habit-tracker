@@ -20,7 +20,7 @@ Doppelte Meldungen verhindern drei Dinge:
 
 1. Beide Wege benutzen denselben Tag `habit-timer-<timerId>`. Kommt die zweite Meldung doch, ersetzt sie die erste still (`renotify` bleibt aus).
 2. Die App schaut vor dem Anzeigen mit `getNotifications({ tag })` nach, ob der Push schon da war, und zeigt dann nichts.
-3. Nach dem Anzeigen meldet die App dem Service Worker `{ type: "timer-notified", timerId }`. Der Worker merkt sich die Stoppuhr im Speicher und zeigt den Push für sie nicht mehr; außerdem lässt er ihn aus, wenn eine Meldung mit dem Tag noch sichtbar ist. Wurde der Worker zwischendurch beendet, greift nur noch Punkt 1.
+3. Nach dem Anzeigen meldet die App dem Service Worker `{ type: "timer-notified", timerId }`. Der Worker merkt sich die Stoppuhr mit Zeitpunkt im Speicher und lässt den nächsten Push für sie aus, aber nur einen und nur innerhalb von zehn Minuten: Eine neu gesetzte Soll-Zeit derselben Stoppuhr pusht wieder; außerdem lässt er ihn aus, wenn eine Meldung mit dem Tag noch sichtbar ist. Wurde der Worker zwischendurch beendet, greift nur noch Punkt 1.
 
 Ist die Erlaubnis noch "default", fragt weder der Hinweis noch die Stoppuhr danach; das bleibt den Einstellungen.
 - Opt-in ist pro Origin und Browserprofil. Keine automatische Berechtigungsanfrage bei Login/Seitenaufruf.
@@ -99,7 +99,9 @@ Eine einzelne pünktliche Meldung beweist keine zuverlässige Maximalverzögerun
 
 - Ein Hintergrundlauf ungefähr jede Sekunde, ohne dauerhaft offene App und ohne Redis/externe bezahlte Queue.
 - PostgreSQL-Fan-out/Delivery-Records plus derselbe Nutzer-Schreiblock wie bei Timer-Transitions. Prüfung von aktuellem Timer, Ziel, Deadline und gültiger Geräte-Session vor Versand.
-- Pro Gerät persistierter Versandstatus, höchstens drei Versuche bei temporärem Fehler (Backoff 2/4 Sekunden). Provider-404/410 entfernt ungültige Abonnements; andere dauerhafte 4xx werden nicht endlos wiederholt.
+- Pro Gerät persistierter Versandstatus, höchstens drei Versuche bei temporärem Fehler (Backoff 2/4 Sekunden). Provider-404/410 entfernt ungültige Abonnements; andere dauerhafte 4xx werden nicht endlos wiederholt. Wirft die Bearbeitung einer Lieferung einen Fehler, zählt das ebenso als Versuch; nach drei ist sie `failed` und steht anderen nicht mehr im Weg.
+- Nutzer sind voneinander getrennt: Jede Aufgabe des Takts (Stoppuhr, Bestes des Tages, Challenge, Versand) läuft für sich, und innerhalb jeder Aufgabe jede Person bzw. jede Lieferung für sich. Ein Fehler bei einer Person hält niemand anderen auf.
+- Wird das Soll einer laufenden Stoppuhr nach dem Erreichen erhöht, ist sie wieder scharf: Beim neuen Erreichen wird ihre Lieferung pro Gerät erneut eingereiht (dieselbe Zeile, wieder `pending`, Versuche auf 0). Tägliche Erinnerungen werden pro Gerät und Tag höchstens einmal eingereiht. Gestoppte Stoppuhren sind keine Kandidaten mehr.
 - Begrenzte Netzwerkanfrage (2 Sekunden), hohe Dringlichkeit, TTL höchstens 30 Sekunden. Serverseitiges Versandfenster endet 30 Sekunden nach Timer-Ende; der App-Worker prüft Ablauf nochmals vor Anzeige. Damit werden bewusst eher verspätete Meldungen ausgelassen, statt minutenalte Meldungen nachzuholen. **Das ist keine garantierte Android-Zustellfrist**; Geräteuhr, Browser- und Systemverhalten liegen außerhalb der App.
 - Maximal 20 Registrierungen pro Konto; abgelaufene Session-Bindings werden beim erneuten Registrieren bereinigt. Gerät meint hier Browserprofil/Origin, nicht zwingend ein physisches Gerät.
 - Neustart kann noch gültige ausstehende Arbeit fortsetzen. Ein Absturz zwischen Provider-Annahme und DB-Commit kann Doppelzustellung nicht vollständig ausschließen. Ein gemeinsamer Notification-Tag mit `renotify=false` fasst Duplikate möglichst zusammen; **keine Exactly-once-Zusage**.

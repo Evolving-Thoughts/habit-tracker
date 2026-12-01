@@ -752,6 +752,37 @@ describe("TodayView", () => {
       [2, "2026-10-02", false],
     ]);
   });
+
+  it("holds Alle heute einplanen for the whole batch and says how far it got", async () => {
+    getTodayMock.mockResolvedValue(
+      aDayPlanner({ items: [1, 2, 3].map((todoId) =>
+        aPlannerTodo({
+          todoId,
+          title: `Alt ${todoId}`,
+          scheduledDate: "2026-10-01",
+          isOverdue: true,
+        }),
+      ) }),
+    );
+    let finishFirst!: () => void;
+    vi.mocked(rescheduleTodo)
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (finishFirst = () => resolve(undefined as never))),
+      )
+      .mockRejectedValueOnce(new Error("Gesperrt"));
+    const wrapper = mount(TodayView);
+    await flushPromises();
+    await wrapper.get(".catch-up__toggle").trigger("click");
+    await wrapper.get(".catch-up__all").trigger("click");
+    finishFirst();
+    // Between two writes the button stays shut: no second batch.
+    await flushPromises();
+    await flushPromises();
+
+    expect(rescheduleTodo).toHaveBeenCalledTimes(2);
+    expect(wrapper.text()).toContain("Gesperrt");
+    expect(wrapper.text()).toContain("1 von 3 Einträgen steht jetzt bei heute.");
+  });
 });
 
 describe("TodayView habit schedule editing", () => {

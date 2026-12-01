@@ -162,18 +162,37 @@ onBeforeUnmount(() => observer?.disconnect());
 /* What it creates becomes known to the next quest at once (`remember`). */
 const quest = useQuestFromText({ learn: names.remember });
 
-async function add(): Promise<void> {
+/*
+ * The field stays open while a quest is created: Enter empties it at once
+ * for the next one, and quests typed meanwhile follow one after another.
+ * A failed one comes back into the field, unless something new is there.
+ */
+let queue: Promise<void> = Promise.resolve();
+
+function add(): Promise<void> {
   const text = title.value.trim();
-  if (!text || busy.value) return;
+  if (!text) return queue;
   if (text.length > MAX_TITLE) {
     errorMessage.value = "Der Titel darf höchstens 200 Zeichen enthalten.";
-    return;
+    return queue;
   }
+  const typed = { text: title.value, ignored: ignored.value };
   const result = parsed.value;
+  title.value = "";
+  ignored.value = [];
+  errorMessage.value = null;
+  queue = queue.then(() => create(typed, result));
+  return queue;
+}
+
+async function create(
+  typed: { text: string; ignored: QuestParseKind[] },
+  result: typeof parsed.value,
+): Promise<void> {
   const date = questDay(result, props.date);
   const dateMatch = result.matches.find((match) => match.kind === "date");
   busy.value = true;
-  errorMessage.value = null;
+  let made = false;
   try {
     const created = await quest.create({
       places: newPlaces(result),
@@ -201,8 +220,7 @@ async function add(): Promise<void> {
         };
       },
     });
-    title.value = "";
-    ignored.value = [];
+    made = true;
     // The quest exists either way; a failed sort only leaves it at the end.
     if (date !== null && date === props.date && place.value === "top")
       await sendOrderWrites(
@@ -219,7 +237,12 @@ async function add(): Promise<void> {
       error instanceof Error
         ? error.message
         : "Die Quest konnte nicht erstellt werden.";
-    if (!title.value) emit("created");
+    // Only the sort failed: the quest is there and shows.
+    if (made) emit("created");
+    else if (!title.value.trim()) {
+      title.value = typed.text;
+      ignored.value = typed.ignored;
+    }
   } finally {
     busy.value = false;
   }
@@ -245,7 +268,7 @@ async function add(): Promise<void> {
           autocomplete="off"
           :placeholder="placeholder"
           :aria-label="label"
-          :disabled="busy"
+          :aria-busy="busy || undefined"
         />
         <MicButton
           placement="field"

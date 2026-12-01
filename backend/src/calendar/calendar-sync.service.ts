@@ -19,6 +19,7 @@ import { HabitOccurrenceEntity } from '../habit-occurrences/entities/habit-occur
 import { HabitOccurrenceStatus } from '../habit-occurrences/enums/habit-occurrence-status.enum';
 import { HabitSchedulingService } from '../habits/scheduling/habit-scheduling.service';
 import { TodoEntity } from '../todos/entities/todo.entity';
+import { NO_POSTPONE } from '../todos/postpone-count';
 import { saveQuest } from '../todos/quest-commands';
 import { loadTodoAncestry } from '../todos/todo-ancestry';
 import { withCampaigns } from '../work-logs/day-logs';
@@ -58,6 +59,18 @@ const READ_PAST_DAYS = 31;
 
 type Push = PushOperation<CalendarLinkEntity>;
 
+/** Under the user lock: the connection a sync started on is still the one. */
+function isCurrent(
+  manager: EntityManager,
+  { userId, generation }: CalendarConnectionEntity,
+): Promise<boolean> {
+  return manager.existsBy(CalendarConnectionEntity, {
+    userId,
+    generation,
+    revoked: false,
+  });
+}
+
 /**
  * Exchanges a user's data with Google in two phases: incoming changes are
  * applied in one locked transaction, outgoing ones are sent afterwards so no
@@ -79,16 +92,20 @@ export class CalendarSyncService {
 
   /**
    * The background round: what came from Google (a new event, a moved
-   * appointment) reaches the person's open apps right away.
+   * appointment) reaches the person's open apps right away. Each person on
+   * their own: one whose sync fails does not stop the others.
    */
   async syncAll(): Promise<void> {
     const connections = await this.db
       .getRepository(CalendarConnectionEntity)
       .findBy({ revoked: false });
-    for (const { userId } of connections) {
-      await this.syncUser(userId);
-      this.live.notify(userId);
-    }
+    for (const { userId } of connections)
+      try {
+        await this.syncUser(userId);
+        this.live.notify(userId);
+      } catch {
+        this.logger.warn('Kalender-Abgleich einer Person fehlgeschlagen.');
+      }
   }
 
   private readonly pending = new Map<string, Promise<void>>();
@@ -141,13 +158,16 @@ export class CalendarSyncService {
         })),
       );
       const operations = await this.unitOfWork.run(userId, async (manager) => {
+        // Disconnected or connected anew while Google answered: this view is stale.
+        if (!(await isCurrent(manager, connection))) return null;
         await this.applyIncoming(manager, userId, own);
         await this.storeExternal(manager, userId, read, needsConsent);
         return this.outgoing(manager, userId, today);
       });
+      if (!operations) return;
       for (const operation of operations)
-        await this.send(userId, token, connection.calendarId, operation);
-      await this.recordOutcome(userId, {
+        await this.send(connection, token, operation);
+      await this.recordOutcome(connection, {
         lastSyncedAt: this.clock.now(),
         lastError: null,
         needsConsent,
@@ -155,7 +175,7 @@ export class CalendarSyncService {
     } catch (error) {
       const revoked = error instanceof GoogleAccessRevokedError;
       if (!revoked) this.logger.warn('Kalender-Abgleich fehlgeschlagen.');
-      await this.recordOutcome(userId, {
+      await this.recordOutcome(connection, {
         revoked,
         lastError: revoked
           ? 'Google hat den Zugriff beendet. Bitte neu verbinden.'
@@ -164,13 +184,18 @@ export class CalendarSyncService {
     }
   }
 
-  /** The run's outcome on the connection, stored under the user lock. */
+  /**
+   * The run's outcome on the connection, stored under the user lock, and
+   * only on the connection the run started on: a newer one keeps its own.
+   */
   private recordOutcome(
-    userId: string,
+    { userId, generation }: CalendarConnectionEntity,
     outcome: Partial<CalendarConnectionEntity>,
   ): Promise<unknown> {
     return this.unitOfWork.run(userId, (manager) =>
-      manager.getRepository(CalendarConnectionEntity).update(userId, outcome),
+      manager
+        .getRepository(CalendarConnectionEntity)
+        .update({ userId, generation }, outcome),
     );
   }
 
@@ -231,9 +256,23 @@ export class CalendarSyncService {
     event: GoogleEvent,
     appointment: Appointment,
   ): Promise<void> {
+    const { scheduledDate, timeOfDay, ...fields } = appointment;
     const repository = manager.getRepository(TodoEntity);
-    const todo = await repository.save(
-      repository.create({ userId, ...appointment }),
+    // Planned like any other quest: the normal write path places it on its day.
+    const todo = await saveQuest(
+      manager,
+      repository.create({
+        userId,
+        ...fields,
+        ...NO_POSTPONE,
+        completed: false,
+        completedAt: null,
+        scheduledDate: null,
+        timeOfDay: null,
+        backlogPosition: null,
+      }),
+      { scheduledDate, timeOfDay },
+      this.clock.now(),
     );
     await manager.getRepository(CalendarLinkEntity).save({
       userId,
@@ -494,21 +533,22 @@ export class CalendarSyncService {
   /**
    * Sends one request to the app's own calendar, then stores what came back
    * in a short transaction under the user lock, like every change; no lock
-   * is held while Google answers. A link removed meanwhile (disconnect) is
-   * not written again.
+   * is held while Google answers. Nothing is stored once the connection is
+   * gone or another one (disconnect, reconnect).
    */
   private async send(
-    userId: string,
+    connection: CalendarConnectionEntity,
     token: string,
-    calendarId: string,
     operation: Push,
   ): Promise<void> {
+    const { userId, calendarId } = connection;
     const store = (
       work: (links: Repository<CalendarLinkEntity>) => Promise<unknown>,
     ) =>
-      this.unitOfWork.run(userId, (manager) =>
-        work(manager.getRepository(CalendarLinkEntity)),
-      );
+      this.unitOfWork.run(userId, async (manager) => {
+        if (await isCurrent(manager, connection))
+          await work(manager.getRepository(CalendarLinkEntity));
+      });
     if (operation.type === 'insert') {
       const event = await this.client.insertEvent(
         token,

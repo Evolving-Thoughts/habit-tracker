@@ -3,6 +3,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Exclusion,
   Index,
   JoinColumn,
   ManyToOne,
@@ -22,6 +23,10 @@ import { Weekday } from '../enums/weekday.enum';
 @Check(
   'CHK_habit_schedule_version_range',
   '"endsAt" IS NULL OR "endsAt" >= "effectiveAt"',
+)
+@Exclusion(
+  'XCL_habit_schedule_versions_overlap',
+  `USING gist ("habitId" WITH =, tstzrange("effectiveAt", "endsAt") WITH &&) WHERE ("cancelledAt" IS NULL)`,
 )
 export class HabitScheduleVersionEntity {
   @PrimaryGeneratedColumn()

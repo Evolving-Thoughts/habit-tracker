@@ -56,7 +56,10 @@ The time-based replanner ("Neu planen"), the day-end setting and the per-calenda
 - One module applies these rules to a todo: `saveQuest` in
   `backend/src/todos/quest-commands.ts` (day, time, completion; it ends the
   stopwatch of a completed quest in the same transaction). `TodosService`
-  and the Google sync both go through it. Daily runs move and change status
+  and the Google sync both go through it, also when the sync takes over a new
+  event of the own calendar as an appointment. The database checks what
+  follows from completion: done exactly with a `completedAt`, never "Geblockt"
+  and without a count of put-off days (`CHK_todos_*`). Daily runs move and change status
   through `HabitSchedulingService.moveRun` / `changeStatus`, which open the
   run (`openRun`: the user lock, its habit's runs brought up to now), ask
   `runRefusal` (`habits/scheduling/run-actionability.ts`) whether it may be
@@ -307,7 +310,11 @@ and its tick live on the row; a sync never writes them.
   carried over ("Nachholen"); an appointment keeps its time. What cannot
   move stays, and the question names it with its reason
   (`utils/postpone.ts`): a run whose window ends today, an entry whose
-  stopwatch runs. Google events are not part of it.
+  stopwatch runs. Google events are not part of it. It and "Alle heute
+  einplanen" run as one batch (`composables/useBatch.ts`): both stay shut
+  until the last card is written, and a failure stops the batch and says
+  how far it got ("1 von 3 Einträgen steht jetzt bei heute."); the failed
+  write names the reason.
 - Creating: below 64rem the floating plus button (`CreateButton.vue`, a long
   press dictates); in the split layout from 64rem, where it would cover the
   rows' ▶, "Neue Quest" in the head opens the same dialog instead, as a

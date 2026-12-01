@@ -19,6 +19,7 @@ import type { HabitResponse } from "../types/habit";
 import type { MonthChallenge, MonthChallenges } from "../types/month-challenge";
 import { onCardClick } from "../utils/card-click";
 import { isTimeValue } from "../utils/field-format";
+import { latestOnly } from "../utils/latest-only";
 import type { MenuEntry } from "../utils/row-actions";
 import {
   barShare,
@@ -191,23 +192,48 @@ async function confirmDelete(): Promise<void> {
     deleting.value = null;
 }
 
-async function saveReminder(
-  challenge: MonthChallenge,
-  time: string | null,
-): Promise<void> {
-  savedId.value = null;
-  if (
-    await write(
-      () => updateMonthChallenge(challenge.id, time),
-      // Said beside the switch ("Gespeichert."), not again at the top.
-      "",
-    )
-  )
-    savedId.value = challenge.id;
+/* A reminder time as typed, shown until its save has been read back. */
+const reminderDrafts = ref<Record<number, string>>({});
+const shownReminder = (challenge: MonthChallenge): string =>
+  reminderDrafts.value[challenge.id] ?? challenge.reminderTime ?? "";
+
+/*
+ * One reminder save per challenge at a time, the field open meanwhile: a
+ * time settled while one saves waits, and only the latest goes out.
+ */
+const sendReminder = latestOnly(
+  async ({ challenge, time }: { challenge: MonthChallenge; time: string | null }) => {
+    savedId.value = null;
+    const saved = await writes.write(
+      async () => {
+        await updateMonthChallenge(challenge.id, time);
+        // Said beside the switch ("Gespeichert."), not again at the top.
+        emit("changed", "");
+      },
+      {
+        key: `reminder-${challenge.id}`,
+        fallbackError: "Die Monats-Challenge konnte nicht geändert werden.",
+      },
+    );
+    if (reminderDrafts.value[challenge.id] === time) {
+      const { [challenge.id]: _done, ...rest } = reminderDrafts.value;
+      reminderDrafts.value = rest;
+    }
+    if (saved) savedId.value = challenge.id;
+  },
+);
+/* What was sent last per challenge: the shown one may not be read back yet. */
+const lastSent = new Map<number, string | null>();
+function saveReminder(challenge: MonthChallenge, time: string | null): void {
+  lastSent.set(challenge.id, time);
+  void sendReminder({ challenge, time }, String(challenge.id));
 }
 function onTime(challenge: MonthChallenge, value: string): void {
-  // Only a whole time is saved; an emptied field waits.
-  if (isTimeValue(value) && value !== challenge.reminderTime)
+  const current = lastSent.has(challenge.id)
+    ? lastSent.get(challenge.id)
+    : challenge.reminderTime;
+  // Only a settled whole time is saved; an emptied field waits.
+  if (isTimeValue(value) && value !== current)
     void saveReminder(challenge, value);
 }
 
@@ -318,9 +344,10 @@ onMounted(async () => {
             class="challenge-item__time"
             :name="`challengeReminder-${challenge.id}`"
             :aria-label="`Erinnerung an ${challenge.title} um`"
-            :model-value="challenge.reminderTime"
-            :disabled="busy || writing"
-            @update:model-value="onTime(challenge, $event)"
+            :model-value="shownReminder(challenge)"
+            :disabled="busy"
+            @update:model-value="reminderDrafts[challenge.id] = $event"
+            @commit="onTime(challenge, $event)"
           />
           <button
             class="switch"
