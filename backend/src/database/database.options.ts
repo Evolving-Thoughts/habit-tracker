@@ -31,6 +31,7 @@ import { Nudges1797500000000 } from './migrations/1797500000000-Nudges';
 import { LockedFocusBlock1797600000000 } from './migrations/1797600000000-LockedFocusBlock';
 import { RoutineCues1797700000000 } from './migrations/1797700000000-RoutineCues';
 import { ChallengeAdoption1797800000000 } from './migrations/1797800000000-ChallengeAdoption';
+import { CalendarGeneration1797900000000 } from './migrations/1797900000000-CalendarGeneration';
 
 type PostgresOptions = Extract<DataSourceOptions, { type: 'postgres' }>;
 
@@ -84,6 +85,7 @@ export function databaseOptions(
       LockedFocusBlock1797600000000,
       RoutineCues1797700000000,
       ChallengeAdoption1797800000000,
+      CalendarGeneration1797900000000,
     ],
   };
 }

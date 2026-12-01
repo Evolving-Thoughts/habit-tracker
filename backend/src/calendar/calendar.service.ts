@@ -1,4 +1,5 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { randomToken, tokenHash } from '../auth/auth.crypto';
 import { Clock } from '../common/clock';
@@ -110,6 +111,7 @@ export class CalendarService {
         userId,
         calendarId,
         refreshToken: encryptToken(refreshToken),
+        generation: randomUUID(),
         revoked: false,
         lastError: null,
         needsConsent: false,
