@@ -249,8 +249,9 @@ function toggleStopwatch(): boolean {
 }
 
 /*
- * Ticks as everywhere (`useTicks`): a campaign with open quests asks first,
- * the toast offers the undo. Each write reads the stopwatch again too.
+ * Ticks as everywhere (`useTicks().toggle`): a campaign with open quests
+ * asks first, the toast offers the undo. Each write reads the stopwatch
+ * again too.
  */
 const ticks = useTicks((action, options) =>
   write(action, { ...options, alongside: () => timer?.refresh() }),
@@ -260,11 +261,8 @@ const ticks = useTicks((action, options) =>
 async function complete(): Promise<void> {
   const item = current.value;
   if (!item) return;
-  const row = entryRow(item);
-  await ticks.complete(targetOf(row), {
+  await ticks.toggle(entryRow(item), {
     fallbackError: "Das Erledigen hat nicht geklappt.",
-    campaign: row.type === "quest" && row.campaign ? "lookup" : undefined,
-    note: row.type === "run" ? row.doneNote : null,
   });
 }
 

@@ -85,7 +85,7 @@ const props = defineProps<{
   /** A write or a dialog of the view runs: controls wait. */
   busy: boolean;
   writes: Writes;
-  ticks: Pick<Ticks, "complete" | "reopen" | "skip" | "move">;
+  ticks: Pick<Ticks, "toggle" | "skip" | "move">;
   /** The view's row dialogs: editor, campaign move, delete. */
   dialogs: Pick<
     RowDialogs,
@@ -345,8 +345,8 @@ async function complete(
   const from = placeOf(card);
   let confirmed = false;
   try {
-    confirmed = await props.ticks.complete(
-      targetOf(questRow(todo)),
+    confirmed = await props.ticks.toggle(
+      questRow(todo),
       {
         key: `board-${todo.id}`,
         fallbackError: "Die Quest konnte nicht erledigt werden.",
@@ -377,10 +377,7 @@ async function toggle(card: BoardCard): Promise<void> {
   showChange(todo.id, { completed: false, completedAt: null });
   try {
     if (
-      await props.ticks.reopen(
-        targetOf(questRow(todo)),
-        { key: `board-${todo.id}` },
-      )
+      await props.ticks.toggle(questRow(todo), { key: `board-${todo.id}` })
     )
       settle(todo.id);
   } finally {

@@ -73,8 +73,7 @@ const TODOS = [
 ];
 
 const ticks = {
-  complete: vi.fn(),
-  reopen: vi.fn(),
+  toggle: vi.fn(),
   skip: vi.fn(),
   move: vi.fn(),
 };
@@ -162,8 +161,7 @@ describe("CampaignBoard", () => {
     vi.mocked(startWorkOnTodo).mockResolvedValue({} as never);
     vi.mocked(setTodoBlocked).mockResolvedValue({} as never);
     vi.mocked(updateTodoCompletion).mockResolvedValue();
-    ticks.complete.mockResolvedValue(true);
-    ticks.reopen.mockResolvedValue(true);
+    ticks.toggle.mockResolvedValue(true);
   });
   afterEach(() => vi.useRealTimers());
 
@@ -328,8 +326,8 @@ describe("CampaignBoard", () => {
       await flushPromises();
       await openMenu(w, "Entwurf");
       await choose(w, "Erledigen");
-      expect(ticks.complete).toHaveBeenCalledWith(
-        { kind: "todo", targetId: 3, title: "Entwurf" },
+      expect(ticks.toggle).toHaveBeenCalledWith(
+        expect.objectContaining({ todoId: 3, title: "Entwurf", open: true }),
         expect.objectContaining({ key: "board-3" }),
       );
     });
@@ -611,7 +609,7 @@ describe("CampaignBoard", () => {
       await ctrlClick(w, 3);
       await ctrlClick(w, 4);
       await drop(w, "planned", 4, "done");
-      expect(ticks.complete.mock.calls.map(([target]) => target.targetId)).toEqual([
+      expect(ticks.toggle.mock.calls.map(([row]) => row.todoId)).toEqual([
         4, 3,
       ]);
     });

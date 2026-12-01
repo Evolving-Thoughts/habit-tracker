@@ -206,6 +206,31 @@ export function dailyRow(habit: { title: string }): ActionRow {
   return { type: "daily", title: habit.title, open: true };
 }
 
+/** Today's run of a Daily on the Dailies page, as its ring ticks it. */
+export function dailyRunRow(
+  habit: {
+    id: number;
+    title: string;
+    streak: Parameters<typeof levelGainNote>[0];
+  },
+  run: { id: number; done: boolean },
+  today: string,
+): RunRow {
+  const note = levelGainNote(habit.streak);
+  return {
+    type: "run",
+    occurrenceId: run.id,
+    habitId: habit.id,
+    title: habit.title,
+    open: !run.done,
+    date: today,
+    moveUntil: null,
+    timerEligible: !run.done,
+    monthChallenge: false,
+    ...(note ? { doneNote: note } : {}),
+  };
+}
+
 /* What a step acts on */
 
 /**

@@ -98,7 +98,7 @@ export function useRowHost<T>(host: {
     ) => Promise<boolean>;
     isWriting: (key: string) => boolean;
   };
-  ticks: Pick<Ticks, "complete" | "reopen" | "skip" | "move">;
+  ticks: Pick<Ticks, "toggle" | "skip" | "move">;
   dialogs: Pick<
     RowDialogs,
     "edit" | "pickDay" | "reparent" | "remove" | "busy" | "close"
@@ -144,29 +144,26 @@ export function useRowHost<T>(host: {
     void focus.around(key, action);
   }
 
-  /** Done; a quest that is itself a campaign asks first. */
-  async function complete(call: RowCall): Promise<boolean> {
-    const { key, row } = call;
-    if (!isItem(row) || busy(key)) return false;
-    const done = await ticks.complete(targetOf(row), {
-      key: keyOf(key),
-      campaign: row.type === "quest" && row.campaign ? "lookup" : undefined,
-      onUndone: call.ticked && (() => call.ticked!(false)),
-      note: row.type === "run" ? row.doneNote : null,
-      next: call.next,
-    });
-    if (done) call.ticked?.(true);
-    return done;
-  }
-
-  /** The ring: done, or open again (straight away, without a toast). */
+  /**
+   * The ring (`ticks.toggle`): done, a quest that is itself a campaign
+   * asking first, or open again straight away, without a toast.
+   */
   async function tick(call: RowCall): Promise<boolean> {
     const { key, row } = call;
     if (!isItem(row) || busy(key)) return false;
-    if (row.open) return complete(call);
-    const reopened = await ticks.reopen(targetOf(row), { key: keyOf(key) });
-    if (reopened) call.ticked?.(false);
-    return reopened;
+    const completing = row.open;
+    const went = await ticks.toggle(row, {
+      key: keyOf(key),
+      next: call.next,
+      onUndone: call.ticked && (() => call.ticked!(false)),
+    });
+    if (went) call.ticked?.(completing);
+    return went;
+  }
+
+  /** "Erledigen" and X: what the ring does to an open row. */
+  function complete(call: RowCall): Promise<boolean> {
+    return call.row.open ? tick(call) : Promise.resolve(false);
   }
 
   /** Onto `date` without a dialog; false where the row waits. */

@@ -21,7 +21,7 @@ import CreateHabitForm from "../components/CreateHabitForm.vue";
 import CreateItemDialog from "../components/CreateItemDialog.vue";
 import ModalDialog from "../components/ModalDialog.vue";
 import LevelSheet from "../components/LevelSheet.vue";
-import { levelDrop, levelGainNote, levelRowNote } from "../utils/level";
+import { levelDrop, levelRowNote } from "../utils/level";
 import RowDialogs from "../components/RowDialogs.vue";
 import { getHistory } from "../api/history.api";
 import { getAbsences } from "../api/absences.api";
@@ -38,7 +38,12 @@ import type { HistoryResponse } from "../types/history";
 import type { MonthChallenges } from "../types/month-challenge";
 import { dailyFacts, upcomingSchedule } from "../utils/card-facts";
 import { onCardClick } from "../utils/card-click";
-import { dailyRow, rowMenu, type MenuEntry } from "../utils/row-actions";
+import {
+  dailyRow,
+  dailyRunRow,
+  rowMenu,
+  type MenuEntry,
+} from "../utils/row-actions";
 import { getCurrentDateInTimeZone } from "../utils/date";
 import { dailyWeekStatus } from "../utils/habit";
 import {
@@ -165,22 +170,14 @@ const anyRun = computed(() =>
 );
 const ticks = useTicks(session.write);
 const runKey = (habit: HabitResponse) => `run-${habit.id}`;
+/* The ring ticks today's run as every row ticks (`ticks.toggle`), its Level in the toast. */
 async function toggleRun(habit: HabitResponse): Promise<void> {
   const run = runToday(habit);
   if (!run) return;
-  const target = {
-    kind: "occurrence",
-    targetId: run.id,
-    title: habit.title,
-  } as const;
-  const options = {
+  await ticks.toggle(dailyRunRow(habit, run, today.value), {
     key: runKey(habit),
     fallbackError: "Das Daily konnte nicht aktualisiert werden.",
-    note: levelGainNote(habit.streak),
-  };
-  await (run.done
-    ? ticks.reopen(target, options)
-    : ticks.complete(target, options));
+  });
 }
 
 const isBusy = computed(
