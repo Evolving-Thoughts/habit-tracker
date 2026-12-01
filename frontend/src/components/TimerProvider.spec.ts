@@ -18,6 +18,7 @@ import { updateSoundEffects } from "../composables/useSoundEffects";
 import type { FocusBlockState } from "../types/focus-block";
 import type { QuestHoursResponse } from "../types/quest-hours";
 import { provideTestTicks } from "../test/ticks";
+import { reportConnection } from "../composables/connection";
 vi.mock("../api/timers.api", () => ({
   getCurrentTimer: vi.fn(),
   startTimer: vi.fn(),
@@ -69,6 +70,20 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 describe("global Timer bar", () => {
+  it("leaves the connection error to the app's notice while offline", async () => {
+    const w = mount(TimerProvider);
+    await flushPromises();
+    vi.mocked(getCurrentTimer).mockRejectedValue(new TypeError("Failed to fetch"));
+    reportConnection(false);
+    window.dispatchEvent(new Event("focus"));
+    await flushPromises();
+    expect(w.find(".timer-bar__error").exists()).toBe(false);
+    reportConnection(true);
+    window.dispatchEvent(new Event("focus"));
+    await flushPromises();
+    expect(w.find(".timer-bar__error").exists()).toBe(true);
+    vi.mocked(getCurrentTimer).mockReset();
+  });
   it("shows the time worked against the target, pauses and ends without asking", async () => {
     const w = mount(TimerProvider);
     await flushPromises();

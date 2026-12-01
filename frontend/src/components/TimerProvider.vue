@@ -26,6 +26,7 @@ import ModalDialog from "./ModalDialog.vue";
 import NoticeToast from "./NoticeToast.vue";
 import FocusBlockSetupHint from "./FocusBlockSetupHint.vue";
 import { startLiveSync } from "../composables/live-sync";
+import { useConnection } from "../composables/connection";
 
 /**
  * Holds the one stopwatch of the signed-in user for everything below it and
@@ -48,6 +49,9 @@ useDevicePushRestore();
 const controller = createTimerController();
 provide(timerKey, controller);
 const { timer, elapsed, reached, error, busy, switching } = controller;
+// Offline, the app's ConnectionNotice says it once; the bar keeps quiet.
+const { online } = useConnection();
+const barError = computed(() => (online.value ? error.value : null));
 /*
  * The Fokus-Sperre lives beside the stopwatch: the server starts and ends
  * it with every start, resume, pause and stop, wherever they happen, so it
@@ -210,7 +214,7 @@ onUnmounted(() => {
 </script>
 <template>
   <aside
-    v-if="(timer || error) && !hideBar"
+    v-if="(timer || barError) && !hideBar"
     ref="bar"
     class="timer-bar"
     aria-label="Aktuelle Stoppuhr"
@@ -284,8 +288,8 @@ onUnmounted(() => {
         </span>
       </div>
     </div>
-    <p v-if="error" role="alert" class="timer-bar__error">
-      {{ error }}
+    <p v-if="barError" role="alert" class="timer-bar__error">
+      {{ barError }}
       <button type="button" @click="controller.refresh()">
         Erneut synchronisieren
       </button>
