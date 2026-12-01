@@ -28,17 +28,25 @@ export class PushWorker implements OnModuleInit, OnModuleDestroy {
     });
     return this.running;
   }
+  /**
+   * Each task on its own: one that fails (a lost connection, a bad row)
+   * leaves the other kinds and the sending to run in the same pass.
+   */
   private async process(): Promise<void> {
-    try {
-      await this.push.enqueueDue();
-      await this.push.enqueueDayBestReminders();
-      await this.push.enqueueChallengeReminders();
-      await this.push.sendPending();
-    } catch {
-      this.logger.warn(
-        'Timer-Push-Verarbeitung fehlgeschlagen; wird erneut geprüft.',
-      );
-    }
+    const tasks: [string, () => Promise<void>][] = [
+      ['timer', () => this.push.enqueueDue()],
+      ['day-best', () => this.push.enqueueDayBestReminders()],
+      ['challenge', () => this.push.enqueueChallengeReminders()],
+      ['send', () => this.push.sendPending()],
+    ];
+    for (const [name, task] of tasks)
+      try {
+        await task();
+      } catch {
+        this.logger.warn(
+          `Push-Verarbeitung (${name}) fehlgeschlagen; wird erneut geprüft.`,
+        );
+      }
   }
   async onModuleDestroy(): Promise<void> {
     if (this.interval) clearInterval(this.interval);

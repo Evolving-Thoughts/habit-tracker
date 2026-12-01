@@ -62,7 +62,8 @@ function timerTargetKind(timers: TimersService): PushKind<TimerEntity> {
       db
         .getRepository(TimerEntity)
         .createQueryBuilder('t')
-        .where('t.pushHandledAt IS NULL')
+        .where("t.state IN ('running', 'paused')")
+        .andWhere('t.pushHandledAt IS NULL')
         .andWhere('(t.targetReachesAt <= :now OR t.targetReachedAt <= :now)', {
           now,
         })
