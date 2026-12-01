@@ -57,7 +57,8 @@ import {
 } from "../utils/day-entry";
 import { movingLine, postponePlan, stayingLines } from "../utils/postpone";
 import {
-  restoredPlaces,
+  bringUpUndone,
+  orderKeys,
   routineFollowUp,
   todayDrop,
   todayStep,
@@ -407,7 +408,8 @@ const orderRefs = computed(() =>
 /*
  * After ticking a cue the toast names its follower, and the follower comes
  * up as the focus card unless the stopwatch holds another (`routineFollowUp`).
- * "Rückgängig" gives every place back as it stood (`restoredPlaces`).
+ * "Rückgängig" takes back only that step (`bringUpUndone`): a day sorted
+ * during the toast keeps its order.
  */
 function routineStep(item: ItemEntry): Pick<RowCall, "next" | "ticked"> {
   const day = read.value && todayDay(read.value);
@@ -415,25 +417,32 @@ function routineStep(item: ItemEntry): Pick<RowCall, "next" | "ticked"> {
   const { next } = routineFollowUp(day, item);
   if (!next) return {};
   let before: DayPlace[] = [];
+  let brought: string[] = [];
   let broughtUp: Promise<boolean> = Promise.resolve(false);
   return {
     next: next.title,
     ticked: (done) => {
       if (done)
-        broughtUp = orderChanges.run((current) => {
-          const shown = todayDay(current);
-          if (!shown) return null;
-          const followUp = routineFollowUp(shown, item);
-          before = followUp.before;
-          return followUp.bringUp;
-        });
+        broughtUp = orderChanges
+          .run((current) => {
+            const shown = todayDay(current);
+            if (!shown) return null;
+            const followUp = routineFollowUp(shown, item);
+            before = followUp.before;
+            return followUp.bringUp;
+          })
+          .then((moved) => {
+            const shown = read.value && todayDay(read.value);
+            if (moved && shown) brought = orderKeys(shown);
+            return moved;
+          });
       else
         void broughtUp.then(
           (moved) =>
             moved &&
             orderChanges.run((current) => {
               const shown = todayDay(current);
-              return shown && restoredPlaces(shown, before);
+              return shown && bringUpUndone(shown, before, brought);
             }),
         );
     },

@@ -31,6 +31,8 @@ import type { OrderRef } from "./day-order";
 import {
   backlogMove,
   backlogStep,
+  bringUpUndone,
+  orderKeys,
   boardDrop,
   boardStep,
   dropAt,
@@ -422,6 +424,23 @@ describe("routineFollowUp and restoredPlaces: after ticking a cue", () => {
     ]);
     const shown = undo && "shown" in undo ? undo.shown : null;
     expect(arrangeToday(shown!, nine).focus?.title).toBe("Meeting");
+  });
+
+  it("takes back only the bring-up: a day sorted since keeps its order", () => {
+    const after = heute([teeth("completed"), meeting, chapter, stretch]);
+    const followUp = routineFollowUp(dayOf(after), cueOf(after));
+    const brought = landed(followUp.bringUp)!;
+    const keys = orderKeys(dayOf(brought.read));
+    expect(bringUpUndone(dayOf(brought.read), followUp.before, keys)).toEqual(
+      restoredPlaces(dayOf(brought.read), followUp.before),
+    );
+    // Sorted during the toast: Kapitel dragged to the top.
+    const day = dayOf(brought.read);
+    const from = sortableRows(day.agenda).findIndex(
+      (row) => row.title === "Kapitel",
+    );
+    const sorted = landed(todayDrop(day, from, 0))!;
+    expect(bringUpUndone(dayOf(sorted.read), followUp.before, keys)).toBeNull();
   });
 
   it("gives a sorted day its places back as they were", () => {

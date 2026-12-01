@@ -75,7 +75,9 @@ When a run is completed in Heute and an open run of a follower is due today:
   first open follower in the order of the day). "Rückgängig" reopens the run
   and gives every place of the day back exactly as it stood: a day that was
   never sorted is never sorted again, so its appointments take the focus at
-  their time as before (`PUT /day-planner/places`, below).
+  their time as before (`PUT /day-planner/places`, below). Only that one
+  step goes back: if the day was sorted while the toast showed, the run
+  reopens and the person's order stays (`bringUpUndone`).
 - Only in the app, no notification. Other views (Plan, Kalender, Dailies)
   show the usual toast.
 - In code: `routineFollowUp` in `utils/day-move.ts` is the one rule: the
