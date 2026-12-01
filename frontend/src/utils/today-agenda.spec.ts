@@ -15,7 +15,6 @@ import {
   CHALLENGE_EVENING_MINUTES,
   DEFAULT_APPOINTMENT_MINUTES,
   arrangeToday,
-  chainIndents,
   challengeEveningAt,
   currentItem,
   formatDayHeading,
@@ -419,39 +418,6 @@ describe("arrangeToday: the Monats-Challenge's run in the evening", () => {
       todayOccurrenceId: null,
     });
     expect(nextChangeAt(done, at(9))).toBeNull();
-  });
-});
-
-describe("chainIndents: the chain line in Heute", () => {
-  const brushing = { kind: "habit" as const, habitId: 1, title: "Zähneputzen" };
-  const teeth = habit({ occurrenceId: 11, habitId: 1, title: "Zähneputzen" });
-  const stretch = habit({ occurrenceId: 12, habitId: 2, cue: brushing });
-  const plan = habit({
-    occurrenceId: 13,
-    habitId: 3,
-    cue: { kind: "habit", habitId: 2, title: "Dehnen" },
-  });
-  const chapter = todo({ todoId: 1 });
-
-  it("hangs a run right after its cue's run, along its chain, under the ring", () => {
-    const indents = chainIndents(
-      arrangeToday(planner([teeth, stretch, plan, chapter]), at(8)),
-    );
-    expect(indents.get(stretch)).toBe("ring");
-    expect(indents.get(plan)).toBe("ring");
-    expect(indents.has(teeth)).toBe(false);
-    expect(indents.has(chapter)).toBe(false);
-  });
-
-  it("indents after the time column under a timed cue, and not apart from it", () => {
-    const timedTeeth = { ...teeth, timeOfDay: "20:00" };
-    const indents = chainIndents(
-      arrangeToday(planner([chapter, timedTeeth, stretch]), at(8)),
-    );
-    expect(indents.get(stretch)).toBe("time");
-    expect(
-      chainIndents(arrangeToday(planner([teeth, chapter, stretch]), at(8))).size,
-    ).toBe(0);
   });
 });
 

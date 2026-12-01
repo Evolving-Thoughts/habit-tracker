@@ -112,12 +112,13 @@ When a run is completed in Heute and an open run of a follower is due today:
   timed Daily shows its time; where no "Daily" leads (Fokus, Dailies, the
   Kalender's done rows) it comes first. Long own words end in an ellipsis.
   One place decides this: `utils/card-facts.ts`.
-- **Chain line in Heute:** a run that stands directly after its cue run (or
+- **Chain line in Heute and its other days:** a run (stored or forecast)
+  that stands directly after its cue run (or
   after another follower of the same chain) gets a 2px line in strong line
   ink at its left that reaches the row above (the focus card too), in
   addition to the words, never colour alone (`chainLinks` in
-  `utils/routine-cue.ts`, read over Heute's rows by `chainIndents` in
-  `utils/today-agenda.ts`). Below 40rem the row is a shallow indent with the
+  `utils/routine-cue.ts`, read over a day's rows by `chainIndents` there,
+  drawn by `DayRows.vue`). Below 40rem the row is a shallow indent with the
   line near the left edge; from 40rem it is indented under the cue's ring.
 - **Delete confirmation** (card menu and editor): `KeptCueNote` names the
   followers from the habit's `followers`; the card's dialog loads the habit

@@ -19,8 +19,7 @@ import CreateButton from "../components/CreateButton.vue";
 import CreateItemDialog from "../components/CreateItemDialog.vue";
 import DayBestCard from "../components/DayBestCard.vue";
 import FocusCard from "../components/FocusCard.vue";
-import CalendarEventRow from "../components/CalendarEventRow.vue";
-import PlannerItem from "../components/PlannerItem.vue";
+import DayRows, { type DayRowsHost } from "../components/DayRows.vue";
 import QuickAddQuest from "../components/QuickAddQuest.vue";
 import TodayCalendar from "../components/TodayCalendar.vue";
 import TodayOtherDay from "../components/TodayOtherDay.vue";
@@ -34,7 +33,6 @@ import type { TodoResponse } from "../types/todo";
 import { addDays, getCurrentDateInTimeZone } from "../utils/date";
 import {
   arrangeToday,
-  chainIndents,
   formatDayHeading,
   formatDuration,
   formatWindow,
@@ -52,6 +50,7 @@ import {
   orderRef,
   todayRead,
   withinWindow,
+  type EventEntry,
   type ItemEntry,
   type RunEntry,
   type TodayRead,
@@ -404,17 +403,6 @@ const orderRefs = computed(() =>
   (agenda.value?.dayOrder ?? []).map(orderRef),
 );
 
-/* A run right after its cue's run hangs under it with a line (`chainIndents`). */
-const chained = computed(() =>
-  agenda.value ? chainIndents(agenda.value) : new Map(),
-);
-function chainClass(item: ItemEntry): string[] {
-  const indent = chained.value.get(item);
-  return indent
-    ? ["today-view__chained", `today-view__chained--${indent}`]
-    : [];
-}
-
 /*
  * After ticking a cue the toast names its follower, and the follower comes
  * up as the focus card unless the stopwatch holds another (`routineFollowUp`).
@@ -641,6 +629,32 @@ function callOf(item: ItemEntry): RowCall {
 function menuOf(item: ItemEntry, past = false): MenuEntry[] {
   return read.value ? host.menu(item, { past }) : [];
 }
+
+/* What Heute's rows do (`DayRows`): its row host and the event tick. */
+const rowsHost: DayRowsHost<ItemEntry | EventEntry> = {
+  busy: isUpdating,
+  menu: menuOf,
+  toggle: toggleItem,
+  edit: openEditing,
+  eventBusy: (event) => session.isWriting(`event-${event.eventId}`),
+  tickEvent: (event, done) =>
+    tickEvent({ id: event.eventId, title: event.title }, done),
+};
+/* On a phone only the next two rows without a time carry their Warum. */
+function whyOnPhone(row: { time?: string | null }, index: number): boolean {
+  return !row.time && index < 2;
+}
+/* "von früher"; "abgeschlossen": resolved items, then ticked-off events. */
+const carriedRows = computed(() =>
+  (agenda.value?.carriedOver ?? []).map((entry) => ({ entry })),
+);
+const resolvedRows = computed(() =>
+  agenda.value
+    ? [...agenda.value.resolved, ...agenda.value.resolvedEvents].map(
+        (entry) => ({ entry }),
+      )
+    : [],
+);
 
 /*
  * Leaving for another view ends what belongs to this one, as unmounting
@@ -938,58 +952,20 @@ onDeactivated(() => {
               still open asks quietly. A Google event drags too, but only
               among the cards without a time: its time stays, so it never
               passes another appointment. On a phone only the next two rows carry
-              their Warum, so the day stays short.
+              their Warum, so the day stays short. A run right after its cue's
+              run hangs under it with a line, the focus card's too.
             -->
-            <template
-              v-for="({ entry, time, past }, index) in agenda.list"
-              :key="entryKey(entry)"
-            >
-              <CalendarEventRow
-                v-if="entry.kind === 'event'"
-                draggable
-                checkable
-                class="today-view__event"
-                v-bind="dragData(entry, today)"
-                :time="time ?? ''"
-                :title="entry.title"
-                :past="past"
-                :busy="session.isWriting(`event-${entry.eventId}`)"
-                @toggle="tickEvent({ id: entry.eventId, title: entry.title }, true)"
-              />
-              <PlannerItem
-                level-hint
-                v-else-if="time"
-                class="today-view__appointment"
-                :class="{ 'today-view__appointment--past': past }"
-                :data-focus-key="entryKey(entry)"
-                v-bind="dragData(entry, today)"
-                sortable
-                :item="entry"
-                :time="time"
-                :is-updating="isUpdating(entry)"
-                :menu="menuOf(entry, past)"
-                :past="past"
-                :challenge="challengeLine(entry)"
-                why-wide-only
-                @toggle="toggleItem(entry)"
-                @edit="openEditing(entry)"
-              />
-              <PlannerItem
-                level-hint
-                v-else
-                :class="chainClass(entry)"
-                :data-focus-key="entryKey(entry)"
-                v-bind="dragData(entry, today)"
-                :item="entry"
-                :is-updating="isUpdating(entry)"
-                :menu="menuOf(entry)"
-                :challenge="challengeLine(entry)"
-                :why-wide-only="index >= 2"
-                sortable
-                @toggle="toggleItem(entry)"
-                @edit="openEditing(entry)"
-              />
-            </template>
+            <DayRows
+              :rows="agenda.list"
+              :today="today"
+              :host="rowsHost"
+              sortable
+              chain
+              :lead="agenda.focus"
+              :challenge="challengeLine"
+              :why-on-phone="whyOnPhone"
+              level-hint
+            />
           </div>
 
           <section
@@ -1024,20 +1000,14 @@ onDeactivated(() => {
               >
                 Alle {{ quickToday.length }} heute einplanen
               </button>
-              <PlannerItem
+              <DayRows
+                v-slot="{ item }"
+                :rows="carriedRows"
+                :today="today"
+                :host="rowsHost"
+                :challenge="challengeLine"
                 level-hint
-                v-for="item in agenda.carriedOver"
-                :key="entryKey(item)"
-                class="catch-up__row"
-                :data-focus-key="entryKey(item)"
-                :item="item"
-                :is-updating="isUpdating(item)"
-                :challenge="challengeLine(item)"
-                show-date
                 compact
-                why-wide-only
-                @toggle="toggleItem(item)"
-                @edit="openEditing(item)"
               >
                 <button
                   v-if="read && quickMovable(item, read.date)"
@@ -1080,7 +1050,7 @@ onDeactivated(() => {
                 >
                   Überspringen
                 </button>
-              </PlannerItem>
+              </DayRows>
             </div>
           </section>
 
@@ -1096,26 +1066,12 @@ onDeactivated(() => {
               <AppIcon name="chevron" />
             </button>
             <div v-if="resolvedOpen" id="resolved-list" class="resolved__list">
-              <PlannerItem
+              <DayRows
+                :rows="resolvedRows"
+                :today="today"
+                :host="rowsHost"
+                :challenge="challengeLine"
                 level-hint
-                v-for="item in agenda.resolved"
-                :key="entryKey(item)"
-                :data-focus-key="entryKey(item)"
-                :item="item"
-                :is-updating="isUpdating(item)"
-                :challenge="challengeLine(item)"
-                @toggle="toggleItem(item)"
-                @edit="openEditing(item)"
-              />
-              <CalendarEventRow
-                v-for="event in agenda.resolvedEvents"
-                :key="entryKey(event)"
-                checkable
-                done
-                :time="event.timeOfDay ?? ''"
-                :title="event.title"
-                :busy="session.isWriting(`event-${event.eventId}`)"
-                @toggle="tickEvent({ id: event.eventId, title: event.title }, false)"
               />
             </div>
           </section>
@@ -1358,37 +1314,10 @@ onDeactivated(() => {
 }
 
 /*
- * A run hanging in a chain: indented, with a 2px line in strong line ink
- * reaching up from under the cue's ring (the row's padding plus half a tap;
- * after a time column, that column too). A shape beside the words, never
- * colour alone.
+ * A chained run's line (`DayRows`) under the focus card: the gap is wider
+ * by the card's own margin; the line still reaches it.
  */
-/* On a phone a shallow indent keeps the card wide enough for its meta line. */
-.today-view__chained {
-  --chain-line: var(--space-3);
-  position: relative;
-  margin-left: calc(var(--chain-line) + var(--space-2));
-}
-@media (min-width: 40rem) {
-  .today-view__chained {
-    --chain-line: calc(var(--space-1) + 0.3125rem + var(--tap) / 2);
-  }
-  .today-view__chained--time {
-    --chain-line: calc(var(--space-1) + 2.75rem + var(--tap) / 2);
-  }
-}
-.today-view__chained::before {
-  position: absolute;
-  top: calc(var(--space-2) * -1);
-  bottom: 0;
-  left: calc(var(--space-2) * -1 - 1px);
-  width: 2px;
-  border-radius: 1px;
-  background: var(--color-line-strong);
-  content: "";
-}
-/* Under the focus card the gap is wider by its own margin; the line still reaches it. */
-.order > .focus + .today-view__chained::before {
+.order > .focus + :deep(.day-rows__chained::before) {
   top: calc((var(--space-2) + var(--space-1)) * -1);
 }
 
@@ -1472,12 +1401,12 @@ onDeactivated(() => {
 }
 
 /* Carried-over items lie flat on the panel, divided by hairlines. */
-.catch-up__body :deep(.catch-up__row) {
+.catch-up__body :deep(.planner-item) {
   border-radius: 0;
   background: transparent;
 }
 
-.catch-up__body :deep(.catch-up__row + .catch-up__row) {
+.catch-up__body :deep(.planner-item + .planner-item) {
   border-top: 1px solid var(--color-line);
 }
 
@@ -1510,11 +1439,6 @@ onDeactivated(() => {
 .resolved__list {
   display: grid;
   gap: var(--space-2);
-}
-
-/* An appointment that is over and still open: a little quieter, never a warning. */
-.today-view__appointment--past {
-  opacity: 0.8;
 }
 
 .resolved__toggle {

@@ -10,7 +10,7 @@ import {
 } from "./day-entry";
 import { anchoredOrder, withAnchors } from "./day-order";
 import { tallyOfEntries, type DayTally } from "./day-tally";
-import { chainLinks, waitsForCue } from "./routine-cue";
+import { waitsForCue } from "./routine-cue";
 
 /*
  * Heute's agenda: today's entries (`todayRead`) arranged around what is up
@@ -395,33 +395,6 @@ export function sortableRows(agenda: TodayAgenda): OrderRow[] {
     ...(agenda.focus ? [agenda.focus] : []),
     ...agenda.list.map(({ entry }) => entry),
   ];
-}
-
-/**
- * The rows of `sortableRows` that hang in a routine's chain (`chainLinks`)
- * and where their line stands: under the ring, or after the time column
- * when the chain's head is an appointment (docs/routine-cues.md › Chain
- * line).
- */
-export function chainIndents(
-  agenda: TodayAgenda,
-): Map<OrderRow, "ring" | "time"> {
-  const rows = sortableRows(agenda);
-  const links = chainLinks(
-    rows.map((row) =>
-      row.kind === "run" ? { habitId: row.habitId, cue: row.cue } : null,
-    ),
-  );
-  const timed = new Set<OrderRow>(
-    agenda.appointments.map(({ entry }) => entry),
-  );
-  const indents = new Map<OrderRow, "ring" | "time">();
-  let head: OrderRow | undefined;
-  rows.forEach((row, index) => {
-    if (!links[index]) head = row;
-    else indents.set(row, head && timed.has(head) ? "time" : "ring");
-  });
-  return indents;
 }
 
 /** How long before its start the Fokus-Modus names an appointment. */

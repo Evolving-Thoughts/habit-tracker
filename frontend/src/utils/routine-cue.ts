@@ -1,5 +1,5 @@
 import type { Cue, HabitLink } from "../types/cue";
-import type { ItemEntry, RunEntry } from "./day-entry";
+import type { DayEntry, ItemEntry, RunEntry } from "./day-entry";
 import type { HabitResponse } from "../types/habit";
 
 /*
@@ -168,11 +168,11 @@ export function keptCueLines(
   return rest > 0 ? [...lines, `und ${rest} weitere.`] : lines;
 }
 
-/** A row of Heute's order as the chain reads it: a run's Daily and cue, else null. */
+/** A row of a day's order as the chain reads it: a run's Daily and cue, else null. */
 export type ChainRow = { habitId: number; cue: Cue | null } | null;
 
 /**
- * Which rows of Heute's order hang in a chain: a run right after its cue's
+ * Which rows of a day's order hang in a chain: a run right after its cue's
  * run, or right after another run of the same chain (Zähneputzen, Dehnen,
  * Tagesplan; or two followers of Zähneputzen in a row).
  */
@@ -185,6 +185,35 @@ export function chainLinks(rows: readonly ChainRow[]): boolean[] {
     else chain = new Set(row ? [row.habitId] : []);
     return linked;
   });
+}
+
+/** Where a chained row's line stands: under the ring, or after a time column. */
+export type ChainIndent = "ring" | "time";
+
+/**
+ * The rows of a day's list, top to bottom, that hang in a routine's chain
+ * (`chainLinks`; a stored or forecast run counts) and where their line
+ * stands: under the ring, or after the time column when the chain's head
+ * shows a time (`timed`). See docs/routine-cues.md › Chain line.
+ */
+export function chainIndents<T extends DayEntry>(
+  rows: readonly T[],
+  timed: (row: T) => boolean,
+): Map<T, ChainIndent> {
+  const links = chainLinks(
+    rows.map((row) =>
+      row.kind === "run" || row.kind === "forecast"
+        ? { habitId: row.habitId, cue: row.cue }
+        : null,
+    ),
+  );
+  const indents = new Map<T, ChainIndent>();
+  let head: T | undefined;
+  rows.forEach((row, index) => {
+    if (!links[index]) head = row;
+    else indents.set(row, head && timed(head) ? "time" : "ring");
+  });
+  return indents;
 }
 
 /**

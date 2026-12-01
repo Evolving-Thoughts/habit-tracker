@@ -177,7 +177,7 @@ test("Heute: appointments sit in the list by their time and move along with the 
   // In the list with its time, an anchor of the order: cards drop next to it,
   // it never lifts itself.
   const appointment = card(page, "Zahnarzt");
-  await expect(appointment).toHaveClass(/today-view__appointment/);
+  await expect(appointment).toHaveClass(/day-rows__appointment/);
   await expect(appointment).toContainText("23:58");
   await expect(appointment).toHaveAttribute("data-sort-key", /todo-/);
 
@@ -220,7 +220,7 @@ test("Heute: appointments sit in the list by their time and move along with the 
   await expect(page.locator("#focus-title")).toHaveCount(0);
   await expect(
     page.locator(
-      ".order [data-sort-key]:not(.today-view__appointment):not([data-sort-anchor])",
+      ".order [data-sort-key]:not(.day-rows__appointment):not([data-sort-anchor])",
     ),
   ).toHaveCount(0);
   await expect(page.locator(".today-view__empty")).toContainText(

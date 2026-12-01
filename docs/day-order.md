@@ -349,8 +349,10 @@ pushed), so the tab bar always opens today. Another day
 (`GET /day-planner/plan?from=…&days=1`), so it follows the Plan's rules: a
 past day lists what was done and skipped, a later day what is planned,
 with the runs the schedule forecasts. Its entries are the Plan's read as
-day entries (`utils/day-entry.ts` `planRead`) on Heute's cards
-(`PlannerItem`), above them the relation
+day entries (`utils/day-entry.ts` `planRead`) on Heute's cards: the same
+rows (`DayRows.vue`, which draws every list of a day on Heute, today's
+too, so a card feature such as the chain line reaches every day at once;
+only the engine behind the rows differs), above them the relation
 ("Gestern", "Morgen", "in 3 Tagen") and the day counted as every view
 counts one.
 
