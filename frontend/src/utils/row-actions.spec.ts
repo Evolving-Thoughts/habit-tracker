@@ -10,7 +10,7 @@ import {
 import type { ShortcutId } from "./shortcuts";
 import {
   historyEntry,
-  planEntry,
+  wireEntry,
   plannerEntry,
   type DayEntry,
 } from "./day-entry";
@@ -201,7 +201,7 @@ describe("rows and what their steps act on", () => {
     ],
     [
       "the Plan's quest left behind: it keeps its own day",
-      planEntry(
+      wireEntry(
         aWeekTodoEntry({
           todoId: 3,
           title: "Lesen",
@@ -221,7 +221,7 @@ describe("rows and what their steps act on", () => {
     ],
     [
       "the Plan's forecast",
-      planEntry(
+      wireEntry(
         aWeekHabitEntry({ habitId: 2, occurrenceId: null, title: "Joggen" }),
         TOMORROW,
       ),
@@ -240,7 +240,6 @@ describe("rows and what their steps act on", () => {
           scheduledDate: "2026-11-16",
           moveUntil: "2026-11-25",
         }),
-        TODAY,
       ),
       run({ date: "2026-11-16" }),
     ],

@@ -141,8 +141,41 @@ type Json<T> = T extends Date
 
 type Assert<Holds extends true> = Holds;
 
-/** The response the backend sends fits what the frontend reads. */
-type Reads<Dto, Frontend> = [Json<Dto>] extends [Frontend] ? true : false;
+/** The members of the frontend's union that `Sent` fits. */
+type Matching<Sent, Read> = Read extends unknown
+  ? [Sent] extends [Read]
+    ? Read
+    : never
+  : never;
+
+/**
+ * The keys the backend sends that the frontend type does not name, at any
+ * depth: a union of key names, never when it names them all.
+ */
+type Unnamed<Sent, Read> = Sent extends readonly (infer Item)[]
+  ? Read extends readonly (infer ReadItem)[]
+    ? Unnamed<Item, ReadItem>
+    : never
+  : Sent extends object
+    ? Matching<Sent, Read> extends infer Fit
+      ? Fit extends object
+        ? | Exclude<keyof Sent, keyof Fit>
+          | {
+              [Key in keyof Sent & keyof Fit]: Unnamed<Sent[Key], Fit[Key]>;
+            }[keyof Sent & keyof Fit]
+        : never
+      : never
+    : never;
+
+/**
+ * The response the backend sends fits what the frontend reads, and the
+ * frontend names every field it gets, so neither side drifts unseen.
+ */
+type Reads<Dto, Frontend> = [Json<Dto>] extends [Frontend]
+  ? [Unnamed<Json<Dto>, Frontend>] extends [never]
+    ? true
+    : false
+  : false;
 
 /** The frontend sends no field the backend would refuse as unknown. */
 type Sends<Frontend, Dto> = [keyof Frontend] extends [keyof Dto] ? true : false;

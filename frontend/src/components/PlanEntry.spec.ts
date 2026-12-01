@@ -2,7 +2,7 @@ import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import { aWeekHabitEntry, aWeekTodoEntry } from "../test/builders";
 import type { WeekPlanEntry } from "../types/week-plan";
-import { drags, planEntry } from "../utils/day-entry";
+import { drags, wireEntry } from "../utils/day-entry";
 import type { MenuEntry } from "../utils/row-actions";
 import PlanEntry from "./PlanEntry.vue";
 
@@ -21,7 +21,7 @@ const MENU: MenuEntry[] = [
 ];
 /* The card as a day of the board shows it, the day after today. */
 function cardProps(entry: WeekPlanEntry) {
-  const shown = planEntry(entry, "2026-11-18");
+  const shown = wireEntry(entry, "2026-11-18");
   return { entry: shown, draggable: drags(shown, "2026-11-17") };
 }
 const mountEntry = (entry: WeekPlanEntry, busy = false) =>

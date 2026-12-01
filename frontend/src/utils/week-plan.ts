@@ -80,8 +80,7 @@ export function questlogEntry(
     plannedDurationMinutes: todo.plannedDurationMinutes,
     campaign: todo.campaign,
     isOverdue: false,
-    // On a day of the board an open quest can be measured (`planEntry`).
-    timerEligible: true,
+    timerEligible: todo.timerEligible,
     categoryName: null,
     categoryColor: null,
     why: null,

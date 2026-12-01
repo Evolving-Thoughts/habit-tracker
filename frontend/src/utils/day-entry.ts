@@ -12,15 +12,18 @@ import type {
 } from "../types/month-challenge";
 import type { Postponed } from "../types/postpone";
 import type { StreakProgress } from "../types/streak";
-import type { WeekPlanEntry, WeekPlanResponse } from "../types/week-plan";
+import type { WireEntry } from "../types/day-entry";
+import type { WeekPlanResponse } from "../types/week-plan";
 import type { OrderRef } from "./day-order";
 
 /*
  * One entry on a day, whichever read it came from: Heute's
  * (`GET /day-planner/today`, `todayRead`), the Plan's
  * (`GET /day-planner/plan`, also Heute's other days, `planRead`) or the
- * Kalender's planned rows (`GET /history`). The adapters below turn each
- * response into it; cards, moves, order, drags and Heute's agenda
+ * Kalender's planned rows (`GET /history`). Heute and the Plan send the
+ * same wire entry (`wireEntry`), the Kalender its facts under its own
+ * names (`historyEntry`); the server has decided every rule already, so
+ * the adapters only rename. Cards, moves, order, drags and Heute's agenda
  * (`today-agenda.ts`) work on the entry only. See docs/day-order.md.
  */
 
@@ -44,7 +47,6 @@ type Shared = {
   campaign: EntryCampaign | null;
   /** Open and from an earlier day. */
   isOverdue: boolean;
-  /** Heute's and the Kalender's reads carry these; the Plan's has none. */
   categoryName: string | null;
   categoryColor: string | null;
   why: string | null;
@@ -52,11 +54,11 @@ type Shared = {
   workedMinutes: number;
 };
 
-/** What only Heute's read knows of a quest or run. */
-type TodayFacts = {
-  /** Its stored place in today's order; null while never sorted. */
+/** What Heute's and the Plan's reads say of a quest or run beside its card. */
+type ItemFacts = {
+  /** Its stored place in its day's order; null while never sorted. */
   dayPosition?: number | null;
-  /** The goal it counts towards, for the focus card. */
+  /** The goal it counts towards, for the focus card; only Heute's read knows it. */
   goal?: DayPlannerGoal | null;
   /** Its own Fokus-Sperre choice (see focus-block.ts). */
   focusBlock?: FocusBlockOverride;
@@ -72,14 +74,14 @@ export type QuestEntry = Shared & {
   timerEligible: boolean;
   /** How often it was put off (types/postpone.ts); null while never. */
   postponed?: Postponed | null;
-} & TodayFacts;
+} & ItemFacts;
 
 /** A daily's stored run. */
 export type RunEntry = Shared & {
   kind: "run";
   occurrenceId: number;
   habitId: number;
-  status: "pending" | "completed" | "skipped" | "cancelled";
+  status: "pending" | "completed" | "skipped";
   /** The day it stands on; null for one left behind (the Plan). */
   date: string | null;
   /** The last day it may move to; null once it may not move. */
@@ -90,7 +92,7 @@ export type RunEntry = Shared & {
   monthChallenge: boolean;
   /** When its Daily happens as a situation (routine-cue.ts); null for none. */
   cue: Cue | null;
-} & TodayFacts;
+} & ItemFacts;
 
 /** A run the schedule only forecasts: nothing stored yet. */
 export type ForecastEntry = Shared & {
@@ -113,7 +115,7 @@ export type EventEntry = Shared & {
   date: string;
   start: string;
   end: string;
-  /** Its stored place on Heute; the Plan's read sorts it on the server. */
+  /** Its stored place in its day's order; null while never sorted. */
   dayPosition: number | null;
 };
 
@@ -213,55 +215,80 @@ export function withinWindow(
 
 /* The adapters */
 
-const NOTHING_MORE = {
-  categoryName: null,
-  categoryColor: null,
-  why: null,
-  workedMinutes: 0,
-};
-
-/** An item of Heute's read. */
-export function plannerEntry(item: DayPlannerItem): ItemEntry {
+/**
+ * A wire entry of Heute's or the Plan's read on the day `date` (null: left
+ * behind, the Plan's overdue lane); a quest keeps its own day.
+ */
+export function wireEntry(entry: WireEntry, date: string | null): DayEntry {
   const shared: Shared = {
-    title: item.title,
-    timeOfDay: item.timeOfDay,
-    plannedDurationMinutes: item.plannedDurationMinutes,
-    campaign: item.campaign,
-    isOverdue: item.isOverdue,
-    categoryName: item.categoryName,
-    categoryColor: item.categoryColor,
-    why: item.why,
-    workedMinutes: item.workedMinutes,
+    title: entry.title,
+    timeOfDay: entry.timeOfDay,
+    plannedDurationMinutes: entry.plannedDurationMinutes,
+    campaign: entry.campaign,
+    isOverdue: entry.isOverdue,
+    categoryName: entry.categoryName,
+    categoryColor: entry.categoryColor,
+    why: entry.why,
+    workedMinutes: 0,
   };
-  const today: TodayFacts = {
-    dayPosition: item.dayPosition ?? null,
-    goal: item.goal,
-    focusBlock: item.focusBlock,
-  };
-  if (item.type === "todo")
+  const dayPosition = entry.dayPosition ?? null;
+  if (entry.type === "todo")
     return {
       ...shared,
-      ...today,
       kind: "quest",
-      todoId: item.todoId,
-      status: item.status,
-      date: item.scheduledDate,
-      timerEligible: item.timerEligible,
-      postponed: item.postponed ?? null,
+      todoId: entry.todoId,
+      status: entry.status,
+      date: entry.scheduledDate,
+      timerEligible: entry.timerEligible,
+      postponed: entry.postponed ?? null,
+      dayPosition,
+      focusBlock: entry.focusBlock,
+    };
+  if (entry.type === "event")
+    return {
+      ...shared,
+      kind: "event",
+      eventId: entry.eventId,
+      status: entry.status,
+      date: date ?? "",
+      start: entry.start,
+      end: entry.end,
+      dayPosition,
+    };
+  if (entry.occurrenceId === null)
+    return {
+      ...shared,
+      kind: "forecast",
+      habitId: entry.habitId,
+      status: "pending",
+      date,
+      streak: entry.streak,
+      monthChallenge: !!entry.monthChallenge,
+      cue: entry.cue ?? null,
     };
   return {
     ...shared,
-    ...today,
     kind: "run",
-    occurrenceId: item.occurrenceId,
-    habitId: item.habitId,
-    status: item.status,
-    date: item.scheduledDate,
-    moveUntil: item.moveUntil,
-    timerEligible: item.timerEligible,
-    streak: item.streak,
-    monthChallenge: !!item.monthChallenge,
-    cue: item.cue ?? null,
+    occurrenceId: entry.occurrenceId,
+    habitId: entry.habitId,
+    status: entry.status,
+    date,
+    moveUntil: entry.moveUntil,
+    timerEligible: entry.timerEligible,
+    streak: entry.streak,
+    monthChallenge: !!entry.monthChallenge,
+    cue: entry.cue ?? null,
+    dayPosition,
+    focusBlock: entry.focusBlock,
+  };
+}
+
+/** An item of Heute's read: its wire entry on its day, with its goal and worked minutes. */
+export function plannerEntry(item: DayPlannerItem): ItemEntry {
+  return {
+    ...(wireEntry(item, item.scheduledDate) as ItemEntry),
+    goal: item.goal,
+    workedMinutes: item.workedMinutes,
   };
 }
 
@@ -272,7 +299,6 @@ export function plannerEventEntry(
   timeOfDay: string,
 ): EventEntry {
   return {
-    ...NOTHING_MORE,
     kind: "event",
     eventId: event.id,
     title: event.title,
@@ -284,6 +310,10 @@ export function plannerEventEntry(
     plannedDurationMinutes: null,
     campaign: null,
     isOverdue: false,
+    categoryName: null,
+    categoryColor: null,
+    why: null,
+    workedMinutes: 0,
     dayPosition: event.dayPosition,
   };
 }
@@ -318,67 +348,6 @@ export function todayRead(planner: DayPlannerResponse): TodayRead {
   };
 }
 
-/**
- * An entry of the Plan's read in the column of `date` (null: left behind).
- * A quest keeps its own day and can be measured while open (the server's
- * rule; the read carries no flag for quests); a run carries the flag.
- */
-export function planEntry(entry: WeekPlanEntry, date: string | null): DayEntry {
-  const shared: Shared = {
-    ...NOTHING_MORE,
-    title: entry.title,
-    timeOfDay: entry.timeOfDay,
-    plannedDurationMinutes: entry.plannedDurationMinutes,
-    campaign: entry.campaign,
-    isOverdue: entry.isOverdue,
-  };
-  if (entry.type === "todo")
-    return {
-      ...shared,
-      kind: "quest",
-      todoId: entry.todoId,
-      status: entry.status,
-      date: entry.scheduledDate,
-      timerEligible: entry.status === "pending",
-      postponed: entry.postponed ?? null,
-    };
-  if (entry.type === "event")
-    return {
-      ...shared,
-      kind: "event",
-      eventId: entry.eventId,
-      status: entry.status,
-      date: date ?? "",
-      start: entry.start,
-      end: entry.end,
-      dayPosition: null,
-    };
-  if (entry.occurrenceId === null)
-    return {
-      ...shared,
-      kind: "forecast",
-      habitId: entry.habitId,
-      status: "pending",
-      date,
-      streak: entry.streak,
-      monthChallenge: !!entry.monthChallenge,
-      cue: entry.cue ?? null,
-    };
-  return {
-    ...shared,
-    kind: "run",
-    occurrenceId: entry.occurrenceId,
-    habitId: entry.habitId,
-    status: entry.status,
-    date,
-    moveUntil: entry.moveUntil,
-    timerEligible: entry.timerEligible,
-    streak: entry.streak,
-    monthChallenge: !!entry.monthChallenge,
-    cue: entry.cue ?? null,
-  };
-}
-
 /** The Plan's whole read as entries: every day's, and what was left behind. */
 export function planRead(plan: WeekPlanResponse): PlanRead {
   return {
@@ -387,22 +356,17 @@ export function planRead(plan: WeekPlanResponse): PlanRead {
     today: plan.today,
     days: plan.days.map((day) => ({
       date: day.date,
-      entries: day.entries.map((entry) => planEntry(entry, day.date)),
+      entries: day.entries.map((entry) => wireEntry(entry, day.date)),
     })),
-    overdue: plan.overdue.map((entry) => planEntry(entry, null)),
+    overdue: plan.overdue.map((entry) => wireEntry(entry, null)),
   };
 }
 
 /**
- * A planned row of the Kalender, on the day it was scheduled for. Its read
- * carries no stopwatch flag, so the server's rule for the Plan applies: an
- * open quest, a stored run due by today. Null for a row without its quest
- * or daily.
+ * A planned row of the Kalender, on the day it was scheduled for. Null for
+ * a row without its quest or daily.
  */
-export function historyEntry(
-  item: HistoryPlannedItem,
-  today: string,
-): DayEntry | null {
+export function historyEntry(item: HistoryPlannedItem): DayEntry | null {
   const shared: Shared = {
     title: item.title,
     timeOfDay: item.timeOfDay,
@@ -423,7 +387,7 @@ export function historyEntry(
           todoId: item.id,
           status: "pending",
           date: item.scheduledDate,
-          timerEligible: true,
+          timerEligible: item.timerEligible,
           postponed: item.postponed ?? null,
         };
   if (item.habitId === null) return null;
@@ -434,8 +398,8 @@ export function historyEntry(
       habitId: item.habitId,
       status: "pending",
       date: item.scheduledDate,
-      streak: null,
-      monthChallenge: false,
+      streak: item.streak,
+      monthChallenge: item.monthChallenge,
       cue: item.cue ?? null,
     };
   return {
@@ -446,9 +410,9 @@ export function historyEntry(
     status: "pending",
     date: item.scheduledDate,
     moveUntil: item.moveUntil,
-    timerEligible: item.date <= today,
-    streak: null,
-    monthChallenge: false,
+    timerEligible: item.timerEligible,
+    streak: item.streak,
+    monthChallenge: item.monthChallenge,
     cue: item.cue ?? null,
   };
 }

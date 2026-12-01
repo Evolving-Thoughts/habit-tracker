@@ -18,10 +18,10 @@ import {
 import { OrderedItem, readDayEntries, storeDayOrder } from './day-entries';
 import {
   DayPlannerGoalDto,
-  DayPlannerItemDto,
   DayPlannerResponseDto,
 } from './dto/day-planner-response.dto';
 import { WeekPlanResponseDto } from './dto/week-plan.dto';
+import { todayItems } from './entry-wire';
 import { arrangePlan, planDates } from './week-plan';
 
 @Injectable()
@@ -93,77 +93,16 @@ export class DayPlannerService {
     );
     const logs = await logsOfDays(manager, userId, startDate, endDate);
     const questTarget = await weeklyQuestTarget(manager, userId, startDate);
-    const workedOn = (key: 'todoId' | 'occurrenceId', id: number): number =>
-      workedMinutes(
-        logs.filter((log) => log[key] === id),
-        today,
-      );
-
-    const items = entries.flatMap((entry): DayPlannerItemDto[] => {
-      const shared = {
-        title: entry.title,
-        timeOfDay: entry.timeOfDay,
-        plannedDurationMinutes: entry.plannedDurationMinutes,
-        isOverdue: entry.overdue,
-        dayPosition: entry.dayPosition,
-      };
-      if (entry.kind === 'todo') {
-        const { todo } = entry;
-        const parent =
-          todo.parentId === null ? undefined : parents.get(todo.parentId);
-        return [
-          {
-            type: 'todo',
-            todoId: todo.id,
-            ...shared,
-            categoryName: entry.categoryName,
-            categoryColor: entry.categoryColor,
-            why: entry.why,
-            campaign: entry.campaign,
-            status: entry.open ? 'pending' : 'completed',
-            scheduledDate: entry.scheduledDate,
-            completedAt: todo.completedAt?.toISOString() ?? null,
-            timerEligible: entry.timerEligible,
-            focusBlock: todo.focusBlock ?? 'default',
-            postponed: entry.postponed,
-            goal: parent
-              ? {
-                  title: parent,
-                  completed: null,
-                  target: null,
-                  periodEnd: null,
-                }
-              : null,
-            workedMinutes: workedOn('todoId', todo.id),
-          },
-        ];
-      }
-      // After `answerAsOfNow` every run of today is stored.
-      if (entry.kind !== 'run' || !entry.run) return [];
-      const { run, habit } = entry;
-      return [
-        {
-          type: 'habit',
-          occurrenceId: run.id,
-          habitId: habit.id,
-          ...shared,
-          categoryName: entry.categoryName,
-          categoryColor: entry.categoryColor,
-          why: entry.why,
-          campaign: entry.campaign,
-          cue: entry.cue,
-          status: entry.status,
-          scheduledDate: entry.open ? entry.dueDate : entry.slotDate,
-          moveUntil: entry.moveUntil,
-          scheduleType: entry.scheduleType,
-          timerEligible: entry.timerEligible,
-          focusBlock: habit.focusBlock ?? 'default',
-          streak: entry.streak,
-          monthChallenge: entry.monthChallenge,
-          goal: habitGoalsByHabit.get(habit.id) ?? null,
-          workedMinutes: workedOn('occurrenceId', run.id),
-        },
-      ];
+    const items = todayItems(entries, {
+      parents,
+      habitGoals: habitGoalsByHabit,
+      workedOn: ({ kind, id }) =>
+        workedMinutes(
+          logs.filter(
+            (log) => (kind === 'todo' ? log.todoId : log.occurrenceId) === id,
+          ),
+          today,
+        ),
     });
     const externalEvents = entries
       .flatMap((entry) => (entry.kind === 'event' ? [entry.event] : []))

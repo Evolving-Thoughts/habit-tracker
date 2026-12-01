@@ -1,13 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 import { addDays } from '../common/date/local-day';
-import { HabitOccurrenceStatus } from '../habit-occurrences/enums/habit-occurrence-status.enum';
 import { historyRange } from '../history/history-range';
 import type { DayEntry } from './day-entries';
-import type {
-  WeekPlanDayDto,
-  WeekPlanEntryDto,
-  WeekPlanHabitEntryDto,
-} from './dto/week-plan.dto';
+import type { WeekPlanDayDto, WeekPlanEntryDto } from './dto/week-plan.dto';
+import { dayEntryDto } from './entry-wire';
 
 /** The most days one read of the board answers. */
 export const MAX_PLAN_DAYS = 31;
@@ -36,7 +32,8 @@ export type ArrangedPlan = {
  * each day): every day lists its open entries, then what is already done.
  * What is open and overdue (the agenda carries it to today, as Heute's
  * Nachholen does) stands apart, earliest day first, whatever days are
- * shown. Entries outside the days are left out.
+ * shown. Entries outside the days are left out. Every entry goes on the
+ * wire as it is (`dayEntryDto`).
  */
 export function arrangePlan(
   dates: readonly string[],
@@ -52,59 +49,9 @@ export function arrangePlan(
         entries: [
           ...own.filter(({ open }) => open),
           ...own.filter(({ open }) => !open),
-        ].map(planEntry),
+        ].map(dayEntryDto),
       };
     }),
-    overdue: overdue.map(planEntry),
+    overdue: overdue.map(dayEntryDto),
   };
-}
-
-function planEntry(entry: DayEntry): WeekPlanEntryDto {
-  const shared = {
-    title: entry.title,
-    timeOfDay: entry.timeOfDay,
-    plannedDurationMinutes: entry.plannedDurationMinutes,
-    isOverdue: entry.overdue,
-  };
-  if (entry.kind === 'todo')
-    return {
-      type: 'todo',
-      todoId: entry.todo.id,
-      status: entry.open ? 'pending' : 'completed',
-      scheduledDate: entry.scheduledDate,
-      postponed: entry.postponed,
-      timerEligible: entry.timerEligible,
-      campaign: entry.campaign,
-      ...shared,
-    };
-  if (entry.kind === 'event')
-    return {
-      type: 'event',
-      eventId: entry.event.id,
-      status: entry.open ? 'pending' : 'completed',
-      start: entry.event.start.toISOString(),
-      end: entry.event.end.toISOString(),
-      campaign: null,
-      ...shared,
-    };
-  return {
-    type: 'habit',
-    habitId: entry.habit.id,
-    occurrenceId: entry.run?.id ?? null,
-    status: runStatus(entry.status),
-    moveUntil: entry.moveUntil,
-    timerEligible: entry.timerEligible,
-    streak: entry.streak,
-    monthChallenge: entry.monthChallenge,
-    campaign: entry.campaign,
-    cue: entry.cue,
-    ...shared,
-  };
-}
-
-function runStatus(
-  status: HabitOccurrenceStatus,
-): WeekPlanHabitEntryDto['status'] {
-  if (status === HabitOccurrenceStatus.PENDING) return 'pending';
-  return status === HabitOccurrenceStatus.COMPLETED ? 'completed' : 'skipped';
 }

@@ -158,7 +158,14 @@ export type CreateHabitInput = {
 export type HabitOccurrenceResponse = {
   id: number;
   habitId: number;
+  scheduleVersionId: number;
   scheduledDate: string;
   movedToDate: string | null;
   status: "pending" | "completed" | "skipped" | "cancelled";
+  resolvedDate: string | null;
+  cancellationReason:
+    | "schedule_changed"
+    | "already_completed_today"
+    | "weekly_target_reached"
+    | null;
 };

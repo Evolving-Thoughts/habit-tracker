@@ -324,7 +324,7 @@ const host = useRowHost<HistoryPlannedItem>({
   dialogs: rows,
   rows: () => result.value?.days.flatMap((day) => day.planned ?? []) ?? [],
   call: (item) => {
-    const entry = historyEntry(item, today());
+    const entry = historyEntry(item);
     return entry && { key: item.key, row: entryRow(entry) };
   },
   busy: () => session.busy.value,
