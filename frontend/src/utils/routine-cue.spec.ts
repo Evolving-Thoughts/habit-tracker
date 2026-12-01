@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { aHabit, aPlannerHabit, aPlannerTodo } from "../test/builders";
-import { plannerEntry } from "./day-entry";
+import {
+  aHabit,
+  aPlannerHabit,
+  aPlannerTodo,
+  aWeekHabitEntry,
+} from "../test/builders";
+import { plannerEntry, wireEntry } from "./day-entry";
 import {
   CUE_TEXT_MAX,
+  chainIndents,
   chainLinks,
   chooseWhen,
   cueChoices,
@@ -192,6 +198,53 @@ describe("chainLinks", () => {
         { habitId: 2, cue: { kind: "text", text: "nach dem Frühstück" } },
       ]),
     ).toEqual([false, false]);
+  });
+});
+
+describe("chainIndents: the chain line of a day's rows", () => {
+  const brushing = { kind: "habit" as const, habitId: 1, title: "Zähneputzen" };
+  const teeth = plannerEntry(
+    aPlannerHabit({ occurrenceId: 11, habitId: 1, title: "Zähneputzen" }),
+  );
+  const stretch = plannerEntry(
+    aPlannerHabit({ occurrenceId: 12, habitId: 2, cue: brushing }),
+  );
+  const plan = plannerEntry(
+    aPlannerHabit({
+      occurrenceId: 13,
+      habitId: 3,
+      cue: { kind: "habit", habitId: 2, title: "Dehnen" },
+    }),
+  );
+  const chapter = plannerEntry(aPlannerTodo({ todoId: 1 }));
+  const untimed = () => false;
+
+  it("hangs a run right after its cue's run, along its chain, under the ring", () => {
+    const indents = chainIndents([teeth, stretch, plan, chapter], untimed);
+    expect(indents.get(stretch)).toBe("ring");
+    expect(indents.get(plan)).toBe("ring");
+    expect(indents.has(teeth)).toBe(false);
+    expect(indents.has(chapter)).toBe(false);
+  });
+
+  it("indents after the time column under a timed cue, and not apart from it", () => {
+    expect(
+      chainIndents([chapter, teeth, stretch], (row) => row === teeth).get(
+        stretch,
+      ),
+    ).toBe("time");
+    expect(chainIndents([teeth, chapter, stretch], untimed).size).toBe(0);
+  });
+
+  it("reads a forecast run like a stored one, as on a later day", () => {
+    const forecast = (habitId: number, cue: typeof brushing | null) =>
+      wireEntry(
+        aWeekHabitEntry({ habitId, occurrenceId: null, cue }),
+        "2026-10-03",
+      );
+    const first = forecast(1, null);
+    const second = forecast(2, brushing);
+    expect(chainIndents([first, second], untimed).get(second)).toBe("ring");
   });
 });
 

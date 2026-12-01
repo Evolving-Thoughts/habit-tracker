@@ -2,10 +2,9 @@
 import { computed, ref } from "vue";
 import DayBestDay from "./DayBestDay.vue";
 import DayReflection from "./DayReflection.vue";
-import PlannerItem from "./PlannerItem.vue";
+import DayRows, { type DayRowsHost } from "./DayRows.vue";
 import QuickAddQuest from "./QuickAddQuest.vue";
 import AppIcon from "./AppIcon.vue";
-import CalendarEventRow from "./CalendarEventRow.vue";
 import { getPlan } from "../api/day-planner.api";
 import { useViewSession } from "../composables/useViewSession";
 import type { RowDialogs } from "../composables/useRowDialogs";
@@ -16,8 +15,6 @@ import { useEventTick } from "../composables/useEventTick";
 import { useOrderChanges } from "../composables/useOrderChanges";
 import { useTicks } from "../composables/useTicks";
 import {
-  dragData,
-  drags,
   entryKey,
   isDragged,
   orderRef,
@@ -165,6 +162,38 @@ function menu(entry: DayEntry): MenuEntry[] {
   return host.menu(entry);
 }
 
+/** Only a quest ticks here: a run on its own day, a forecast never. */
+function isQuest(entry: DayEntry): boolean {
+  return entry.kind === "quest";
+}
+
+/* What this day's rows do (`DayRows`): Heute's card steps and event tick. */
+const rowsHost: DayRowsHost<DayEntry> = {
+  busy: () => busy.value,
+  menu,
+  toggle,
+  edit,
+  eventBusy: (event) => session.isWriting(`event-${event.eventId}`),
+  tickEvent: (event, done) =>
+    tickEvent({ id: event.eventId, title: event.title }, done),
+};
+/*
+ * Each row with its time; a past day's events are over. A run right after
+ * its cue's run hangs under it with a line, as on today.
+ */
+const openRows = computed(() =>
+  open.value.map((entry) => ({
+    entry,
+    time: entry.timeOfDay,
+    past: entry.kind === "event" && !ahead.value,
+  })),
+);
+const doneRows = computed(() => done.value.map((entry) => ({ entry })));
+/* On a phone only the first two rows carry their Warum, so the day stays short. */
+function firstTwo(_row: unknown, index: number): boolean {
+  return index < 2;
+}
+
 </script>
 
 <template>
@@ -224,60 +253,27 @@ function menu(entry: DayEntry): MenuEntry[] {
         ref="list"
         class="other-day__list"
       >
-        <template v-for="(entry, index) in open" :key="entryKey(entry)">
-          <CalendarEventRow
-            v-if="entry.kind === 'event'"
-            v-bind="dragData(entry, today)"
-            :draggable="drags(entry, today)"
-            checkable
-            :time="entry.timeOfDay ?? ''"
-            :title="entry.title"
-            :past="!ahead"
-            :busy="session.isWriting(`event-${entry.eventId}`)"
-            @toggle="tickEvent({ id: entry.eventId, title: entry.title }, true)"
-          />
-          <PlannerItem
-            v-else
-            :data-focus-key="entryKey(entry)"
-            v-bind="dragData(entry, today)"
-            :item="entry"
-            :is-updating="busy"
-            :checkable="entry.kind === 'quest'"
-            :measurable="false"
-            :menu="menu(entry)"
-            :sortable="drags(entry, today)"
-            :forecast="entry.kind === 'forecast'"
-            :time="entry.timeOfDay"
-            :why-wide-only="index >= 2"
-            @toggle="toggle(entry)"
-            @edit="edit(entry)"
-          />
-        </template>
+        <DayRows
+          :rows="openRows"
+          :today="today"
+          :host="rowsHost"
+          sortable
+          chain
+          :why-on-phone="firstTwo"
+          :checkable="isQuest"
+          :measurable="false"
+        />
       </div>
 
       <section v-if="done.length" class="other-day__done" aria-label="Abgeschlossen">
         <h2 class="other-day__heading">Abgeschlossen</h2>
-        <template v-for="entry in done" :key="entryKey(entry)">
-          <CalendarEventRow
-            v-if="entry.kind === 'event'"
-            checkable
-            done
-            :time="entry.timeOfDay ?? ''"
-            :title="entry.title"
-            :busy="session.isWriting(`event-${entry.eventId}`)"
-            @toggle="tickEvent({ id: entry.eventId, title: entry.title }, false)"
-          />
-          <PlannerItem
-            v-else
-            :data-focus-key="entryKey(entry)"
-            :item="entry"
-            :is-updating="busy"
-            :checkable="entry.kind === 'quest'"
-            :measurable="false"
-            @toggle="toggle(entry)"
-            @edit="edit(entry)"
-          />
-        </template>
+        <DayRows
+          :rows="doneRows"
+          :today="today"
+          :host="rowsHost"
+          :checkable="isQuest"
+          :measurable="false"
+        />
       </section>
     </template>
 

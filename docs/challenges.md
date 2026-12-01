@@ -8,7 +8,7 @@ warning. The code lives in `backend/src/month-challenges/`; the UI in
 `MonthChallengeSection.vue`, `MonthChallengeDialog.vue` and
 `PastChallenges.vue` (Dailies), `AdoptionQuestion.vue` (the question, on
 Heute and on the card), `ChallengeMark.vue` (the rows' marker), today's run
-in Heute's order (`TodayView.vue`, `PlannerItem.vue`, the evening place in
+in Heute's order (`TodayView.vue`, `DayRows.vue`, `PlannerItem.vue`, the evening place in
 `utils/today-agenda.ts`) and the words in `utils/month-challenge.ts`.
 
 ## Data

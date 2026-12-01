@@ -393,12 +393,12 @@ describe("TodayView", () => {
     expect(
       wrapper.findAll(".order .planner-item h3").map((row) => row.text()),
     ).toEqual(["Zahnarzt", "Bewerbung", "Lesen"]);
-    const appointment = wrapper.get(".today-view__appointment");
+    const appointment = wrapper.get(".day-rows__appointment");
     expect(appointment.text()).toContain("14:00");
     // A place to drop a card next to, but it never lifts itself.
     expect(appointment.attributes("data-sort-key")).toBe("todo-3");
     expect(appointment.attributes("data-sort-anchor")).toBeUndefined();
-    expect(wrapper.get(".today-view__event").text()).toContain(
+    expect(wrapper.get(".day-rows__event").text()).toContain(
       "12:00Mittagessen",
     );
     expect(wrapper.find(".timeline").exists()).toBe(false);
@@ -429,7 +429,7 @@ describe("TodayView", () => {
     await wrapper.get('[aria-label="Mittagessen abhaken"]').trigger("click");
     await flushPromises();
     expect(setEventDone).toHaveBeenCalledWith(5, true);
-    expect(wrapper.find(".today-view__event").exists()).toBe(false);
+    expect(wrapper.find(".day-rows__event").exists()).toBe(false);
     // Not a quest: the count stays "0 von 1", the section counts it.
     const resolved = wrapper.get(".resolved__toggle");
     expect(resolved.text()).toContain("1 abgeschlossen");
@@ -443,7 +443,7 @@ describe("TodayView", () => {
       .trigger("click");
     await flushPromises();
     expect(setEventDone).toHaveBeenLastCalledWith(5, false);
-    expect(wrapper.find(".today-view__event").exists()).toBe(true);
+    expect(wrapper.find(".day-rows__event").exists()).toBe(true);
   });
 
   it("asks quietly about an appointment that is over and still open", async () => {
@@ -455,7 +455,7 @@ describe("TodayView", () => {
     );
     const wrapper = mount(TodayView);
     await flushPromises();
-    const row = wrapper.get(".today-view__appointment--past");
+    const row = wrapper.get(".day-rows__appointment--past");
     expect(row.text()).toContain("Vorbei – erledigt?");
     expect(
       row.find('[aria-label="Frühsport erledigen"]').exists(),
@@ -1236,7 +1236,7 @@ describe("TodayView: an appointment's turn on the focus card", () => {
     await flushPromises();
     // Before: the next thing to work on; the appointment waits in the list.
     expect(wrapper.get("#focus-title").text()).toBe("Steuer sortieren");
-    expect(wrapper.get(".today-view__appointment").text()).toContain(
+    expect(wrapper.get(".day-rows__appointment").text()).toContain(
       "Teamrunde",
     );
     // One timer, set for the start, not one a minute.
@@ -1247,14 +1247,14 @@ describe("TodayView: an appointment's turn on the focus card", () => {
     await flushPromises();
     expect(wrapper.get("#focus-title").text()).toBe("Teamrunde");
     expect(wrapper.get(".focus__slot").text()).toBe("10:00–10:45");
-    expect(wrapper.find(".today-view__appointment").exists()).toBe(false);
+    expect(wrapper.find(".day-rows__appointment").exists()).toBe(false);
 
     vi.advanceTimersByTime(45 * 60_000);
     await flushPromises();
     // After: back to the order; the open appointment stays and asks.
     expect(wrapper.get("#focus-title").text()).toBe("Steuer sortieren");
     expect(wrapper.find(".focus__slot").exists()).toBe(false);
-    const past = wrapper.get(".today-view__appointment--past");
+    const past = wrapper.get(".day-rows__appointment--past");
     expect(past.text()).toContain("Teamrunde");
     expect(past.text()).toContain("Vorbei – erledigt?");
   });
@@ -1922,6 +1922,27 @@ describe("TodayView on other days", () => {
     expect(wrapper.find(".quick-add").exists()).toBe(false);
   });
 
+  it("hangs a forecast run under its cue's run with a line, as today does (DayRows)", async () => {
+    route.query = { tag: "2026-10-03" };
+    const forecast = { scheduledDate: "2026-10-03", occurrenceId: null };
+    vi.mocked(getPlan).mockResolvedValue(
+      dayPlan("2026-10-03", [
+        aWeekHabitEntry({ ...forecast, habitId: 1, title: "Zähneputzen" }),
+        aWeekHabitEntry({
+          ...forecast,
+          habitId: 2,
+          title: "Dehnen",
+          cue: { kind: "habit", habitId: 1, title: "Zähneputzen" },
+        }),
+      ]),
+    );
+    const wrapper = mount(TodayView);
+    await flushPromises();
+    const row = wrapper.get('[data-focus-key="forecast-2-2026-10-03"]');
+    expect(row.classes()).toContain("day-rows__chained--ring");
+    expect(row.attributes("data-sort-key")).toBe("forecast-2-2026-10-03");
+  });
+
   it("names the narrow pane Termine on a day after today, Logbuch before", async () => {
     route.query = { tag: "2026-10-03" };
     vi.mocked(getPlan).mockResolvedValue(dayPlan("2026-10-03", []));
@@ -2096,7 +2117,7 @@ describe("TodayView: a routine's cue", () => {
     const wrapper = mount(TodayView);
     await flushPromises();
     const row = wrapper.get('[data-focus-key="habit-12"]');
-    expect(row.classes()).toContain("today-view__chained--ring");
+    expect(row.classes()).toContain("day-rows__chained--ring");
     expect(row.text()).toContain("nach Zähneputzen");
   });
 
