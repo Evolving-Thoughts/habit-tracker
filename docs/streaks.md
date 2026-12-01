@@ -142,12 +142,22 @@ reminder of such a Daily stays quiet that day (`challenge-reminder.ts`).
   tomorrow or later; listing a Hardcore Daily with a start today or earlier is
   a 409.
 - `PATCH /absences/:id { to }`: a new last day, yesterday at the earliest
-  (to end it early); not for one that ended before yesterday.
+  (to end it early); not for one that ended before yesterday. Lengthening
+  one that ended yesterday into today is a 409 when it covers a Hardcore
+  Daily.
 - `DELETE /absences/:id`: only while it starts within the last 7 days (or
   later).
 
 The daily history strip marks a run of an Auszeit that was not done as
 `free`.
+
+**Auszeit and Hardcore.** Hardcore limits when an Auszeit may cover a
+Daily, not what it does: no Auszeit may reach a Hardcore Daily on today or
+an earlier day, neither a new one nor one lengthened (`absence-rules.ts`,
+so a run already at risk cannot be saved afterwards). On the days it covers,
+the runs are neutral whatever the difficulty, also for a Daily that switched
+to Hardcore (a new series) after the Auszeit was taken: it was taken in
+advance of those days.
 
 ## API
 

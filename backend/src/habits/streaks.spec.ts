@@ -422,6 +422,33 @@ describe('habitStreak', () => {
       ]);
     });
 
+    it('keeps an Auszeit taken before a switch to Hardcore neutral after it', () => {
+      const streak = habitStreak(
+        [daily()],
+        [
+          done('2026-11-16'),
+          done('2026-11-17'),
+          missed('2026-11-18', '2026-11-19'),
+          done('2026-11-19'),
+        ],
+        NOW,
+        {
+          changes: [
+            ...since('2026-11-01'),
+            {
+              day: '2026-11-17',
+              mode: 'streak',
+              difficulty: 'hardcore',
+              reason: 'new_hardcore_series',
+            },
+          ],
+          absences: [{ startDate: '2026-11-18', endDate: '2026-11-18' }],
+        },
+      );
+      expect(streak).toMatchObject({ difficulty: 'hardcore', held: null });
+      expect(streak.current).toBeGreaterThan(0);
+    });
+
     it('leaves a weekly goal week touched by an Auszeit unsettled', () => {
       const weekly = version(
         2,
