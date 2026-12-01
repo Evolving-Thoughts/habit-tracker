@@ -63,14 +63,16 @@ export class HabitSchedulingService {
   /**
    * Brings one habit's runs up to `now` after a change to the habit or its
    * schedule, under the caller's user lock (`lockedHabit`). Returns the
-   * habit's schedule versions.
+   * habit's schedule versions. A habit resumed just now passes when its
+   * pause began (`resumedFrom`): what ran out meanwhile stays neutral.
    */
   catchUpRuns(
     manager: EntityManager,
     habit: HabitEntity,
     now: Date,
+    resumedFrom: Date | null = null,
   ): Promise<HabitScheduleVersionEntity[]> {
-    return this.reconcile(manager, habit, now);
+    return this.reconcile(manager, habit, now, undefined, resumedFrom);
   }
 
   /** A habit's schedule versions, oldest first; reads only. */
@@ -100,6 +102,7 @@ export class HabitSchedulingService {
       occurrences: HabitOccurrenceEntity[];
       versions: HabitScheduleVersionEntity[];
     },
+    resumedFrom: Date | null = null,
   ): Promise<HabitScheduleVersionEntity[]> {
     const repository = manager.getRepository(HabitOccurrenceEntity);
     const occurrences =
@@ -115,6 +118,7 @@ export class HabitSchedulingService {
       versions,
       occurrences,
       now,
+      resumedFrom,
     );
 
     for (const { occurrence, resolution } of resolve) {

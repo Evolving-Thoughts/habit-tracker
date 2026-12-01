@@ -61,7 +61,7 @@ slot. Every slot in the window is one due run:
 |---|---|
 | run `completed`, done by the window's last day | done |
 | run `completed` only after the month | missed |
-| run `skipped`, by hand ("Überspringen") or by the scheduler | missed (strict: unlike the series, skipping does not excuse) |
+| run `skipped`, by hand ("Überspringen"), by the scheduler or by a pause | missed (strict: unlike the series, skipping does not excuse) |
 | run `cancelled` (schedule change, already done today) | not due |
 | run `pending` or no run stored yet, window still open | still possible |
 | run `pending` or no run stored yet, window closed or month over | missed |

@@ -229,7 +229,7 @@ describe('History API (e2e)', () => {
   it('keeps resolved soft-deleted and paused entries but never exposes another user', async () => {
     const t = await todo();
     await db.getRepository(TodoEntity).softDelete(t.id);
-    const o = await occurrence({}, { isActive: false });
+    const o = await occurrence({}, { isActive: false, pausedAt: new Date() });
     await db.getRepository(HabitEntity).softDelete(o.habitId);
     await todo({ userId: OTHER, title: 'Private Todo' });
     await occurrence(
@@ -491,7 +491,7 @@ describe('History API (e2e)', () => {
       weekdays: [Weekday.TUESDAY],
     });
     for (const changes of [
-      { isActive: false },
+      { isActive: false, pausedAt: new Date() },
       { deletedAt: new Date() },
       { userId: OTHER },
     ])

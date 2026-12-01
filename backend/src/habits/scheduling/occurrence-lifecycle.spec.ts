@@ -78,6 +78,49 @@ describe('occurrence lifecycle', () => {
     expect(create).toEqual([]);
   });
 
+  it('lets the runs of a pause run out neutrally on resuming', () => {
+    // Paused on the 25th at noon while that day's run was open.
+    const pausedAt = new Date('2026-10-25T11:00:00.000Z');
+    const before = occurrence('2026-10-20');
+    const open = occurrence('2026-10-25');
+    const { resolve, create } = lifecycleChanges(
+      ACTIVE,
+      [
+        daily({
+          effectiveAt: new Date('2026-10-19T22:00:00.000Z'),
+          firstDueDate: '2026-10-20',
+        }),
+      ],
+      [
+        ...['2026-10-21', '2026-10-22', '2026-10-23', '2026-10-24'].map((day) =>
+          occurrence(day, Status.COMPLETED, day),
+        ),
+        before,
+        open,
+      ],
+      NOW,
+      pausedAt,
+    );
+    expect(
+      resolve.map(({ occurrence, resolution }) => [
+        occurrence.scheduledDate,
+        resolution.skippedBy,
+      ]),
+    ).toEqual([
+      ['2026-10-20', 'scheduler'],
+      ['2026-10-25', 'pause'],
+    ]);
+    expect(
+      create.map((run) => [run.scheduledDate, run.status, run.skippedBy]),
+    ).toEqual([
+      ['2026-10-26', Status.SKIPPED, 'pause'],
+      ['2026-10-27', Status.SKIPPED, 'pause'],
+      ['2026-10-28', Status.SKIPPED, 'pause'],
+      ['2026-10-29', Status.SKIPPED, 'pause'],
+      ['2026-10-30', Status.PENDING, null],
+    ]);
+  });
+
   it('cancels a run cut off by a schedule change', () => {
     const endsAt = new Date('2026-10-30T08:00:00.000Z');
     const [change] = lifecycleChanges(

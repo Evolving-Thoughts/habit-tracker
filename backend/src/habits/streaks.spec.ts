@@ -340,6 +340,38 @@ describe('habitStreak', () => {
       });
     });
 
+    it('keeps a pause neutral on Hardcore: the run open then and those skipped by it', () => {
+      const hardcore = { changes: since('2026-11-01', 'hardcore') };
+      // Paused on the 18th while its run was open; still paused now.
+      expect(
+        habitStreak(
+          [daily()],
+          [
+            done('2026-11-16'),
+            done('2026-11-17'),
+            run('2026-11-18', Status.PENDING),
+          ],
+          NOW,
+          { ...hardcore, pausedAt: new Date('2026-11-18T09:00:00.000Z') },
+        ),
+      ).toMatchObject({ current: 2, held: null });
+      // Resumed today: what ran out meanwhile was skipped by the pause.
+      expect(
+        habitStreak(
+          [daily()],
+          [
+            done('2026-11-16'),
+            done('2026-11-17'),
+            run('2026-11-18', Status.SKIPPED, '2026-11-20', 1, 'pause'),
+            run('2026-11-19', Status.SKIPPED, '2026-11-20', 1, 'pause'),
+            done('2026-11-20'),
+          ],
+          NOW,
+          hardcore,
+        ),
+      ).toMatchObject({ current: 3, held: null });
+    });
+
     it('holds a series a missed run would end, kept by the next difficulty that holds it', () => {
       expect(
         habitStreak(

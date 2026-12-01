@@ -5,6 +5,7 @@ import { Baseline1793522450873 } from '../src/database/migrations/1793522450873-
 import { WeeklyQuestTargets1796000000000 } from '../src/database/migrations/1796000000000-WeeklyQuestTargets';
 import { ExternalEventIdentity1797200000000 } from '../src/database/migrations/1797200000000-ExternalEventIdentity';
 import { OccurrenceStates1798000000000 } from '../src/database/migrations/1798000000000-OccurrenceStates';
+import { HabitPause1798100000000 } from '../src/database/migrations/1798100000000-HabitPause';
 
 const MIGRATION_DB = 'habit_tracker_migration_test';
 
@@ -282,6 +283,42 @@ describe('Migrations (e2e)', () => {
     await before.runMigrations();
     return before;
   }
+
+  it('gives paused Dailies the start of their pause and pauses retired ones', async () => {
+    const before = await schemaBefore(HabitPause1798100000000);
+    const [{ id: userId }] = await before.query<{ id: string }[]>(
+      `INSERT INTO users (email, "passwordHash")
+       VALUES ('pause@example.test', 'x') RETURNING id`,
+    );
+    await before.query(
+      `INSERT INTO habits ("userId", title, "isActive", "retiredAt", "updatedAt")
+       VALUES ($1, 'aktiv', true, NULL, '2026-11-01T10:00:00Z'),
+              ($1, 'pausiert', false, NULL, '2026-11-02T10:00:00Z'),
+              ($1, 'abgelegt', true, '2026-11-03T10:00:00Z', '2026-11-04T10:00:00Z')`,
+      [userId],
+    );
+    await before.destroy();
+
+    await db.runMigrations();
+    expect(await remainingChanges()).toEqual([]);
+    expect(
+      await db.query(
+        `SELECT title, "isActive", "pausedAt" FROM habits ORDER BY id`,
+      ),
+    ).toEqual([
+      { title: 'aktiv', isActive: true, pausedAt: null },
+      {
+        title: 'pausiert',
+        isActive: false,
+        pausedAt: new Date('2026-11-02T10:00:00Z'),
+      },
+      {
+        title: 'abgelegt',
+        isActive: false,
+        pausedAt: new Date('2026-11-03T10:00:00Z'),
+      },
+    ]);
+  });
 
   it('stores who skipped a run and brings run fields in line with their status', async () => {
     const before = await schemaBefore(OccurrenceStates1798000000000);

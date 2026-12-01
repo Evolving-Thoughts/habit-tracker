@@ -35,9 +35,10 @@ export function effectiveDuration(
 
 /**
  * Who skipped a run: the person by hand ("Überspringen", while it could
- * still be done) or the scheduler once its window was over (missed).
+ * still be done), the scheduler once its window was over (missed), or the
+ * pause of its Daily: its window closed while the Daily was paused (neutral).
  */
-export type SkipCause = 'person' | 'scheduler';
+export type SkipCause = 'person' | 'scheduler' | 'pause';
 
 @Entity({ name: 'habit_occurrences' })
 @Check(
@@ -58,7 +59,7 @@ export type SkipCause = 'person' | 'scheduler';
 )
 @Check(
   'CHK_habit_occurrences_skipped_by',
-  `"skippedBy" IN ('person', 'scheduler')`,
+  `"skippedBy" IN ('person', 'scheduler', 'pause')`,
 )
 @Index(['scheduleVersionId', 'scheduledDate'], { unique: true })
 @Index('UQ_habit_occurrences_pending', ['habitId'], {

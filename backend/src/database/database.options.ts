@@ -33,6 +33,7 @@ import { RoutineCues1797700000000 } from './migrations/1797700000000-RoutineCues
 import { ChallengeAdoption1797800000000 } from './migrations/1797800000000-ChallengeAdoption';
 import { CalendarGeneration1797900000000 } from './migrations/1797900000000-CalendarGeneration';
 import { OccurrenceStates1798000000000 } from './migrations/1798000000000-OccurrenceStates';
+import { HabitPause1798100000000 } from './migrations/1798100000000-HabitPause';
 
 type PostgresOptions = Extract<DataSourceOptions, { type: 'postgres' }>;
 
@@ -88,6 +89,7 @@ export function databaseOptions(
       ChallengeAdoption1797800000000,
       CalendarGeneration1797900000000,
       OccurrenceStates1798000000000,
+      HabitPause1798100000000,
     ],
   };
 }

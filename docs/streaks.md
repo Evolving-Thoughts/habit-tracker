@@ -24,6 +24,8 @@ at its slot (`scheduledDate`):
 | `skipped` by the scheduler (its window closed) | missed |
 | `pending`, window still open (today's run, a run carried over) | neutral: today's open run breaks nothing |
 | `pending`, window over (not reconciled yet) | missed |
+| `skipped` by the pause (its window closed while the Daily was paused) | neutral |
+| `pending`, window closed after the Daily was paused (still paused) | neutral |
 | `cancelled` (schedule change, weekly goal reached, already done today) | neutral |
 | any but `completed`, on a day of an Auszeit of this Daily | neutral |
 
@@ -50,7 +52,21 @@ A week without any run (the Daily was paused) is no unit. Skipping a single
 day of a weekly goal changes nothing.
 
 A change of rhythm keeps the series: units of every version are sorted
-together. Paused stretches are gaps without units.
+together.
+
+### Pause
+
+A pause is neutral. `habits.pausedAt` holds since when a Daily is paused,
+exactly while `isActive` is false (`CHK_habits_paused`; a retired Daily is
+never active, `CHK_habits_retired`); `editHabit` keeps it in step. While
+paused, no runs are created and an open run whose window closes after
+`pausedAt` stays neutral. On resuming, the scheduler catches up with the
+pause's start (`catchUpRuns(…, resumedFrom)`): the run open when pausing and
+every slot of the paused days whose window closed after that moment are
+stored as `skipped` with `skippedBy: 'pause'`, neutral like an Auszeit. A run
+that had already run out before the pause stays missed. A weekly goal's week
+that a pause touched is not settled. Only the Monats-Challenge stays strict
+and counts paused days as missed (challenges.md).
 
 ## Series by difficulty (`habits/progress/series.ts`, `series`)
 
