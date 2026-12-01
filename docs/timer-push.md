@@ -20,7 +20,7 @@ Doppelte Meldungen verhindern drei Dinge:
 
 1. Beide Wege benutzen denselben Tag `habit-timer-<timerId>`. Kommt die zweite Meldung doch, ersetzt sie die erste still (`renotify` bleibt aus).
 2. Die App schaut vor dem Anzeigen mit `getNotifications({ tag })` nach, ob der Push schon da war, und zeigt dann nichts.
-3. Nach dem Anzeigen meldet die App dem Service Worker `{ type: "timer-notified", timerId }`. Der Worker merkt sich die Stoppuhr im Speicher und zeigt den Push für sie nicht mehr; außerdem lässt er ihn aus, wenn eine Meldung mit dem Tag noch sichtbar ist. Wurde der Worker zwischendurch beendet, greift nur noch Punkt 1.
+3. Nach dem Anzeigen meldet die App dem Service Worker `{ type: "timer-notified", timerId }`. Der Worker merkt sich die Stoppuhr mit Zeitpunkt im Speicher und lässt den nächsten Push für sie aus, aber nur einen und nur innerhalb von zehn Minuten: Eine neu gesetzte Soll-Zeit derselben Stoppuhr pusht wieder; außerdem lässt er ihn aus, wenn eine Meldung mit dem Tag noch sichtbar ist. Wurde der Worker zwischendurch beendet, greift nur noch Punkt 1.
 
 Ist die Erlaubnis noch "default", fragt weder der Hinweis noch die Stoppuhr danach; das bleibt den Einstellungen.
 - Opt-in ist pro Origin und Browserprofil. Keine automatische Berechtigungsanfrage bei Login/Seitenaufruf.
