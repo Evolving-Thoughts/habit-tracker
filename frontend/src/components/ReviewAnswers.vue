@@ -4,6 +4,7 @@ import { saveWeekReview } from "../api/week-review.api";
 import type { WeekReviewAnswers, WeekReviewInput } from "../types/week-review";
 import { answersChanged, answersInput } from "../utils/week-review";
 import { insertAtCursor } from "../utils/insert-text";
+import { latestOnly } from "../utils/latest-only";
 import MicButton from "./MicButton.vue";
 
 const props = defineProps<{
@@ -70,15 +71,10 @@ watch(
   },
 );
 
-async function save(
-  week = props.week,
-  input: WeekReviewInput = { ...fields.value },
-): Promise<void> {
-  clearTimeout(timer);
-  timer = undefined;
+/* One save at a time per week: newer answers wait for the older one, so they land last. */
+const send = latestOnly(async (input: WeekReviewInput, week: string) => {
   const current = revision;
-  state.value = "saving";
-  error.value = "";
+  if (week === props.week) error.value = "";
   try {
     const answers = await saveWeekReview(week, input);
     // The week left meanwhile: its answers are stored, this one shows another.
@@ -96,6 +92,16 @@ async function save(
           ? cause.message
           : "Der Rückblick konnte nicht gespeichert werden.";
   }
+});
+
+function save(
+  week = props.week,
+  input: WeekReviewInput = { ...fields.value },
+): Promise<void> {
+  clearTimeout(timer);
+  timer = undefined;
+  if (week === props.week) state.value = "saving";
+  return send(input, week);
 }
 
 function schedule(): void {
