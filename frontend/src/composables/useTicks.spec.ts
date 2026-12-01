@@ -160,6 +160,37 @@ describe("useTicks under TicksProvider", () => {
     expect(dialog()).toBeNull();
   });
 
+  it("offers the undo again when taking it back did not go through", async () => {
+    const { api, wrapper, fail, calls } = setup();
+    await api().complete(run);
+    await flushPromises();
+    fail();
+    await wrapper.findComponent({ name: "UndoToast" }).vm.$emit("undo");
+    await flushPromises();
+    expect(calls.at(-1)?.fallbackError).toBe(
+      "Das Rückgängigmachen hat nicht geklappt.",
+    );
+    expect(toast(wrapper).text()).toContain("„Laufen“ erledigt");
+  });
+
+  it("asks nothing for a caller that left while its campaign was looked up", async () => {
+    let read!: (todos: never) => void;
+    vi.mocked(getTodoHierarchy).mockReturnValueOnce(
+      new Promise((resolve) => (read = resolve)),
+    );
+    const { api, shown } = setup();
+    const pending = api().complete(quest, { campaign: "lookup" });
+    shown.value = false;
+    await flushPromises();
+    read([
+      { id: 7, parentId: null, progress: { todoCount: 3, doneCount: 1 } },
+    ] as never);
+    expect(await pending).toBe(false);
+    await flushPromises();
+    expect(dialog()).toBeNull();
+    expect(updateTodoCompletion).not.toHaveBeenCalled();
+  });
+
   it("answers no and lets the offer go when the caller leaves", async () => {
     const { api, wrapper, shown } = setup();
     await api().complete(run);

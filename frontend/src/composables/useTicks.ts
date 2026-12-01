@@ -1,6 +1,7 @@
 import {
   computed,
   inject,
+  onActivated,
   onDeactivated,
   onScopeDispose,
   shallowRef,
@@ -101,8 +102,15 @@ function failedText(target: ItemTarget, verb: string): string {
 /** Something else behind the same toast, e.g. a held Logbuch delete. */
 export type HeldOther = { kind: "log"; id: number };
 
-/** Who ticked: its write, and where another held step goes back to. */
-type Owner = { write: TickWrite; onOtherUndo?: (held: HeldOther) => void };
+/**
+ * Who ticked: its write, where another held step goes back to, and whether
+ * it is put away (unmounted, or kept alive and hidden).
+ */
+type Owner = {
+  write: TickWrite;
+  onOtherUndo?: (held: HeldOther) => void;
+  gone: boolean;
+};
 
 type Offer =
   | {
@@ -188,10 +196,14 @@ export function createTicksController() {
     }
   }
 
-  /** The toast's "Rückgängig": through the write of whoever ticked. */
+  /**
+   * The toast's "Rückgängig": through the write of whoever ticked. Refused
+   * or failed, the offer comes back, so the slip can still be taken back.
+   */
   async function undoLast(): Promise<void> {
+    const label = undo.value?.label;
     const held = take();
-    if (!held) return;
+    if (!held || label === undefined) return;
     if (held.kind === "other") return held.owner.onOtherUndo?.(held.held);
     const { target } = held;
     const done = await held.owner.write(() => writeDone(target, false), {
@@ -199,6 +211,7 @@ export function createTicksController() {
       fallbackError: UNDO_FAILED,
     });
     if (done) held.onUndone?.();
+    else if (!held.owner.gone && !undo.value) offer(held, label);
   }
 
   /** A caller goes: its question says no, its held offer goes through. */
@@ -247,9 +260,14 @@ export function useTicks(
     throw new Error(
       "useTicks: no ticks controller; mount this inside TicksProvider.",
     );
-  const owner: Owner = { write, onOtherUndo };
-  onDeactivated(() => controller.release(owner));
-  onScopeDispose(() => controller.release(owner));
+  const owner: Owner = { write, onOtherUndo, gone: false };
+  const leave = (): void => {
+    owner.gone = true;
+    controller.release(owner);
+  };
+  onActivated(() => (owner.gone = false));
+  onDeactivated(leave);
+  onScopeDispose(leave);
 
   /** Resolves to whether it went through (false if a campaign said no). */
   async function complete(
@@ -263,6 +281,8 @@ export function useTicks(
         : campaign === "lookup"
           ? await controller!.openQuestsBelow(target.targetId)
           : campaign;
+    // Put away while its campaign was looked up: nothing to ask any more.
+    if (owner.gone) return false;
     if (!(await controller!.confirm(owner, target.title, open))) return false;
     options.onConfirmed?.();
     const done = await write(() => writeDone(target, true), {
