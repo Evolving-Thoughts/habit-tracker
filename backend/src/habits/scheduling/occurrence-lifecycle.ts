@@ -1,6 +1,9 @@
 import { ConflictException } from '@nestjs/common';
 import { dayOf, weekRange } from '../../common/date/local-day';
-import { HabitOccurrenceCancellationReason } from '../../habit-occurrences/entities/habit-occurrence.entity';
+import type {
+  HabitOccurrenceCancellationReason,
+  SkipCause,
+} from '../../habit-occurrences/entities/habit-occurrence.entity';
 import { HabitOccurrenceStatus as Status } from '../../habit-occurrences/enums/habit-occurrence-status.enum';
 import { HabitScheduleVersionEntity } from '../entities/habit-schedule-version.entity';
 import { HabitScheduleType } from '../enums/habit-schedule-type.enum';
@@ -22,6 +25,7 @@ export type Resolution = {
   status: Status;
   resolvedDate: string | null;
   cancellationReason: HabitOccurrenceCancellationReason | null;
+  skippedBy: SkipCause | null;
 };
 
 export type LifecycleChanges<T extends Occurrence> = {
@@ -31,11 +35,17 @@ export type LifecycleChanges<T extends Occurrence> = {
 
 const MAX_SLOTS_PER_RUN = 10000;
 
+/** Every skip decided here is the scheduler's: the run's window is over. */
 const resolved = (
   status: Status,
   resolvedDate: string | null,
   cancellationReason: Resolution['cancellationReason'] = null,
-): Resolution => ({ status, resolvedDate, cancellationReason });
+): Resolution => ({
+  status,
+  resolvedDate,
+  cancellationReason,
+  skippedBy: status === Status.SKIPPED ? 'scheduler' : null,
+});
 
 export function isCompletedOn(
   occurrence: { status: Status; resolvedDate: string | null },

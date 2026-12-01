@@ -61,6 +61,7 @@ describe('occurrence lifecycle', () => {
           status: Status.SKIPPED,
           resolvedDate: '2026-10-30',
           cancellationReason: null,
+          skippedBy: 'scheduler',
         },
       },
     ]);
@@ -89,6 +90,7 @@ describe('occurrence lifecycle', () => {
       status: Status.CANCELLED,
       resolvedDate: '2026-10-30',
       cancellationReason: 'schedule_changed',
+      skippedBy: null,
     });
   });
 

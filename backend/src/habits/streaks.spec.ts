@@ -1,3 +1,4 @@
+import type { SkipCause } from '../habit-occurrences/entities/habit-occurrence.entity';
 import { HabitOccurrenceStatus as Status } from '../habit-occurrences/enums/habit-occurrence-status.enum';
 import { ScheduleDto } from './dto/schedule.dto';
 import { HabitScheduleVersionEntity } from './entities/habit-schedule-version.entity';
@@ -34,14 +35,15 @@ const run = (
     ? null
     : scheduledDate,
   scheduleVersionId = 1,
-) => ({ scheduleVersionId, scheduledDate, status, resolvedDate });
+  skippedBy: SkipCause | null = status === Status.SKIPPED ? 'person' : null,
+) => ({ scheduleVersionId, scheduledDate, status, resolvedDate, skippedBy });
 
 const done = (day: string) => run(day, Status.COMPLETED);
 /** Skipped by hand on its day, while it could still be done. */
 const skipped = (day: string) => run(day, Status.SKIPPED);
 /** Skipped by the scheduler once its window was over: missed. */
 const missed = (day: string, noticed: string) =>
-  run(day, Status.SKIPPED, noticed);
+  run(day, Status.SKIPPED, noticed, 1, 'scheduler');
 
 describe('habitStreak', () => {
   it('counts completed runs in a row up to today', () => {
@@ -129,7 +131,7 @@ describe('habitStreak', () => {
     ).toMatchObject({ current: 2, best: 2 });
   });
 
-  it('tells a hand skip within a carry-over window from a missed run', () => {
+  it('tells a hand skip from a missed run by who skipped it, not by the day', () => {
     const everyThird = version(1, {
       type: 'interval',
       intervalDays: 3,
@@ -152,8 +154,8 @@ describe('habitStreak', () => {
         [everyThird],
         [
           done('2026-11-10'),
-          // Its window closed with the next slot on the 16th.
-          run('2026-11-13', Status.SKIPPED, '2026-11-16'),
+          // The scheduler skipped it once its window was over.
+          run('2026-11-13', Status.SKIPPED, '2026-11-15', 1, 'scheduler'),
           done('2026-11-16'),
         ],
         NOW,

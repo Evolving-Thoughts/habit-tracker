@@ -27,14 +27,19 @@ at its slot (`scheduledDate`):
 | `cancelled` (schedule change, weekly goal reached, already done today) | neutral |
 | any but `completed`, on a day of an Auszeit of this Daily | neutral |
 
-Both skips store `status: skipped` with the day it happened in
-`resolvedDate`, so the day tells them apart (also for runs stored before the
-rule existed): a person can only skip while the run is still actionable,
-before `expiresAt(version, scheduledDate)` (`changeStatus` refuses later), so
-`resolvedDate` lies before the day the window closes; the scheduler skips a
-run on or after that day (`occurrence-lifecycle.ts` `endedSlot`). A missed
-run of the "carry over" policy is therefore missed only once its next slot
-arrived, a run of the "skip" policy the day after its slot.
+Both skips store `status: skipped`, and `skippedBy` says who skipped:
+`person` (`changeStatus`, only while the run is still actionable, before
+`expiresAt(version, scheduledDate)`) or `scheduler` (`occurrence-lifecycle.ts`
+`endedSlot`, once that moment passed). A missed run of the "carry over"
+policy is therefore missed only once its next slot arrived, a run of the
+"skip" policy the day after its slot. Runs stored before the column got the
+cause the day implied (migration `OccurrenceStates`: by hand when
+`resolvedDate` lay before the day the window closed).
+
+The database checks the fields of a run against its status: only a resolved
+run has a `resolvedDate`, only a pending one has no `resolvedAt`, exactly a
+cancelled one has a `cancellationReason`, exactly a skipped one a
+`skippedBy`.
 
 **Weekly goals** ("n× pro Woche", `weekly_target`) count weeks instead of
 runs. A week (Monday to Sunday) carries its completions (by `resolvedDate`)

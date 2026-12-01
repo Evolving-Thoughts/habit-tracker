@@ -4,6 +4,7 @@ import { databaseOptions } from '../src/database/database.options';
 import { Baseline1793522450873 } from '../src/database/migrations/1793522450873-Baseline';
 import { WeeklyQuestTargets1796000000000 } from '../src/database/migrations/1796000000000-WeeklyQuestTargets';
 import { ExternalEventIdentity1797200000000 } from '../src/database/migrations/1797200000000-ExternalEventIdentity';
+import { OccurrenceStates1798000000000 } from '../src/database/migrations/1798000000000-OccurrenceStates';
 
 const MIGRATION_DB = 'habit_tracker_migration_test';
 
@@ -264,6 +265,167 @@ describe('Migrations (e2e)', () => {
         scheduledDate: null,
         timeOfDay: null,
         dayPosition: null,
+      },
+    ]);
+  });
+
+  /** The schema just before `migration`, for rows written by older code. */
+  async function schemaBefore(
+    migration: new () => MigrationInterface,
+  ): Promise<DataSource> {
+    const before = new DataSource({
+      ...options,
+      database: MIGRATION_DB,
+      migrations: allMigrations.slice(0, allMigrations.indexOf(migration)),
+    });
+    await before.initialize();
+    await before.runMigrations();
+    return before;
+  }
+
+  it('stores who skipped a run and brings run fields in line with their status', async () => {
+    const before = await schemaBefore(OccurrenceStates1798000000000);
+    const [{ id: userId }] = await before.query<{ id: string }[]>(
+      `INSERT INTO users (email, "passwordHash")
+       VALUES ('laeufe@example.test', 'x') RETURNING id`,
+    );
+    const habit = async (
+      schedule: string,
+      values: string,
+    ): Promise<{ habitId: number; versionId: number }> => {
+      const [{ id: habitId }] = await before.query<{ id: number }[]>(
+        `INSERT INTO habits ("userId", title) VALUES ($1, $2) RETURNING id`,
+        [userId, schedule],
+      );
+      const [{ id: versionId }] = await before.query<{ id: number }[]>(
+        `INSERT INTO habit_schedule_versions
+           ("habitId", "effectiveAt", type, "firstDueDate", "intervalDays",
+            weekdays, "missedOccurrencePolicy")
+         VALUES ($1, '2026-11-01T00:00:00Z', ${values}) RETURNING id`,
+        [habitId],
+      );
+      return { habitId, versionId };
+    };
+    const daily = await habit(
+      'täglich',
+      `'interval', '2026-11-01', 1, NULL, 'skip'`,
+    );
+    const everyThird = await habit(
+      'alle drei Tage',
+      `'interval', '2026-11-01', 3, NULL, 'carry_over'`,
+    );
+    const weekdays = await habit(
+      'Mo und Do',
+      `'fixed_weekdays', NULL, NULL, '{monday,thursday}', 'carry_over'`,
+    );
+    const run = (
+      { habitId, versionId }: { habitId: number; versionId: number },
+      day: string,
+      status: string,
+      resolvedDate: string | null,
+      cancellationReason: string | null = null,
+    ) =>
+      before.query(
+        `INSERT INTO habit_occurrences
+           ("habitId", "scheduleVersionId", "scheduledDate", status,
+            "resolvedDate", "cancellationReason")
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [habitId, versionId, day, status, resolvedDate, cancellationReason],
+      );
+    await run(daily, '2026-11-10', 'skipped', '2026-11-10');
+    await run(daily, '2026-11-11', 'skipped', '2026-11-12');
+    await run(daily, '2026-11-12', 'skipped', null);
+    await run(daily, '2026-11-13', 'cancelled', '2026-11-13');
+    await run(daily, '2026-11-14', 'pending', '2026-11-14');
+    await run(everyThird, '2026-11-13', 'skipped', '2026-11-15');
+    await run(everyThird, '2026-11-16', 'skipped', '2026-11-19');
+    // Monday 11-16 and Thursday 11-19: the window runs to the next slot.
+    await run(weekdays, '2026-11-16', 'skipped', '2026-11-18');
+    await run(weekdays, '2026-11-19', 'skipped', '2026-11-23');
+    await before.destroy();
+
+    await db.runMigrations();
+    expect(await remainingChanges()).toEqual([]);
+    expect(
+      await db.query(
+        `SELECT h.title, o."scheduledDate"::text AS day, o.status,
+                o."resolvedDate"::text AS "resolvedDate",
+                o."cancellationReason", o."skippedBy"
+         FROM habit_occurrences o JOIN habits h ON h.id = o."habitId"
+         ORDER BY h.id, o."scheduledDate"`,
+      ),
+    ).toEqual([
+      {
+        title: 'täglich',
+        day: '2026-11-10',
+        status: 'skipped',
+        resolvedDate: '2026-11-10',
+        cancellationReason: null,
+        skippedBy: 'person',
+      },
+      {
+        title: 'täglich',
+        day: '2026-11-11',
+        status: 'skipped',
+        resolvedDate: '2026-11-12',
+        cancellationReason: null,
+        skippedBy: 'scheduler',
+      },
+      {
+        title: 'täglich',
+        day: '2026-11-12',
+        status: 'skipped',
+        resolvedDate: '2026-11-12',
+        cancellationReason: null,
+        skippedBy: 'person',
+      },
+      {
+        title: 'täglich',
+        day: '2026-11-13',
+        status: 'cancelled',
+        resolvedDate: '2026-11-13',
+        cancellationReason: 'schedule_changed',
+        skippedBy: null,
+      },
+      {
+        title: 'täglich',
+        day: '2026-11-14',
+        status: 'pending',
+        resolvedDate: null,
+        cancellationReason: null,
+        skippedBy: null,
+      },
+      {
+        title: 'alle drei Tage',
+        day: '2026-11-13',
+        status: 'skipped',
+        resolvedDate: '2026-11-15',
+        cancellationReason: null,
+        skippedBy: 'person',
+      },
+      {
+        title: 'alle drei Tage',
+        day: '2026-11-16',
+        status: 'skipped',
+        resolvedDate: '2026-11-19',
+        cancellationReason: null,
+        skippedBy: 'scheduler',
+      },
+      {
+        title: 'Mo und Do',
+        day: '2026-11-16',
+        status: 'skipped',
+        resolvedDate: '2026-11-18',
+        cancellationReason: null,
+        skippedBy: 'person',
+      },
+      {
+        title: 'Mo und Do',
+        day: '2026-11-19',
+        status: 'skipped',
+        resolvedDate: '2026-11-23',
+        cancellationReason: null,
+        skippedBy: 'scheduler',
       },
     ]);
   });

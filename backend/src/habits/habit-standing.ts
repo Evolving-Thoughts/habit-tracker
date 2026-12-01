@@ -134,6 +134,7 @@ export async function loadHabitStandings(
       scheduledDate: true,
       status: true,
       resolvedDate: true,
+      skippedBy: true,
     },
     where: { habitId: In(ids) },
   });

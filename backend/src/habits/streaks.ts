@@ -65,28 +65,15 @@ const SHOWN_STEPS = 14;
 
 type StreakOccurrence = Pick<
   HabitOccurrenceEntity,
-  'scheduleVersionId' | 'scheduledDate' | 'status' | 'resolvedDate'
+  | 'scheduleVersionId'
+  | 'scheduledDate'
+  | 'status'
+  | 'resolvedDate'
+  | 'skippedBy'
 >;
 
 type DayState = 'done' | 'missed' | 'open' | 'skipped' | 'free';
 const dayPriority: DayState[] = ['free', 'skipped', 'open', 'missed', 'done'];
-
-/**
- * A skipped run was skipped by hand only while it could still be done: the
- * scheduler skips a run on or after the day its window closed (a missed run),
- * a person only before. Both store the status `skipped` with the day it
- * happened, so the day tells them apart, for old runs too.
- */
-function skippedByHand(
-  version: HabitScheduleVersionEntity,
-  occurrence: StreakOccurrence,
-): boolean {
-  if (occurrence.resolvedDate === null) return true;
-  return (
-    occurrence.resolvedDate <
-    dayOf(expiresAt(version, occurrence.scheduledDate))
-  );
-}
 
 const within = (day: string, ranges: DateRange[]) =>
   ranges.some((range) => range.startDate <= day && day <= range.endDate);
@@ -129,7 +116,7 @@ function runOutcome(
     case Status.COMPLETED:
       return 'done';
     case Status.SKIPPED:
-      return skippedByHand(version, occurrence) ? 'skipped' : 'missed';
+      return occurrence.skippedBy === 'person' ? 'skipped' : 'missed';
     case Status.PENDING:
       // Still open (today's run, or one carried over within its window).
       return expiresAt(version, occurrence.scheduledDate) <= now

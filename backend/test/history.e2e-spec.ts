@@ -94,6 +94,7 @@ describe('History API (e2e)', () => {
       status: Status.COMPLETED,
       resolvedDate: '2026-10-07',
       resolvedAt: new Date('2026-10-07T15:00:00Z'),
+      skippedBy: overrides.status === Status.SKIPPED ? 'person' : null,
       ...overrides,
     });
   }
@@ -503,6 +504,7 @@ describe('History API (e2e)', () => {
       scheduledDate: dates[0],
       status: Status.SKIPPED,
       resolvedDate: dates[0],
+      skippedBy: 'person',
     });
     const before = await db.query<unknown[]>(
       'SELECT * FROM habit_occurrences ORDER BY id',

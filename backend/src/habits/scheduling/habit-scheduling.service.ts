@@ -295,6 +295,8 @@ export class HabitSchedulingService {
     occurrence.resolvedAt =
       targetStatus === HabitOccurrenceStatus.COMPLETED ? now : null;
     occurrence.cancellationReason = null;
+    occurrence.skippedBy =
+      targetStatus === HabitOccurrenceStatus.SKIPPED ? 'person' : null;
 
     const saved = await repository.save(occurrence);
     // A resolved run is no stopwatch target any more; a done one also ends
