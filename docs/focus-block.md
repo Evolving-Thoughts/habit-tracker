@@ -253,8 +253,7 @@ build bundles no Capacitor code.
   (`DnsPacket`); every other lookup is forwarded unchanged to the DNS
   server of the current network, as before, and the answer handed back.
   Nothing is logged or stored. The servers are read again on every network
-  change (a `NetworkCallback`: the default network from Android 7 on, any
-  non-VPN network with internet on Android 6), so moving from Wi-Fi to
+  change (a `NetworkCallback` on the default network), so moving from Wi-Fi to
   mobile data keeps names working; `UpstreamDns` picks them (non-VPN
   networks with internet, IPv4 first, each once). Only if the network names
   no DNS server, lookups go to Quad9 (`9.9.9.9`), run by a non-profit that

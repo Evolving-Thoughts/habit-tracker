@@ -8,7 +8,6 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.net.VpnService;
-import android.os.Build;
 import android.telecom.TelecomManager;
 import android.util.Log;
 import android.view.accessibility.AccessibilityManager;
@@ -112,7 +111,7 @@ public final class FocusBlockController {
         Set<String> result = new LinkedHashSet<String>();
         Intent web = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/"));
         web.addCategory(Intent.CATEGORY_BROWSABLE);
-        int flags = PackageManager.GET_RESOLVED_FILTER | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PackageManager.MATCH_ALL : 0);
+        int flags = PackageManager.GET_RESOLVED_FILTER | PackageManager.MATCH_ALL;
         for (ResolveInfo info : context.getPackageManager().queryIntentActivities(web, flags)) {
             // A browser takes any host; an app that opens only its own links does not.
             if (info.filter != null && info.filter.countDataAuthorities() > 0) continue;

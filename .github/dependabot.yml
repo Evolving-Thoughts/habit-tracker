@@ -11,6 +11,11 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     groups:
+      # Capacitor nur gemeinsam: core, cli und android müssen dieselbe
+      # Hauptversion haben, sonst scheitert npm ci. Ein Hauptversionssprung
+      # braucht außerdem die Migration des Android-Projekts (docs/android-test.md).
+      capacitor:
+        patterns: ["@capacitor/*"]
       minor-and-patch:
         update-types: [minor, patch]
 

@@ -12,7 +12,6 @@ import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
-import android.net.NetworkRequest;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Handler;
@@ -102,7 +101,7 @@ public class FocusVpnService extends VpnService {
 
     private void startInForeground() {
         NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null) {
+        if (manager != null) {
             NotificationChannel channel = new NotificationChannel(CHANNEL, getString(R.string.focus_vpn_channel), NotificationManager.IMPORTANCE_LOW);
             manager.createNotificationChannel(channel);
         }
@@ -296,16 +295,8 @@ public class FocusVpnService extends VpnService {
             }
         };
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                // The app itself is not inside its VPN, so this is the real network.
-                connectivity.registerDefaultNetworkCallback(callback);
-            } else {
-                NetworkRequest request = new NetworkRequest.Builder()
-                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                    .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                    .build();
-                connectivity.registerNetworkCallback(request, callback);
-            }
+            // The app itself is not inside its VPN, so this is the real network.
+            connectivity.registerDefaultNetworkCallback(callback);
             networkCallback = callback;
         } catch (RuntimeException error) {
             // Without it the servers read at the start stay in use.
