@@ -6,6 +6,7 @@ import {
   type Ref,
   type WatchSource,
 } from "vue";
+import { ConnectionError } from "../api/http";
 import { onDataChanged } from "./data-sync";
 import { onShownAgain } from "./useActive";
 
@@ -17,7 +18,9 @@ import { onShownAgain } from "./useActive";
  * save in a dialog shows as soon as the dialog closes. A newer
  * request or leaving the view aborts the running one. A kept-alive view
  * (Heute) refreshes quietly each time it is shown again, since it heard
- * nothing while hidden.
+ * nothing while hidden. Without a connection, a view that already shows data
+ * keeps it without an error of its own: the app's ConnectionNotice says it
+ * once and reloads every view when the connection is back.
  */
 export function useLoader<T>(
   load: (signal: AbortSignal) => Promise<T>,
@@ -58,6 +61,7 @@ export function useLoader<T>(
       hasLoaded.value = true;
     } catch (error: unknown) {
       if (current !== generation) return;
+      if (error instanceof ConnectionError && hasLoaded.value) return;
       errorMessage.value =
         error instanceof Error ? error.message : options.fallbackError;
     } finally {
