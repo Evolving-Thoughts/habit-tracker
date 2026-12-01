@@ -55,7 +55,12 @@ import {
   type RunEntry,
   type TodayRead,
 } from "../utils/day-entry";
-import { movingLine, postponePlan, stayingLines } from "../utils/postpone";
+import {
+  batchLine,
+  movingLine,
+  postponePlan,
+  stayingLines,
+} from "../utils/postpone";
 import {
   bringUpUndone,
   orderKeys,
@@ -66,6 +71,7 @@ import {
   type TodayDay,
 } from "../utils/day-move";
 import { useOrderChanges } from "../composables/useOrderChanges";
+import { useBatch, type BatchStep } from "../composables/useBatch";
 import { tallyLine } from "../utils/day-tally";
 import { useDayClock } from "../composables/useDayClock";
 import { workLine } from "../utils/quest-hours";
@@ -107,7 +113,8 @@ const session = useViewSession({
     rows.holding() ||
     postponeOpen.value ||
     creationOpen.value ||
-    ticks.asking.value,
+    ticks.asking.value ||
+    batch.running.value,
 });
 /* A card's editor, "Anderer Tag …", campaign move and delete; another day's too. */
 const rows = useRowDialogs({ root: page, session, today: () => today.value });
@@ -379,15 +386,29 @@ const tomorrow = computed(() =>
   read.value ? addDays(read.value.date, 1) : "",
 );
 
+/*
+ * "Alle heute einplanen" and "Auf morgen" move card after card as one
+ * batch: shut while it runs, and a stop on the way says how far it got.
+ */
+const batch = useBatch();
+function moveStep(item: ItemEntry, date: string, confirmFixed = false) {
+  let kept = false;
+  return ticks
+    .move(targetOf(entryRow(item)), date, {
+      key: entryKey(item),
+      confirmFixed,
+      kept: () => (kept = true),
+    })
+    .then((moved): BatchStep => (moved ? "done" : kept ? "kept" : "failed"));
+}
+
 async function catchUpAll(): Promise<void> {
   const today = read.value?.date;
   if (!today) return;
-  for (const item of quickToday.value) {
-    const moved = await ticks.move(targetOf(entryRow(item)), today, {
-      key: entryKey(item),
-    });
-    if (!moved) return;
-  }
+  const outcome = await batch.run(quickToday.value, (item) =>
+    moveStep(item, today),
+  );
+  if (outcome?.stopped) creationMessage.value = batchLine(outcome, "heute");
 }
 
 /** A card asked for its editor; a daily opens with the notes of this run. */
@@ -542,30 +563,16 @@ const postponable = computed(() => postponing.value.moving);
 async function postponeAll(): Promise<void> {
   const items = postponable.value;
   postponeOpen.value = false;
-  let movedCount = 0;
-  for (const item of items) {
-    // An often postponed quest asks first; one it keeps stays, the rest go.
-    let kept = false;
-    const moved = await ticks.move(
-      targetOf(entryRow(item)),
-      tomorrow.value,
-      {
-        key: entryKey(item),
-        confirmFixed: true,
-        kept: () => (kept = true),
-      },
-    );
-    if (moved) movedCount += 1;
-    else if (!kept) return;
-  }
-  creationMessage.value =
-    movedCount === 1
-      ? "1 Eintrag steht jetzt bei morgen."
-      : `${movedCount} Einträge stehen jetzt bei morgen.`;
+  // An often postponed quest asks first; one it keeps stays, the rest go.
+  const outcome = await batch.run(items, (item) =>
+    moveStep(item, tomorrow.value, true),
+  );
+  if (outcome) creationMessage.value = batchLine(outcome, "morgen");
 }
 
 const creationBlocked = computed(
-  () => isLoading.value || session.busy.value || rows.holding(),
+  () =>
+    isLoading.value || session.busy.value || rows.holding() || batch.running.value,
 );
 function openCreation(
   dictate = false,
@@ -760,7 +767,12 @@ onDeactivated(() => {
               data-day-drop
               :data-date="tomorrow"
               aria-label="Offenes auf morgen verschieben"
-              :disabled="isLoading || rows.busy.value || session.busy.value"
+              :disabled="
+                isLoading ||
+                rows.busy.value ||
+                session.busy.value ||
+                batch.running.value
+              "
               @click="postponeOpen = true"
             >
               Auf morgen
@@ -1009,7 +1021,7 @@ onDeactivated(() => {
                 v-if="quickToday.length > 1"
                 class="catch-up__all"
                 type="button"
-                :disabled="session.busy.value"
+                :disabled="session.busy.value || batch.running.value"
                 @click="catchUpAll"
               >
                 Alle {{ quickToday.length }} heute einplanen

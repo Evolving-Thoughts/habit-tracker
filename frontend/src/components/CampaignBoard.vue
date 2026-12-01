@@ -28,6 +28,7 @@ import { useSnapColumns } from "../composables/useSnapColumns";
 import type { Ticks } from "../composables/useTicks";
 import { timerStateOf, useTimer } from "../composables/useTimer";
 import type { useWrites } from "../composables/useWrites";
+import { useBatch } from "../composables/useBatch";
 import type { RowDialogs } from "../composables/useRowDialogs";
 import { useRowHost } from "../composables/useRowHost";
 import type { TodoResponse } from "../types/todo";
@@ -220,8 +221,10 @@ const timestamp = (): string => new Date().toISOString();
  * under way. False where nothing moves. A marked card moved alone lets go
  * of the marks at once; a group does when its writes start.
  */
+const batch = useBatch();
+
 function startMove(request: MoveRequest, fromMenu = false): boolean {
-  if (props.busy || question.value) return false;
+  if (props.busy || batch.running.value || question.value) return false;
   const plan = planBoardMove(request, {}, timestamp());
   if (!plan) return false;
   const from = new Map(plan.cards.map((card) => [card.todo.id, placeOf(card)]));
@@ -264,11 +267,17 @@ async function execute(plan: FinishedMove, move: Move): Promise<void> {
     status.value = plan.line ?? "";
   }
   if (plan.clearMarks === "on-write") clearSelection();
-  for (const step of plan.steps) {
-    const options = { fromMenu: move.fromMenu, quiet: group };
-    if (step.kind === "complete") await complete(step.card, options);
-    else await write(step, move.from.get(step.card.todo.id)!, options);
-  }
+  // One batch: no other move starts until the last card is written.
+  await batch.run(
+    plan.steps,
+    async (step) => {
+      const options = { fromMenu: move.fromMenu, quiet: group };
+      if (step.kind === "complete") await complete(step.card, options);
+      else await write(step, move.from.get(step.card.todo.id)!, options);
+      return "done";
+    },
+    { goOn: true },
+  );
   if (group) status.value = landedLine(plan, cards.value);
 }
 

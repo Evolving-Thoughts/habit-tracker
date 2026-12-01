@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { aPlannerHabit, aPlannerTodo } from "../test/builders";
 import type { DayPlannerTodoItem } from "../types/day-planner";
 import { plannerEntry } from "./day-entry";
-import { movingLine, postponePlan, stayingLines } from "./postpone";
+import { batchLine, movingLine, postponePlan, stayingLines } from "./postpone";
 
 const todo = (todoId: number, overrides: Partial<DayPlannerTodoItem> = {}) =>
   plannerEntry(aPlannerTodo({ todoId, title: `Quest ${todoId}`, ...overrides }));
@@ -51,6 +51,23 @@ describe("Auf morgen: what moves and what stays", () => {
     );
     expect(movingLine([todo(1), todo(2, { timeOfDay: "09:00" })])).toBe(
       "2 offene Einträge wandern auf morgen und reihen sich dort hinten ein. Termine behalten ihre Uhrzeit.",
+    );
+  });
+});
+
+describe("batchLine", () => {
+  it("says how many moved, and how far a stopped batch got", () => {
+    expect(batchLine({ total: 3, done: 3, stopped: false }, "morgen")).toBe(
+      "3 Einträge stehen jetzt bei morgen.",
+    );
+    expect(batchLine({ total: 1, done: 1, stopped: false }, "morgen")).toBe(
+      "1 Eintrag steht jetzt bei morgen.",
+    );
+    expect(batchLine({ total: 3, done: 1, stopped: true }, "heute")).toBe(
+      "1 von 3 Einträgen steht jetzt bei heute.",
+    );
+    expect(batchLine({ total: 3, done: 2, stopped: true }, "heute")).toBe(
+      "2 von 3 Einträgen stehen jetzt bei heute.",
     );
   });
 });
