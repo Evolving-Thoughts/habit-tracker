@@ -14,8 +14,7 @@ type WriteOptions = {
 type ShownOptions = WriteOptions & {
   /**
    * Reload after a failure, for a write of several steps that may have
-   * landed in part. A single step needs only the take-back, which also
-   * keeps its error in sight (a reload clears the shared error).
+   * landed in part. A single step needs only the take-back.
    */
   reloadOnFailure?: boolean;
 };

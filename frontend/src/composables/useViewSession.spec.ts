@@ -69,11 +69,25 @@ describe("useViewSession", () => {
     expect([loadA.mock.calls.length, loadB.mock.calls.length]).toEqual([2, 2]);
   });
 
-  it("reports a failed write in the first resource's error", async () => {
+  it("reports a failed write in its write error, apart from the load error", async () => {
     const { session, errorA } = harness();
     await flushPromises();
     await session().write(() => Promise.reject("nope"), { fallbackError: "x" });
-    expect(errorA().value).toBe("x");
+    expect(session().writeError.value).toBe("x");
+    expect(errorA().value).toBeNull();
+  });
+
+  it("keeps a shown write's error through the reload after it failed", async () => {
+    const { session, loadA } = harness();
+    await flushPromises();
+    const takeBack = vi.fn();
+    await session().writeShown(() => takeBack, () => Promise.reject("nope"), {
+      fallbackError: "nicht gespeichert",
+    });
+    await flushPromises();
+    expect(takeBack).toHaveBeenCalled();
+    expect(loadA).toHaveBeenCalledTimes(2);
+    expect(session().writeError.value).toBe("nicht gespeichert");
   });
 
   it("reports a failed write in its own error when given one", async () => {

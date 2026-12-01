@@ -138,7 +138,7 @@ const {
   initial: [] as HabitResponse[],
   fallbackError: "Die Dailies konnten nicht geladen werden.",
 });
-const { applied } = session;
+const { applied, writeError } = session;
 
 /**
  * Today's run of a Daily, where one is due or was done today: the open run
@@ -403,6 +403,9 @@ async function onStarterCreated(): Promise<void> {
       >
         Erneut versuchen
       </button>
+    </div>
+    <div v-if="writeError" class="alert habits-view__alert" role="alert">
+      <p>{{ writeError }}</p>
     </div>
     <p v-if="successMessage" class="habits-view__status" role="status">
       {{ successMessage }}

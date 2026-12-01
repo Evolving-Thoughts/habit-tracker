@@ -119,6 +119,7 @@ const {
   initial: null,
   fallbackError: "Heute konnte nicht geladen werden.",
 });
+const { writeError } = session;
 
 /*
  * The clock moves the focus and the "now" line along through the day: it
@@ -862,6 +863,10 @@ onDeactivated(() => {
         >
           <AppIcon name="refresh" />Erneut versuchen
         </button>
+      </div>
+
+      <div v-if="writeError" class="alert today-view__error" role="alert">
+        <p>{{ writeError }}</p>
       </div>
 
       <div v-if="!otherDay" v-show="showsList" class="today-view__day">
