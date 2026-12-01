@@ -6,7 +6,7 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { DataSource, EntityManager, MoreThan } from 'typeorm';
+import { DataSource, EntityManager, LessThanOrEqual, MoreThan } from 'typeorm';
 import { lockUser } from '../common/user-unit-of-work';
 import { AuthTokenEntity, SessionEntity, UserEntity } from './auth.entities';
 import { AuthMailer } from './auth.mailer';
@@ -196,6 +196,16 @@ export class AuthService {
           message: 'Bitte bestätige zuerst deine E-Mail-Adresse.',
           code: 'EMAIL_UNVERIFIED',
         });
+      // What of this account ran out goes now, its devices' Push bindings
+      // with its sessions; nothing of other accounts is touched here.
+      await manager.delete(SessionEntity, {
+        userId: user.id,
+        expiresAt: LessThanOrEqual(new Date()),
+      });
+      await manager.delete(AuthTokenEntity, {
+        userId: user.id,
+        expiresAt: LessThanOrEqual(new Date()),
+      });
       const token = randomToken();
       await manager.save(SessionEntity, {
         hash: tokenHash(token),

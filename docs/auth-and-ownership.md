@@ -45,7 +45,7 @@ Mailpit: `http://localhost:8025`. Es fängt SMTP-E-Mails ab, verschickt aber kei
 4. Todo und Habit erstellen, neu laden, abmelden und als zweiter Nutzer anmelden: keine fremden Daten sichtbar.
 5. Passwort vergessen anfordern, Reset-Link aus Mailpit öffnen, zweimal neues Passwort eingeben. Reset gilt 30 Minuten, ist einmalig und beendet alle alten Sessions, auch auf anderen Geräten.
 6. E-Mail erneut anfordern: bisheriger gleichartiger Link wird ungültig. Ein Reset bestätigt keine unbestätigte E-Mail.
-7. Abmelden beendet nur die aktuelle Geräte-Session. Sessions laufen maximal 30 Tage.
+7. Abmelden beendet nur die aktuelle Geräte-Session. Sessions laufen maximal 30 Tage. Abgelaufene Sessions und Links eines Kontos werden bei seiner nächsten Anmeldung gelöscht (mit ihnen die Push-Bindungen ihrer Geräte); Push-Erinnerungen berücksichtigen nur Geräte mit gültiger Session.
 
 Links tragen Token im URL-Fragment, nicht im Querystring. Die App entfernt sie aus der sichtbaren URL und verbraucht sie erst nach einer ausdrücklichen Bestätigung, nicht durch einen GET oder E-Mail-Linkscanner.
 
@@ -101,4 +101,4 @@ Browser-Test-Mailbox: `http://localhost:18025` (SMTP `11025`), nicht die Entwick
 
 ## Vor öffentlicher Bereitstellung
 
-Dieser PR ist ein lokal getesteter Entwicklungsstand, kein vollständiger Produktions-Rollout. Das Schema entsteht inzwischen ausschließlich aus versionierten Migrationen (`backend/src/database/migrations/`, beim Start ausgeführt; kein `synchronize`). Vor Deployment: HTTPS mit same-site Frontend/API (am einfachsten gemeinsamer Origin mit Reverse Proxy), tatsächlicher SMTP-Anbieter und gültiger Absender, Zustellbarkeit/SPF/DKIM sowie Betrieb/Monitoring und Aufräumen abgelaufener Auth-Datensätze. Proxy-IP-Vertrauen nur explizit für die konkrete Infrastruktur konfigurieren (`TRUST_PROXY_HOPS`). Mailpit-Ports bleiben lokal gebunden und dürfen nicht öffentlich freigegeben werden.
+Dieser PR ist ein lokal getesteter Entwicklungsstand, kein vollständiger Produktions-Rollout. Das Schema entsteht inzwischen ausschließlich aus versionierten Migrationen (`backend/src/database/migrations/`, beim Start ausgeführt; kein `synchronize`). Vor Deployment: HTTPS mit same-site Frontend/API (am einfachsten gemeinsamer Origin mit Reverse Proxy), tatsächlicher SMTP-Anbieter und gültiger Absender, Zustellbarkeit/SPF/DKIM sowie Betrieb/Monitoring. Abgelaufene Sessions und Links räumt die nächste Anmeldung des Kontos auf; Konten, die sich nie wieder anmelden, behalten ihre abgelaufenen Zeilen (ohne Wirkung). Proxy-IP-Vertrauen nur explizit für die konkrete Infrastruktur konfigurieren (`TRUST_PROXY_HOPS`). Mailpit-Ports bleiben lokal gebunden und dürfen nicht öffentlich freigegeben werden.

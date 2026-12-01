@@ -531,6 +531,22 @@ describe('Session-scoped timer Push (e2e)', () => {
       ]),
     );
 
+    it('leaves out a person whose devices only have expired sessions', async () => {
+      await sub();
+      await db
+        .getRepository(SessionEntity)
+        .update(sessionHash, { expiresAt: new Date(Date.now() - 1) });
+      at(21 * 60);
+      await push.enqueueDayBestReminders();
+      // Not even looked at: the reminder of today is still to come.
+      expect(
+        await db.query(
+          `SELECT "remindedOn" FROM day_best_settings WHERE "userId" = $1`,
+          [TEST_USER],
+        ),
+      ).toEqual([]);
+    });
+
     it('comes once, an hour after the card time, while the day has no line', async () => {
       await sub();
       await sub('device-two', secondHash);
