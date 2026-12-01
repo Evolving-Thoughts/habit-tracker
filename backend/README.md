@@ -107,4 +107,4 @@ Nach einer Änderung an einer Entität:
 npm run migration:generate -- src/database/migrations/Name
 ```
 
-Die neue Klasse danach in `src/database/database.options.ts` eintragen. Eine leere Datenbank zum Vergleichen ist dafür nötig, wenn die Dev-Datenbank schon abweicht. `npm run migration:run` führt offene Migrationen ohne App-Start aus.
+Die neue Klasse danach in `src/database/database.options.ts` eintragen; `database.options.spec.ts` schlägt fehl, solange eine Datei im Ordner `migrations` dort fehlt. Eine leere Datenbank zum Vergleichen ist dafür nötig, wenn die Dev-Datenbank schon abweicht. `npm run migration:run` führt offene Migrationen ohne App-Start aus.
