@@ -128,6 +128,17 @@ describe("MonthChallengeSection in the Dailies", () => {
       ["„Sport“ bleibt ein Daily und steht jetzt bei den anderen."],
     ]);
     expect(wrapper.emitted("edit")).toBeUndefined();
+    // Answered: no second answer while the card waits for the view to drop it.
+    expect(
+      cards[0]!.get<HTMLButtonElement>('[data-adoption="kept"]').element.disabled,
+    ).toBe(true);
+    expect(
+      cards[0]!.get<HTMLButtonElement>('[data-adoption="retired"]').element
+        .disabled,
+    ).toBe(true);
+    await cards[0]!.get('[data-adoption="retired"]').trigger("click");
+    await flushPromises();
+    expect(answerAdoption).toHaveBeenCalledTimes(1);
   });
 
   it("offers next month from the 16th", () => {
