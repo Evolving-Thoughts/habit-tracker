@@ -27,6 +27,14 @@ export class CalendarConnectionEntity {
   @Column({ type: 'varchar', length: 300 })
   calendarId!: string;
 
+  /**
+   * New with every connect. A sync stores its result only while the
+   * connection it started on is still the one, unrevoked: a disconnect or
+   * reconnect during a sync leaves the sync's view behind.
+   */
+  @Column({ type: 'uuid' })
+  generation!: string;
+
   /** Google no longer accepts the token; the user has to connect again. */
   @Column({ type: 'boolean', default: false })
   revoked!: boolean;

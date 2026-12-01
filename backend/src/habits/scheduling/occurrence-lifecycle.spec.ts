@@ -61,9 +61,35 @@ describe('occurrence lifecycle', () => {
           status: Status.SKIPPED,
           resolvedDate: '2026-10-30',
           cancellationReason: null,
+          skippedBy: 'scheduler',
         },
       },
     ]);
+  });
+
+  it('closes a run at Berlin midnight, whoever reads it when', () => {
+    const run = occurrence('2026-10-30');
+    // 23:30 in Berlin (CET): the run of the 30th is still open.
+    const lateEvening = new Date('2026-10-30T22:30:00.000Z');
+    expect(
+      lifecycleChanges(ACTIVE, [daily()], [run], lateEvening).resolve,
+    ).toEqual([]);
+    // 00:30 in Berlin, still the 30th in UTC: its window is over.
+    const afterMidnight = new Date('2026-10-30T23:30:00.000Z');
+    expect(
+      lifecycleChanges(ACTIVE, [daily()], [run], afterMidnight).resolve[0]
+        ?.resolution,
+    ).toMatchObject({ status: Status.SKIPPED, resolvedDate: '2026-10-31' });
+  });
+
+  it('stamps a run the scheduler skips with the day it noticed, not the day it closed', () => {
+    const stale = occurrence('2026-10-20');
+    const [change] = lifecycleChanges(ACTIVE, [daily()], [stale], NOW).resolve;
+    // Its window closed at midnight to the 21st; the server looked on the 30th.
+    expect(change.resolution).toMatchObject({
+      resolvedDate: '2026-10-30',
+      skippedBy: 'scheduler',
+    });
   });
 
   it('leaves the runs of a paused habit alone', () => {
@@ -75,6 +101,49 @@ describe('occurrence lifecycle', () => {
     );
     expect(resolve).toEqual([]);
     expect(create).toEqual([]);
+  });
+
+  it('lets the runs of a pause run out neutrally on resuming', () => {
+    // Paused on the 25th at noon while that day's run was open.
+    const pausedAt = new Date('2026-10-25T11:00:00.000Z');
+    const before = occurrence('2026-10-20');
+    const open = occurrence('2026-10-25');
+    const { resolve, create } = lifecycleChanges(
+      ACTIVE,
+      [
+        daily({
+          effectiveAt: new Date('2026-10-19T22:00:00.000Z'),
+          firstDueDate: '2026-10-20',
+        }),
+      ],
+      [
+        ...['2026-10-21', '2026-10-22', '2026-10-23', '2026-10-24'].map((day) =>
+          occurrence(day, Status.COMPLETED, day),
+        ),
+        before,
+        open,
+      ],
+      NOW,
+      pausedAt,
+    );
+    expect(
+      resolve.map(({ occurrence, resolution }) => [
+        occurrence.scheduledDate,
+        resolution.skippedBy,
+      ]),
+    ).toEqual([
+      ['2026-10-20', 'scheduler'],
+      ['2026-10-25', 'pause'],
+    ]);
+    expect(
+      create.map((run) => [run.scheduledDate, run.status, run.skippedBy]),
+    ).toEqual([
+      ['2026-10-26', Status.SKIPPED, 'pause'],
+      ['2026-10-27', Status.SKIPPED, 'pause'],
+      ['2026-10-28', Status.SKIPPED, 'pause'],
+      ['2026-10-29', Status.SKIPPED, 'pause'],
+      ['2026-10-30', Status.PENDING, null],
+    ]);
   });
 
   it('cancels a run cut off by a schedule change', () => {
@@ -89,6 +158,7 @@ describe('occurrence lifecycle', () => {
       status: Status.CANCELLED,
       resolvedDate: '2026-10-30',
       cancellationReason: 'schedule_changed',
+      skippedBy: null,
     });
   });
 

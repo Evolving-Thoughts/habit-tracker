@@ -236,6 +236,55 @@ describe('Session-scoped timer Push (e2e)', () => {
     await push.sendPending();
     expect(transport.send).toHaveBeenCalledTimes(1);
   });
+  it('pushes a target again after it was raised past the reached Soll', async () => {
+    await sub();
+    const started = await timer();
+    await due();
+    await push.sendPending();
+    expect(transport.send).toHaveBeenCalledTimes(1);
+    // Running past its Soll, the stopwatch gets a longer one: it is armed again.
+    await client()
+      .patch(`/timers/${started.id}/duration`)
+      .send({ durationMinutes: 2 })
+      .expect(200);
+    await due();
+    await expect(push.enqueueDue()).resolves.toBeUndefined();
+    expect(await deliveries()).toEqual([
+      expect.objectContaining({ state: 'pending', attempts: 0 }),
+    ]);
+    await push.sendPending();
+    expect(transport.send).toHaveBeenCalledTimes(2);
+  });
+  it('one failing delivery neither stops the others nor stays first forever', async () => {
+    await sub();
+    await sub('device-two', secondHash);
+    await timer();
+    await due();
+    transport.send
+      .mockRejectedValueOnce(new Error('broken delivery'))
+      .mockResolvedValue('sent');
+    await push.sendPending();
+    expect(transport.send).toHaveBeenCalledTimes(2);
+    const states = (await deliveries()).map(({ state, attempts }) => ({
+      state,
+      attempts,
+    }));
+    expect(states).toEqual(
+      expect.arrayContaining([
+        { state: 'sent', attempts: 1 },
+        { state: 'pending', attempts: 1 },
+      ]),
+    );
+    // Deferred like a temporary failure, and given up after three attempts.
+    transport.send.mockRejectedValue(new Error('broken delivery'));
+    for (let i = 0; i < 3; i++) {
+      now = new Date(now.getTime() + 4001);
+      await push.sendPending();
+    }
+    expect(
+      (await deliveries()).find(({ state }) => state !== 'sent'),
+    ).toMatchObject({ state: 'failed', attempts: 3 });
+  });
   it('logout atomically deletes only this session binding and queued deliveries', async () => {
     await sub();
     await sub('device-two', secondHash);
@@ -481,6 +530,22 @@ describe('Session-scoped timer Push (e2e)', () => {
         new Date(Date.now() + 2 * 86_400_000),
       ]),
     );
+
+    it('leaves out a person whose devices only have expired sessions', async () => {
+      await sub();
+      await db
+        .getRepository(SessionEntity)
+        .update(sessionHash, { expiresAt: new Date(Date.now() - 1) });
+      at(21 * 60);
+      await push.enqueueDayBestReminders();
+      // Not even looked at: the reminder of today is still to come.
+      expect(
+        await db.query(
+          `SELECT "remindedOn" FROM day_best_settings WHERE "userId" = $1`,
+          [TEST_USER],
+        ),
+      ).toEqual([]);
+    });
 
     it('comes once, an hour after the card time, while the day has no line', async () => {
       await sub();

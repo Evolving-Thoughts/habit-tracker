@@ -351,6 +351,12 @@ describe('Fokus-Sperre (e2e)', () => {
       new Date(now.getTime() + 30 * MINUTE).toISOString(),
     );
     await client().post('/focus-block/end').send({}).expect(409);
+    // A Soll changed later does not move the moment Locked ends at.
+    await client()
+      .patch(`/timers/${timer.id}/duration`)
+      .send({ durationMinutes: 60 })
+      .expect(200);
+    expect((await state()).block?.endsAt).toBe(block.endsAt);
 
     later(10 * MINUTE);
     await timerAction(timer.id, 'pause');

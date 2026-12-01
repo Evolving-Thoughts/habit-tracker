@@ -222,6 +222,30 @@ describe('Dranbleiben: difficulties, held series and Auszeit (e2e)', () => {
     await decide(reading.id, 'end', 409);
   });
 
+  it('keeps a pause neutral: neither the run open then nor the paused days end a series', async () => {
+    const reading = await daily({ difficulty: 'hardcore' });
+    await doToday(reading.id);
+    setDay('2026-11-10');
+    await doToday(reading.id);
+    // Paused on the 11th while its run of that day is still open.
+    setDay('2026-11-11');
+    const paused = await patch(reading.id, { isActive: false });
+    expect(paused.isActive).toBe(false);
+    setDay('2026-11-13');
+    expect((await habit(reading.id)).streak).toMatchObject({
+      current: 2,
+      held: null,
+    });
+    setDay('2026-11-14');
+    await patch(reading.id, { isActive: true });
+    await doToday(reading.id);
+    expect((await habit(reading.id)).streak).toMatchObject({
+      current: 3,
+      best: 3,
+      held: null,
+    });
+  });
+
   it('starts anew after the break when the held series ends', async () => {
     const reading = await daily({ difficulty: 'hardcore' });
     await doToday(reading.id);

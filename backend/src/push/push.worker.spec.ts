@@ -34,6 +34,19 @@ describe('Push polling lifecycle', () => {
     await closing;
     expect(push.sendPending).toHaveBeenCalledTimes(1);
   });
+  it('runs every task of a pass even when an earlier one fails', async () => {
+    const push = {
+      config: () => ({ configured: true }),
+      enqueueDue: jest.fn(() => Promise.reject(new Error('timer'))),
+      enqueueDayBestReminders: jest.fn(() => Promise.reject(new Error('x'))),
+      enqueueChallengeReminders: jest.fn(async () => {}),
+      sendPending: jest.fn(async () => {}),
+    };
+    const worker = new PushWorker(push as unknown as PushService);
+    await worker.tick();
+    expect(push.enqueueChallengeReminders).toHaveBeenCalledTimes(1);
+    expect(push.sendPending).toHaveBeenCalledTimes(1);
+  });
   it('does not start a background interval in test mode or without keys', async () => {
     jest.useFakeTimers();
     process.env.NODE_ENV = 'test';

@@ -31,7 +31,10 @@ import { Weekday } from '../src/habits/enums/weekday.enum';
 import { HabitsService } from '../src/habits/habits.service';
 import { HabitSchedulingService } from '../src/habits/scheduling/habit-scheduling.service';
 import { HabitOccurrenceResponseDto } from '../src/habit-occurrences/dto/habit-occurrence-response.dto';
-import { HabitOccurrenceEntity } from '../src/habit-occurrences/entities/habit-occurrence.entity';
+import {
+  HabitOccurrenceEntity,
+  type SkipCause,
+} from '../src/habit-occurrences/entities/habit-occurrence.entity';
 import { HabitOccurrenceStatus } from '../src/habit-occurrences/enums/habit-occurrence-status.enum';
 import { addDays, dayOf, weekRange } from '../src/common/date/local-day';
 import { TodoEntity } from '../src/todos/entities/todo.entity';
@@ -116,6 +119,9 @@ describe('Habit domain and day planner (e2e)', () => {
     scheduledDate: string,
     value: HabitOccurrenceStatus,
     resolvedDate: string | null,
+    skippedBy: SkipCause | null = value === HabitOccurrenceStatus.SKIPPED
+      ? 'person'
+      : null,
   ): Promise<HabitOccurrenceEntity> {
     const version = await dataSource
       .getRepository(HabitScheduleVersionEntity)
@@ -128,7 +134,9 @@ describe('Habit domain and day planner (e2e)', () => {
         scheduledDate,
         status: value,
         resolvedDate,
-        cancellationReason: null,
+        cancellationReason:
+          value === HabitOccurrenceStatus.CANCELLED ? 'schedule_changed' : null,
+        skippedBy,
       }),
     );
   }
@@ -327,6 +335,7 @@ describe('Habit domain and day planner (e2e)', () => {
         relativeDate(-2),
         HabitOccurrenceStatus.SKIPPED,
         relativeDate(-1),
+        'scheduler',
       );
       await seed(habit.id, relativeDate(-1), done, relativeDate(-1));
 

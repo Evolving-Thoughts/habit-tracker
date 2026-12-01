@@ -65,28 +65,15 @@ const SHOWN_STEPS = 14;
 
 type StreakOccurrence = Pick<
   HabitOccurrenceEntity,
-  'scheduleVersionId' | 'scheduledDate' | 'status' | 'resolvedDate'
+  | 'scheduleVersionId'
+  | 'scheduledDate'
+  | 'status'
+  | 'resolvedDate'
+  | 'skippedBy'
 >;
 
 type DayState = 'done' | 'missed' | 'open' | 'skipped' | 'free';
 const dayPriority: DayState[] = ['free', 'skipped', 'open', 'missed', 'done'];
-
-/**
- * A skipped run was skipped by hand only while it could still be done: the
- * scheduler skips a run on or after the day its window closed (a missed run),
- * a person only before. Both store the status `skipped` with the day it
- * happened, so the day tells them apart, for old runs too.
- */
-function skippedByHand(
-  version: HabitScheduleVersionEntity,
-  occurrence: StreakOccurrence,
-): boolean {
-  if (occurrence.resolvedDate === null) return true;
-  return (
-    occurrence.resolvedDate <
-    dayOf(expiresAt(version, occurrence.scheduledDate))
-  );
-}
 
 const within = (day: string, ranges: DateRange[]) =>
   ranges.some((range) => range.startDate <= day && day <= range.endDate);
@@ -102,9 +89,10 @@ function runUnit(
   occurrence: StreakOccurrence,
   now: Date,
   absences: DateRange[],
+  pausedAt: Date | null,
 ): { kind: 'run'; at: string; outcome: RunOutcome; everyDays: number } {
   const at = occurrence.scheduledDate;
-  const outcome = runOutcome(version, occurrence, now);
+  const outcome = runOutcome(version, occurrence, now, pausedAt);
   return {
     kind: 'run',
     at,
@@ -120,21 +108,30 @@ function everyDays(version: HabitScheduleVersionEntity): number {
   return 7 / Math.max(1, version.weekdays?.length ?? 7);
 }
 
+/**
+ * A run that ran out while its Daily was paused is neutral: stored as
+ * skipped by the pause, or still pending while the Daily is paused
+ * (`pausedAt`) and its window closed after the pause began.
+ */
 function runOutcome(
   version: HabitScheduleVersionEntity,
   occurrence: StreakOccurrence,
   now: Date,
+  pausedAt: Date | null,
 ): RunOutcome {
   switch (occurrence.status) {
     case Status.COMPLETED:
       return 'done';
     case Status.SKIPPED:
-      return skippedByHand(version, occurrence) ? 'skipped' : 'missed';
-    case Status.PENDING:
+      if (occurrence.skippedBy === 'pause') return 'neutral';
+      return occurrence.skippedBy === 'person' ? 'skipped' : 'missed';
+    case Status.PENDING: {
       // Still open (today's run, or one carried over within its window).
-      return expiresAt(version, occurrence.scheduledDate) <= now
-        ? 'missed'
-        : 'neutral';
+      const expiry = expiresAt(version, occurrence.scheduledDate);
+      if (expiry > now || (pausedAt !== null && expiry > pausedAt))
+        return 'neutral';
+      return 'missed';
+    }
     default:
       // Cancelled by a schedule change, a reached weekly goal or a second run
       // on a day already done: it was never due as such.
@@ -145,8 +142,8 @@ function runOutcome(
 /**
  * The weeks of a weekly goal, with their completions. A week is settled
  * (can be missed) once it is over, the goal covered all of it and no
- * Auszeit touched it. A week without any run (the Daily was paused) is no
- * unit at all.
+ * Auszeit or pause touched it. A week without any run (the Daily was
+ * paused) is no unit at all.
  */
 function weekUnits(
   entries: {
@@ -155,16 +152,21 @@ function weekUnits(
   }[],
   today: string,
   absences: DateRange[],
+  pausedAt: Date | null,
 ): SeriesUnit[] {
   const weeks = new Map<
     string,
-    { versions: HabitScheduleVersionEntity[]; completed: number }
+    {
+      versions: HabitScheduleVersionEntity[];
+      completed: number;
+      paused: boolean;
+    }
   >();
   const weekOf = (day: string) => {
     const monday = weekRange(day).startDate;
     let week = weeks.get(monday);
     if (!week) {
-      week = { versions: [], completed: 0 };
+      week = { versions: [], completed: 0, paused: false };
       weeks.set(monday, week);
     }
     return week;
@@ -177,6 +179,7 @@ function weekUnits(
       completed ? occurrence.resolvedDate! : occurrence.scheduledDate,
     );
     if (completed) week.completed += 1;
+    if (occurrence.skippedBy === 'pause') week.paused = true;
     if (!week.versions.includes(version)) week.versions.push(version);
   }
   return [...weeks].map(([monday, week]) => {
@@ -195,12 +198,13 @@ function weekUnits(
     const away = absences.some(
       (range) => range.startDate <= sunday && monday <= range.endDate,
     );
+    const paused = week.paused || (pausedAt !== null && pausedAt < ends);
     return {
       kind: 'week',
       at: sunday,
       completions: week.completed,
       target,
-      settled: today > sunday && !partial && !away,
+      settled: today > sunday && !partial && !away && !paused,
     };
   });
 }
@@ -218,10 +222,13 @@ export function habitStreak(
   {
     changes = [],
     absences = [],
+    pausedAt = null,
     includeRecentDays = false,
   }: {
     changes?: SeriesChange[];
     absences?: DateRange[];
+    /** Since when the Daily is paused, while it is. */
+    pausedAt?: Date | null;
     includeRecentDays?: boolean;
   } = {},
 ): Streak {
@@ -250,13 +257,13 @@ export function habitStreak(
       if (includeRecentDays && occurrence.status === Status.COMPLETED)
         mark(occurrence.resolvedDate ?? occurrence.scheduledDate, 'done');
     } else {
-      const unit = runUnit(version, occurrence, now, absences);
+      const unit = runUnit(version, occurrence, now, absences, pausedAt);
       units.push(unit);
       if (includeRecentDays && occurrence.status !== Status.CANCELLED)
         mark(unit.at, dayState(unit.outcome, occurrence));
     }
   }
-  units.push(...weekUnits(weekly, today, absences));
+  units.push(...weekUnits(weekly, today, absences, pausedAt));
 
   const progress = series(units, changes, today);
   const trail =

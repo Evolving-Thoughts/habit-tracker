@@ -15,6 +15,7 @@ import {
 import type { InheritedWhy } from '../todos/todo-hierarchy';
 import { cueLinks, loadCueHabits, type CueHabit, type HabitLink } from './cue';
 import type { HabitChallenge } from './dto/habit-response.dto';
+import { HabitEntity } from './entities/habit.entity';
 import { HabitScheduleVersionEntity } from './entities/habit-schedule-version.entity';
 import {
   loadProgressChanges,
@@ -134,9 +135,19 @@ export async function loadHabitStandings(
       scheduledDate: true,
       status: true,
       resolvedDate: true,
+      skippedBy: true,
     },
     where: { habitId: In(ids) },
   });
+  const pausedAt = new Map(
+    (
+      await manager.getRepository(HabitEntity).find({
+        select: { id: true, pausedAt: true },
+        where: { id: In(ids) },
+        withDeleted: true,
+      })
+    ).map((habit) => [habit.id, habit.pausedAt]),
+  );
   const changes = await loadProgressChanges(manager, ids);
   const absences = await loadAbsenceRanges(manager, ids);
   const streaks = new Map(
@@ -149,6 +160,7 @@ export async function loadHabitStandings(
         {
           changes: changes.series.get(id) ?? [],
           absences: absences.get(id) ?? [],
+          pausedAt: pausedAt.get(id) ?? null,
           includeRecentDays: options.recentDays ?? false,
         },
       ),

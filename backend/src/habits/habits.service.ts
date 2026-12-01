@@ -475,11 +475,19 @@ export class HabitsService {
     edit: (habit: HabitEntity) => Promise<void>,
   ): Promise<{ habit: HabitEntity; versions: HabitScheduleVersionEntity[] }> {
     const habit = await lockedHabit(manager, userId, habitId);
+    const pausedAt = habit.pausedAt;
     await edit(habit);
+    // A pause keeps its start, so runs running out during it stay neutral.
+    habit.pausedAt = habit.isActive ? null : (pausedAt ?? now);
     await manager.getRepository(HabitEntity).save(habit);
     if (!habit.isActive)
       await targetsBecameIneligible(manager, userId, { habitId }, now);
-    const versions = await this.scheduling.catchUpRuns(manager, habit, now);
+    const versions = await this.scheduling.catchUpRuns(
+      manager,
+      habit,
+      now,
+      habit.isActive ? pausedAt : null,
+    );
     return { habit, versions };
   }
 

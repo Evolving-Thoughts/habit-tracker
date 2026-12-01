@@ -97,10 +97,15 @@ class FakeGoogle {
     this.gate = { calendarId, reached, open };
     return { reached: waiting, release };
   }
+  /** A held read that, once released, finds the access withdrawn. */
+  revokeHeldRead = false;
   listEvents = async (_token: string, calendarId: string) => {
     if (this.gate?.calendarId === calendarId) {
-      this.gate.reached();
-      await this.gate.open;
+      const gate = this.gate;
+      this.gate = null;
+      gate.reached();
+      await gate.open;
+      if (this.revokeHeldRead) throw new GoogleAccessRevokedError();
     }
     return this.events(calendarId).map((event) => ({ ...event }));
   };
@@ -201,6 +206,7 @@ describe('Google calendar sync (e2e)', () => {
     google.revoked = false;
     google.withoutList = false;
     google.gate = null;
+    google.revokeHeldRead = false;
     shift = 0;
   });
   afterAll(() => app.close());
@@ -897,6 +903,41 @@ describe('Google calendar sync (e2e)', () => {
 
     expect(await db.getRepository(CalendarLinkEntity).count()).toBe(0);
     expect(await todos()).toHaveLength(1);
+  });
+
+  it('a sync that runs while disconnecting stores nothing afterwards', async () => {
+    await connect();
+    await scheduledTodo();
+    await sync();
+    const { reached, release } = google.holdReading('primary');
+    const syncing = sync().then(() => undefined);
+    await reached;
+    await request(server).delete('/calendar/google').expect(204);
+    release();
+    await syncing;
+
+    // The event of the own calendar is not taken over as a new appointment.
+    expect(await todos()).toHaveLength(1);
+    expect(await db.getRepository(CalendarLinkEntity).count()).toBe(0);
+    expect(await db.getRepository(CalendarConnectionEntity).count()).toBe(0);
+  });
+
+  it('a sync of the old connection does not mark a new one as revoked', async () => {
+    await connect();
+    const connections = db.getRepository(CalendarConnectionEntity);
+    const before = (await connections.find())[0].refreshToken;
+    const { reached, release } = google.holdReading('primary');
+    google.revokeHeldRead = true;
+    const syncing = sync().then(() => undefined);
+    await reached;
+    const reconnecting = connect();
+    while ((await connections.find())[0]?.refreshToken === before)
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    release();
+    await Promise.all([syncing, reconnecting]);
+
+    const status = await request(server).get('/calendar/google').expect(200);
+    expect(status.body).toMatchObject({ connected: true, revoked: false });
   });
 
   describe('Logbuch', () => {

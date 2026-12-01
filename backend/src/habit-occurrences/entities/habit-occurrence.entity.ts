@@ -1,4 +1,5 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
@@ -32,7 +33,34 @@ export function effectiveDuration(
   return occurrence.plannedDurationMinutes ?? habit.plannedDurationMinutes;
 }
 
+/**
+ * Who skipped a run: the person by hand ("Überspringen", while it could
+ * still be done), the scheduler once its window was over (missed), or the
+ * pause of its Daily: its window closed while the Daily was paused (neutral).
+ */
+export type SkipCause = 'person' | 'scheduler' | 'pause';
+
 @Entity({ name: 'habit_occurrences' })
+@Check(
+  'CHK_habit_occurrences_resolved',
+  `("status" = 'pending') = ("resolvedDate" IS NULL)`,
+)
+@Check(
+  'CHK_habit_occurrences_resolved_at',
+  `"status" <> 'pending' OR "resolvedAt" IS NULL`,
+)
+@Check(
+  'CHK_habit_occurrences_cancelled',
+  `("status" = 'cancelled') = ("cancellationReason" IS NOT NULL)`,
+)
+@Check(
+  'CHK_habit_occurrences_skipped',
+  `("status" = 'skipped') = ("skippedBy" IS NOT NULL)`,
+)
+@Check(
+  'CHK_habit_occurrences_skipped_by',
+  `"skippedBy" IN ('person', 'scheduler', 'pause')`,
+)
 @Index(['scheduleVersionId', 'scheduledDate'], { unique: true })
 @Index('UQ_habit_occurrences_pending', ['habitId'], {
   unique: true,
@@ -91,6 +119,10 @@ export class HabitOccurrenceEntity {
 
   @Column({ type: 'varchar', length: 40, nullable: true })
   cancellationReason!: HabitOccurrenceCancellationReason | null;
+
+  /** Set exactly while `status` is skipped: who skipped it. */
+  @Column({ type: 'varchar', length: 9, nullable: true })
+  skippedBy!: SkipCause | null;
 
   /**
    * Notes of this one run, the same rich-text document as a todo's notes

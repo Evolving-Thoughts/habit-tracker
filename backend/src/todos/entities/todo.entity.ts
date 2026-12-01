@@ -34,6 +34,13 @@ import {
   `"focusBlock" IN ('default', 'always', 'never')`,
 )
 @Check('CHK_todos_postponed_count', '"postponedCount" >= 0')
+@Check('CHK_todos_completed', '"completed" = ("completedAt" IS NOT NULL)')
+@Check('CHK_todos_blocked_open', 'NOT ("blocked" AND "completed")')
+@Check(
+  'CHK_todos_postponed',
+  '("postponedCount" = 0) = ("postponedSince" IS NULL) AND ("postponedSince" IS NULL) = ("postponedThrough" IS NULL)',
+)
+@Check('CHK_todos_postponed_done', 'NOT "completed" OR "postponedCount" = 0')
 export class TodoEntity {
   @Index()
   @Column({ type: 'uuid' })

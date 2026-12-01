@@ -356,6 +356,24 @@ describe('Authentication and ownership (e2e)', () => {
       );
     await authed(two).get('/todos').expect(401);
   });
+  it('clears only its own expired sessions and links on the next login', async () => {
+    const mine = await verified();
+    const other = await verified('b@example.test');
+    const ranOut = new Date(Date.now() - 1);
+    await db.query(`UPDATE auth_sessions SET "expiresAt" = $1`, [ranOut]);
+    await post('/auth/forgot-password', { email: 'a@example.test' });
+    await db.query(`UPDATE auth_tokens SET "expiresAt" = $1`, [ranOut]);
+    await authed(mine).get('/auth/me').expect(401);
+    expect(await db.getRepository(AuthTokenEntity).count()).toBe(1);
+
+    await login();
+    const sessions = await db.getRepository(SessionEntity).find();
+    // A's ran-out session went, B's stays until B logs in again.
+    expect(sessions.filter((s) => s.expiresAt <= ranOut)).toHaveLength(1);
+    expect(sessions).toHaveLength(2);
+    expect(await db.getRepository(AuthTokenEntity).count()).toBe(0);
+    await authed(other).get('/auth/me').expect(401);
+  });
   it('blocks cross-origin writes, missing origins and non-JSON content', async () => {
     const cookie = await verified();
     await request(server)

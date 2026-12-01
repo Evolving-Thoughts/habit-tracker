@@ -1,5 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
-import { addDays, dayOf, daysBetween } from '../common/date/local-day';
+import {
+  addDays,
+  dayOf,
+  daysBetween,
+  endOfDay,
+} from '../common/date/local-day';
 import type { Refusal } from '../common/refusal';
 import { reminderWindowAt } from '../push/reminder-window';
 import type { ChallengeWindow } from './challenge-progress';
@@ -161,6 +166,31 @@ export function challengeWindow(challenge: ChallengeDates): ChallengeWindow {
 }
 
 /**
+ * The one place that says where a challenge is in its life: to come,
+ * running, or closed (ended early, or its month is over). Everything else
+ * asks this (`challengeStatus`, `isClosed`); the two queries that pick
+ * running challenges in SQL (`findRunningChallenge`, the reminder's
+ * candidates in `push-kinds.ts`) spell out its `running` case.
+ */
+export function challengePhase(
+  challenge: ChallengeDates,
+  today: string,
+): 'upcoming' | 'running' | 'closed' {
+  if (challenge.endedAt) return 'closed';
+  if (today < challenge.startDate) return 'upcoming';
+  if (today <= monthEnd(challenge.month)) return 'running';
+  return 'closed';
+}
+
+/**
+ * The moment a closed challenge closed: when it was ended, else the end of
+ * its month. Its result is counted as of then, whenever it is read.
+ */
+export function closedAt(challenge: ChallengeDates): Date {
+  return challenge.endedAt ?? endOfDay(monthEnd(challenge.month));
+}
+
+/**
  * Whether a challenge is still to come, running, or closed: ended early,
  * or the month is over and then done only at 100 % of its due runs.
  */
@@ -171,9 +201,9 @@ export function challengeStatus(
   },
   today: string,
 ): ChallengeStatus {
+  const phase = challengePhase(challenge, today);
+  if (phase !== 'closed') return phase;
   if (challenge.endedAt) return 'ended';
-  if (today < challenge.startDate) return 'upcoming';
-  if (today <= monthEnd(challenge.month)) return 'running';
   return challenge.dueCount !== null &&
     challenge.dueCount > 0 &&
     challenge.doneCount === challenge.dueCount
@@ -183,7 +213,7 @@ export function challengeStatus(
 
 /** Whether the result is fixed: the month is over or it was ended. */
 export function isClosed(challenge: ChallengeDates, today: string): boolean {
-  return challenge.endedAt !== null || today > monthEnd(challenge.month);
+  return challengePhase(challenge, today) === 'closed';
 }
 
 /** The challenge's day of today, 1 on its first day; null outside its days. */

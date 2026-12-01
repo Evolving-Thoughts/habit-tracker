@@ -1,3 +1,4 @@
+import type { SkipCause } from '../habit-occurrences/entities/habit-occurrence.entity';
 import { HabitOccurrenceStatus as Status } from '../habit-occurrences/enums/habit-occurrence-status.enum';
 import { ScheduleDto } from './dto/schedule.dto';
 import { HabitScheduleVersionEntity } from './entities/habit-schedule-version.entity';
@@ -34,14 +35,15 @@ const run = (
     ? null
     : scheduledDate,
   scheduleVersionId = 1,
-) => ({ scheduleVersionId, scheduledDate, status, resolvedDate });
+  skippedBy: SkipCause | null = status === Status.SKIPPED ? 'person' : null,
+) => ({ scheduleVersionId, scheduledDate, status, resolvedDate, skippedBy });
 
 const done = (day: string) => run(day, Status.COMPLETED);
 /** Skipped by hand on its day, while it could still be done. */
 const skipped = (day: string) => run(day, Status.SKIPPED);
 /** Skipped by the scheduler once its window was over: missed. */
 const missed = (day: string, noticed: string) =>
-  run(day, Status.SKIPPED, noticed);
+  run(day, Status.SKIPPED, noticed, 1, 'scheduler');
 
 describe('habitStreak', () => {
   it('counts completed runs in a row up to today', () => {
@@ -129,7 +131,7 @@ describe('habitStreak', () => {
     ).toMatchObject({ current: 2, best: 2 });
   });
 
-  it('tells a hand skip within a carry-over window from a missed run', () => {
+  it('tells a hand skip from a missed run by who skipped it, not by the day', () => {
     const everyThird = version(1, {
       type: 'interval',
       intervalDays: 3,
@@ -152,8 +154,8 @@ describe('habitStreak', () => {
         [everyThird],
         [
           done('2026-11-10'),
-          // Its window closed with the next slot on the 16th.
-          run('2026-11-13', Status.SKIPPED, '2026-11-16'),
+          // The scheduler skipped it once its window was over.
+          run('2026-11-13', Status.SKIPPED, '2026-11-15', 1, 'scheduler'),
           done('2026-11-16'),
         ],
         NOW,
@@ -338,6 +340,38 @@ describe('habitStreak', () => {
       });
     });
 
+    it('keeps a pause neutral on Hardcore: the run open then and those skipped by it', () => {
+      const hardcore = { changes: since('2026-11-01', 'hardcore') };
+      // Paused on the 18th while its run was open; still paused now.
+      expect(
+        habitStreak(
+          [daily()],
+          [
+            done('2026-11-16'),
+            done('2026-11-17'),
+            run('2026-11-18', Status.PENDING),
+          ],
+          NOW,
+          { ...hardcore, pausedAt: new Date('2026-11-18T09:00:00.000Z') },
+        ),
+      ).toMatchObject({ current: 2, held: null });
+      // Resumed today: what ran out meanwhile was skipped by the pause.
+      expect(
+        habitStreak(
+          [daily()],
+          [
+            done('2026-11-16'),
+            done('2026-11-17'),
+            run('2026-11-18', Status.SKIPPED, '2026-11-20', 1, 'pause'),
+            run('2026-11-19', Status.SKIPPED, '2026-11-20', 1, 'pause'),
+            done('2026-11-20'),
+          ],
+          NOW,
+          hardcore,
+        ),
+      ).toMatchObject({ current: 3, held: null });
+    });
+
     it('holds a series a missed run would end, kept by the next difficulty that holds it', () => {
       expect(
         habitStreak(
@@ -386,6 +420,33 @@ describe('habitStreak', () => {
         'done',
         'free',
       ]);
+    });
+
+    it('keeps an Auszeit taken before a switch to Hardcore neutral after it', () => {
+      const streak = habitStreak(
+        [daily()],
+        [
+          done('2026-11-16'),
+          done('2026-11-17'),
+          missed('2026-11-18', '2026-11-19'),
+          done('2026-11-19'),
+        ],
+        NOW,
+        {
+          changes: [
+            ...since('2026-11-01'),
+            {
+              day: '2026-11-17',
+              mode: 'streak',
+              difficulty: 'hardcore',
+              reason: 'new_hardcore_series',
+            },
+          ],
+          absences: [{ startDate: '2026-11-18', endDate: '2026-11-18' }],
+        },
+      );
+      expect(streak).toMatchObject({ difficulty: 'hardcore', held: null });
+      expect(streak.current).toBeGreaterThan(0);
     });
 
     it('leaves a weekly goal week touched by an Auszeit unsettled', () => {
