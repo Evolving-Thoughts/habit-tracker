@@ -79,16 +79,20 @@ export class CalendarSyncService {
 
   /**
    * The background round: what came from Google (a new event, a moved
-   * appointment) reaches the person's open apps right away.
+   * appointment) reaches the person's open apps right away. Each person on
+   * their own: one whose sync fails does not stop the others.
    */
   async syncAll(): Promise<void> {
     const connections = await this.db
       .getRepository(CalendarConnectionEntity)
       .findBy({ revoked: false });
-    for (const { userId } of connections) {
-      await this.syncUser(userId);
-      this.live.notify(userId);
-    }
+    for (const { userId } of connections)
+      try {
+        await this.syncUser(userId);
+        this.live.notify(userId);
+      } catch {
+        this.logger.warn('Kalender-Abgleich einer Person fehlgeschlagen.');
+      }
   }
 
   private readonly pending = new Map<string, Promise<void>>();

@@ -48,16 +48,17 @@ export class GoalSnapshotsService implements OnModuleInit, OnModuleDestroy {
     if (this.interval) clearInterval(this.interval);
   }
 
+  /** Each person on their own: one that fails does not stop the others. */
   private async recordAll(): Promise<void> {
-    try {
-      const owners = await this.todos
-        .createQueryBuilder('todo')
-        .select('DISTINCT "todo"."userId"', 'userId')
-        .getRawMany<{ userId: string }>();
-      for (const { userId } of owners) await this.record(userId);
-    } catch {
-      this.logger.warn('Snapshots konnten nicht gespeichert werden.');
-    }
+    const owners = await this.todos
+      .createQueryBuilder('todo')
+      .select('DISTINCT "todo"."userId"', 'userId')
+      .getRawMany<{ userId: string }>()
+      .catch(() => []);
+    for (const { userId } of owners)
+      await this.record(userId).catch(() =>
+        this.logger.warn('Snapshots konnten nicht gespeichert werden.'),
+      );
   }
 
   /** Today's value of every campaign of the user, from its todos. */
