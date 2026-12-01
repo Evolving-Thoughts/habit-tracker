@@ -99,16 +99,14 @@ const creationKind = ref<"todo" | "habit">("todo");
 const creationMessage = ref<string | null>(null);
 const catchUpOpen = ref(false);
 const resolvedOpen = ref(false);
-/** The answer to "in den Alltag übernehmen?" is on its way. */
-const answering = ref(false);
 
-// A dialog or the campaign question holds the refresh until it is answered.
+// A dialog or the campaign question holds the refresh until it is answered;
+// the adoption card holds it itself while its answer runs.
 const session = useViewSession({
   holding: () =>
     rows.holding() ||
     postponeOpen.value ||
     creationOpen.value ||
-    answering.value ||
     ticks.asking.value,
 });
 /* A card's editor, "Anderer Tag …", campaign move and delete; another day's too. */
@@ -506,10 +504,9 @@ function notice(line: string): void {
   creationMessage.value = line;
 }
 
-/* "In den Alltag übernehmen?" was answered: the day reads anew without the card. */
-async function onAdoptionAnswered(message: string): Promise<void> {
+/* "In den Alltag übernehmen?" was answered; the day reads anew without the card. */
+function onAdoptionAnswered(message: string): void {
   notice(message);
-  await session.applied();
 }
 // A line about one day does not follow to the next.
 watch(shownDate, () => (creationMessage.value = null));
@@ -869,7 +866,6 @@ onDeactivated(() => {
           card
           :question="read.challengeQuestion"
           :disabled="session.busy.value"
-          @busy="answering = $event"
           @answered="onAdoptionAnswered"
         />
 

@@ -89,10 +89,6 @@ async function loadWeek(): Promise<void> {
  * usable without them.
  */
 const challenges = ref<MonthChallenges | null>(null);
-/** A challenge dialog is open or its change runs: nothing reloads meanwhile. */
-const challengeActive = ref(false);
-/** "Doch als Daily behalten" runs. */
-const pastActive = ref(false);
 async function loadChallenges(): Promise<void> {
   try {
     challenges.value = await getMonthChallenges();
@@ -105,8 +101,6 @@ async function loadChallenges(): Promise<void> {
  * list stays usable without them.
  */
 const absences = ref<Absence[] | null>(null);
-/** The Auszeit dialog is open or its change runs: nothing reloads meanwhile. */
-const absenceActive = ref(false);
 async function loadAbsences(): Promise<void> {
   try {
     absences.value = await getAbsences();
@@ -125,14 +119,14 @@ async function loadAll(): Promise<HabitResponse[]> {
   return habits;
 }
 
+/*
+ * The challenge, Auszeit and "Doch als Daily behalten" cards write through
+ * this session (`useParentSession`): their dialogs and writes hold it
+ * themselves (`held`).
+ */
 const session = useViewSession({
   holding: () =>
-    rows.holding() ||
-    creationOpen.value ||
-    starterTitle.value !== null ||
-    challengeActive.value ||
-    pastActive.value ||
-    absenceActive.value,
+    rows.holding() || creationOpen.value || starterTitle.value !== null,
 });
 const {
   data: habits,
@@ -181,12 +175,7 @@ async function toggleRun(habit: HabitResponse): Promise<void> {
 }
 
 const isBusy = computed(
-  () =>
-    isLoading.value ||
-    rows.busy.value ||
-    challengeActive.value ||
-    pastActive.value ||
-    absenceActive.value,
+  () => isLoading.value || rows.busy.value || session.held.value,
 );
 
 /* The filter lives in the address (#/dailies?kategorie=…&kampagne=…). */
@@ -294,7 +283,7 @@ const rows = useRowDialogs({
   root: page,
   session,
   today: () => today.value,
-  blocked: () => isLoading.value || challengeActive.value,
+  blocked: () => isLoading.value || session.held.value,
   opened: () => (successMessage.value = null),
   saved: (dialog) =>
     (successMessage.value =
@@ -337,13 +326,9 @@ function openEditing(habit: HabitResponse): void {
     occurrenceId: runToday(habit)?.id ?? null,
   });
 }
-async function onChallengeChanged(message: string): Promise<void> {
+/* A card wrote through the session, which reloads; here it only speaks. */
+function onCardChanged(message: string): void {
   successMessage.value = message || null;
-  await applied();
-}
-async function onAbsenceChanged(message: string): Promise<void> {
-  successMessage.value = message;
-  await applied();
 }
 async function onCreated(): Promise<void> {
   successMessage.value = "Daily erstellt.";
@@ -427,8 +412,7 @@ async function onStarterCreated(): Promise<void> {
       :overview="challenges"
       :habits="habits"
       :busy="isBusy || rows.holding()"
-      @changed="onChallengeChanged"
-      @active="challengeActive = $event"
+      @changed="onCardChanged"
       @edit="openEditing"
     />
     <div
@@ -680,15 +664,13 @@ async function onStarterCreated(): Promise<void> {
       :absences="absences"
       :today="today"
       :disabled="isBusy || rows.holding()"
-      @changed="onAbsenceChanged"
-      @active="absenceActive = $event"
+      @changed="onCardChanged"
     />
     <PastChallenges
       v-if="hasLoaded && challenges?.past.length"
       :past="challenges.past"
       :disabled="isBusy || rows.holding()"
-      @changed="onChallengeChanged"
-      @active="pastActive = $event"
+      @changed="onCardChanged"
     />
     <!-- After the content in reading order; fixed in place, it looks the same. -->
     <CreateButton

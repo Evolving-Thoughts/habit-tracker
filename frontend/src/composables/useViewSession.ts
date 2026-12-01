@@ -120,5 +120,11 @@ function createSession({
     return child;
   }
 
-  return { resource, holdWhile, childWrites, ...writes };
+  /**
+   * A component of the view holds it (`holdWhile`, `childWrites`): its
+   * dialog is open or its write runs. The view's other controls wait.
+   */
+  const held = computed(() => [...holds].some((condition) => condition()));
+
+  return { resource, holdWhile, childWrites, held, ...writes };
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
 import AppIcon from "./AppIcon.vue";
+import { useParentSession } from "../composables/useViewSession";
 import DateField from "./DateField.vue";
 import ModalDialog from "./ModalDialog.vue";
 import {
@@ -32,9 +33,8 @@ const props = defineProps<{
   disabled?: boolean;
 }>();
 const emit = defineEmits<{
+  /** Written; the view reloaded and says `message`. */
   changed: [message: string];
-  /** The dialog is open or a write runs: the page holds still. */
-  active: [value: boolean];
 }>();
 
 const id = useId();
@@ -42,9 +42,22 @@ const rows = computed(() =>
   absenceRows(props.absences, props.habits, props.today),
 );
 
+/*
+ * Every write goes through the view's session, which holds while it runs
+ * or the form is open; each says what it did before the view reloads.
+ */
+const session = useParentSession();
+
 /* A row's writes and the question before a delete. */
 const busyRow = ref<number | null>(null);
-const rowError = ref<{ id: number; text: string } | null>(null);
+const rowErrorId = ref<number | null>(null);
+const rowErrorText = ref<string | null>(null);
+const rowWrites = session.childWrites(rowErrorText);
+const rowError = computed(() =>
+  rowErrorText.value && rowErrorId.value !== null
+    ? { id: rowErrorId.value, text: rowErrorText.value }
+    : null,
+);
 const asking = ref<number | null>(null);
 
 /* The form. */
@@ -53,18 +66,15 @@ const from = ref(props.today);
 const to = ref(props.today);
 /** Unticked by hand; every other Daily that may join is ticked. */
 const unticked = ref(new Set<number>());
-const saving = ref(false);
 const error = ref<string | null>(null);
+const form = session.childWrites(error);
+const saving = form.busy;
+session.holdWhile(() => open.value);
 const dailies = computed(() =>
   absenceDailies(props.habits, from.value, props.today),
 );
 const ticked = (daily: { id: number; blocked: boolean }) =>
   !daily.blocked && !unticked.value.has(daily.id);
-
-watch(
-  () => open.value || saving.value || busyRow.value !== null,
-  (value) => emit("active", value),
-);
 
 function startForm(): void {
   if (props.disabled) return;
@@ -91,8 +101,9 @@ watch(from, (value) => {
 async function submit(): Promise<void> {
   if (saving.value) return;
   error.value = null;
+  let input: ReturnType<typeof absenceInput>;
   try {
-    const input = absenceInput(
+    input = absenceInput(
       {
         from: from.value,
         to: to.value,
@@ -101,18 +112,21 @@ async function submit(): Promise<void> {
       dailies.value,
       props.today,
     );
-    saving.value = true;
-    await createAbsence(input);
-    open.value = false;
-    emit("changed", "Auszeit eingetragen.");
   } catch (cause) {
     error.value =
       cause instanceof Error
         ? cause.message
         : "Die Auszeit konnte nicht eingetragen werden.";
-  } finally {
-    saving.value = false;
+    return;
   }
+  await form.write(
+    async () => {
+      await createAbsence(input);
+      open.value = false;
+      emit("changed", "Auszeit eingetragen.");
+    },
+    { fallbackError: "Die Auszeit konnte nicht eingetragen werden." },
+  );
 }
 
 async function rowWrite(
@@ -123,16 +137,16 @@ async function rowWrite(
 ): Promise<void> {
   if (busyRow.value !== null) return;
   busyRow.value = absence.id;
-  rowError.value = null;
+  rowErrorId.value = absence.id;
   try {
-    await write();
-    asking.value = null;
-    emit("changed", message);
-  } catch (cause) {
-    rowError.value = {
-      id: absence.id,
-      text: cause instanceof Error ? cause.message : fallback,
-    };
+    await rowWrites.write(
+      async () => {
+        await write();
+        asking.value = null;
+        emit("changed", message);
+      },
+      { fallbackError: fallback },
+    );
   } finally {
     busyRow.value = null;
   }

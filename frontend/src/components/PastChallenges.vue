@@ -20,18 +20,11 @@ defineProps<{
   disabled: boolean;
 }>();
 const emit = defineEmits<{
-  /** An answer changed; the view reloads and says `message`. */
+  /** An answer changed; the view reloaded and says `message`. */
   changed: [message: string];
-  active: [value: boolean];
 }>();
 
 const open = ref(false);
-const writing = ref(false);
-
-function onBusy(value: boolean): void {
-  writing.value = value;
-  emit("active", value);
-}
 </script>
 
 <template>
@@ -77,8 +70,7 @@ function onBusy(value: boolean): void {
             v-if="canKeepAgain(challenge)"
             class="past-challenges__keep"
             :challenge="challenge"
-            :disabled="disabled || writing"
-            @busy="onBusy"
+            :disabled="disabled"
             @changed="emit('changed', $event)"
           />
         </li>
