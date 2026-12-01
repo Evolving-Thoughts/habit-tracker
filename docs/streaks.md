@@ -43,6 +43,25 @@ run has a `resolvedDate`, only a pending one has no `resolvedAt`, exactly a
 cancelled one has a `cancellationReason`, exactly a skipped one a
 `skippedBy`.
 
+**Days and stamps.** The day of everything is the Europe/Berlin calendar
+day, the same for every person whatever their device's zone
+(`common/date/local-day.ts`): a run's window closes at Berlin midnight,
+summer time included. Nothing runs at midnight; runs are brought up to now
+when they are read or written (`HabitSchedulingService`), so a stamp written
+then comes in two kinds:
+
+- *the day it was noticed*: a run the scheduler skips gets `resolvedDate` of
+  the day the server looked, which can be days after its window closed.
+  No rule reads a meaning into that day: who skipped is `skippedBy`, and a
+  skip counts at its slot;
+- *the moment it happened*, back-dated: a stopwatch that reached its Soll or
+  ran past its limit while nobody looked stores the moment it did
+  (`stopwatch-catch-up.ts`), and a Fokus-Sperre past its end stores
+  `endedAt = endsAt` (focus-block.md).
+
+Both are pinned by tests (`occurrence-lifecycle.spec.ts`,
+`stopwatch-catch-up.spec.ts`, `local-day.spec.ts`).
+
 **Weekly goals** ("n× pro Woche", `weekly_target`) count weeks instead of
 runs. A week (Monday to Sunday) carries its completions (by `resolvedDate`)
 and its goal. It is *settled* once it is over, the goal covered all of it

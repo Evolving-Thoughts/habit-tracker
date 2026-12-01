@@ -67,6 +67,31 @@ describe('occurrence lifecycle', () => {
     ]);
   });
 
+  it('closes a run at Berlin midnight, whoever reads it when', () => {
+    const run = occurrence('2026-10-30');
+    // 23:30 in Berlin (CET): the run of the 30th is still open.
+    const lateEvening = new Date('2026-10-30T22:30:00.000Z');
+    expect(
+      lifecycleChanges(ACTIVE, [daily()], [run], lateEvening).resolve,
+    ).toEqual([]);
+    // 00:30 in Berlin, still the 30th in UTC: its window is over.
+    const afterMidnight = new Date('2026-10-30T23:30:00.000Z');
+    expect(
+      lifecycleChanges(ACTIVE, [daily()], [run], afterMidnight).resolve[0]
+        ?.resolution,
+    ).toMatchObject({ status: Status.SKIPPED, resolvedDate: '2026-10-31' });
+  });
+
+  it('stamps a run the scheduler skips with the day it noticed, not the day it closed', () => {
+    const stale = occurrence('2026-10-20');
+    const [change] = lifecycleChanges(ACTIVE, [daily()], [stale], NOW).resolve;
+    // Its window closed at midnight to the 21st; the server looked on the 30th.
+    expect(change.resolution).toMatchObject({
+      resolvedDate: '2026-10-30',
+      skippedBy: 'scheduler',
+    });
+  });
+
   it('leaves the runs of a paused habit alone', () => {
     const { resolve, create } = lifecycleChanges(
       { isActive: false },
