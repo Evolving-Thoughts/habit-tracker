@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Erinnerungen der App (docs/native-notifications.md). -->
+    <string name="reminder_channel_timer">Soll der Stoppuhr</string>
+    <string name="reminder_channel_timer_description">Meldet sich, sobald die laufende Stoppuhr ihr Soll erreicht.</string>
+    <string name="reminder_channel_daily">Erinnerungen</string>
+    <string name="reminder_channel_daily_description">Das Beste des Tages, die Monats-Challenge und der Arbeitsbeginn.</string>
+    <string name="reminder_public_timer">Soll erreicht</string>
+    <string name="reminder_public_daily">Erinnerung</string>
+</resources>

@@ -89,7 +89,10 @@ Quest?“ and the stage's button opens the app on Heute.
 ## Data
 
 - `nudge_settings (userId PK, enabled default true, workHours jsonb default
-  '[]', firstNudgeShown default false)`; no row means no work hours. Work
+  '[]', firstNudgeShown default false, workStartReminder default true)`; no
+  row means no work hours. `workStartReminder` is the phone's „Arbeitsbeginn
+  ohne Stoppuhr“ (docs/native-notifications.md), which uses the same work
+  hours and days off but not the nudges' switch. Work
   hours: `[{ weekday: 'monday'…'sunday', from: 'HH:MM', to: 'HH:MM' }]`,
   Monday first, one per weekday, `from < to`.
 - `nudge_days_off (userId, date)`, primary key both: „Heute frei“ for that
@@ -101,8 +104,9 @@ Quest?“ and the stage's button opens the app on Heute.
 
 Protected, like every endpoint.
 
-- `GET /nudge-settings` → `{ workHours, enabled, firstNudgeShown }`;
-  `PUT /nudge-settings` with `workHours` and/or `enabled` (400 for two ranges
+- `GET /nudge-settings` → `{ workHours, enabled, firstNudgeShown,
+  workStartReminder }`; `PUT /nudge-settings` with `workHours`, `enabled`
+  and/or `workStartReminder` (400 for two ranges
   on a day, an end not after the start, a bad time or weekday).
 - `GET /nudges/state` → `NudgeStateResponse`: `serverNow`, `active` (on and
   work hours set), `withinWorkHours` (Berlin, now), `dayOff`,

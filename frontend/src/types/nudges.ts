@@ -17,6 +17,11 @@ export type NudgeSettings = {
   enabled: boolean;
   /** The very first nudge was shown; only it offers "Erinnerungen ausschalten". */
   firstNudgeShown: boolean;
+  /**
+   * The phone's reminder 15 minutes into the work hours while nothing is
+   * measured (docs/native-notifications.md); on by default.
+   */
+  workStartReminder: boolean;
 };
 
 export type NudgeFocus = {

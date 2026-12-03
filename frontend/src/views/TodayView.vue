@@ -23,6 +23,7 @@ import DayRows, { type DayRowsHost } from "../components/DayRows.vue";
 import QuickAddQuest from "../components/QuickAddQuest.vue";
 import TodayCalendar from "../components/TodayCalendar.vue";
 import TodayOtherDay from "../components/TodayOtherDay.vue";
+import NotificationAsk from "../components/NotificationAsk.vue";
 import TodayWelcome, {
   type TodayStarter,
 } from "../components/TodayWelcome.vue";
@@ -798,6 +799,9 @@ onDeactivated(() => {
           </div>
         </div>
       </header>
+
+      <!-- The Android app's first start: may it notify? -->
+      <NotificationAsk v-if="!otherDay" />
 
       <!-- Narrower than the split: the list or the day calendar, by choice. -->
       <div

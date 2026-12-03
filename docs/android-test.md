@@ -2,12 +2,12 @@
 
 Die APK ist ein Fenster auf einen Server: Sie lädt die Web-App von dort, und die Sitzung gilt wie im Browser. Es gibt zwei Varianten:
 
-- **Live** (Standard): öffnet `https://plan.evolving-thoughts.com`, nur über HTTPS, ohne Klartext-Verkehr. Funktioniert überall mit Internet, auch Push.
+- **Live** (Standard): öffnet `https://plan.evolving-thoughts.com`, nur über HTTPS, ohne Klartext-Verkehr. Funktioniert überall mit Internet, auch die Benachrichtigungen.
 - **WLAN-Dev**: öffnet den Dev-Server auf dem PC über `http://…` (`CAP_SERVER_URL`). Nur dann ist Klartext erlaubt. Änderungen am Frontend sind ohne neue APK sofort sichtbar.
 
 `capacitor.config.ts` nimmt `CAP_SERVER_URL`, sonst die Live-Adresse; `cleartext` gilt nur für eine `http://`-Adresse.
 
-Die Fokus-Sperre (siehe `focus-block.md`) und die Wiedergabe der Fokus-Klänge gehören zur APK selbst: Nach Änderungen am Android-Code (`frontend/android`) braucht es eine neue APK, in beiden Varianten.
+Die Fokus-Sperre (siehe `focus-block.md`), die Benachrichtigungen (siehe `native-notifications.md`) und die Wiedergabe der Fokus-Klänge gehören zur APK selbst: Nach Änderungen am Android-Code (`frontend/android`) braucht es eine neue APK, in beiden Varianten.
 
 ## Voraussetzungen
 
@@ -58,11 +58,17 @@ cd android && CAP_SERVER_URL=http://192.168.178.22:5174 JAVA_HOME="C:/Program Fi
 
 Ab Android 17 fragt die WLAN-Dev-APK beim ersten Start nach „Geräte in der Nähe“ (Zugriff aufs lokale Netzwerk, `ACCESS_LOCAL_NETWORK`); ohne diese Erlaubnis erreicht sie den PC nicht. Nach dem Erlauben lädt sie die Seite neu. Die Live-APK fragt nie; die Fokus-Sperre braucht sie laut Android-Dokumentation auch nicht, weil DNS (Port 53) zum Server des Netzwerks davon ausgenommen ist.
 
-Grenzen: Push geht ohne HTTPS nicht, und unterwegs ohne dieses WLAN lädt die App nicht.
+Grenzen: Unterwegs ohne dieses WLAN lädt die App nicht, und die Benachrichtigungen erreichen den Server nur im WLAN (ohne Antwort zeigt das Handy aus dem zuletzt geholten Plan).
 
 ## Ergebnis
 
-Die APK liegt danach unter `frontend/android/app/build/outputs/apk/debug/app-debug.apk`. Die JVM-Tests des Android-Codes (Fokus-Sperre, Cache der Fokus-Klänge, Zurück-Taste) laufen mit `cd android && ./gradlew.bat test`.
+Die APK liegt danach unter `frontend/android/app/build/outputs/apk/debug/app-debug.apk`. Die JVM-Tests des Android-Codes (Fokus-Sperre, Cache der Fokus-Klänge, Zurück-Taste, Benachrichtigungen) laufen mit `cd android && ./gradlew.bat test`.
+
+Bricht Gradle unter Windows mit „Unable to establish loopback connection“ ab (Javas Unix-Sockets im Temp-Ordner), hilft ein kurzer eigener Ordner dafür:
+
+```bash
+JAVA_TOOL_OPTIONS='-Djdk.net.unixdomain.tmpdir=C:\Users\<Name>\gt' ./gradlew.bat test assembleDebug
+```
 
 ## Zurück
 
@@ -98,6 +104,20 @@ Am Handy prüfen:
 5. Prüfen: Soft endet mit der Stoppuhr; Hardcore zeigt die Restzeit und lässt sich nicht aufheben; „Zurück zur Quest“ öffnet den Fokus-Modus.
 
 Steht „Privates DNS“ in den Android-Einstellungen auf einem festen Anbieter, umgeht der Browser den Website-Filter; für den Test auf „Automatisch“ oder „Aus“ stellen.
+
+## Benachrichtigungen am Handy prüfen
+
+Regeln und Aufbau: `native-notifications.md`. Für den Arbeitsbeginn in Einstellungen › Ablenkung eine Arbeitszeit für heute eintragen, die in ein paar Minuten beginnt.
+
+1. **Erster Start:** App-Daten löschen (Einstellungen › Apps › Habit Tracker › Speicher › Daten löschen) oder die APK neu installieren, anmelden. Heute zeigt oben „Darf die App dich erinnern?“. „Erlauben“ → Android fragt (ab Android 13). Zulassen: Die Karte ist weg und kommt nach einem Neustart der App nicht wieder.
+2. **Nein respektieren:** Daten noch einmal löschen, „Nicht jetzt“: keine Android-Abfrage, die Karte kommt nicht wieder. Einstellungen › Benachrichtigungen zeigt „Erlauben“. Lehnt man dort zweimal ab, steht „Blockiert“ mit dem Weg über die App-Info; „Android-Einstellungen öffnen“ führt zu den Benachrichtigungen der App. Dort erlauben und zurück: „Erlaubt“.
+3. **Wecker und Erinnerungen:** Steht unter „Erlaubt“ der Hinweis, „Wecker und Erinnerungen erlauben“ antippen und zulassen; zurück in der App ist der Hinweis weg.
+4. **Soll:** Eine Quest mit 1 Minute Soll starten, Handy sperren. Nach einer Minute: „Soll erreicht: <Titel>“, auf dem Sperrbildschirm nur „Soll erreicht“. Antippen öffnet den Fokus-Modus. Wiederholen und vor Ablauf pausieren: keine Meldung.
+5. **Anderes Gerät:** Am PC eine Stoppuhr mit 3 Minuten Soll starten, am Handy die App kurz öffnen und wieder schließen, Handy sperren: Die Meldung kommt zum Soll. Noch einmal, aber die Stoppuhr vor dem Soll am PC stoppen: Am Handy kommt nichts.
+6. **Arbeitsbeginn:** Ohne laufende Stoppuhr 15 Minuten nach Beginn der Arbeitszeit warten: „Schon dran und nur die Stoppuhr vergessen?“ mit der Fokus-Quest darunter. Antippen öffnet den Fokus-Modus. Sie kommt nur einmal am Tag. Mit laufender Stoppuhr, nach „Heute frei“, in einer Auszeit oder mit dem Schalter in Einstellungen › Benachrichtigungen aus: keine Meldung.
+7. **Das Beste und Challenge:** Die Kartenzeit des Besten auf in ein paar Minuten minus eine Stunde setzen (Einstellungen › Das Beste) bzw. die Erinnerungszeit der Challenge auf in ein paar Minuten (Dailies): Die Meldung kommt zur Zeit. Wird die Zeile vorher am PC geschrieben oder der Lauf abgehakt, kommt nichts.
+8. **Abmelden:** Einstellungen › Abmelden: keine Meldungen mehr, auch keine schon geplanten.
+9. **Neustart:** Ein Soll oder den Arbeitsbeginn planen, Handy neu starten, ohne die App zu öffnen: Die Meldung kommt trotzdem.
 
 ## Fokus-Klänge am Handy testen
 

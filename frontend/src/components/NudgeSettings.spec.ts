@@ -15,6 +15,7 @@ const settings = (over: Partial<Settings> = {}): Settings => ({
   workHours: [],
   enabled: true,
   firstNudgeShown: false,
+  workStartReminder: true,
   ...over,
 });
 

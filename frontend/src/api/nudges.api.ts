@@ -8,7 +8,7 @@ export function getNudgeSettings(signal?: AbortSignal): Promise<NudgeSettings> {
 
 /** The Arbeitszeiten and the switch in Einstellungen. */
 export function saveNudgeSettings(
-  change: Partial<Pick<NudgeSettings, "workHours" | "enabled">>,
+  change: Partial<Pick<NudgeSettings, "workHours" | "enabled" | "workStartReminder">>,
 ): Promise<NudgeSettings> {
   return request<NudgeSettings>("/nudge-settings", {
     method: "PUT",
