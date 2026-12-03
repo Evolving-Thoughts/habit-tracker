@@ -49,6 +49,13 @@ useDevicePushRestore();
 const controller = createTimerController();
 provide(timerKey, controller);
 const { timer, elapsed, reached, error, busy, switching } = controller;
+/*
+ * Only a running stopwatch stays in view on every page. A paused one waits
+ * at its quest or run, whose ▶ resumes it, and in the Fokus-Modus.
+ */
+const running = computed(() =>
+  timer.value?.state === "running" ? timer.value : null,
+);
 // Offline, the app's ConnectionNotice says it once; the bar keeps quiet.
 const { online } = useConnection();
 const barError = computed(() => (online.value ? error.value : null));
@@ -214,49 +221,37 @@ onUnmounted(() => {
 </script>
 <template>
   <aside
-    v-if="(timer || barError) && !hideBar"
+    v-if="(running || barError) && !hideBar"
     ref="bar"
     class="timer-bar"
     aria-label="Aktuelle Stoppuhr"
     :data-sticky-top="docked ? undefined : ''"
     :data-docked="docked ? '' : undefined"
   >
-    <div v-if="timer" class="timer-bar__row" @click="openFocusFromBar">
+    <div v-if="running" class="timer-bar__row" @click="openFocusFromBar">
       <!-- The words lead to the Fokus-Modus for keyboards and screen readers;
            a tap anywhere on the bar but its buttons does the same. -->
       <a
         class="timer-bar__text"
         :href="hrefOf('focus')"
-        :aria-label="`${timer.title}: Fokus-Modus öffnen`"
+        :aria-label="`${running.title}: Fokus-Modus öffnen`"
       >
         <small>{{
-          timer.state === "paused"
-            ? "Pausiert"
-            : reached
-              ? "Soll erreicht"
-              : "Stoppuhr läuft"
-        }}</small><strong>{{ timer.title }}</strong>
+          reached ? "Soll erreicht" : "Stoppuhr läuft"
+        }}</small><strong>{{ running.title }}</strong>
       </a>
       <span class="timer-bar__time">
         <span aria-label="Gearbeitete Zeit">{{ display }}</span>
-        <small v-if="timer.targetMinutes !== null" class="timer-bar__target">
-          von {{ timer.targetMinutes }} Min.
+        <small v-if="running.targetMinutes !== null" class="timer-bar__target">
+          von {{ running.targetMinutes }} Min.
         </small>
       </span>
       <div class="timer-bar__controls">
         <TimerIconButton
-          v-if="timer.state === 'running'"
           icon="pause"
           label="Stoppuhr pausieren"
           :disabled="busy"
           @click="controller.action('pause')"
-        />
-        <TimerIconButton
-          v-if="timer.state === 'paused'"
-          icon="play"
-          label="Stoppuhr fortsetzen"
-          :disabled="busy"
-          @click="controller.action('resume')"
         />
         <TimerIconButton
           class="timer-bar__wide"
@@ -268,7 +263,7 @@ onUnmounted(() => {
         <TimerIconButton
           class="timer-bar__wide"
           icon="check"
-          :label="`${timer.title} erledigen`"
+          :label="`${running.title} erledigen`"
           :disabled="busy"
           @click="complete"
         />
@@ -281,7 +276,7 @@ onUnmounted(() => {
         />
         <span class="timer-bar__more">
           <ActionMenu
-            :title="timer.title"
+            :title="running.title"
             :entries="moreActions"
             label="Weitere Aktionen der Stoppuhr"
           />
@@ -294,10 +289,10 @@ onUnmounted(() => {
         Erneut synchronisieren
       </button>
     </p>
-    <p v-if="timer && reached" class="timer-bar__hint" role="status">
+    <p v-if="running && reached" class="timer-bar__hint" role="status">
       Soll erreicht. Die Stoppuhr läuft weiter, bis du pausierst oder beendest.
     </p>
-    <FocusBlockSetupHint v-if="timer && focusBlock.block.value" where="bar" />
+    <FocusBlockSetupHint v-if="running && focusBlock.block.value" where="bar" />
   </aside>
   <slot />
   <NoticeToast :message="notice.message.value" @close="notice.dismiss" />
