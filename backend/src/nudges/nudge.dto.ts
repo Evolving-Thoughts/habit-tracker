@@ -37,6 +37,10 @@ export class SaveNudgeSettingsDto {
   @IsOptional()
   @IsBoolean()
   readonly enabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  readonly workStartReminder?: boolean;
 }
 
 export type NudgeSettingsResponse = {
@@ -46,6 +50,8 @@ export type NudgeSettingsResponse = {
   enabled: boolean;
   /** The very first nudge was shown; only it offers "Erinnerungen ausschalten". */
   firstNudgeShown: boolean;
+  /** The phone's reminder 15 minutes into the work hours with nothing measured. */
+  workStartReminder: boolean;
 };
 
 /**

@@ -11,6 +11,8 @@ import TicksProvider from "./components/TicksProvider.vue";
 import TimerProvider from "./components/TimerProvider.vue";
 import AuthView from "./views/AuthView.vue";
 import { useBackButton } from "./composables/useBackButton";
+import { startNativeReminders } from "./composables/native-reminders";
+import { reminderNative } from "./native/reminder-plugin";
 import { getMe, logout } from "./api/auth.api";
 import type { User } from "./api/auth.api";
 import type { AuthLink } from "./router";
@@ -44,6 +46,23 @@ watch(
     void router.replace({ name: "today" });
   },
   { immediate: true },
+);
+/*
+ * The phone's reminders (docs/native-notifications.md) follow the person
+ * signed in. Signing out (or the session ending) makes the phone forget;
+ * a boot without an answer from the server does not.
+ */
+const reminders = reminderNative();
+let stopReminders: (() => void) | null = null;
+watch(
+  () => user.value?.id ?? null,
+  (id, before) => {
+    if (!reminders) return;
+    stopReminders?.();
+    stopReminders = null;
+    if (id) stopReminders = startNativeReminders(reminders, id, router);
+    else if (before) void reminders.configure(null).catch(() => {});
+  },
 );
 function clearLink(): void {
   if (link.value) user.value = null;
@@ -112,6 +131,7 @@ onMounted(() => {
   window.addEventListener("auth-expired", expire);
 });
 onUnmounted(() => {
+  stopReminders?.();
   window.removeEventListener("auth-expired", expire);
 });
 </script>

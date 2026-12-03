@@ -74,6 +74,22 @@
             android:name=".nudge.NudgeActionReceiver"
             android:exported="false" />
 
+        <!-- Erinnerungen der App (docs/native-notifications.md): alarms, start, update, clock changes. -->
+        <receiver
+            android:name=".reminders.ReminderReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".reminders.ReminderSystemReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Fokus-Klänge: the chosen sound loops on with the screen off. Media3 requires it exported. -->
         <service
             android:name=".sound.FocusSoundService"
@@ -98,6 +114,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Erinnerungen: plan them again after a restart, and the Soll on the minute where Android allows it. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Spracheingabe (docs/voice-input.md): the phone's on-device speech recognition. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- The short buzz when a held card can be moved (navigator.vibrate in the WebView). -->

@@ -795,6 +795,11 @@ Einstellungen › Erinnerungen bei Ablenkung (`NudgeSettings`, Adresse `?abschni
 
 "Heute frei" auf einer Erinnerung öffnet die App mit `DayOffQuestion` (einmal in `App.vue`, Adresse `?frage=heute-frei`) im üblichen Dialog: Titel "Heute frei nehmen?", zwei Sätze in Tinte (der zweite nennt die Fokus-Quest), dann "Doch 5 Minuten" als Primär-Button und "Ja, heute frei" getönt. Ohne Fokus-Quest fehlen der zweite Satz und "Doch 5 Minuten", "Ja, heute frei" wird zum Primär-Button. Kein Vorwurf, keine Warnfarbe (The No-Guilt Rule).
 
+### Benachrichtigungen in der Android-App (Frage und Einstellungen)
+Beim ersten Start der App steht auf Heute unter dem Kopf eine flache weiße Karte (`NotificationAsk`, nur in der App, nur solange Android noch fragen darf und nur bis zur ersten Antwort): "Darf die App dich erinnern?" (800), ein gedämpfter Satz, was kommt und dass jede Art abschaltbar ist, dann "Erlauben" als getönte Pille und "Nicht jetzt" leise. Kein Primär-Button: "Starten" der Fokuskarte bleibt die eine Hauptaktion von Heute. "Erlauben" übergibt an die Abfrage von Android.
+
+Einstellungen › Benachrichtigungen zeigt in der App `NativeNotificationSettings` statt des Web-Push-Schalters: die Zeile "Auf diesem Handy" mit rechts "Erlaubt" oder "Blockiert" (gedämpft 700) oder der getönten Pille "Erlauben"; blockiert darunter eine Hinweisfläche auf dem Grund (Control-Ecke) mit dem Weg über die App-Info und "Android-Einstellungen öffnen" (Pille auf dem Grund), ebenso "Wecker und Erinnerungen erlauben", solange das Soll nicht auf die Minute kommen kann. Dann "Was kommt" (800) als Liste: der Name jeder Art in Tinte 700, der Satz gedämpft, wo es einen Ort zum Abschalten gibt, ein Link dorthin. Zuletzt der Schalter "Arbeitsbeginn ohne Stoppuhr" mit gedämpfter Erklärung; ohne Arbeitszeiten ein Link nach "Ablenkung". Texte der Erinnerungen ohne Vorwurf (The No-Guilt Rule): "Schon dran und nur die Stoppuhr vergessen?" / "Oder magst du mit „X“ anfangen?".
+
 ### Verlaufszeile
 Nur lesend: statt des antippbaren Rings ein kleiner gefüllter Punkt (1.25rem) in gedämpfter Tinte mit weißem Haken; übersprungen gestrichelt in leiser Tinte. Ein Zustand, kein Bedienelement, daher nie orange.
 

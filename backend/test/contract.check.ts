@@ -231,7 +231,10 @@ export type Contract = [
   >,
   Assert<Reads<NudgeSettingsResponse, NudgeSettings>>,
   Assert<
-    Sends<Pick<NudgeSettings, 'workHours' | 'enabled'>, SaveNudgeSettingsDto>
+    Sends<
+      Pick<NudgeSettings, 'workHours' | 'enabled' | 'workStartReminder'>,
+      SaveNudgeSettingsDto
+    >
   >,
   Assert<Reads<NudgeStateResponse, NudgeState>>,
 ];

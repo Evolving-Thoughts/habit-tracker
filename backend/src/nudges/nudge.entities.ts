@@ -32,6 +32,13 @@ export class NudgeSettingsEntity {
 
   @Column({ type: 'boolean', default: false })
   firstNudgeShown!: boolean;
+
+  /**
+   * „Arbeitsbeginn ohne Stoppuhr“ on the phone (docs/native-notifications.md):
+   * on by default, it needs work hours too.
+   */
+  @Column({ type: 'boolean', default: true })
+  workStartReminder!: boolean;
 }
 
 /** "Heute frei": no nudge on this day (Berlin) any more. */
