@@ -58,27 +58,35 @@ export function reviewFigures(
   ];
 }
 
-/** A day can ask for up to 24 hours, in half hours. */
+/** A day can ask for up to 24 hours, to the minute. */
 export const MAX_GOAL_HOURS = 24;
-const GOAL_MESSAGE = `Ein Arbeitsziel ist eine Zahl von 0,5 bis ${MAX_GOAL_HOURS} Stunden in halben Stunden.`;
+const GOAL_MESSAGE = `Ein Arbeitsziel ist eine Zeit von 1 Minute bis ${MAX_GOAL_HOURS} Stunden: ganze Stunden und 0 bis 59 Minuten.`;
 
-/** Minutes from the hours field of a weekday ("4", "4,5"); throws a message for anything else. */
-export function goalHoursToMinutes(value: string): number {
-  const hours = Number(value.trim().replace(",", "."));
-  if (
-    !value.trim() ||
-    !Number.isFinite(hours) ||
-    hours < 0.5 ||
-    hours > MAX_GOAL_HOURS ||
-    !Number.isInteger(hours * 2)
-  )
-    throw new Error(GOAL_MESSAGE);
-  return Math.round(hours * 60);
+/** A weekday's goal as its two fields, as the Wochenziel has them. */
+export type GoalParts = { hours: string; minutes: string };
+
+export function goalParts(minutes: number): GoalParts {
+  return {
+    hours: String(Math.floor(minutes / 60)),
+    minutes: String(minutes % 60),
+  };
 }
 
-/** What the hours field shows: "4", "4,5"; a stored value off the half hour keeps its decimals. */
-export function goalMinutesToHours(minutes: number): string {
-  return String(Math.round((minutes / 60) * 100) / 100).replace(".", ",");
+/** Minutes from the two fields; an empty field counts as 0. Throws a message for anything else. */
+export function goalPartsToMinutes(parts: GoalParts): number {
+  const read = (value: string): number | null => {
+    const text = value.trim();
+    if (!text) return 0;
+    const number = Number(text);
+    return Number.isInteger(number) && number >= 0 ? number : null;
+  };
+  const hours = read(parts.hours);
+  const minutes = read(parts.minutes);
+  if (hours === null || minutes === null || minutes > 59)
+    throw new Error(GOAL_MESSAGE);
+  const total = hours * 60 + minutes;
+  if (total < 1 || total > MAX_GOAL_HOURS * 60) throw new Error(GOAL_MESSAGE);
+  return total;
 }
 
 /** A new weekday starts with the goal of the day before it, else 4 hours. */

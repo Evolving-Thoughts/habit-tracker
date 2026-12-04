@@ -161,6 +161,13 @@ describe('Celebrations and the work goal (e2e)', () => {
       400,
     );
     await save({ workGoals: [{ weekday: 'monday', minutes: 0 }] }).expect(400);
+    await save({ workGoals: [{ weekday: 'monday', minutes: 7.5 }] }).expect(
+      400,
+    );
+    // Any whole minute is a goal, not only half hours.
+    await save({ workGoals: [{ weekday: 'monday', minutes: 225 }] }).expect(
+      200,
+    );
     await request(server)
       .post('/celebrations/claim')
       .send({ occasions: ['campaign'] })

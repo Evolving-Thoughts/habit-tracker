@@ -174,14 +174,17 @@ const minutesOf = (time: string): number => {
 
 /**
  * The first proposal: the length of each weekday's work hours from the
- * reminders against distraction (docs/nudges.md), to the half hour.
+ * reminders against distraction (docs/nudges.md), to the minute.
  */
 export function suggestedGoals(
   workHours: readonly WorkHoursRange[],
 ): WorkGoal[] {
   return sortedGoals(
     workHours.flatMap(({ weekday, from, to }) => {
-      const minutes = Math.round((minutesOf(to) - minutesOf(from)) / 30) * 30;
+      const minutes = Math.min(
+        minutesOf(to) - minutesOf(from),
+        MAX_WORK_GOAL_MINUTES,
+      );
       return minutes > 0 ? [{ weekday, minutes }] : [];
     }),
   );

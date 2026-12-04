@@ -142,7 +142,7 @@ describe('goalTiming', () => {
 });
 
 describe('setting up the goals', () => {
-  it('suggests the length of each day’s work hours, to the half hour', () => {
+  it('suggests the length of each day’s work hours, to the minute', () => {
     expect(
       suggestedGoals([
         { weekday: Weekday.FRIDAY, from: '13:00', to: '16:10' },
@@ -150,7 +150,7 @@ describe('setting up the goals', () => {
       ]),
     ).toEqual([
       { weekday: Weekday.MONDAY, minutes: 480 },
-      { weekday: Weekday.FRIDAY, minutes: 180 },
+      { weekday: Weekday.FRIDAY, minutes: 190 },
     ]);
   });
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   goalForNewDay,
-  goalHoursToMinutes,
-  goalMinutesToHours,
+  goalParts,
+  goalPartsToMinutes,
   goalsWith,
   momentText,
   reviewFigures,
@@ -50,17 +50,24 @@ describe("reviewFigures", () => {
 });
 
 describe("goal hours", () => {
-  it("takes half hours from 0,5 to 24", () => {
-    expect(goalHoursToMinutes("4")).toBe(240);
-    expect(goalHoursToMinutes("4,5")).toBe(270);
-    expect(goalHoursToMinutes("0.5")).toBe(30);
-    for (const wrong of ["", "0", "4,25", "25", "vier"])
-      expect(() => goalHoursToMinutes(wrong)).toThrow(/halben Stunden/);
+  it("takes any whole minute from 1 minute to 24 hours", () => {
+    expect(goalPartsToMinutes({ hours: "4", minutes: "" })).toBe(240);
+    expect(goalPartsToMinutes({ hours: "3", minutes: "45" })).toBe(225);
+    expect(goalPartsToMinutes({ hours: "", minutes: "50" })).toBe(50);
+    for (const wrong of [
+      { hours: "", minutes: "" },
+      { hours: "0", minutes: "0" },
+      { hours: "2", minutes: "60" },
+      { hours: "24", minutes: "1" },
+      { hours: "1,5", minutes: "" },
+      { hours: "vier", minutes: "" },
+    ])
+      expect(() => goalPartsToMinutes(wrong)).toThrow(/0 bis 59 Minuten/);
   });
 
-  it("shows minutes as hours with a comma", () => {
-    expect(goalMinutesToHours(270)).toBe("4,5");
-    expect(goalMinutesToHours(240)).toBe("4");
+  it("splits a goal into its hours and minutes", () => {
+    expect(goalParts(225)).toEqual({ hours: "3", minutes: "45" });
+    expect(goalParts(240)).toEqual({ hours: "4", minutes: "0" });
   });
 
   it("starts a new weekday with the goal before it", () => {

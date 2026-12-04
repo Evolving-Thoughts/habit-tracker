@@ -14,9 +14,10 @@ import type {
 import type { Weekday } from "../types/habit";
 import {
   goalForNewDay,
-  goalHoursToMinutes,
-  goalMinutesToHours,
+  goalParts,
+  goalPartsToMinutes,
   goalsWith,
+  type GoalParts,
 } from "../utils/celebrations";
 import { WEEKDAY_OPTIONS } from "../utils/habit";
 
@@ -63,10 +64,13 @@ const shownGoals = computed<WorkGoal[]>(
 const goalOf = (day: Weekday) =>
   shownGoals.value.find((goal) => goal.weekday === day) ?? null;
 
-/** What a field shows: the stored hours, or what was typed since. */
-const draft = ref<Partial<Record<Weekday, string>>>({});
-const fieldOf = (day: Weekday) =>
-  draft.value[day] ?? goalMinutesToHours(goalOf(day)?.minutes ?? 0);
+/** What a weekday's two fields show: the stored goal, or what was typed since. */
+const draft = ref<Partial<Record<Weekday, GoalParts>>>({});
+const fieldsOf = (day: Weekday): GoalParts =>
+  draft.value[day] ?? goalParts(goalOf(day)?.minutes ?? 0);
+function onType(day: Weekday, part: keyof GoalParts, value: string): void {
+  draft.value = { ...draft.value, [day]: { ...fieldsOf(day), [part]: value } };
+}
 const wrongField = ref<Weekday | null>(null);
 const fieldError = ref("");
 
@@ -113,11 +117,11 @@ function toggleDay(day: Weekday): void {
 
 /** A field is settled (left, Enter): a whole goal is saved. */
 function onFieldSettled(day: Weekday): void {
-  const text = draft.value[day];
-  if (text === undefined) return;
+  const parts = draft.value[day];
+  if (parts === undefined) return;
   let minutes: number;
   try {
-    minutes = goalHoursToMinutes(text);
+    minutes = goalPartsToMinutes(parts);
   } catch (cause) {
     wrongField.value = day;
     fieldError.value = (cause as Error).message;
@@ -193,29 +197,42 @@ const SWITCHES = [
             <span aria-hidden="true">{{ SHORT[option.value] }}</span>
             <span class="visually-hidden">{{ option.label }}</span>
           </label>
-          <span v-if="goalOf(option.value)" class="celebration-settings__goal">
-            <input
-              class="input celebration-settings__hours"
-              type="text"
-              inputmode="decimal"
-              autocomplete="off"
-              :name="`goal-${option.value}-hours`"
-              :aria-label="`Arbeitsziel ${option.label} in Stunden`"
-              :aria-invalid="wrongField === option.value"
-              :aria-describedby="
-                wrongField === option.value ? 'goal-field-error' : undefined
-              "
-              :value="fieldOf(option.value)"
-              @input="
-                draft = {
-                  ...draft,
-                  [option.value]: ($event.target as HTMLInputElement).value,
-                }
-              "
-              @change="onFieldSettled(option.value)"
-              @keydown.enter.prevent="onFieldSettled(option.value)"
-            />
-            <span aria-hidden="true">Std.</span>
+          <span
+            v-if="goalOf(option.value)"
+            class="celebration-settings__goal"
+            role="group"
+            :aria-label="`Arbeitsziel ${option.label}`"
+          >
+            <template v-for="part in ['hours', 'minutes'] as const" :key="part">
+              <input
+                class="input celebration-settings__number"
+                type="number"
+                inputmode="numeric"
+                min="0"
+                :max="part === 'hours' ? 24 : 59"
+                step="1"
+                autocomplete="off"
+                :name="`goal-${option.value}-${part}`"
+                :aria-label="`Arbeitsziel ${option.label}, ${part === 'hours' ? 'Stunden' : 'Minuten'}`"
+                :aria-invalid="wrongField === option.value"
+                :aria-describedby="
+                  wrongField === option.value ? 'goal-field-error' : undefined
+                "
+                :value="fieldsOf(option.value)[part]"
+                @input="
+                  onType(
+                    option.value,
+                    part,
+                    ($event.target as HTMLInputElement).value,
+                  )
+                "
+                @change="onFieldSettled(option.value)"
+                @keydown.enter.prevent="onFieldSettled(option.value)"
+              />
+              <span aria-hidden="true">{{
+                part === "hours" ? "Std." : "Min."
+              }}</span>
+            </template>
           </span>
           <span v-else class="celebration-settings__free">frei</span>
           <p
@@ -419,8 +436,8 @@ const SWITCHES = [
   color: var(--color-ink-muted);
 }
 
-.celebration-settings__hours {
-  width: 5rem;
+.celebration-settings__number {
+  width: 4.25rem;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
