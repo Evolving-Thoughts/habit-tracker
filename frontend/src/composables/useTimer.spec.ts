@@ -41,6 +41,7 @@ const response = (
     elapsedMilliseconds,
     targetMinutes,
     targetReachedAt: null,
+    runningSince: null,
   },
 });
 const target = { kind: "todo" as const, targetId: 1, title: "Schreiben" };

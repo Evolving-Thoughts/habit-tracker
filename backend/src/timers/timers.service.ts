@@ -50,6 +50,11 @@ export interface TimerResponse {
     /** Planned minutes of the target, if it has any. */
     targetMinutes: number | null;
     targetReachedAt: string | null;
+    /**
+     * Start of the stretch running now, short pauses included; null while
+     * paused. The hint `micro-break` reads it (docs/hints.md).
+     */
+    runningSince: string | null;
   };
 }
 
@@ -82,6 +87,7 @@ export class TimersService {
               elapsedMilliseconds: elapsedAt(timer, now),
               targetMinutes: timer.targetMinutes,
               targetReachedAt: timer.targetReachedAt?.toISOString() ?? null,
+              runningSince: timer.segmentStartedAt?.toISOString() ?? null,
             },
     };
   }

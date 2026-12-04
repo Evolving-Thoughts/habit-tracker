@@ -208,6 +208,7 @@ export function createTimerController() {
             elapsedMilliseconds: 0,
             targetMinutes: null,
             targetReachedAt: null,
+            runningSince: null,
           }
         : undefined;
     try {

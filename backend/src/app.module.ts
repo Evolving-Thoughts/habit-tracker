@@ -5,6 +5,7 @@ import { MonthChallengesModule } from './month-challenges/month-challenges.modul
 import { AbsencesModule } from './absences/absences.module';
 import { FocusBlocksModule } from './focus-blocks/focus-blocks.module';
 import { NudgesModule } from './nudges/nudges.module';
+import { HintsModule } from './hints/hints.module';
 import { WorkLogsModule } from './work-logs/work-logs.module';
 import { QuestHoursModule } from './quest-hours/quest-hours.module';
 import { WeekReviewModule } from './week-review/week-review.module';
@@ -56,6 +57,7 @@ import { DayPlannerModule } from './day-planner/day-planner.module';
     AbsencesModule,
     FocusBlocksModule,
     NudgesModule,
+    HintsModule,
     WorkLogsModule,
     QuestHoursModule,
     WeekReviewModule,

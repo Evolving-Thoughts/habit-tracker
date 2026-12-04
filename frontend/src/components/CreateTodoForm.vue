@@ -26,6 +26,7 @@ import PlanFields from "./PlanFields.vue";
 import AppointmentFields from "./AppointmentFields.vue";
 import FormDisclosure from "./FormDisclosure.vue";
 import WhyField from "./WhyField.vue";
+import HintSpot from "./HintSpot.vue";
 import MicButton from "./MicButton.vue";
 import QuestNotes from "./QuestNotes.vue";
 import QuestParseChips from "./QuestParseChips.vue";
@@ -52,6 +53,8 @@ const emit = defineEmits<{
 
 const title = ref(props.initialTitle ?? "");
 const why = ref("");
+/* `campaign-why`: a new campaign's moment is the first focus in its Warum. */
+const whyFocused = ref(false);
 const color = ref<CampaignColor | null>(null);
 const icon = ref<CampaignIcon | null>(null);
 const weeklyTarget = ref<string | number>("");
@@ -406,7 +409,20 @@ async function submit(): Promise<void> {
           </div>
         </template>
 
-        <WhyField id="todo-why" v-model="why" :inherited="inheritedWhy" />
+        <div
+          v-if="campaign"
+          class="create-todo__why"
+          @focusin="whyFocused = true"
+        >
+          <WhyField id="todo-why" v-model="why" :inherited="inheritedWhy" />
+          <HintSpot id="campaign-why" :when="whyFocused" />
+        </div>
+        <WhyField
+          v-else
+          id="todo-why"
+          v-model="why"
+          :inherited="inheritedWhy"
+        />
 
         <!-- A new campaign is made for these, so they stand open. -->
         <template v-if="campaign">
@@ -509,6 +525,11 @@ async function submit(): Promise<void> {
 </template>
 
 <style scoped>
+.create-todo__why {
+  display: grid;
+  gap: var(--space-2);
+}
+
 .create-todo form,
 .create-todo fieldset {
   display: grid;

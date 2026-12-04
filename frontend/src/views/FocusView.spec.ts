@@ -76,6 +76,7 @@ const stopwatch = (overrides: Partial<Timer> = {}): Timer => ({
   elapsedMilliseconds: 0,
   targetMinutes: 30,
   targetReachedAt: null,
+  runningSince: null,
   ...overrides,
 });
 

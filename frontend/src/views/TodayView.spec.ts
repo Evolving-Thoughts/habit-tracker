@@ -1211,6 +1211,7 @@ describe("TodayView rows and focus card", () => {
       elapsedMilliseconds: 1000,
       targetMinutes: null,
       targetReachedAt: null,
+      runningSince: null,
     };
     const wrapper = mount(TodayView, {
       global: { provide: { [timerKey as symbol]: controller } },

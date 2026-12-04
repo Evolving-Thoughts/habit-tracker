@@ -15,6 +15,7 @@ import {
   useMediaQuery,
 } from "../composables/useMediaQuery";
 import { useOverlay } from "../composables/useOverlayStack";
+import { provideHintScreen } from "../composables/useHints";
 
 /**
  * Every dialog of the app. From 40rem it is a card in the middle of the
@@ -45,6 +46,8 @@ const props = withDefaults(
   },
 );
 const emit = defineEmits<{ close: [] }>();
+/* A dialog is a screen of its own: at most one hint in it (docs/hints.md). */
+provideHintScreen();
 const dialog = ref<HTMLDialogElement | null>(null);
 let previousFocus: HTMLElement | null = null;
 let focusedElement: HTMLElement | null = null;
