@@ -15,6 +15,9 @@ import type { FocusBlockMode } from "../types/focus-block";
 import { blockApplies, blockStatusLine } from "../utils/focus-block";
 import QuestNotes from "../components/QuestNotes.vue";
 import { useDayClock } from "../composables/useDayClock";
+import { provideHintScreen } from "../composables/useHints";
+import { useLongStretch } from "../composables/useLongStretch";
+import HintSpot from "../components/HintSpot.vue";
 import { useViewSession } from "../composables/useViewSession";
 import {
   timerFreeFor,
@@ -50,6 +53,8 @@ import {
  * Finishing it brings up the next one in the order of the day.
  */
 const timer = useTimer();
+provideHintScreen();
+const longStretch = useLongStretch(computed(() => timer?.timer.value ?? null));
 const actionError = ref<string | null>(null);
 // The campaign question holds the refresh until it is answered.
 const session = useViewSession({
@@ -376,6 +381,12 @@ useShortcutHandlers({
         <AppIcon name="calendar" />
         <span>{{ comingUp }}</span>
       </p>
+      <HintSpot
+        id="micro-break"
+        :when="longStretch"
+        surface="page"
+        class="focus-view__hint"
+      />
 
       <div
         v-if="activeBlock"
@@ -803,6 +814,10 @@ useShortcutHandlers({
 }
 
 /* An appointment about to begin: named calmly, in ink, never as a warning. */
+.focus-view__hint {
+  width: min(100%, 32rem);
+}
+
 .focus-view__soon {
   display: inline-flex;
   gap: var(--space-2);

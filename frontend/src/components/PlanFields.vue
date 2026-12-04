@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { addDays, getCurrentDateInTimeZone } from "../utils/date";
 import DateField from "./DateField.vue";
+import HintSpot from "./HintSpot.vue";
 
 /**
  * The day a quest is planned for. Everything on a day is worked through in
@@ -16,6 +17,20 @@ const days = computed(() => [
   { label: "Heute", value: today },
   { label: "Morgen", value: addDays(today, 1) },
 ]);
+/*
+ * `fixed-time`: its moment is a day taken away in this form (a quest from
+ * Heute, or one being edited); the Questlog's own quests never had one.
+ */
+const hadDay = ref(false);
+const dayRemoved = ref(false);
+watch(
+  date,
+  (value) => {
+    if (value) hadDay.value = true;
+    else if (hadDay.value) dayRemoved.value = true;
+  },
+  { immediate: true },
+);
 /** A second tap on the chosen day takes it back. */
 function pick(day: string): void {
   date.value = date.value === day ? "" : day;
@@ -52,6 +67,11 @@ function pick(day: string): void {
     >
       Ohne Tag liegt die Quest im Questlog.
     </small>
+    <HintSpot
+      id="fixed-time"
+      :when="dayRemoved"
+      class="plan-fields__hint-note"
+    />
   </div>
 </template>
 
@@ -79,6 +99,10 @@ function pick(day: string): void {
   /* The ring is drawn inside, because dialogs take the border away. */
   box-shadow: inset 0 0 0 1.5px var(--color-ink);
   color: var(--color-ink);
+}
+
+.plan-fields__hint-note {
+  margin-top: var(--space-1);
 }
 
 .plan-fields__hint {

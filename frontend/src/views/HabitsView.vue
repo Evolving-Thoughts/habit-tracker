@@ -23,6 +23,9 @@ import ModalDialog from "../components/ModalDialog.vue";
 import LevelSheet from "../components/LevelSheet.vue";
 import { levelDrop, levelRowNote } from "../utils/level";
 import RowDialogs from "../components/RowDialogs.vue";
+import HintSpot from "../components/HintSpot.vue";
+import { provideHintScreen } from "../composables/useHints";
+import { dailyHintPlaces } from "../utils/hints";
 import { getHistory } from "../api/history.api";
 import { getAbsences } from "../api/absences.api";
 import AbsenceSection from "../components/AbsenceSection.vue";
@@ -57,6 +60,8 @@ import {
 } from "../utils/daily-groups";
 
 const page = ref<HTMLElement | null>(null);
+/* The Dailies are one screen: at most one hint on its cards (docs/hints.md). */
+provideHintScreen();
 
 const successMessage = ref<string | null>(null);
 const creationOpen = ref(false);
@@ -225,6 +230,13 @@ const groups = computed(() =>
   dailyGroups(
     listed.value.filter((habit) => passesFilter(habit, filter.value)),
     categories.value,
+  ),
+);
+/* Which shown card a Dailies hint stands on, if any. */
+const hintPlaces = computed(() =>
+  dailyHintPlaces(
+    groups.value.flatMap((group) => group.habits),
+    today.value,
   ),
 );
 
@@ -654,6 +666,18 @@ async function onStarterCreated(): Promise<void> {
                 v-if="strips.get(habit.id)"
                 :days="strips.get(habit.id)!"
               />
+              <HintSpot
+                v-if="hintPlaces['obstacle-plan'] === habit.id"
+                id="obstacle-plan"
+                when
+                class="habit-card__hint"
+              />
+              <HintSpot
+                v-if="hintPlaces['missed-day'] === habit.id"
+                id="missed-day"
+                when
+                class="habit-card__hint"
+              />
             </li>
           </ul>
         </section>
@@ -848,6 +872,10 @@ async function onStarterCreated(): Promise<void> {
 }
 
 .habit-card__details,
+.habit-card__hint {
+  grid-column: 1 / -1;
+}
+
 .habit-card__next {
   margin: 0.15rem 0 0;
   color: var(--color-ink-muted);

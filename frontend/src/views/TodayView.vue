@@ -22,6 +22,7 @@ import FocusCard from "../components/FocusCard.vue";
 import DayRows, { type DayRowsHost } from "../components/DayRows.vue";
 import QuickAddQuest from "../components/QuickAddQuest.vue";
 import TodayCalendar from "../components/TodayCalendar.vue";
+import TodayHints from "../components/TodayHints.vue";
 import TodayOtherDay from "../components/TodayOtherDay.vue";
 import TodayWelcome, {
   type TodayStarter,
@@ -910,6 +911,8 @@ onDeactivated(() => {
           :disabled="session.busy.value"
           @answered="onAdoptionAnswered"
         />
+
+        <TodayHints v-if="read" :today="read.date" :entries="read.entries" />
 
         <div
           v-if="isLoading"

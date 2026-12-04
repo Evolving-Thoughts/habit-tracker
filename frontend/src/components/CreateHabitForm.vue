@@ -15,6 +15,7 @@ import { dayAndMonth } from "../utils/field-format";
 import type { InheritedWhy } from "../types/todo";
 import WhyField from "./WhyField.vue";
 import WhenField from "./WhenField.vue";
+import HintSpot from "./HintSpot.vue";
 import { emptyWhen, whenValues } from "../utils/routine-cue";
 import FormDisclosure from "./FormDisclosure.vue";
 import ProgressFields from "./ProgressFields.vue";
@@ -72,6 +73,8 @@ const campaignId = ref<number | null>(props.initial?.campaignId ?? null);
 /** What the daily inherits from its campaign while it has no own reason. */
 const campaignWhy = ref<InheritedWhy | null>(null);
 const why = ref(props.initial?.why ?? "");
+/* `start-simple`: its moment is a title given, before saving. */
+const titleGiven = ref(false);
 const schedule = ref(emptyScheduleDraft());
 /** Fortschritt: the series on Abenteuer unless chosen otherwise. */
 const progressMode = ref<ProgressMode>("streak");
@@ -218,8 +221,10 @@ async function submit(): Promise<void> {
             maxlength="200"
             required
             placeholder="Welches Daily möchtest du aufbauen?"
+            @change="titleGiven = titleGiven || !!title.trim()"
           />
         </label>
+        <HintSpot id="start-simple" :when="titleGiven" />
 
         <!-- The rhythm first, its details right below it. -->
         <label class="field">
