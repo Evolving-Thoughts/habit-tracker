@@ -10,6 +10,7 @@ import { HabitOccurrenceStatus } from '../habit-occurrences/enums/habit-occurren
 import { resolvedOccurrences } from '../habit-occurrences/resolved-occurrences';
 import { HabitEntity } from '../habits/entities/habit.entity';
 import { perfectWeekOf } from '../history/perfect-week';
+import { goalDaysBetween } from '../celebrations/work-goal-store';
 import { loadWeekQuota } from '../history/week-quota';
 import { TodoEntity } from '../todos/entities/todo.entity';
 import { GoalSnapshotEntity } from '../todos/goal-snapshot.entity';
@@ -109,6 +110,13 @@ export class WeekReviewService {
           userId,
           week.endDate < week.today ? week.endDate : week.today,
           this.clock.now(),
+        ),
+        workGoal: await goalDaysBetween(
+          manager,
+          userId,
+          week.startDate,
+          week.endDate,
+          week.today,
         ),
         days: doneDays(week, done, resolved, {
           todo: (id) => ancestry.todoCampaign(id),

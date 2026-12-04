@@ -72,27 +72,35 @@ watch(
 );
 
 /* One save at a time per week: newer answers wait for the older one, so they land last. */
-const send = latestOnly(async (input: WeekReviewInput, week: string) => {
-  const current = revision;
-  if (week === props.week) error.value = "";
-  try {
-    const answers = await saveWeekReview(week, input);
-    // The week left meanwhile: its answers are stored, this one shows another.
-    if (week !== props.week) return;
-    stored.value = answersInput(answers);
-    emit("saved", answers);
-    if (current === revision) state.value = "saved";
-  } catch (cause) {
-    if (week !== props.week || current !== revision) return;
-    state.value = "failed";
-    error.value =
-      cause instanceof TypeError
-        ? "Keine Verbindung zum Server. Deine Antworten bleiben hier stehen."
-        : cause instanceof Error
-          ? cause.message
-          : "Der Rückblick konnte nicht gespeichert werden.";
-  }
-});
+/*
+ * The revision is the one the input was taken at: a save that waited behind
+ * another one must not report "saved" for typing that came after it.
+ */
+const send = latestOnly(
+  async (
+    { input, revision: current }: { input: WeekReviewInput; revision: number },
+    week: string,
+  ) => {
+    if (week === props.week) error.value = "";
+    try {
+      const answers = await saveWeekReview(week, input);
+      // The week left meanwhile: its answers are stored, this one shows another.
+      if (week !== props.week) return;
+      stored.value = answersInput(answers);
+      emit("saved", answers);
+      if (current === revision) state.value = "saved";
+    } catch (cause) {
+      if (week !== props.week || current !== revision) return;
+      state.value = "failed";
+      error.value =
+        cause instanceof TypeError
+          ? "Keine Verbindung zum Server. Deine Antworten bleiben hier stehen."
+          : cause instanceof Error
+            ? cause.message
+            : "Der Rückblick konnte nicht gespeichert werden.";
+    }
+  },
+);
 
 function save(
   week = props.week,
@@ -101,7 +109,7 @@ function save(
   clearTimeout(timer);
   timer = undefined;
   if (week === props.week) state.value = "saving";
-  return send(input, week);
+  return send({ input, revision }, week);
 }
 
 function schedule(): void {

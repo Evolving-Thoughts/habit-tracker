@@ -205,6 +205,14 @@ const challengeHref = `${hrefOf("dailies")}?${SECTION_QUERY}=challenge`;
         Zu ihrer Erinnerungszeit, solange der Lauf von heute offen ist.
         <a :href="challengeHref">Die Zeit stellst du in den Dailies ein.</a>
       </li>
+      <li>
+        <strong>Arbeitsziel erreicht.</strong>
+        Sobald die gemessene Zeit des Tages dein Arbeitsziel erreicht, höchstens
+        einmal am Tag.
+        <a :href="settingsHref('arbeitsziel')"
+          >Unter „Arbeitsziel“ abschaltbar.</a
+        >
+      </li>
     </ul>
 
     <div class="native-notifications__row">

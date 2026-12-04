@@ -8,6 +8,7 @@ import DayOffQuestion from "./components/DayOffQuestion.vue";
 import HeldSeriesQuestion from "./components/HeldSeriesQuestion.vue";
 import PostponeQuestion from "./components/PostponeQuestion.vue";
 import TicksProvider from "./components/TicksProvider.vue";
+import CelebrationProvider from "./components/CelebrationProvider.vue";
 import TimerProvider from "./components/TimerProvider.vue";
 import AuthView from "./views/AuthView.vue";
 import { useBackButton } from "./composables/useBackButton";
@@ -164,29 +165,31 @@ onUnmounted(() => {
     @link-cleared="clearLink"
   />
   <TicksProvider v-else :key="user.id" :immersive="route.meta.immersive">
-    <TimerProvider :hide-bar="route.meta.immersive">
-      <AppNavigation v-if="!route.meta.immersive" />
-      <ConnectionNotice />
-      <AppShortcuts />
-      <PostponeQuestion />
-      <!-- „Heute frei“ on a nudge on the phone (docs/nudges.md). -->
-      <DayOffQuestion />
-      <!-- A series that would end: asked each time Heute opens. -->
-      <HeldSeriesQuestion :active="route.name === 'today'" />
+    <CelebrationProvider>
+      <TimerProvider :hide-bar="route.meta.immersive">
+        <AppNavigation v-if="!route.meta.immersive" />
+        <ConnectionNotice />
+        <AppShortcuts />
+        <PostponeQuestion />
+        <!-- „Heute frei“ on a nudge on the phone (docs/nudges.md). -->
+        <DayOffQuestion />
+        <!-- A series that would end: asked each time Heute opens. -->
+        <HeldSeriesQuestion :active="route.name === 'today'" />
 
-      <RouterView v-slot="{ Component }">
-        <KeepAlive :include="KEPT_ALIVE">
-          <component
-            :is="Component"
-            v-bind="
-              route.name === 'settings'
-                ? { email: user.email, onSignOut: signOut }
-                : {}
-            "
-          />
-        </KeepAlive>
-      </RouterView>
-    </TimerProvider>
+        <RouterView v-slot="{ Component }">
+          <KeepAlive :include="KEPT_ALIVE">
+            <component
+              :is="Component"
+              v-bind="
+                route.name === 'settings'
+                  ? { email: user.email, onSignOut: signOut }
+                  : {}
+              "
+            />
+          </KeepAlive>
+        </RouterView>
+      </TimerProvider>
+    </CelebrationProvider>
   </TicksProvider>
 </template>
 

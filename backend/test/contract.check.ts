@@ -67,6 +67,15 @@ import type {
 } from '../src/week-review/week-review.dto';
 import type { WorkLogResponse } from '../src/work-logs/work-log.dto';
 import type {
+  CampaignMomentResponse,
+  CampaignReviewResponse,
+  CelebrationSettingsResponse,
+  CelebrationsTodayResponse,
+  ClaimMomentsDto,
+  ClaimMomentsResponse,
+  SaveCelebrationSettingsDto,
+} from '../src/celebrations/celebration.dto';
+import type {
   Absence,
   CreateAbsenceInput,
   UpdateAbsenceInput,
@@ -122,6 +131,15 @@ import type {
   WeekReviewResponse,
 } from '../../frontend/src/types/week-review';
 import type { WorkLog } from '../../frontend/src/types/work-log';
+import type {
+  CampaignMoment,
+  CampaignReview,
+  CelebrationSettings,
+  CelebrationSettingsInput,
+  CelebrationsToday,
+  ClaimMoments,
+  DayOccasion,
+} from '../../frontend/src/types/celebrations';
 import type { PostponeSettings } from '../../frontend/src/types/postpone';
 import type {
   NudgeSettings,
@@ -237,4 +255,11 @@ export type Contract = [
     >
   >,
   Assert<Reads<NudgeStateResponse, NudgeState>>,
+  Assert<Reads<CelebrationSettingsResponse, CelebrationSettings>>,
+  Assert<Sends<CelebrationSettingsInput, SaveCelebrationSettingsDto>>,
+  Assert<Reads<CelebrationsTodayResponse, CelebrationsToday>>,
+  Assert<Sends<{ occasions: DayOccasion[] }, ClaimMomentsDto>>,
+  Assert<Reads<ClaimMomentsResponse, ClaimMoments>>,
+  Assert<Reads<CampaignReviewResponse, CampaignReview>>,
+  Assert<Reads<CampaignMomentResponse, CampaignMoment>>,
 ];

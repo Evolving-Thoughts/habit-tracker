@@ -50,6 +50,7 @@ describe("SettingsView jump list", () => {
     // No keyboard is likely in the test window, so no Tastatur section.
     expect(links.map((link) => link.text())).toEqual([
       "Wochenziel",
+      "Arbeitsziel",
       "Kategorien",
       "Darstellung",
       "Das Beste",
@@ -63,7 +64,7 @@ describe("SettingsView jump list", () => {
       "Google Kalender",
       "Konto",
     ]);
-    expect(links[1]!.attributes("href")).toBe(
+    expect(links[2]!.attributes("href")).toBe(
       "#/einstellungen?abschnitt=kategorien",
     );
     // Every chip has its section, in the same order as the cards.

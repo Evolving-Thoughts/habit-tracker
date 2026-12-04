@@ -31,6 +31,9 @@ test("Quest timer: direct play, sticky bar, reload, second device, pause/target/
     .click();
   const bar = page.getByRole("complementary", { name: "Aktuelle Stoppuhr" });
   await expect(bar).toContainText("Stoppuhr läuft");
+  // The bar shows at once, before the server answers; its Soll comes with
+  // the answer, so only then is the stopwatch stored.
+  await expect(bar).toContainText("von 30 Min.");
   expect((await read(request)).timer?.targetMinutes).toBe(30);
   await page.reload();
   await expect(bar).toContainText("Schreiben");

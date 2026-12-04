@@ -1352,6 +1352,7 @@ describe('Habit domain and day planner (e2e)', () => {
           weekMinutes: 0,
           weeklyTargetMinutes: null,
         },
+        workGoal: null,
         monthChallenge: null,
         challengeQuestion: null,
       });
