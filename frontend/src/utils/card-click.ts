@@ -7,7 +7,7 @@
 
 /** What a card holds that does its own thing when tapped. */
 export const CARD_CONTROLS =
-  "button, a, input, select, textarea, label, summary, [role='button'], [role='checkbox'], [role='menuitem'], [contenteditable='true']";
+  "button, a, input, select, textarea, label, summary, [role='button'], [role='checkbox'], [role='menuitem'], [contenteditable='true'], [data-hint]";
 
 let lastDragEnd = 0;
 
