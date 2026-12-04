@@ -47,3 +47,51 @@ test("Tag geschafft: the last tick of the day brings the moment once, undoing an
   await page.waitForTimeout(1_500);
   await expect(page.locator("dialog.moment")).toHaveCount(0);
 });
+
+test("Rückblick: a completed campaign's look back opens again from its page, without spending its moment", async ({
+  page,
+  request,
+}) => {
+  const post = async (data: object) => {
+    const response = await request.post(`${API_URL}/todos`, { data });
+    expect(response.status()).toBe(201);
+    return ((await response.json()) as { id: number }).id;
+  };
+  const book = await post({
+    title: "Buch schreiben",
+    color: "berry",
+    plannedDurationMinutes: 30,
+  });
+  const chapter = await post({
+    title: "Kapitel eins",
+    parentId: book,
+    plannedDurationMinutes: 30,
+  });
+  for (const id of [chapter, book])
+    expect(
+      (
+        await request.patch(`${API_URL}/todos/${id}`, {
+          data: { completed: true },
+        })
+      ).ok(),
+    ).toBeTruthy();
+
+  await page.goto(`/#/kampagnen?kampagne=${book}`);
+  await page.getByRole("button", { name: "Rückblick", exact: true }).click();
+  const moment = page.getByRole("dialog", { name: "Kampagne abgeschlossen" });
+  await expect(moment).toBeVisible();
+  await expect(moment).toContainText("Buch schreiben");
+  await expect(moment).toContainText("1 Quest");
+  await expect(
+    moment.getByRole("button", { name: "Als Bild speichern" }),
+  ).toBeVisible();
+  await moment.getByRole("button", { name: "Weiter", exact: true }).click();
+  await expect(moment).toHaveCount(0);
+
+  // Looking back spent nothing: the moment is still the first time.
+  const claim = await request.post(
+    `${API_URL}/celebrations/campaigns/${book}`,
+    { data: {} },
+  );
+  expect(((await claim.json()) as { claimed: boolean }).claimed).toBe(true);
+});
