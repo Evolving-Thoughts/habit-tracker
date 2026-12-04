@@ -58,6 +58,7 @@ export function weekReview(
     campaigns: [],
     weekQuota: null,
     perfectWeek: null,
+    workGoal: null,
     days: dates.map((date) => ({ date, items: [] })),
     answers: { wentWell: null, wentBadly: null, changeNext: null },
     ...overrides,

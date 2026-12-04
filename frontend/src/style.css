@@ -139,6 +139,13 @@
     1
   );
   --press: scale(0.97);
+  /*
+   * A moment (docs/celebrations.md): the ring's fill grows over the whole
+   * screen, then the figure and the words settle, one after the other.
+   */
+  --moment-bloom: 640ms;
+  --moment-settle: 420ms;
+  --moment-stagger: 90ms;
 
   color: var(--color-ink);
   background: var(--color-ground);
@@ -1141,6 +1148,12 @@ textarea.input {
     .modal-dialog[open] {
       animation: reduced-fade-in 160ms var(--ease-out) !important;
     }
+  }
+
+  /* A moment fades in as a whole; its figure stands still in its pose. */
+  .moment,
+  .moment * {
+    animation: reduced-fade-in 240ms var(--ease-out) !important;
   }
 }
 

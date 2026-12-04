@@ -66,7 +66,9 @@ public final class ReminderSync {
         long now = System.currentTimeMillis();
         Set<String> shown = ReminderStore.shown(context, now);
         for (Reminder reminder : ReminderPolicy.due(plan, shown, now)) {
-            if (ReminderNotifier.show(context, reminder)) {
+            // The open app celebrates the work goal itself (docs/celebrations.md).
+            boolean celebratedInApp = ReminderPlugin.inForeground && "work-goal".equals(reminder.kind);
+            if (celebratedInApp || ReminderNotifier.show(context, reminder)) {
                 ReminderStore.markShown(context, reminder);
                 shown.add(reminder.key);
             }

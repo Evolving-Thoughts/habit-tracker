@@ -42,7 +42,10 @@ const GOAL_MESSAGE = `Das Wochenziel ist eine Zeit bis ${MAX_TARGET_HOURS} Stund
 /** What the two goal fields show for stored minutes; both empty without a goal. */
 export function goalFields(minutes: number | null): GoalFields {
   if (minutes === null) return { hours: "", minutes: "" };
-  return { hours: String(Math.floor(minutes / 60)), minutes: String(minutes % 60) };
+  return {
+    hours: String(Math.floor(minutes / 60)),
+    minutes: String(minutes % 60),
+  };
 }
 
 /**
@@ -95,6 +98,9 @@ export function againstTarget(minutes: number, target: number | null): string {
  * - all of it on campaigns: "…, alles auf Kampagnen"; none: just "40 Min.
  *   gearbeitet", and the week names what it counts ("Kampagnen diese Woche").
  * - nothing worked today: only the week; neither week time nor a goal: null.
+ * - with a work goal today (docs/celebrations.md) the day names it: "2 Std.
+ *   10 Min. von 4 Std. heute, davon …", the running stopwatch counted; before
+ *   anything was measured "4 Std. vorgenommen".
  */
 export function workLine(
   workedMinutes: number,
@@ -103,18 +109,26 @@ export function workLine(
     weekMinutes: number;
     weeklyTargetMinutes: number | null;
   },
+  goal: { minutes: number; workedMinutes: number } | null = null,
 ): string | null {
   const parts: string[] = [];
-  const onCampaigns = Math.min(hours.todayMinutes, workedMinutes);
-  if (workedMinutes > 0) {
-    const worked = `${formatDuration(workedMinutes)} gearbeitet`;
+  const worked = goal
+    ? Math.max(goal.workedMinutes, workedMinutes)
+    : workedMinutes;
+  const onCampaigns = Math.min(hours.todayMinutes, worked);
+  if (worked > 0) {
+    const day = goal
+      ? `${formatDuration(worked)} von ${formatDuration(goal.minutes)} heute`
+      : `${formatDuration(worked)} gearbeitet`;
     parts.push(
       onCampaigns === 0
-        ? worked
-        : onCampaigns === workedMinutes
-          ? `${worked}, alles auf Kampagnen`
-          : `${worked}, davon ${formatDuration(onCampaigns)} auf Kampagnen`,
+        ? day
+        : onCampaigns === worked
+          ? `${day}, alles auf Kampagnen`
+          : `${day}, davon ${formatDuration(onCampaigns)} auf Kampagnen`,
     );
+  } else if (goal) {
+    parts.push(`${formatDuration(goal.minutes)} vorgenommen`);
   }
   if (hours.weekMinutes > 0 || hours.weeklyTargetMinutes !== null) {
     const week = againstTarget(hours.weekMinutes, hours.weeklyTargetMinutes);
@@ -157,8 +171,7 @@ export function campaignTiles(
   return todos
     .filter(
       (todo) =>
-        todo.isCampaign ||
-        (todo.parentId === null && counted.has(todo.id)),
+        todo.isCampaign || (todo.parentId === null && counted.has(todo.id)),
     )
     .map((todo) => {
       const row = counted.get(todo.id);

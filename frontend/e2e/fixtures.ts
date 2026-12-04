@@ -15,10 +15,16 @@ const reset = () =>
     timeout: 10_000,
   });
 // One shared DB -> one worker. Each test/retry/project gets a clean database and browser context.
-export const test = base.extend<{ isolatedDatabase: void; signedIn: boolean }>({
+export const test = base.extend<{
+  isolatedDatabase: void;
+  signedIn: boolean;
+  celebrations: boolean;
+}>({
   signedIn: [true, { option: true }],
+  // A moment covers the whole screen; specs that are not about it switch it off.
+  celebrations: [false, { option: true }],
   isolatedDatabase: [
-    async ({ request, context, signedIn }, use) => {
+    async ({ request, context, signedIn, celebrations }, use) => {
       await reset();
       try {
         await clearMailbox(request);
@@ -48,6 +54,18 @@ export const test = base.extend<{ isolatedDatabase: void; signedIn: boolean }>({
             ).status(),
           ).toBe(200);
           await context.addCookies((await request.storageState()).cookies);
+          if (!celebrations)
+            expect(
+              (
+                await request.put(`${API_URL}/celebrations/settings`, {
+                  data: {
+                    dayDone: false,
+                    workGoalReached: false,
+                    campaignDone: false,
+                  },
+                })
+              ).status(),
+            ).toBe(200);
         }
         await use();
       } finally {
