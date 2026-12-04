@@ -63,9 +63,9 @@ test("Fokus-Sperre: a stopwatch started on Heute blocks without a Soll; Soft pau
     .first()
     .click();
   await expect.poll(async () => (await focusState(request)).block).toBeNull();
+  // Paused, the bar is gone; the quest resumes from its own card.
   await page
-    .getByRole("button", { name: "Stoppuhr fortsetzen", exact: true })
-    .first()
+    .getByRole("button", { name: "Stoppuhr für Mails fortsetzen", exact: true })
     .click();
   await expect
     .poll(async () => (await focusState(request)).block?.mode)
