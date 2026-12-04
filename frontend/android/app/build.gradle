@@ -1,9 +1,13 @@
 apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
 def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
 def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
 def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
 def androidxMedia3Version = rootProject.ext.androidxMedia3Version
+def glanceVersion = rootProject.ext.glanceVersion
+def androidxWorkVersion = rootProject.ext.androidxWorkVersion
+def orgJsonVersion = rootProject.ext.orgJsonVersion
 def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
@@ -40,7 +44,12 @@ dependencies {
     // Fokus-Klänge: loop in a media foreground service.
     implementation "androidx.media3:media3-exoplayer:$androidxMedia3Version"
     implementation "androidx.media3:media3-session:$androidxMedia3Version"
+    // Widgets (docs/widgets.md): Glance draws them, WorkManager sends the queued taps once there is a network.
+    implementation "androidx.glance:glance-appwidget:$glanceVersion"
+    implementation "androidx.work:work-runtime:$androidxWorkVersion"
     testImplementation "junit:junit:$junitVersion"
+    // The JVM tests read the widgets' copy with the real org.json; android.jar only has stubs.
+    testImplementation "org.json:json:$orgJsonVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
 }
