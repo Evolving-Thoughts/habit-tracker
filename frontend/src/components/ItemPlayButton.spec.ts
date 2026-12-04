@@ -52,6 +52,7 @@ describe("Item timer play", () => {
       elapsedMilliseconds: 1,
       targetMinutes: 5,
       targetReachedAt: null,
+      runningSince: null,
     };
     const w = mount(ItemPlayButton, {
       props: {
@@ -98,6 +99,7 @@ describe("the focus card's labelled stopwatch button", () => {
     elapsedMilliseconds: 1,
     targetMinutes: 25,
     targetReachedAt: null,
+    runningSince: null,
   });
 
   it("says its next step beside the icon: Starten, Pausieren, Fortsetzen", async () => {
