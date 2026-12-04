@@ -116,11 +116,6 @@ async function savePictureOfReview(): Promise<void> {
     @cancel="onCancel"
   >
     <div class="moment__bloom" aria-hidden="true" />
-    <div
-      v-if="moment.kind === 'day-and-goal'"
-      class="moment__halo"
-      aria-hidden="true"
-    />
     <div class="moment__body">
       <div class="moment__center">
         <div v-if="loud" class="moment__sparks" aria-hidden="true">
@@ -227,7 +222,7 @@ async function savePictureOfReview(): Promise<void> {
   --on-moment: var(--color-on-moment);
 }
 
-/* Both at once: the goal's colour, the day's blooming inside it. */
+/* Both at once: the goal's colour, the day's check inside two rings. */
 .moment[data-moment="day-and-goal"] {
   --moment: var(--color-moment-goal);
   --on-moment: var(--color-on-moment);
@@ -243,19 +238,6 @@ async function savePictureOfReview(): Promise<void> {
   inset: 0;
   background: var(--moment);
   animation: moment-bloom var(--moment-bloom) var(--ease-out) both;
-}
-
-.moment__halo {
-  position: fixed;
-  top: 38%;
-  left: 50%;
-  width: min(120vmin, 52rem);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--color-moment-day);
-  transform: translate(-50%, -50%);
-  animation: moment-halo var(--moment-bloom) var(--ease-out) both;
-  animation-delay: calc(var(--moment-bloom) * 0.35);
 }
 
 .moment__body {
@@ -290,8 +272,31 @@ async function savePictureOfReview(): Promise<void> {
   animation-delay: calc(var(--moment-bloom) * 0.45);
 }
 
+.moment--loud {
+  --figure: clamp(6rem, min(26vw, 19vh), 9.5rem);
+}
+
 .moment--loud .moment__figure {
-  width: clamp(6.5rem, 26vmin, 9.5rem);
+  width: var(--figure);
+}
+
+/* Room for the arc of sparks above the figure, so it stays on screen. */
+.moment--loud .moment__center {
+  padding-top: calc(var(--figure) * 0.7 + 0.75rem);
+}
+
+.moment[data-moment="day-and-goal"] .moment__figure::after {
+  content: "";
+  position: absolute;
+  inset: -0.875rem;
+  border: 0.3125rem solid var(--on-moment);
+  border-radius: 50%;
+  animation: moment-settle var(--moment-settle) var(--spring) both;
+  animation-delay: calc(var(--moment-bloom) * 0.45 + var(--moment-stagger));
+}
+
+.moment[data-moment="day-and-goal"] .moment__check {
+  stroke: var(--color-moment-day);
 }
 
 /* A ring of sparks around the figure: they fly out and stay. */
@@ -303,7 +308,7 @@ async function savePictureOfReview(): Promise<void> {
 }
 
 .moment__spark {
-  --distance: calc(clamp(6.5rem, 26vmin, 9.5rem) * var(--reach));
+  --distance: calc(var(--figure) * var(--reach));
 
   position: absolute;
   top: 0;
@@ -364,7 +369,7 @@ async function savePictureOfReview(): Promise<void> {
 /* The time of a work goal: the biggest thing on the screen. */
 .moment__number {
   margin: 0;
-  font-size: clamp(4rem, 19vw, 7.5rem);
+  font-size: clamp(3.5rem, min(19vw, 14vh), 7.5rem);
   font-weight: 800;
   line-height: 0.95;
   letter-spacing: -0.03em;
@@ -492,12 +497,6 @@ async function savePictureOfReview(): Promise<void> {
   }
   to {
     clip-path: circle(150% at 50% 38%);
-  }
-}
-
-@keyframes moment-halo {
-  from {
-    transform: translate(-50%, -50%) scale(0);
   }
 }
 

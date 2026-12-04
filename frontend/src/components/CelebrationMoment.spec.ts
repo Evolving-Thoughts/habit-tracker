@@ -35,9 +35,11 @@ describe("CelebrationMoment", () => {
     );
   });
 
-  it("blooms the day inside the goal when both come together", async () => {
+  it("shows the day's check with the goal's figure when both come together", async () => {
     const wrapper = await mountMoment({ kind: "day-and-goal", minutes: 240 });
-    expect(wrapper.find(".moment__halo").exists()).toBe(true);
+    expect(wrapper.attributes("data-moment")).toBe("day-and-goal");
+    expect(wrapper.find(".moment__check").exists()).toBe(true);
+    expect(wrapper.get("#moment-figure").text()).toBe("4 Std.");
     expect(wrapper.get("#moment-title").text()).toBe("Tag geschafft");
   });
 

@@ -42,8 +42,8 @@ und `utils/review-image.ts`.
 ## Wie ein Moment aussieht
 
 „Tag geschafft“ und „Arbeitsziel erreicht“ sind laut (DESIGN.md › Moment):
-Die Fläche blüht in Salbei bzw. Nachtblau auf, beides zugleich als
-Salbei-Scheibe im Nachtblau; Funken fliegen von der Figur nach außen und
+Die Fläche blüht in Salbei bzw. Nachtblau auf, beides zugleich in
+Nachtblau mit Salbei-Haken und zwei Ringen um die Figur; Funken fliegen von der Figur nach außen und
 bleiben als Strahlenkranz liegen; der Haken zeichnet sich als Strich. Beim
 Arbeitsziel ist die Zeit („4 Std. 30 Min.“) das größte Element. Zu Beginn
 brummt das Handy kurz, wo es das kann (`navigator.vibrate`, wie an anderen
@@ -173,7 +173,7 @@ Drache ersetzt nur diesen Kreis; Fläche, Titel, Sätze und Buttons bleiben.
 - Frontend: `composables/celebrations.spec.ts` (welcher Moment, nichts im
   Hintergrund, Ziel per Zeitgeber, Kampagne einmal),
   `utils/celebrations.spec.ts` (Texte, Zahl, Stunden und Minuten),
-  `CelebrationMoment.spec.ts` (Zahl, Funken, Scheibe bei beidem, Kampagne
+  `CelebrationMoment.spec.ts` (Zahl, Funken, Ringe bei beidem, Kampagne
   ruhig), `CelebrationSettings.spec.ts` (minutengenau speichern, falsches
   Feld, Vorschlag), `CampaignsView.spec.ts` (Rückblick wieder öffnen),
   `workLine` mit Ziel, Playwright `e2e/celebrations.spec.ts` (Tag geschafft
