@@ -23,8 +23,9 @@ und `utils/review-image.ts`.
   keinen Moment.
 - **Arbeitsziel erreicht:** Die gemessene Zeit des Tages (alle Abschnitte im
   Logbuch, auch ohne Kampagne, dazu die laufende Strecke der Stoppuhr) hat
-  das Ziel des Wochentags erreicht. Gerundet wird wie in der Anzeige: eine
-  halbe Minute vor dem Ziel zählt schon.
+  das Ziel des Wochentags erreicht. Das Ziel ist minutengenau; gerundet
+  wird wie in der Anzeige auf die Minute: eine halbe Minute vor dem Ziel
+  zählt schon.
 - **Beides zugleich** ist ein Moment („Tag geschafft“ / „Alles erledigt und
   4 Std. gearbeitet, wie vorgenommen.“), damit nicht zwei hintereinander
   kommen.
@@ -33,7 +34,22 @@ und `utils/review-image.ts`.
   gemessene Zeit aller Quests darunter, Zeitraum (vom Anlegen oder der
   ersten Messung bis heute) und erledigte Quests. „Als Bild speichern“
   zeichnet die Karte als PNG (1080 × 1350) und gibt sie ans Teilen-Blatt oder
-  lädt sie herunter.
+  lädt sie herunter. Später öffnet „Rückblick“ auf der Detailkarte einer
+  abgeschlossenen Kampagne dieselbe Karte wieder (`GET
+  /celebrations/campaigns/:id/review`); das zählt nicht als Feier und
+  ändert die Marke nicht.
+
+## Wie ein Moment aussieht
+
+„Tag geschafft“ und „Arbeitsziel erreicht“ sind laut (DESIGN.md › Moment):
+Die Fläche blüht in Salbei bzw. Nachtblau auf, beides zugleich als
+Salbei-Scheibe im Nachtblau; Funken fliegen von der Figur nach außen und
+bleiben als Strahlenkranz liegen; der Haken zeichnet sich als Strich. Beim
+Arbeitsziel ist die Zeit („4 Std. 30 Min.“) das größte Element. Zu Beginn
+brummt das Handy kurz, wo es das kann (`navigator.vibrate`, wie an anderen
+Stellen der App; Capacitor Haptics ist nicht eingebunden). Bei reduzierter
+Bewegung bleiben Farbe und Einblenden, Funken gibt es keine. „Kampagne
+abgeschlossen“ bleibt ruhig, mit der Rückblick-Karte.
 
 ## Zustand
 
@@ -70,12 +86,13 @@ verbraucht.
 
 ## Arbeitsziel
 
-- Ein Wert je Wochentag in Minuten (halbe Stunden, 30–1440); ein Wochentag
+- Ein Wert je Wochentag in ganzen Minuten (1–1440), eingestellt als Stunden
+  und Minuten wie das Wochenziel; ein Wochentag
   ohne Wert ist frei. Gespeichert als Verlauf (`work_goals`, Schlüssel
   `userId, validFrom`, `goals` als JSON): Eine Änderung gilt ab heute, frühere
   Tage behalten ihr Ziel, damit der Wochenrückblick ehrlich zählt.
 - Der erste Vorschlag kommt aus den Arbeitszeiten der Erinnerungen bei
-  Ablenkung (docs/nudges.md), auf halbe Stunden gerundet; übernommen wird er
+  Ablenkung (docs/nudges.md), minutengenau; übernommen wird er
   erst mit „Arbeitsziel übernehmen“.
 - „Heute frei“ und Auszeiten sind freie Tage: kein Ziel, kein Moment, keine
   Benachrichtigung, und im Wochenrückblick zählen sie nicht mit.
@@ -106,7 +123,7 @@ Alles gilt nur für die angemeldete Person.
   suggestedWorkGoals }`; ohne Zeile gilt alles an.
 - `PUT /celebrations/settings` mit einem Teil davon; `workGoals` ersetzt die
   Woche ab heute. 400 bei einem Wochentag doppelt oder einem Wert außerhalb
-  der halben Stunden von 30 bis 1440.
+  aus ganzen Minuten von 1 bis 1440.
 - `GET /celebrations/today` → `{ date, day: MomentState, workGoal:
   MomentState, goal: { minutes, workedMinutes, remainingMilliseconds } |
   null, openToday }`.
@@ -155,8 +172,12 @@ Drache ersetzt nur diesen Kreis; Fläche, Titel, Sätze und Buttons bleiben.
   mit laufender Stoppuhr, Zählung im Wochenrückblick.
 - Frontend: `composables/celebrations.spec.ts` (welcher Moment, nichts im
   Hintergrund, Ziel per Zeitgeber, Kampagne einmal),
-  `utils/celebrations.spec.ts`, `workLine` mit Ziel, Playwright
-  `e2e/celebrations.spec.ts` (ein Moment von außen gesehen).
+  `utils/celebrations.spec.ts` (Texte, Zahl, Stunden und Minuten),
+  `CelebrationMoment.spec.ts` (Zahl, Funken, Scheibe bei beidem, Kampagne
+  ruhig), `CelebrationSettings.spec.ts` (minutengenau speichern, falsches
+  Feld, Vorschlag), `CampaignsView.spec.ts` (Rückblick wieder öffnen),
+  `workLine` mit Ziel, Playwright `e2e/celebrations.spec.ts` (Tag geschafft
+  einmal, Rückblick wieder öffnen ohne die Marke zu verbrauchen).
 
 ## Offen
 
@@ -183,3 +204,9 @@ Annahmen, die beim Bau getroffen wurden und noch eine Entscheidung brauchen:
   Stoppuhr heute zählt erst, wenn sie gestoppt ist.
 - Ein Tag, für den nichts geplant war, feiert nicht, auch wenn das
   Arbeitsziel erreicht ist (das hat dann seinen eigenen Moment).
+- Die Farben der Momente sind die Marken Salbei und Nachtblau. Eine
+  Kampagne in einer dieser Farben feiert ihren Tag also in „ihrer“ Farbe;
+  dafür gibt es keine eigene Momentfarbe neben den Marken.
+- Vibration über `navigator.vibrate`, wie schon beim Plus-Button; Capacitor
+  Haptics ist nicht eingebunden. Ob der Android-WebView dafür die
+  Berechtigung hat, ist auf einem Gerät nicht geprüft.
