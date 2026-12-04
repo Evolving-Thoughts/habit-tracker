@@ -212,6 +212,7 @@ async function acknowledge(): Promise<void> {
   gap: var(--space-2);
   align-items: center;
   justify-content: space-between;
+  max-width: calc(60ch + var(--space-2));
   margin: calc(-1 * var(--space-1)) 0 0 calc(-1 * var(--space-2));
 }
 
