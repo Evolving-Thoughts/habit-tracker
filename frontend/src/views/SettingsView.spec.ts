@@ -56,6 +56,7 @@ describe("SettingsView jump list", () => {
       "Verschieben",
       "Fokus-Sperre",
       "Ablenkung",
+      "Hinweise",
       "Fokus-Klänge",
       "Töne",
       "Spracheingabe",
