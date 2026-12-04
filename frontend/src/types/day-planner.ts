@@ -1,4 +1,5 @@
 // ".js": the backend's contract check resolves these files as Node modules.
+import type { WorkGoalToday } from "./celebrations.js";
 import type {
   ChallengeQuestion,
   MonthChallenge,
@@ -60,6 +61,8 @@ export type DayPlannerResponse = {
     weekMinutes: number;
     weeklyTargetMinutes: number | null;
   };
+  /** Today's work goal (docs/celebrations.md); null without one today. */
+  workGoal: WorkGoalToday | null;
   /**
    * This month's running Monats-Challenge with its progress: for its run's
    * meta line and its evening place below the focus card (`today-agenda.ts`).

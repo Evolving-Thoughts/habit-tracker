@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { EntityManager, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
-import { AbsenceEntity } from '../absences/absence.entities';
+import { EntityManager } from 'typeorm';
 import { isAway } from '../absences/absence-store';
 import { dayOf, timeOfDayOf } from '../common/date/local-day';
 import {
@@ -13,10 +12,7 @@ import {
   countChallenge,
   findRunningChallenge,
 } from '../month-challenges/challenge-store';
-import {
-  NudgeDayOffEntity,
-  NudgeSettingsEntity,
-} from '../nudges/nudge.entities';
+import { NudgeSettingsEntity } from '../nudges/nudge.entities';
 import { focusOf } from '../nudges/nudge-rules';
 import { findOpenTimer } from '../timers/stopwatch-store';
 import { logsOfDays } from '../work-logs/day-logs';
@@ -25,10 +21,17 @@ import type {
   ScheduledReminder,
 } from './reminder.dto';
 import {
+  celebratedOn,
+  celebrationSwitches,
+} from '../celebrations/celebration-store';
+import { isDayOff, todayWorkGoal } from '../celebrations/work-goal-store';
+import {
   challengePlan,
   dayBestPlan,
+  durationText,
   reminderKey,
   timerPlan,
+  workGoalPlan,
   workStartPlan,
   type ReminderKind,
   type ReminderPlan,
@@ -139,25 +142,39 @@ export class RemindersService {
         },
       );
 
+      const goal = await todayWorkGoal(manager, userId, now);
+      add(
+        'work-goal',
+        workGoalPlan(now, {
+          enabled: (await celebrationSwitches(manager, userId))
+            .workGoalNotification,
+          dayOff: await this.dayOff(manager, userId, day),
+          goal,
+          celebrated: (await celebratedOn(manager, userId, day)).has(
+            'work-goal',
+          ),
+        }),
+        {
+          title: 'Arbeitsziel erreicht',
+          body: goal
+            ? `${durationText(goal.minutes)} geschafft, wie vorgenommen.`
+            : '',
+          open: '/heute',
+        },
+      );
+
       reminders.sort((a, b) => a.dueAt.localeCompare(b.dueAt));
       return { serverNow: now.toISOString(), reminders };
     });
   }
 
   /** „Heute frei“ from a nudge, or an Auszeit covering today. */
-  private async dayOff(
+  private dayOff(
     manager: EntityManager,
     userId: string,
     day: string,
   ): Promise<boolean> {
-    return (
-      (await manager.existsBy(NudgeDayOffEntity, { userId, date: day })) ||
-      (await manager.existsBy(AbsenceEntity, {
-        userId,
-        startDate: LessThanOrEqual(day),
-        endDate: MoreThanOrEqual(day),
-      }))
-    );
+    return isDayOff(manager, userId, day);
   }
 
   /**
