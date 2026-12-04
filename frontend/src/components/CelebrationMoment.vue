@@ -14,10 +14,11 @@ import CampaignReviewCard from "./CampaignReviewCard.vue";
 
 /**
  * A moment of The Earned-Moment Rule (DESIGN.md › Moment): the whole
- * screen, the ring of the day grown big in its middle, one title and a
- * sentence, then "Weiter". The ring is the figure's place: the dragon
- * (roadmap 1) takes it later, the rest stays. A completed campaign shows
- * its look back below, with "Als Bild speichern".
+ * screen blooms in the moment's colour, sparks fly out of its middle and
+ * come to rest around the figure's place, then the time (a work goal),
+ * the title and a sentence, and "Weiter". The figure's place is the
+ * dragon's (roadmap 1); until then a ring with a drawn check. A completed
+ * campaign shows its look back below, with "Als Bild speichern".
  */
 const props = defineProps<{ moment: Moment }>();
 const emit = defineEmits<{ close: [] }>();
@@ -37,6 +38,19 @@ const sign = computed(() => {
   return props.moment.kind === "work-goal" ? "timer" : null;
 });
 
+/*
+ * The sparks: rays and dots on an arc over the figure (from below left,
+ * over the top, to below right), so they never cross the words beneath.
+ */
+const SPARKS = Array.from({ length: 15 }, (_, index) => ({
+  shape: index % 3 === 1 ? "dot" : "ray",
+  angle: -200 + index * (220 / 14),
+  reach: index % 2 ? 0.95 : 1.2,
+  delay: (index % 4) * 30,
+  second: index % 2 === 1,
+}));
+const loud = computed(() => props.moment.kind !== "campaign");
+
 let previousFocus: HTMLElement | null = null;
 const close = () => emit("close");
 useOverlay(() => true, close, { dialog: true });
@@ -47,6 +61,8 @@ onMounted(async () => {
       ? document.activeElement
       : null;
   dialog.value?.showModal();
+  // A short buzz where the phone has one (the same way the app does elsewhere).
+  if (loud.value) navigator.vibrate?.([30, 60, 40]);
   await nextTick();
   dialog.value
     ?.querySelector<HTMLElement>("[data-moment-continue]")
@@ -91,26 +107,60 @@ async function savePictureOfReview(): Promise<void> {
   <dialog
     ref="dialog"
     class="moment"
-    :class="{ 'moment--campaign': review }"
+    :class="{ 'moment--campaign': review, 'moment--loud': loud }"
     :data-moment="moment.kind"
     aria-labelledby="moment-title"
-    aria-describedby="moment-lines"
+    :aria-describedby="
+      text.figure ? 'moment-figure moment-lines' : 'moment-lines'
+    "
     @cancel="onCancel"
   >
     <div class="moment__bloom" aria-hidden="true" />
+    <div
+      v-if="moment.kind === 'day-and-goal'"
+      class="moment__halo"
+      aria-hidden="true"
+    />
     <div class="moment__body">
-      <!-- The figure's place: the dragon takes it later (docs/celebrations.md). -->
-      <div
-        class="moment__figure"
-        data-figure-slot
-        aria-hidden="true"
-        :style="mark ? { '--mark': mark } : undefined"
-      >
-        <AppIcon v-if="sign" :name="sign" class="moment__sign" />
-        <svg v-else class="moment__check" viewBox="0 0 24 24">
-          <path d="M5.5 12.5l4.25 4.25L18.5 8" pathLength="1" />
-        </svg>
+      <div class="moment__center">
+        <div v-if="loud" class="moment__sparks" aria-hidden="true">
+          <span
+            v-for="(spark, index) in SPARKS"
+            :key="index"
+            class="moment__spark"
+            :class="[
+              `moment__spark--${spark.shape}`,
+              { 'moment__spark--second': spark.second },
+            ]"
+            :style="{
+              '--angle': `${spark.angle}deg`,
+              '--reach': spark.reach,
+              '--delay': `${spark.delay}ms`,
+            }"
+          />
+        </div>
+        <!-- The figure's place: the dragon takes it later (docs/celebrations.md). -->
+        <div
+          class="moment__figure"
+          data-figure-slot
+          aria-hidden="true"
+          :style="mark ? { '--mark': mark } : undefined"
+        >
+          <AppIcon v-if="sign" :name="sign" class="moment__sign" />
+          <svg v-else class="moment__check" viewBox="0 0 24 24">
+            <path d="M5.5 12.5l4.25 4.25L18.5 8" pathLength="1" />
+          </svg>
+        </div>
       </div>
+      <p v-if="text.figure" id="moment-figure" class="moment__number">
+        <template v-for="(part, index) in text.figure" :key="index"
+          >{{ index ? " " : ""
+          }}<span class="moment__part"
+            >{{ part.value
+            }}<span class="moment__unit">&nbsp;{{ part.unit }}</span></span
+          ></template
+        >
+      </p>
       <h2 id="moment-title" class="moment__title">{{ text.title }}</h2>
       <div id="moment-lines" class="moment__lines">
         <p v-for="line in text.lines" :key="line" class="moment__line">
@@ -151,6 +201,9 @@ async function savePictureOfReview(): Promise<void> {
 
 <style scoped>
 .moment {
+  --moment: var(--color-ground-deep);
+  --on-moment: var(--color-ink);
+
   width: 100vw;
   max-width: none;
   height: 100dvh;
@@ -160,20 +213,49 @@ async function savePictureOfReview(): Promise<void> {
   border: 0;
   overflow: auto;
   background: transparent;
-  color: var(--color-ink);
+  color: var(--on-moment);
   overscroll-behavior: contain;
+}
+
+.moment[data-moment="day"] {
+  --moment: var(--color-moment-day);
+  --on-moment: var(--color-on-moment);
+}
+
+.moment[data-moment="work-goal"] {
+  --moment: var(--color-moment-goal);
+  --on-moment: var(--color-on-moment);
+}
+
+/* Both at once: the goal's colour, the day's blooming inside it. */
+.moment[data-moment="day-and-goal"] {
+  --moment: var(--color-moment-goal);
+  --on-moment: var(--color-on-moment);
 }
 
 .moment::backdrop {
   background: transparent;
 }
 
-/* The ring's fill, grown over the whole screen. */
+/* The moment's colour, grown from the figure over the whole screen. */
 .moment__bloom {
   position: fixed;
   inset: 0;
-  background: var(--color-ground-deep);
+  background: var(--moment);
   animation: moment-bloom var(--moment-bloom) var(--ease-out) both;
+}
+
+.moment__halo {
+  position: fixed;
+  top: 38%;
+  left: 50%;
+  width: min(120vmin, 52rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--color-moment-day);
+  transform: translate(-50%, -50%);
+  animation: moment-halo var(--moment-bloom) var(--ease-out) both;
+  animation-delay: calc(var(--moment-bloom) * 0.35);
 }
 
 .moment__body {
@@ -188,24 +270,73 @@ async function savePictureOfReview(): Promise<void> {
   text-align: center;
 }
 
+.moment__center {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-bottom: var(--space-3);
+}
+
 .moment__figure {
+  position: relative;
   display: grid;
   width: clamp(7.5rem, 30vmin, 11rem);
   aspect-ratio: 1;
   place-items: center;
-  margin-bottom: var(--space-3);
   border-radius: 50%;
-  background: var(--mark, var(--color-ink));
-  color: var(--mark, var(--color-surface));
+  background: var(--mark, var(--on-moment));
+  color: var(--mark, var(--moment));
   animation: moment-settle var(--moment-settle) var(--spring) both;
   animation-delay: calc(var(--moment-bloom) * 0.45);
+}
+
+.moment--loud .moment__figure {
+  width: clamp(6.5rem, 26vmin, 9.5rem);
+}
+
+/* A ring of sparks around the figure: they fly out and stay. */
+.moment__sparks {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 0;
+  height: 0;
+}
+
+.moment__spark {
+  --distance: calc(clamp(6.5rem, 26vmin, 9.5rem) * var(--reach));
+
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: var(--on-moment);
+  transform: rotate(var(--angle)) translateX(var(--distance));
+  animation: moment-burst var(--moment-burst) var(--ease-burst) both;
+  animation-delay: calc(var(--moment-bloom) * 0.45 + var(--delay));
+}
+
+.moment__spark--ray {
+  width: 1.5rem;
+  height: 0.3125rem;
+  margin: -0.15625rem 0 0 -0.75rem;
+  border-radius: var(--radius-pill);
+}
+
+.moment__spark--dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  margin: -0.3125rem 0 0 -0.3125rem;
+  border-radius: 50%;
+}
+
+.moment__spark--second {
+  opacity: 0.75;
 }
 
 .moment__check {
   width: 58%;
   height: 58%;
   fill: none;
-  stroke: var(--color-surface);
+  stroke: var(--moment);
   stroke-width: 2.6;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -216,14 +347,37 @@ async function savePictureOfReview(): Promise<void> {
   );
 }
 
+.moment--campaign .moment__check {
+  stroke: var(--color-surface);
+}
+
 .moment__sign {
   width: 52%;
   height: 52%;
+  color: var(--moment);
+}
+
+.moment--campaign .moment__sign {
   color: var(--color-on-action);
 }
 
-.moment:not(.moment--campaign) .moment__sign {
-  color: var(--color-surface);
+/* The time of a work goal: the biggest thing on the screen. */
+.moment__number {
+  margin: 0;
+  font-size: clamp(4rem, 19vw, 7.5rem);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.moment__part {
+  white-space: nowrap;
+}
+
+.moment__unit {
+  font-size: 0.42em;
+  letter-spacing: 0;
 }
 
 .moment__title {
@@ -236,6 +390,10 @@ async function savePictureOfReview(): Promise<void> {
   text-wrap: balance;
 }
 
+.moment__number + .moment__title {
+  font-size: clamp(1.625rem, 6vw, 2.25rem);
+}
+
 .moment__lines {
   display: grid;
   gap: var(--space-1);
@@ -244,12 +402,16 @@ async function savePictureOfReview(): Promise<void> {
 
 .moment__line {
   margin: 0;
-  color: var(--color-ink-muted);
   font-size: 1.1875rem;
   font-weight: 600;
   text-wrap: pretty;
 }
 
+.moment--campaign .moment__line {
+  color: var(--color-ink-muted);
+}
+
+.moment__number,
 .moment__title,
 .moment__lines,
 .moment__card,
@@ -257,12 +419,16 @@ async function savePictureOfReview(): Promise<void> {
   animation: moment-settle var(--moment-settle) var(--ease-out) both;
 }
 
-.moment__title {
+.moment__number {
   animation-delay: calc(var(--moment-bloom) * 0.45 + var(--moment-stagger));
 }
 
-.moment__lines {
+.moment__title {
   animation-delay: calc(var(--moment-bloom) * 0.45 + var(--moment-stagger) * 2);
+}
+
+.moment__lines {
+  animation-delay: calc(var(--moment-bloom) * 0.45 + var(--moment-stagger) * 3);
 }
 
 .moment__card {
@@ -288,6 +454,22 @@ async function savePictureOfReview(): Promise<void> {
   font-size: 1.0625rem;
 }
 
+/* On the moment's colour "Weiter" is its text colour, the colour inside. */
+.moment--loud .moment__continue {
+  border-color: var(--on-moment);
+  background: var(--on-moment);
+  color: var(--moment);
+}
+
+.moment--loud .moment__continue:hover {
+  background: var(--on-moment);
+  color: var(--moment);
+}
+
+.moment--loud .moment__continue:focus-visible {
+  outline-color: var(--on-moment);
+}
+
 .moment__save {
   min-height: var(--tap-large);
 }
@@ -306,10 +488,16 @@ async function savePictureOfReview(): Promise<void> {
 
 @keyframes moment-bloom {
   from {
-    clip-path: circle(0 at 50% 45%);
+    clip-path: circle(0 at 50% 38%);
   }
   to {
-    clip-path: circle(150% at 50% 45%);
+    clip-path: circle(150% at 50% 38%);
+  }
+}
+
+@keyframes moment-halo {
+  from {
+    transform: translate(-50%, -50%) scale(0);
   }
 }
 
@@ -317,6 +505,16 @@ async function savePictureOfReview(): Promise<void> {
   from {
     opacity: 0;
     transform: translateY(0.75rem) scale(0.96);
+  }
+}
+
+@keyframes moment-burst {
+  from {
+    opacity: 0;
+    transform: rotate(var(--angle)) translateX(0) scale(0.2);
+  }
+  30% {
+    opacity: 1;
   }
 }
 

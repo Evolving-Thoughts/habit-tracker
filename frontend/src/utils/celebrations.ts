@@ -4,9 +4,17 @@ import type { Weekday } from "../types/habit";
 import { formatDateForGermanDisplay } from "./date";
 import { WEEKDAY_OPTIONS } from "./habit";
 import { formatDuration } from "./today-agenda";
+import { durationParts, type FigurePart } from "./week-review";
 
-/** What a moment says: a short title and one or two sentences. */
-export function momentText(moment: Moment): { title: string; lines: string[] } {
+/**
+ * What a moment says: a short title, one or two sentences and, for a work
+ * goal, its time as the big figure ("4 Std.").
+ */
+export function momentText(moment: Moment): {
+  title: string;
+  lines: string[];
+  figure: FigurePart[] | null;
+} {
   switch (moment.kind) {
     case "day":
       return {
@@ -14,26 +22,27 @@ export function momentText(moment: Moment): { title: string; lines: string[] } {
         lines: [
           "Alles erledigt, was heute dran war. Der Rest des Tages gehört dir.",
         ],
+        figure: null,
       };
     case "day-and-goal":
       return {
         title: "Tag geschafft",
-        lines: [
-          `Alles erledigt und ${formatDuration(moment.minutes)} gearbeitet, wie vorgenommen.`,
-        ],
+        lines: ["Alles erledigt und das Arbeitsziel dazu, wie vorgenommen."],
+        figure: durationParts(moment.minutes),
       };
     case "work-goal":
       return {
         title: "Arbeitsziel erreicht",
         lines: [
-          `${formatDuration(moment.minutes)} geschafft, wie vorgenommen.`,
+          "Geschafft, wie vorgenommen.",
           ...(moment.openToday > 0
             ? ["Der Rest war wohl zu viel für einen Tag."]
             : []),
         ],
+        figure: durationParts(moment.minutes),
       };
     case "campaign":
-      return { title: "Kampagne abgeschlossen", lines: [] };
+      return { title: "Kampagne abgeschlossen", lines: [], figure: null };
   }
 }
 

@@ -9,26 +9,32 @@ import {
 } from "./celebrations";
 
 describe("momentText", () => {
-  it("names the goal reached and, honestly, what stayed open", () => {
+  it("makes the goal's time the big figure and says, honestly, what stayed open", () => {
     expect(
       momentText({ kind: "work-goal", minutes: 240, openToday: 0 }),
     ).toEqual({
       title: "Arbeitsziel erreicht",
-      lines: ["4 Std. geschafft, wie vorgenommen."],
+      lines: ["Geschafft, wie vorgenommen."],
+      figure: [{ value: "4", unit: "Std." }],
     });
-    expect(
-      momentText({ kind: "work-goal", minutes: 270, openToday: 2 }).lines,
-    ).toEqual([
-      "4 Std. 30 Min. geschafft, wie vorgenommen.",
+    const late = momentText({ kind: "work-goal", minutes: 270, openToday: 2 });
+    expect(late.figure).toEqual([
+      { value: "4", unit: "Std." },
+      { value: "30", unit: "Min." },
+    ]);
+    expect(late.lines).toEqual([
+      "Geschafft, wie vorgenommen.",
       "Der Rest war wohl zu viel für einen Tag.",
     ]);
   });
 
-  it("makes day and goal one sentence", () => {
+  it("makes day and goal one moment with the goal's figure", () => {
     expect(momentText({ kind: "day-and-goal", minutes: 240 })).toEqual({
       title: "Tag geschafft",
-      lines: ["Alles erledigt und 4 Std. gearbeitet, wie vorgenommen."],
+      lines: ["Alles erledigt und das Arbeitsziel dazu, wie vorgenommen."],
+      figure: [{ value: "4", unit: "Std." }],
     });
+    expect(momentText({ kind: "day" }).figure).toBeNull();
   });
 });
 

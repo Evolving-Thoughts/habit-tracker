@@ -54,10 +54,19 @@ const figures = computed(() => reviewFigures(props.review));
   padding: var(--space-5);
   border-radius: var(--radius-card);
   background: var(--color-surface-raised);
-  box-shadow:
-    inset 0 0.3125rem 0 var(--mark),
-    var(--shadow-card);
+  position: relative;
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
   text-align: left;
+}
+
+/* The campaign's stripe along the top, cut straight by the round corners. */
+.review-card::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0.3125rem;
+  background: var(--mark);
+  content: "";
 }
 
 .review-card__head {
