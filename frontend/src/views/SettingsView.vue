@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import AppIcon from "../components/AppIcon.vue";
 import CalendarConnection from "../components/CalendarConnection.vue";
 import CategorySettings from "../components/CategorySettings.vue";
+import DataExportSettings from "../components/DataExportSettings.vue";
 import DayBestSetting from "../components/DayBestSetting.vue";
 import FocusBlockSettings from "../components/FocusBlockSettings.vue";
 import FocusSoundSettings from "../components/FocusSoundSettings.vue";
@@ -43,6 +44,7 @@ const SECTIONS = [
   { name: "benachrichtigungen", label: "Benachrichtigungen" },
   { name: "google-kalender", label: "Google Kalender" },
   { name: "tastatur", label: "Tastatur" },
+  { name: "meine-daten", label: "Meine Daten" },
   { name: "konto", label: "Konto" },
 ] as const;
 const jumps = computed(() =>
@@ -52,6 +54,8 @@ const jumps = computed(() =>
 );
 const sectionHref = (name: string) =>
   `${hrefOf("settings")}?${SECTION_QUERY}=${name}`;
+/** After an import the server-backed settings read their values anew. */
+const dataVersion = ref(0);
 const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 
 function focusTitle(name: string): HTMLElement | null {
@@ -115,7 +119,7 @@ watch(
         <h2 id="settings-quest-hours" class="section-title">
           Wochenziel Kampagnen-Stunden
         </h2>
-        <QuestTargetSetting />
+        <QuestTargetSetting :key="dataVersion" />
       </section>
 
       <section
@@ -124,7 +128,7 @@ watch(
         aria-labelledby="settings-categories"
       >
         <h2 id="settings-categories" class="section-title">Kategorien</h2>
-        <CategorySettings />
+        <CategorySettings :key="dataVersion" />
       </section>
 
       <section
@@ -144,7 +148,7 @@ watch(
         <h2 id="settings-day-best" class="section-title">
           Das Beste des Tages
         </h2>
-        <DayBestSetting />
+        <DayBestSetting :key="dataVersion" />
       </section>
 
       <section
@@ -155,7 +159,7 @@ watch(
         <h2 id="settings-postpone" class="section-title">
           Oft verschobene Quests
         </h2>
-        <PostponeSetting />
+        <PostponeSetting :key="dataVersion" />
       </section>
 
       <section
@@ -164,7 +168,7 @@ watch(
         aria-labelledby="settings-focus-block"
       >
         <h2 id="settings-focus-block" class="section-title">Fokus-Sperre</h2>
-        <FocusBlockSettings />
+        <FocusBlockSettings :key="dataVersion" />
       </section>
 
       <section
@@ -175,7 +179,7 @@ watch(
         <h2 id="settings-nudges" class="section-title">
           Erinnerungen bei Ablenkung
         </h2>
-        <NudgeSettings />
+        <NudgeSettings :key="dataVersion" />
       </section>
 
       <section
@@ -231,6 +235,15 @@ watch(
       >
         <h2 id="settings-shortcuts" class="section-title">Tastatur</h2>
         <ShortcutSettings />
+      </section>
+
+      <section
+        :id="sectionId('meine-daten')"
+        class="card"
+        aria-labelledby="settings-data"
+      >
+        <h2 id="settings-data" class="section-title">Meine Daten</h2>
+        <DataExportSettings @imported="dataVersion++" />
       </section>
 
       <section
