@@ -1006,7 +1006,7 @@ describe("PlannerItemEditor", () => {
       ])
         expect(visible(wrapper, field)).toBe(false);
       expect(toggles(wrapper).map((button) => button.text())).toEqual([
-        "Kampagne (Farbe, Symbol, Wochenziel)",
+        "Kampagne (Farbe, Symbol, Wochenziel, Zieldatum)",
         "Termin (feste Uhrzeit)",
         "Ziel mit Daily (Daily und Zeitraum)",
         "Kategorie",

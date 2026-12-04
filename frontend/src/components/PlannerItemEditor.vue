@@ -164,8 +164,25 @@ const campaignSummary = computed(() =>
     fields.value.color,
     fields.value.icon,
     fields.value.weeklyTarget,
+    fields.value.targetDate,
   ),
 );
+/**
+ * "Ziel mit Daily" suggests the campaign's target date as the period's end:
+ * the campaign's own as typed, or the one of the campaign the quest is in.
+ */
+const campaignTargetDate = computed(() => {
+  if (isTopLevel.value) return fields.value.targetDate || null;
+  const id = chosenCampaignId(
+    fields.value.parentId,
+    parentChoicesLoaded.value,
+    loadedTodo.value,
+  );
+  return (
+    parentChoicesLoaded.value.find((choice) => choice.campaign.id === id)
+      ?.campaign.targetDate ?? null
+  );
+});
 const categoryName = computed(
   () =>
     categories.value.find((category) => category.id === fields.value.categoryId)
@@ -517,6 +534,8 @@ onMounted(loadEntity);
               v-model:color="fields.color"
               v-model:icon="fields.icon"
               v-model:target="fields.weeklyTarget"
+              v-model:target-date="fields.targetDate"
+              v-model:target-kind="fields.targetKind"
               id-prefix="planner-edit-campaign"
               :title="fields.title"
             />
@@ -526,7 +545,7 @@ onMounted(loadEntity);
             <FormDisclosure
               v-if="!isCampaign && isTopLevel"
               label="Kampagne"
-              detail="Farbe, Symbol, Wochenziel"
+              detail="Farbe, Symbol, Wochenziel, Zieldatum"
               :summary="campaignSummary"
               :start-open="!!campaignSummary"
             >
@@ -534,6 +553,8 @@ onMounted(loadEntity);
                 v-model:color="fields.color"
                 v-model:icon="fields.icon"
                 v-model:target="fields.weeklyTarget"
+                v-model:target-date="fields.targetDate"
+                v-model:target-kind="fields.targetKind"
                 id-prefix="planner-edit-campaign"
                 :title="fields.title"
               />
@@ -552,6 +573,7 @@ onMounted(loadEntity);
               v-model:period-end="fields.periodEnd"
               v-model:habit-id="fields.goalHabitId"
               v-model:target="fields.goalTarget"
+              :suggested-end="campaignTargetDate"
             />
 
             <FormDisclosure

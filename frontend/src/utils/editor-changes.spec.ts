@@ -29,6 +29,8 @@ const asLoaded: TodoFields = {
   weeklyTarget: "",
   color: null,
   icon: null,
+  targetDate: "",
+  targetKind: "event",
 };
 const base = {
   title: "Steuer",
@@ -62,6 +64,27 @@ describe("todoChanges", () => {
       color: "teal",
       weeklyTargetMinutes: 120,
     });
+    expect(todoChanges({ ...fields, parentId: 9 }, todo)).toEqual({
+      ...base,
+      parentId: 9,
+    });
+  });
+
+  it("sends a target date with its kind, and clears both together", () => {
+    const fields = { ...asLoaded, targetDate: "2027-07-03" };
+    expect(todoChanges(fields, todo)).toEqual({
+      ...base,
+      targetDate: "2027-07-03",
+      targetKind: "event",
+    });
+    const dated = { ...todo, targetDate: "2027-07-03", targetKind: "event" as const };
+    expect(
+      todoChanges({ ...fields, targetKind: "deadline" }, dated),
+    ).toEqual({ ...base, targetKind: "deadline" });
+    expect(todoChanges({ ...asLoaded, targetKind: "deadline" }, dated)).toEqual(
+      { ...base, targetDate: null, targetKind: null },
+    );
+    // Below another quest it carries none, as colour and goal.
     expect(todoChanges({ ...fields, parentId: 9 }, todo)).toEqual({
       ...base,
       parentId: 9,

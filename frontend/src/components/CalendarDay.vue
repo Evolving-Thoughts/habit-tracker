@@ -17,6 +17,7 @@ import type {
 } from "../types/history";
 import { dayRelation, tallyLine, tallyOfHistoryDay } from "../utils/day-tally";
 import { hasEntries } from "../utils/history";
+import { campaignDateLabel } from "../utils/campaign-target";
 
 type Day = HistoryResponse["days"][number];
 
@@ -88,6 +89,11 @@ const wide = useMediaQuery("(min-width: 56rem)");
       </div>
 
       <p v-if="tally" class="calendar-day__tally">{{ tally }}</p>
+      <ul v-if="day.campaignDates?.length" class="calendar-day__targets">
+        <li v-for="target in day.campaignDates" :key="target.id">
+          {{ campaignDateLabel(target) }}
+        </li>
+      </ul>
       <section v-if="ownItems.length" aria-label="Offen / geplant">
         <h2 class="section-title">
           Offen / geplant <span class="count">{{ ownItems.length }}</span>
@@ -174,6 +180,17 @@ const wide = useMediaQuery("(min-width: 56rem)");
   color: var(--color-ink-muted);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+.calendar-day__targets {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-ink);
+  font-weight: 700;
+  overflow-wrap: break-word;
 }
 
 .entries {
