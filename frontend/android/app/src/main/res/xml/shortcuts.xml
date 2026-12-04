@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long press on the app icon (docs/widgets.md › Shortcuts). The extra names the place to open. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new-quest"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_new_quest"
+        android:shortcutShortLabel="@string/shortcut_new_quest_short"
+        android:shortcutLongLabel="@string/shortcut_new_quest_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="local.habittracker.app"
+            android:targetClass="local.habittracker.app.MainActivity">
+            <extra android:name="local.habittracker.app.OPEN" android:value="neue-quest" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="today"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_today"
+        android:shortcutShortLabel="@string/shortcut_today_short"
+        android:shortcutLongLabel="@string/shortcut_today_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="local.habittracker.app"
+            android:targetClass="local.habittracker.app.MainActivity">
+            <extra android:name="local.habittracker.app.OPEN" android:value="heute" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="focus"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_focus"
+        android:shortcutShortLabel="@string/shortcut_focus_short"
+        android:shortcutLongLabel="@string/shortcut_focus_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="local.habittracker.app"
+            android:targetClass="local.habittracker.app.MainActivity">
+            <extra android:name="local.habittracker.app.OPEN" android:value="fokus" />
+        </intent>
+    </shortcut>
+</shortcuts>
