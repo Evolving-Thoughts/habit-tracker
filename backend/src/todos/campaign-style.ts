@@ -67,30 +67,46 @@ export type CampaignIcon = (typeof CAMPAIGN_ICONS)[number];
 /** Up to 100 hours a week, in minutes. */
 export const MAX_WEEKLY_TARGET_MINUTES = 6000;
 
+/** A target date is an event one works towards or a deadline to meet. */
+export const CAMPAIGN_TARGET_KINDS = ['event', 'deadline'] as const;
+export type CampaignTargetKind = (typeof CAMPAIGN_TARGET_KINDS)[number];
+
 /** What only a campaign (a todo without parent) may carry. */
 export type CampaignFields = {
   weeklyTargetMinutes: number | null;
   color: CampaignColor | null;
   icon: CampaignIcon | null;
+  targetDate: string | null;
+  targetKind: CampaignTargetKind | null;
 };
 
 export const NO_CAMPAIGN_FIELDS: CampaignFields = {
   weeklyTargetMinutes: null,
   color: null,
   icon: null,
+  targetDate: null,
+  targetKind: null,
 };
 
 export const hasCampaignFields = (todo: CampaignFields): boolean =>
   todo.weeklyTargetMinutes !== null ||
   todo.color !== null ||
-  todo.icon !== null;
+  todo.icon !== null ||
+  todo.targetDate !== null;
 
-/** A todo below another one is no campaign, so it carries none of these. */
+/**
+ * A todo below another one is no campaign, so it carries none of these;
+ * a target date and its kind come together or not at all.
+ */
 export function assertCampaignFields(
   todo: CampaignFields & { parentId: number | null },
 ): void {
+  if ((todo.targetDate === null) !== (todo.targetKind === null))
+    throw new BadRequestException(
+      'Zieldatum und seine Art gibt es nur zusammen.',
+    );
   if (todo.parentId !== null && hasCampaignFields(todo))
     throw new BadRequestException(
-      'Wochenziel, Farbe und Symbol gibt es nur für eine Kampagne.',
+      'Wochenziel, Farbe, Symbol und Zieldatum gibt es nur für eine Kampagne.',
     );
 }

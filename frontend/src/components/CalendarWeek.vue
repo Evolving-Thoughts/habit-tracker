@@ -29,6 +29,7 @@ import {
   planBlocks,
 } from "../utils/logbook";
 import { todayScroll, weekOpenMinute } from "../utils/week-plan";
+import { campaignDateLabel } from "../utils/campaign-target";
 
 type Day = HistoryResponse["days"][number];
 
@@ -84,9 +85,11 @@ const untimed = (day: Day) => untimedLine(untimedOfHistoryDay(day));
  */
 function description(day: Day): string {
   const summary = daySummary(day, dayRelation(day.date, today.value));
-  return day.work.minutes && !summary.startsWith("Nichts geplant")
-    ? `${summary}, ${formatDuration(day.work.minutes)} im Logbuch`
-    : summary;
+  const line =
+    day.work.minutes && !summary.startsWith("Nichts geplant")
+      ? `${summary}, ${formatDuration(day.work.minutes)} im Logbuch`
+      : summary;
+  return [line, ...(day.campaignDates ?? []).map(campaignDateLabel)].join(", ");
 }
 
 /*
@@ -185,6 +188,12 @@ watch(() => props.result.startDate, scrollToStart);
           <span v-if="untimed(day)" class="week-head__summary">{{
             untimed(day)
           }}</span>
+          <span
+            v-for="target in day.campaignDates"
+            :key="target.id"
+            class="week-head__target"
+            >{{ campaignDateLabel(target) }}</span
+          >
         </span>
         <span :id="`week-head-${day.date}`" class="visually-hidden">{{
           description(day)
@@ -309,6 +318,12 @@ watch(() => props.result.startDate, scrollToStart);
 
 .week-head__worked {
   color: var(--color-ink);
+}
+
+/* "Frist: Bericht": in ink like the worked time, never a warning colour. */
+.week-head__target {
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
 }
 
 .calendar-week__hours {

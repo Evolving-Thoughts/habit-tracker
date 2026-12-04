@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useId } from "vue";
+import { computed, onMounted, ref, useId, watch } from "vue";
 import { request } from "../api/http";
 import { dayMonth } from "../utils/date";
 import DateField from "./DateField.vue";
@@ -13,6 +13,10 @@ const periodStart = defineModel<string>("periodStart", { required: true });
 const periodEnd = defineModel<string>("periodEnd", { required: true });
 const habitId = defineModel<number | null>("habitId", { required: true });
 const target = defineModel<string | number>("target", { required: true });
+const props = defineProps<{
+  /** The campaign's target date: the period's end while none is set. */
+  suggestedEnd?: string | null;
+}>();
 
 const id = useId();
 const habits = ref<{ id: number; title: string }[]>([]);
@@ -24,6 +28,12 @@ onMounted(async () => {
     // The rest of the editor stays usable without the habit list.
     habits.value = [];
   }
+});
+
+// A daily first chosen in a campaign with a target date counts up to that day.
+watch(habitId, (next, previous) => {
+  if (next !== null && previous === null && !periodEnd.value && props.suggestedEnd)
+    periodEnd.value = props.suggestedEnd;
 });
 
 const hasPeriod = computed(() => !!periodStart.value || !!periodEnd.value);

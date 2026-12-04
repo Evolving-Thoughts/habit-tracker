@@ -4,6 +4,10 @@ import type {
   MonthChallengeResponse,
 } from '../../month-challenges/month-challenge.dto';
 import type { RunEntryDto, TodoEntryDto } from './day-entry.dto';
+import type {
+  CampaignDate,
+  CampaignQuestion,
+} from '../../todos/campaign-dates';
 
 /** The goal an item serves: a todo's parent, or the goal counting a habit. */
 export type DayPlannerGoalDto = {
@@ -62,6 +66,10 @@ export class DayPlannerResponseDto {
   readonly monthChallenge: MonthChallengeResponse | null;
   /** The oldest closed challenge asking "in den Alltag übernehmen?". */
   readonly challengeQuestion: ChallengeQuestion | null;
+  /** Campaign target dates that fall on today (campaign-target-date.md). */
+  readonly campaignDates: CampaignDate[];
+  /** The open campaign whose target date passed longest ago. */
+  readonly campaignQuestion: CampaignQuestion | null;
 
   constructor(properties: {
     date: string;
@@ -71,6 +79,8 @@ export class DayPlannerResponseDto {
     questHours?: QuestHoursToday;
     monthChallenge?: MonthChallengeResponse | null;
     challengeQuestion?: ChallengeQuestion | null;
+    campaignDates?: CampaignDate[];
+    campaignQuestion?: CampaignQuestion | null;
   }) {
     this.date = properties.date;
     this.items = properties.items;
@@ -83,5 +93,7 @@ export class DayPlannerResponseDto {
     };
     this.monthChallenge = properties.monthChallenge ?? null;
     this.challengeQuestion = properties.challengeQuestion ?? null;
+    this.campaignDates = properties.campaignDates ?? [];
+    this.campaignQuestion = properties.campaignQuestion ?? null;
   }
 }

@@ -34,7 +34,7 @@ const campaign = ({ id, title, color, icon }: AncestryNode): Campaign => ({
  *   (`habits.campaignId`), else the one of the goal that counts it today.
  *   Nothing is copied, so a changed reason reaches everything below.
  * - Campaign: the topmost ancestor. A top-level todo is its own campaign once
- *   it has todos below it or was given a weekly goal, colour or icon. A habit
+ *   it has todos below it or was given a weekly goal, colour, icon or target date. A habit
  *   belongs to the campaign it names, else to the campaign of its goal; a
  *   named campaign that was deleted since counts as not named.
  */
@@ -184,6 +184,8 @@ export async function loadTodoAncestry(
       weeklyTargetMinutes: true,
       color: true,
       icon: true,
+      targetDate: true,
+      targetKind: true,
     },
     where: { userId },
   });

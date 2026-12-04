@@ -3,6 +3,7 @@ import { TodoEntity } from '../entities/todo.entity';
 import { stopwatchRefusal } from '../../timers/stopwatch-target';
 import { TodoAncestry } from '../todo-ancestry';
 import { postponedOf } from '../postpone-count';
+import { dayOf } from '../../common/date/local-day';
 
 export class TodoMapper {
   static toResponseDto(
@@ -21,6 +22,9 @@ export class TodoMapper {
       weeklyTargetMinutes: todo.weeklyTargetMinutes ?? null,
       color: todo.color ?? null,
       icon: todo.icon ?? null,
+      targetDate: todo.targetDate ?? null,
+      targetKind: todo.targetKind ?? null,
+      createdOn: dayOf(todo.createdAt),
       why: todo.why ?? null,
       inheritedWhy: ancestry.inheritedWhy(todo),
       campaign: ancestry.campaignOf(todo),
