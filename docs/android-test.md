@@ -119,6 +119,22 @@ Regeln und Aufbau: `native-notifications.md`. Für den Arbeitsbeginn in Einstell
 8. **Abmelden:** Einstellungen › Abmelden: keine Meldungen mehr, auch keine schon geplanten.
 9. **Neustart:** Ein Soll oder den Arbeitsbeginn planen, Handy neu starten, ohne die App zu öffnen: Die Meldung kommt trotzdem.
 
+## Widgets am Handy prüfen
+
+Regeln und Aufbau: `widgets.md`. Die Kopie kommt von der Seite: Die Web-App mit den Widgets muss auf dem Server laufen, den die APK lädt (oder die WLAN-Dev-APK nehmen).
+
+1. **Shortcuts:** Das App-Symbol lange drücken: „Neue Quest“, „Heute“, „Fokus“. „Neue Quest“ öffnet Heute mit dem Cursor in „Quest hinzufügen“, „Fokus“ den Fokus-Modus. Auch bei geschlossener App und abgemeldet (dann nach dem Anmelden).
+2. **Widgets anlegen:** Startbildschirm lange drücken › Widgets › Habit Tracker: „Heute“, „Neue Quest“, „Stoppuhr“ ablegen. Abgemeldet zeigen „Heute“ und „Stoppuhr“ nur „In der App anmelden“; ein Tipp öffnet die App.
+3. **Kopie:** Anmelden, App in den Hintergrund: „Heute“ zeigt den Tag in der Reihenfolge der App, Termine mit Uhrzeit, Erledigtes durchgestrichen unten. Eine Quest in der App abhaken oder am PC ändern (App offen): das Widget folgt nach etwa einer Sekunde.
+4. **Abhaken mit Netz:** Im Widget einen Ring antippen: sofort gefüllt; in der App (neu öffnen) ist die Quest erledigt. Ein Daily-Lauf genauso. Noch einmal antippen öffnet sie wieder.
+5. **Abhaken ohne Netz:** Flugmodus an, zwei Einträge abhaken: gefüllt. Einen davon gleich wieder antippen: offen, er wird nie gesendet. Flugmodus aus: Der andere ist nach kurzer Zeit auch in der App erledigt, nur einmal (Tageszählung prüfen).
+6. **Still zurück:** Flugmodus an, eine Quest im Widget abhaken, am PC dieselbe Quest löschen, Flugmodus aus: Der Haken verschwindet ohne Meldung, sobald die App die neue Kopie abgibt.
+7. **Stand:** Die App eine halbe Stunde nicht öffnen: unter „Heute“ steht leise „Stand <Uhrzeit>“.
+8. **Stoppuhr:** In der App eine Stoppuhr starten, App schließen: Das Widget zeigt Titel und laufende Zeit. Pause im Widget: Die Zeit steht, nach dem Öffnen der App ist sie auch dort pausiert. Fortsetzen genauso, auch im Flugmodus (wird später gesendet). Ohne Stoppuhr: „Keine Stoppuhr“, ein Tipp öffnet Heute.
+9. **Neue Quest:** Ein Tipp auf das Widget öffnet Heute mit dem Cursor im Feld.
+10. **Hell und dunkel:** Das Gerät auf Dunkel stellen: Die Widgets wechseln mit, Orange bleibt nur auf Ring, Plus und Pause.
+11. **Abmelden und Kontowechsel:** In der App abmelden: Die Widgets zeigen „In der App anmelden“. Mit einem anderen Konto anmelden: Nichts vom ersten Konto ist zu sehen.
+
 ## Fokus-Klänge am Handy testen
 
 Die App lädt jeden Klang einmal vom Server in ihren Cache und spielt ihn in einem Mediendienst, also auch bei ausgeschaltetem Bildschirm. Eine neue Version des Klangs lädt sie neu.
