@@ -124,16 +124,23 @@ Regeln und Aufbau: `native-notifications.md`. Für den Arbeitsbeginn in Einstell
 Regeln und Aufbau: `widgets.md`. Die Kopie kommt von der Seite: Die Web-App mit den Widgets muss auf dem Server laufen, den die APK lädt (oder die WLAN-Dev-APK nehmen).
 
 1. **Shortcuts:** Das App-Symbol lange drücken: „Neue Quest“, „Heute“, „Fokus“. „Neue Quest“ öffnet Heute mit dem Cursor in „Quest hinzufügen“, „Fokus“ den Fokus-Modus. Auch bei geschlossener App und abgemeldet (dann nach dem Anmelden).
-2. **Widgets anlegen:** Startbildschirm lange drücken › Widgets › Habit Tracker: „Heute“, „Neue Quest“, „Stoppuhr“ ablegen. Abgemeldet zeigen „Heute“ und „Stoppuhr“ nur „In der App anmelden“; ein Tipp öffnet die App.
+2. **Widgets anlegen:** Startbildschirm lange drücken › Widgets › Habit Tracker: „Heute“ und „Neue Quest“ ablegen. Abgemeldet zeigt „Heute“ nur „In der App anmelden“; ein Tipp öffnet die App. (Ein früher abgelegtes Widget „Stoppuhr“ gibt es nicht mehr; der Launcher nimmt es weg oder zeigt es leer, dann entfernen.)
 3. **Kopie:** Anmelden, App in den Hintergrund: „Heute“ zeigt den Tag in der Reihenfolge der App, Termine mit Uhrzeit, Erledigtes durchgestrichen unten. Eine Quest in der App abhaken oder am PC ändern (App offen): das Widget folgt nach etwa einer Sekunde.
 4. **Abhaken mit Netz:** Im Widget einen Ring antippen: sofort gefüllt; in der App (neu öffnen) ist die Quest erledigt. Ein Daily-Lauf genauso. Noch einmal antippen öffnet sie wieder.
 5. **Abhaken ohne Netz:** Flugmodus an, zwei Einträge abhaken: gefüllt. Einen davon gleich wieder antippen: offen, er wird nie gesendet. Flugmodus aus: Der andere ist nach kurzer Zeit auch in der App erledigt, nur einmal (Tageszählung prüfen).
 6. **Still zurück:** Flugmodus an, eine Quest im Widget abhaken, am PC dieselbe Quest löschen, Flugmodus aus: Der Haken verschwindet ohne Meldung, sobald die App die neue Kopie abgibt.
 7. **Stand:** Die App eine halbe Stunde nicht öffnen: unter „Heute“ steht leise „Stand <Uhrzeit>“.
-8. **Stoppuhr:** In der App eine Stoppuhr starten, App schließen: Das Widget zeigt Titel und laufende Zeit. Pause im Widget: Die Zeit steht, nach dem Öffnen der App ist sie auch dort pausiert. Fortsetzen genauso, auch im Flugmodus (wird später gesendet). Ohne Stoppuhr: „Keine Stoppuhr“, ein Tipp öffnet Heute.
+8. **Stoppuhr-Benachrichtigung** (braucht die Benachrichtigungs-Erlaubnis aus Heute oder Einstellungen › Benachrichtigungen):
+   1. In der App eine Stoppuhr starten: Eine leise Benachrichtigung mit Titel und laufender Zeit erscheint, die sich nicht wegwischen lässt (ab Android 14 nur auf dem Sperrbildschirm nicht). Ab Android 16 zeigt die Statusleiste einen Chip mit der Zeit.
+   2. „Pausieren“ in der Benachrichtigung: Die Zeit steht sofort, als Text „Pausiert · mm:ss“; nach dem Öffnen der App ist sie dort pausiert, mit derselben Zeit. „Fortsetzen“ genauso, auch im Flugmodus (wird später gesendet).
+   3. In der App pausieren: Die Benachrichtigung zeigt genau die Zeit der App und bleibt stehen, auch nach Minuten.
+   4. In der App beenden oder die Quest abhaken: Die Benachrichtigung verschwindet.
+   5. Am PC beenden, App zu, in der Benachrichtigung „Fortsetzen“: Der Server lehnt ab, die Benachrichtigung verschwindet.
+   6. Ein Tipp auf die Benachrichtigung öffnet den Fokus-Modus. Auf dem Sperrbildschirm steht nur „Stoppuhr“, nicht der Titel.
+   7. Mit Fokus-Klang: Daneben steht die Medien-Benachrichtigung „Fokus-Klang“, die nur den Klang zeigt.
 9. **Neue Quest:** Ein Tipp auf das Widget öffnet Heute mit dem Cursor im Feld.
-10. **Hell und dunkel:** Das Gerät auf Dunkel stellen: Die Widgets wechseln mit, Orange bleibt nur auf Ring, Plus und Pause.
-11. **Abmelden und Kontowechsel:** In der App abmelden: Die Widgets zeigen „In der App anmelden“. Mit einem anderen Konto anmelden: Nichts vom ersten Konto ist zu sehen.
+10. **Hell und dunkel:** Das Gerät auf Dunkel stellen: Die Widgets wechseln mit, Orange bleibt nur auf Ring und Plus.
+11. **Abmelden und Kontowechsel:** In der App abmelden: Die Widgets zeigen „In der App anmelden“, die Stoppuhr-Benachrichtigung verschwindet. Mit einem anderen Konto anmelden: Nichts vom ersten Konto ist zu sehen.
 
 ## Fokus-Klänge am Handy testen
 

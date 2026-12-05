@@ -109,6 +109,10 @@ sichtbare Erinnerungen.
 - Ob Android noch fragen darf, steht in `ReminderPlugin.notifications()`:
   nie gefragt oder einmal abgelehnt (`shouldShowRequestPermissionRationale`)
   heißt `prompt`, sonst `denied`. Vor Android 13 heißt „aus“ immer `denied`.
+- Dieselbe Erlaubnis gilt für die Benachrichtigung „Laufende Stoppuhr“
+  (docs/widgets.md); sie fragt nicht selbst und erscheint, sobald die
+  Erlaubnis erteilt ist. Jeder Durchgang von `ReminderSync` fragt dazu
+  `GET /timers/current`, damit sie auch bei geschlossener App folgt.
 
 ## Code
 
