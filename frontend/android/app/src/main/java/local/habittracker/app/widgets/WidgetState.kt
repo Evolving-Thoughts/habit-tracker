@@ -29,6 +29,15 @@ data class WidgetState(val config: WidgetConfig?, val copy: WidgetCopy?, val que
         )
     }
 
+    /**
+     * The server's stopwatch as `GET /timers/current` gave it, after a refused
+     * tap or a tick that may have stopped it: the copy takes it as it is.
+     */
+    fun withCurrentStopwatch(after: StopwatchAfter): WidgetState {
+        val current = copy ?: return this
+        return copy(copy = current.copy(stopwatch = (after as? StopwatchAfter.Open)?.stopwatch))
+    }
+
     companion object {
         val SIGNED_OUT = WidgetState(null, null, TickQueue())
     }

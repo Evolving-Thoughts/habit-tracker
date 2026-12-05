@@ -1,7 +1,6 @@
 package local.habittracker.app.widgets
 
 import android.content.Context
-import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -20,9 +19,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * The widgets' one way in (docs/widgets.md): the page hands over who is
- * signed in and the copy of Heute, a tap goes into the queue and shows at
- * once, the worker sends the queue once there is a network.
+ * The one way in for the widgets and the stopwatch notification
+ * (docs/widgets.md): the page hands over who is signed in and the copy of
+ * Heute, a tap goes into the queue and shows at once, the worker sends the
+ * queue once there is a network.
  */
 object WidgetSync {
     private const val QUEUE_WORK = "widget-queue"
@@ -50,7 +50,7 @@ object WidgetSync {
         redraw(app)
     }
 
-    /** A tap in a widget: `on` is done (or the stopwatch running). */
+    /** A tap in a widget or the notification: `on` is done (or the stopwatch running). */
     suspend fun tap(context: Context, target: TickTarget, on: Boolean) {
         val app = context.applicationContext
         val state = WidgetStore.edit(app) { state ->
@@ -59,6 +59,31 @@ object WidgetSync {
         }
         redrawNow(app)
         if (state.queue.hasWaiting()) enqueue(app)
+    }
+
+    /**
+     * Asks the server for the stopwatch, for a stopwatch changed elsewhere
+     * while the app is closed (ReminderSync's pass). Blocking.
+     */
+    @JvmStatic
+    fun refreshStopwatch(context: Context) {
+        val app = context.applicationContext
+        val config = WidgetStore.read(app).config ?: return
+        if (applyCurrentStopwatch(app, config)) redraw(app)
+    }
+
+    /** False when nothing changed: the server could not be asked. */
+    private fun applyCurrentStopwatch(context: Context, config: WidgetConfig): Boolean {
+        val (outcome, after) = WidgetApi.currentStopwatch(config)
+        WidgetStore.edit(context) { state ->
+            when {
+                state.config?.account != config.account -> state
+                outcome == SendOutcome.SignedOut -> WidgetState.SIGNED_OUT
+                after != null -> state.withCurrentStopwatch(after)
+                else -> state
+            }
+        }
+        return outcome == SendOutcome.SignedOut || after != null
     }
 
     private fun enqueue(context: Context) {
@@ -75,13 +100,11 @@ object WidgetSync {
     }
 
     suspend fun redrawNow(context: Context) {
-        val manager = GlanceAppWidgetManager(context)
-        val widgets: List<GlanceAppWidget> = listOf(TodayWidget(), StopwatchWidget())
-        for (widget in widgets) {
-            for (id in manager.getGlanceIds(widget.javaClass)) {
-                updateAppWidgetState(context, id) { it[VERSION] = (it[VERSION] ?: 0L) + 1 }
-                widget.update(context, id)
-            }
+        StopwatchNotifier.show(context, StopwatchNotices.of(WidgetStore.read(context), System.currentTimeMillis()))
+        val widget = TodayWidget()
+        for (id in GlanceAppWidgetManager(context).getGlanceIds(TodayWidget::class.java)) {
+            updateAppWidgetState(context, id) { it[VERSION] = (it[VERSION] ?: 0L) + 1 }
+            widget.update(context, id)
         }
     }
 
@@ -108,12 +131,15 @@ object WidgetSync {
                     redrawNow(app)
                     return Result.success()
                 }
-                WidgetStore.edit(app) { state ->
+                val settled = WidgetStore.edit(app) { state ->
                     if (state.config?.account != config.account) return@edit state
                     val settled = state.copy(queue = state.queue.settle(tick.seq, outcome, System.currentTimeMillis()))
                     val target = tick.target
                     val after = (outcome as? SendOutcome.Accepted)?.stopwatchAfter
                     if (target is TickTarget.Stopwatch && after != null) settled.withStopwatch(target, after) else settled
+                }
+                if (StopwatchNotices.asksServerAfter(tick.target, outcome, settled.copy?.stopwatch != null)) {
+                    applyCurrentStopwatch(app, config)
                 }
                 redrawNow(app)
                 if (outcome == SendOutcome.Unreachable) return Result.retry()

@@ -16,15 +16,6 @@ sealed interface TodayView {
     data class Day(val rows: List<CopyRow>, val stamp: String?) : TodayView
 }
 
-/** What the widget Stoppuhr shows. */
-sealed interface StopwatchView {
-    data object SignedOut : StopwatchView
-
-    data object None : StopwatchView
-
-    data class Shown(val stopwatch: CopyStopwatch) : StopwatchView
-}
-
 object WidgetViews {
     /** A copy younger than this needs no time beside it. */
     const val FRESH_MS = 30 * 60 * 1000L
@@ -40,12 +31,6 @@ object WidgetViews {
             if (tick == null) row else row.copy(done = tick.on)
         }
         return TodayView.Day(rows, stamp(copy.takenAtMs, nowMs, zone))
-    }
-
-    fun stopwatch(signedIn: Boolean, copy: WidgetCopy?, queue: TickQueue, nowMs: Long): StopwatchView {
-        if (!signedIn) return StopwatchView.SignedOut
-        val stopwatch = copy?.stopwatch ?: return StopwatchView.None
-        return StopwatchView.Shown(shownStopwatch(stopwatch, queue.tickFor(TickTarget.Stopwatch(stopwatch.timerId)), nowMs))
     }
 
     /** A pause or resume tapped before the copy knew it: frozen or counting on from the tap. */

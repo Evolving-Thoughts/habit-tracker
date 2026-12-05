@@ -19,9 +19,9 @@ object WidgetApi {
     fun send(config: WidgetConfig, tick: WidgetTick): SendOutcome = try {
         when (val target = tick.target) {
             is TickTarget.Quest ->
-                write(config, "PATCH", "/todos/${target.todoId}", JSONObject().put("completed", tick.on)).first
+                request(config, "PATCH", "/todos/${target.todoId}", JSONObject().put("completed", tick.on)).first
             is TickTarget.Run ->
-                write(
+                request(
                     config,
                     "PATCH",
                     "/habit-occurrences/${target.occurrenceId}/status",
@@ -29,7 +29,7 @@ object WidgetApi {
                 ).first
             is TickTarget.Stopwatch -> {
                 val action = if (tick.on) "resume" else "pause"
-                val (outcome, body) = write(config, "POST", "/timers/${target.timerId}/$action", JSONObject())
+                val (outcome, body) = request(config, "POST", "/timers/${target.timerId}/$action", JSONObject())
                 if (outcome is SendOutcome.Accepted && body != null) {
                     SendOutcome.Accepted(stopwatchAfter(JSONObject(body), System.currentTimeMillis()))
                 } else {
@@ -39,6 +39,18 @@ object WidgetApi {
         }
     } catch (error: Exception) {
         SendOutcome.Unreachable
+    }
+
+    /** The server's stopwatch now, with how the request went; null unless it was answered. */
+    fun currentStopwatch(config: WidgetConfig): Pair<SendOutcome, StopwatchAfter?> = try {
+        val (outcome, body) = request(config, "GET", "/timers/current", null)
+        if (outcome is SendOutcome.Accepted && body != null) {
+            outcome to stopwatchAfter(JSONObject(body), System.currentTimeMillis())
+        } else {
+            outcome to null
+        }
+    } catch (error: Exception) {
+        SendOutcome.Unreachable to null
     }
 
     /** `GET /timers/current`'s shape, on the phone's clock. */
@@ -56,7 +68,7 @@ object WidgetApi {
         )
     }
 
-    private fun write(config: WidgetConfig, method: String, path: String, body: JSONObject): Pair<SendOutcome, String?> {
+    private fun request(config: WidgetConfig, method: String, path: String, body: JSONObject?): Pair<SendOutcome, String?> {
         val address = config.apiBase.trimEnd('/') + path
         val connection = URL(address).openConnection() as HttpURLConnection
         try {
@@ -64,13 +76,13 @@ object WidgetApi {
             connection.readTimeout = TIMEOUT_MS
             connection.useCaches = false
             connection.requestMethod = method
-            connection.doOutput = true
+            connection.doOutput = body != null
             connection.setRequestProperty("Accept", "application/json")
             connection.setRequestProperty("Content-Type", "application/json")
             // The server takes writes only from its own origin, as JSON.
             connection.setRequestProperty("Origin", config.origin)
             CookieManager.getInstance().getCookie(address)?.let { connection.setRequestProperty("Cookie", it) }
-            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val outcome = SendOutcome.ofStatus(connection.responseCode)
             val text = if (outcome is SendOutcome.Accepted && connection.responseCode != 204) {
                 connection.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }

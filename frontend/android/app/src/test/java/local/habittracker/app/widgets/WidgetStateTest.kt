@@ -71,9 +71,7 @@ class WidgetStateTest {
     @Test
     fun signedOutShowsOnlyTheWayIn() {
         assertEquals(TodayView.SignedOut, WidgetViews.today(false, copy(), TickQueue(), 0, berlin))
-        assertEquals(StopwatchView.SignedOut, WidgetViews.stopwatch(false, copy(), TickQueue(), 0))
         assertEquals(TodayView.NoCopy, WidgetViews.today(true, null, TickQueue(), 0, berlin))
-        assertEquals(StopwatchView.None, WidgetViews.stopwatch(true, null, TickQueue(), 0))
     }
 
     @Test
@@ -82,16 +80,6 @@ class WidgetStateTest {
         val view = WidgetViews.today(true, copy(), queue, 2000, berlin) as TodayView.Day
         assertTrue(view.rows[0].done)
         assertTrue(view.rows[1].done)
-    }
-
-    @Test
-    fun aPauseTappedOfflineFreezesTheTime() {
-        val stopwatch = copy().stopwatch!!
-        val queue = TickQueue().tap("anna", TickTarget.Stopwatch("t-1"), false, true, 31_000)
-        val shown = (WidgetViews.stopwatch(true, copy(), queue, 90_000) as StopwatchView.Shown).stopwatch
-        assertFalse(shown.running)
-        assertEquals(90_000, shown.elapsedAt(500_000))
-        assertEquals(stopwatch.elapsedAt(31_000), shown.elapsedMs)
     }
 
     @Test

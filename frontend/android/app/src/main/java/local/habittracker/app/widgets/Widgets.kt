@@ -2,8 +2,6 @@ package local.habittracker.app.widgets
 
 import android.content.Context
 import android.content.Intent
-import android.os.SystemClock
-import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -16,7 +14,6 @@ import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
-import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.ActionCallback
@@ -62,7 +59,7 @@ object WidgetOpen {
     )
 }
 
-/** A tap on a ring or the stopwatch's button. */
+/** A tap on a ring. */
 class TickAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val target = TickTarget.parse(parameters[TARGET] ?: return) ?: return
@@ -103,15 +100,6 @@ class TodayWidget : GlanceAppWidget() {
     }
 }
 
-class StopwatchWidget : GlanceAppWidget() {
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        provideContent {
-            val state = watchStore(context)
-            StopwatchContent(context, WidgetViews.stopwatch(state.config != null, state.copy, state.queue, System.currentTimeMillis()))
-        }
-    }
-}
-
 class QuickAddWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent { QuickAddContent(context) }
@@ -120,10 +108,6 @@ class QuickAddWidget : GlanceAppWidget() {
 
 class TodayWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TodayWidget()
-}
-
-class StopwatchWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = StopwatchWidget()
 }
 
 class QuickAddWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -161,11 +145,18 @@ private fun TodayContent(context: Context, view: TodayView) {
                     Calm(context, "Für heute ist nichts geplant.")
                 } else {
                     LazyColumn(GlanceModifier.fillMaxSize()) {
-                        items(view.rows, itemId = { it.target.key.hashCode().toLong() }) { row -> DayRow(context, row) }
+                        items(view.rows, itemId = { itemIdOf(it.target) }) { row -> DayRow(context, row) }
                     }
                 }
         }
     }
+}
+
+/** Unique per row and the same on every draw: quests above zero, runs below. */
+private fun itemIdOf(target: TickTarget): Long = when (target) {
+    is TickTarget.Quest -> target.todoId
+    is TickTarget.Run -> -target.occurrenceId
+    is TickTarget.Stopwatch -> Long.MIN_VALUE
 }
 
 @Composable
@@ -197,56 +188,6 @@ private fun DayRow(context: Context, row: CopyRow) {
             )
         }
     }
-}
-
-@Composable
-private fun StopwatchContent(context: Context, view: StopwatchView) {
-    Row(
-        GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_background)).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        when (view) {
-            StopwatchView.SignedOut -> SignIn(context)
-            StopwatchView.None -> Row(
-                GlanceModifier.fillMaxSize().clickable(WidgetOpen.action(context, WidgetOpen.TODAY)),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Image(ImageProvider(R.drawable.widget_icon_timer), contentDescription = null, modifier = GlanceModifier.size(22.dp))
-                Spacer(GlanceModifier.width(10.dp))
-                Text("Keine Stoppuhr", style = TextStyle(color = inkMuted, fontSize = 15.sp, fontWeight = FontWeight.Medium))
-            }
-            is StopwatchView.Shown -> {
-                val stopwatch = view.stopwatch
-                Column(GlanceModifier.defaultWeight().clickable(WidgetOpen.action(context, WidgetOpen.FOCUS))) {
-                    Text(
-                        if (stopwatch.running) stopwatch.title else "Pausiert · ${stopwatch.title}",
-                        maxLines = 1,
-                        style = TextStyle(color = inkMuted, fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                    )
-                    AndroidRemoteViews(chronometer(context, stopwatch))
-                }
-                Box(
-                    GlanceModifier.size(48.dp)
-                        .background(ImageProvider(R.drawable.widget_circle))
-                        .clickable(TickAction.of(TickTarget.Stopwatch(stopwatch.timerId), !stopwatch.running)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(
-                        ImageProvider(if (stopwatch.running) R.drawable.widget_icon_pause else R.drawable.widget_icon_play),
-                        contentDescription = if (stopwatch.running) "Pausieren" else "Fortsetzen",
-                        modifier = GlanceModifier.size(24.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun chronometer(context: Context, stopwatch: CopyStopwatch): RemoteViews {
-    val views = RemoteViews(context.packageName, R.layout.widget_chronometer)
-    val worked = stopwatch.elapsedAt(System.currentTimeMillis())
-    views.setChronometer(R.id.widget_chronometer, SystemClock.elapsedRealtime() - worked, null, stopwatch.running)
-    return views
 }
 
 @Composable

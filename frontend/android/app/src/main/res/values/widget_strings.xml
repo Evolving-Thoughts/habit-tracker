@@ -1,16 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widgets and shortcuts (docs/widgets.md). -->
+<!-- Widgets, shortcuts and the stopwatch notification (docs/widgets.md). -->
 <resources>
     <string name="widget_today_label">Heute</string>
     <string name="widget_today_description">Dein Tag zum Abhaken, auch ohne Netz.</string>
     <string name="widget_quick_add_label">Neue Quest</string>
     <string name="widget_quick_add_description">Ein Tipp, und du schreibst die nächste Quest für heute.</string>
-    <string name="widget_stopwatch_label">Stoppuhr</string>
-    <string name="widget_stopwatch_description">Die laufende Stoppuhr, zum Pausieren und Fortsetzen.</string>
     <string name="shortcut_new_quest_short">Neue Quest</string>
     <string name="shortcut_new_quest_long">Quest hinzufügen</string>
     <string name="shortcut_today_short">Heute</string>
     <string name="shortcut_today_long">Heute öffnen</string>
     <string name="shortcut_focus_short">Fokus</string>
     <string name="shortcut_focus_long">Fokus-Modus mit Stoppuhr</string>
+    <string name="stopwatch_channel">Laufende Stoppuhr</string>
+    <string name="stopwatch_channel_description">Die Stoppuhr, solange sie läuft oder pausiert ist, zum Pausieren und Fortsetzen.</string>
+    <string name="stopwatch_public_title">Stoppuhr</string>
+    <string name="stopwatch_paused">Pausiert · %1$s</string>
+    <string name="stopwatch_pause">Pausieren</string>
+    <string name="stopwatch_resume">Fortsetzen</string>
 </resources>
