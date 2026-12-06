@@ -8,6 +8,7 @@ def androidxMedia3Version = rootProject.ext.androidxMedia3Version
 def glanceVersion = rootProject.ext.glanceVersion
 def androidxWorkVersion = rootProject.ext.androidxWorkVersion
 def orgJsonVersion = rootProject.ext.orgJsonVersion
+def firebaseMessagingVersion = rootProject.ext.firebaseMessagingVersion
 def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
@@ -49,6 +50,8 @@ dependencies {
     // Widgets (docs/widgets.md): Glance draws them, WorkManager sends the queued taps once there is a network.
     implementation "androidx.glance:glance-appwidget:$glanceVersion"
     implementation "androidx.work:work-runtime:$androidxWorkVersion"
+    // Woken when data changes elsewhere (docs/phone-wake.md); inert without google-services.json.
+    implementation "com.google.firebase:firebase-messaging:$firebaseMessagingVersion"
     testImplementation "junit:junit:$junitVersion"
     // The JVM tests read the widgets' copy with the real org.json; android.jar only has stubs.
     testImplementation "org.json:json:$orgJsonVersion"

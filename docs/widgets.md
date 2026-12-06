@@ -205,12 +205,15 @@ Shortcut heißen gleich). Benachrichtigung: „Laufende Stoppuhr“ (Kanal),
 
 - Die App lädt die Seite vom Server. Die Kopie kommt erst, wenn die neue
   Web-App dort läuft (oder die WLAN-Dev-APK auf den Dev-Server zeigt).
-- Was am PC geändert wird, während die App zu ist, sieht das Widget erst nach
-  dem nächsten Öffnen der App. Die Stoppuhr-Benachrichtigung erfährt es beim
-  nächsten Durchgang der Erinnerungen (bis zu 15 Minuten, länger, wenn das
-  Handy schläft) oder nach dem nächsten eigenen Tipp. So lange kann sie eine
-  am PC beendete Stoppuhr noch zeigen; ein Tipp darauf wird abgelehnt und
-  räumt sie weg.
+- Was am PC geändert wird, während die App zu ist, weckt das Handy über
+  FCM (`phone-wake.md`): Widget und Stoppuhr-Benachrichtigung frischen sich
+  nach wenigen Sekunden auf. Das Widget ordnet dabei neue Zeilen nur ans
+  Ende der offenen, die genaue Reihenfolge stellt die App beim nächsten
+  Öffnen her. Ohne Firebase-Einrichtung erfährt es die
+  Stoppuhr-Benachrichtigung erst beim nächsten Durchgang der Erinnerungen
+  (bis zu 15 Minuten, länger, wenn das Handy schläft), das Widget erst beim
+  nächsten Öffnen der App. So lange kann eine am PC beendete Stoppuhr noch
+  stehen; ein Tipp darauf wird abgelehnt und räumt sie weg.
 - Ab Android 14 lässt sich auch eine laufende Benachrichtigung wegwischen
   (außer auf dem Sperrbildschirm). Sie kommt mit der nächsten Änderung der
   Kopie wieder.

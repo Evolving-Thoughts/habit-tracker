@@ -36,17 +36,18 @@ würde nur eine Lücke schließen: ein Ereignis auf einem anderen Gerät, das
 bei schlafendem Handy *sofort* eine Meldung braucht. Das betrifft nur das
 Soll einer am PC gestarteten Stoppuhr, und dort meldet sich der PC selbst
 (Web Push). Die täglichen Erinnerungen stehen schon morgens im Plan.
-Dafür bräuchte FCM ein Firebase-Projekt, `google-services.json` in der APK,
-einen Dienstkonto-Schlüssel auf dem Server, einen zweiten Transport in
-`PushService` und eine Bindung jedes Geräte-Tokens an Sitzung und Nutzer.
-Wird die Lücke im Alltag spürbar, ist FCM der nächste Schritt: `PushService`
-hat die Arten (`PushKind`) schon vom Versand getrennt, ein zweiter
-Transport käme neben `push.transport.ts`.
 
-**Folgen.** Kein Firebase, keine Schlüssel. Pünktlich ist, was das Handy
-schon kennt. Eine Stoppuhr, die am PC startet, während das Handy schläft,
-meldet sich am Handy erst, wenn es das nächste Mal wach ist, und nur
-innerhalb von 10 Minuten nach dem Soll.
+**Folgen.** Pünktlich ist, was das Handy schon kennt. Eine Stoppuhr, die am
+PC startet, während das Handy schläft, meldet sich am Handy erst, wenn es
+das nächste Mal wach ist, und nur innerhalb von 10 Minuten nach dem Soll.
+
+**Nachtrag: FCM als Weckruf (`phone-wake.md`).** Später sollte alles, was
+das Handy außerhalb der App zeigt, Änderungen von anderswo sofort zeigen.
+Seitdem weckt der Server das Handy über FCM nach jeder Änderung, und das
+Handy macht den Durchgang oben sofort statt erst nach 15 Minuten. Die
+Meldungen selbst bleiben lokale Benachrichtigungen nach dem Plan des
+Servers; FCM trägt nur „changed“. Ohne Firebase-Einrichtung gilt das oben
+Beschriebene unverändert.
 
 ## Regeln
 

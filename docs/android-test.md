@@ -30,6 +30,8 @@ JAVA_HOME="C:/Program Files/Android/Android Studio/jbr" CAP_SERVER_URL=https://p
 cd android && JAVA_HOME="C:/Program Files/Android/Android Studio/jbr" ./gradlew.bat assembleDebug
 ```
 
+Liegt `android/app/google-services.json` (Firebase, nie in git) vor, weckt der Server das Handy bei Änderungen anderswo sofort (`phone-wake.md`); ohne die Datei baut die APK genauso, nur ohne Weckruf.
+
 `CAP_SERVER_URL` darf hier auch fehlen; die Live-Adresse ist der Standard. Fehlt `android/local.properties`, braucht Gradle den Ort des Android-SDK, meist `sdk.dir=C\:\\Users\\<Name>\\AppData\\Local\\Android\\Sdk`.
 
 ## WLAN-Dev-APK

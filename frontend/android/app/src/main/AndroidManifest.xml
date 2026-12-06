@@ -123,6 +123,15 @@
             android:name=".widgets.StopwatchActionReceiver"
             android:exported="false" />
 
+        <!-- Geweckt bei Änderungen anderswo (docs/phone-wake.md): Firebase's "changed". -->
+        <service
+            android:name=".wake.WakeMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <!-- Fokus-Klänge: the chosen sound loops on with the screen off. Media3 requires it exported. -->
         <service
             android:name=".sound.FocusSoundService"

@@ -17,4 +17,5 @@ ext {
     glanceVersion = '1.2.0'
     androidxWorkVersion = '2.11.2'
     orgJsonVersion = '20250517'
+    firebaseMessagingVersion = '26.0.2'
 }

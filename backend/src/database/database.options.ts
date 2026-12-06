@@ -38,6 +38,7 @@ import { TodoStates1798200000000 } from './migrations/1798200000000-TodoStates';
 import { ScheduleVersionOverlap1798300000000 } from './migrations/1798300000000-ScheduleVersionOverlap';
 import { CampaignTargetDate1798400000000 } from './migrations/1798400000000-CampaignTargetDate';
 import { WorkStartReminder1798400000000 } from './migrations/1798400000000-WorkStartReminder';
+import { WakeTokens1798700000000 } from './migrations/1798700000000-WakeTokens';
 
 type PostgresOptions = Extract<DataSourceOptions, { type: 'postgres' }>;
 
@@ -98,6 +99,7 @@ export function databaseOptions(
       ScheduleVersionOverlap1798300000000,
       CampaignTargetDate1798400000000,
       WorkStartReminder1798400000000,
+      WakeTokens1798700000000,
     ],
   };
 }
