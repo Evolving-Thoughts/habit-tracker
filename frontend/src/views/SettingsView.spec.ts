@@ -24,6 +24,7 @@ const stubs = Object.fromEntries(
     "PushSettings",
     "CalendarConnection",
     "ShortcutSettings",
+    "DataExportSettings",
   ].map((name) => [name, true]),
 );
 
@@ -62,6 +63,7 @@ describe("SettingsView jump list", () => {
       "Spracheingabe",
       "Benachrichtigungen",
       "Google Kalender",
+      "Meine Daten",
       "Konto",
     ]);
     expect(links[2]!.attributes("href")).toBe(

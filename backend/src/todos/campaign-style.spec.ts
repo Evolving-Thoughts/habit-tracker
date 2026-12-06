@@ -20,6 +20,9 @@ describe('campaign fields', () => {
         { color: 'ochre', icon: 'flag', weeklyTargetMinutes: 6000 },
         { color: 'navy', icon: 'drop', weeklyTargetMinutes: 60 },
         { color: null, icon: null, weeklyTargetMinutes: null },
+        { targetDate: '2027-07-03', targetKind: 'event' },
+        { targetDate: '2027-03-15', targetKind: 'deadline' },
+        { targetDate: null, targetKind: null },
       ])
         expect(await problems(type, { title: 'Buch', ...body })).toEqual([]);
     },
@@ -36,6 +39,9 @@ describe('campaign fields', () => {
         [{ weeklyTargetMinutes: 0 }, 'weeklyTargetMinutes'],
         [{ weeklyTargetMinutes: 6001 }, 'weeklyTargetMinutes'],
         [{ weeklyTargetMinutes: 30.5 }, 'weeklyTargetMinutes'],
+        [{ targetDate: '2027-02-30', targetKind: 'event' }, 'targetDate'],
+        [{ targetDate: '3.7.2027', targetKind: 'event' }, 'targetDate'],
+        [{ targetDate: '2027-07-03', targetKind: 'race' }, 'targetKind'],
       ] as const)
         expect(await problems(type, { title: 'Buch', ...body })).toEqual([
           property,
@@ -56,16 +62,33 @@ describe('campaign fields', () => {
         weeklyTargetMinutes: 60,
         color: 'pine',
         icon: 'leaf',
+        targetDate: '2027-07-03',
+        targetKind: 'event',
       }),
     ).not.toThrow();
     for (const field of [
       { weeklyTargetMinutes: 60 },
       { color: 'pine' as const },
       { icon: 'leaf' as const },
+      { targetDate: '2027-07-03', targetKind: 'deadline' as const },
     ])
       expect(() =>
         assertCampaignFields({ parentId: 4, ...NO_CAMPAIGN_FIELDS, ...field }),
       ).toThrow('nur für eine Kampagne');
+  });
+
+  it('takes a target date only together with its kind', () => {
+    for (const field of [
+      { targetDate: '2027-07-03' },
+      { targetKind: 'event' as const },
+    ])
+      expect(() =>
+        assertCampaignFields({
+          parentId: null,
+          ...NO_CAMPAIGN_FIELDS,
+          ...field,
+        }),
+      ).toThrow('nur zusammen');
   });
 });
 

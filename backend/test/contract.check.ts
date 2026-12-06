@@ -16,6 +16,11 @@ import type {
   SaveDayBestDto,
   SaveDayBestSettingsDto,
 } from '../src/day-bests/day-best.dto';
+import type {
+  ImportPreviewResponse,
+  ImportResultResponse,
+} from '../src/data-export/data-export.dto';
+import type { CsvTable as BackendCsvTable } from '../src/data-export/export-csv';
 import type { SoundsResponse } from '../src/sounds/sound.dto';
 import type { DayPlannerResponseDto } from '../src/day-planner/dto/day-planner-response.dto';
 import type {
@@ -45,6 +50,7 @@ import type {
 import type {
   CAMPAIGN_COLORS as BACKEND_COLORS,
   CAMPAIGN_ICONS as BACKEND_ICONS,
+  CampaignTargetKind as BackendTargetKind,
 } from '../src/todos/campaign-style';
 import type { SearchResponse as SearchResponseDto } from '../src/search/search.dto';
 import type { TimerResponse as TimerResponseDto } from '../src/timers/timers.service';
@@ -95,6 +101,11 @@ import type {
 import type { CategoryResponse } from '../../frontend/src/types/category';
 import type { SoundListResponse } from '../../frontend/src/types/sound';
 import type {
+  CsvTable,
+  ImportPreview,
+  ImportResult,
+} from '../../frontend/src/types/data-export';
+import type {
   DayBest,
   DayBestMonths,
   DayBestRange,
@@ -121,6 +132,7 @@ import type {
 import type { SearchResponse } from '../../frontend/src/types/search';
 import type { TimerResponse } from '../../frontend/src/types/timer';
 import type {
+  CampaignTargetKind,
   CreateTodoInput,
   TodoResponse,
   UpdateTodoInput,
@@ -236,6 +248,7 @@ export type Contract = [
   Assert<Sends<FocusBlockRequest, FocusBlockRequestDto>>,
   Assert<Same<typeof BACKEND_COLORS, typeof CAMPAIGN_COLORS>>,
   Assert<Same<typeof BACKEND_ICONS, typeof CAMPAIGN_ICONS>>,
+  Assert<Same<BackendTargetKind, CampaignTargetKind>>,
   Assert<Sends<CreateTodoInput, CreateTodoDto>>,
   Assert<Sends<UpdateTodoInput, UpdateTodoDto>>,
   Assert<Sends<CreateHabitInput, CreateHabitDto>>,
@@ -255,6 +268,9 @@ export type Contract = [
     >
   >,
   Assert<Reads<NudgeStateResponse, NudgeState>>,
+  Assert<Reads<ImportPreviewResponse, ImportPreview>>,
+  Assert<Reads<ImportResultResponse, ImportResult>>,
+  Assert<Same<BackendCsvTable, CsvTable>>,
   Assert<Reads<CelebrationSettingsResponse, CelebrationSettings>>,
   Assert<Sends<CelebrationSettingsInput, SaveCelebrationSettingsDto>>,
   Assert<Reads<CelebrationsTodayResponse, CelebrationsToday>>,

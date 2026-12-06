@@ -195,6 +195,10 @@ export function createTimerController() {
     replaceTimerId?: string,
   ): Promise<void> {
     const current = timer.value;
+    // A paused stopwatch has logged all its time: another one takes its
+    // place without asking. Only a running one is worth the question.
+    if (!replaceTimerId && current?.state === "paused")
+      replaceTimerId = current.id;
     // Nothing else in the way: it runs at once. Its time worked before and
     // its Soll come with the answer. Otherwise the server asks first.
     const assumed: Timer | undefined =

@@ -9,6 +9,13 @@ import type {
   WireRunEntry,
   WireTodoEntry,
 } from "./day-entry.js";
+import type { CampaignTargetKind } from "./todo.js";
+
+/** A campaign's target date on a day (campaign-target-date.md). */
+export type CampaignDate = { id: number; title: string; kind: CampaignTargetKind };
+
+/** An open campaign whose target date went by: Heute asks what comes next. */
+export type CampaignQuestion = { id: number; title: string; targetDate: string };
 
 export type { HabitScheduleType };
 
@@ -73,4 +80,8 @@ export type DayPlannerResponse = {
    * asking "in den Alltag übernehmen?" (Heute's question card).
    */
   challengeQuestion: ChallengeQuestion | null;
+  /** Campaign target dates that fall on today. */
+  campaignDates: CampaignDate[];
+  /** The open campaign whose target date passed longest ago. */
+  campaignQuestion: CampaignQuestion | null;
 };

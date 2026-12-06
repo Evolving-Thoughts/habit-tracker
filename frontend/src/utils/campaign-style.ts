@@ -4,6 +4,7 @@ import {
   type CampaignColor,
   type CampaignIcon,
 } from "../types/campaign";
+import { dayAndMonth } from "./field-format";
 
 /** Spoken names of the colours, for the picker and for screen readers. */
 export const COLOR_NAMES: Record<CampaignColor, string> = {
@@ -68,19 +69,22 @@ export const isCampaignIcon = (value: unknown): value is CampaignIcon =>
   (CAMPAIGN_ICONS as readonly unknown[]).includes(value);
 
 /**
- * "Beere · Buch · 6 Std. pro Woche": what a campaign's look and goal are set
- * to, in words, for a closed disclosure; empty while nothing is chosen.
+ * "Beere · Buch · 6 Std. pro Woche · bis 3. Juli": what a campaign's look,
+ * goal and target date are set to, in words, for a closed disclosure;
+ * empty while nothing is chosen.
  */
 export function campaignChoices(
   color: CampaignColor | null,
   icon: CampaignIcon | null,
   targetHours: string | number,
+  targetDate = "",
 ): string {
   const hours = String(targetHours).trim();
   return [
     color ? COLOR_NAMES[color] : "",
     icon ? ICON_NAMES[icon] : "",
     hours ? `${hours.replace(".", ",")} Std. pro Woche` : "",
+    targetDate ? `bis ${dayAndMonth(targetDate)}` : "",
   ]
     .filter(Boolean)
     .join(" · ");

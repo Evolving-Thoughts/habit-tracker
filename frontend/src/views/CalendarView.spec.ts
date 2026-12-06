@@ -370,6 +370,37 @@ describe("CalendarView month", () => {
     expect(entries).toContain("09:00");
   });
 
+  it("marks a campaign's target date and names it in the day's area", async () => {
+    mock.mockResolvedValue({
+      ...month,
+      days: month.days.map((day) =>
+        day.date === TODAY
+          ? {
+              ...day,
+              campaignDates: [
+                { id: 7, title: "Triathlon", kind: "event" as const },
+                { id: 8, title: "Bericht", kind: "deadline" as const },
+              ],
+            }
+          : day,
+      ),
+    });
+    const wrapper = await render();
+    const selected = wrapper.get('.month-day[aria-pressed="true"]');
+    expect(selected.findAll(".mark--target")).toHaveLength(1);
+    expect(selected.attributes("aria-label")).toContain(
+      "Ereignis: Triathlon, Frist: Bericht",
+    );
+    expect(
+      wrapper.get('.month-day[data-date="2026-10-01"]').find(".mark--target")
+        .exists(),
+    ).toBe(false);
+    const entries = wrapper.get(".selected-day").text();
+    expect(entries).toContain("Ereignis: Triathlon");
+    expect(entries).toContain("Frist: Bericht");
+    expect(wrapper.get(".legend").text()).toContain("Zieldatum");
+  });
+
   it("changes the month and selects today when going back", async () => {
     const wrapper = await render();
     await wrapper.get('[aria-label="Nächster Zeitraum"]').trigger("click");
@@ -865,6 +896,24 @@ describe("CalendarView day", () => {
 });
 
 describe("CalendarView week", () => {
+  it("names a target date in the head of its column", async () => {
+    const wrapper = await render();
+    const week = weekResponse();
+    week.days[3]!.campaignDates = [
+      { id: 8, title: "Bericht", kind: "deadline" },
+    ];
+    mock.mockResolvedValue(week);
+    await pickDate(wrapper, "2026-10-07");
+    await chooseMode(wrapper, "Woche");
+    const heads = wrapper.findAll(".week-head");
+    expect(heads[3]!.get(".week-head__target").text()).toBe("Frist: Bericht");
+    expect(heads[2]!.find(".week-head__target").exists()).toBe(false);
+    const description = heads[3]!.attributes("aria-describedby")!;
+    expect(wrapper.get(`[id="${description}"]`).text()).toContain(
+      "Frist: Bericht",
+    );
+  });
+
   it("renders seven day columns on one hour axis and opens a day from its head", async () => {
     const wrapper = await render();
     mock.mockResolvedValue(weekResponse());

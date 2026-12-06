@@ -49,7 +49,7 @@ export const VIEWS: readonly AppView[] = [
     path: PATHS.focus,
     label: "Fokus",
     component: () => import("./views/FocusView.vue"),
-    primary: false,
+    primary: true,
     immersive: true,
   },
   {
@@ -79,7 +79,7 @@ export const VIEWS: readonly AppView[] = [
     path: PATHS.campaigns,
     label: "Kampagnen",
     component: () => import("./views/CampaignsView.vue"),
-    primary: true,
+    primary: false,
     groupStart: true,
   },
   {

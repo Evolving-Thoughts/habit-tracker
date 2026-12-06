@@ -28,6 +28,7 @@ import {
 import { loadTodoAncestry } from '../todos/todo-ancestry';
 import { logsOfDays, withCampaigns } from '../work-logs/day-logs';
 import { dayWork } from './history-work';
+import { campaignDatesBetween } from '../todos/campaign-dates';
 
 @Injectable()
 export class HistoryService {
@@ -137,6 +138,12 @@ export class HistoryService {
         ),
         ancestry,
       );
+      const campaignDates = await campaignDatesBetween(
+        manager,
+        userId,
+        startDate,
+        endDate,
+      );
       return {
         ...(query.view === 'week' && filter === 'all'
           ? {
@@ -170,6 +177,9 @@ export class HistoryService {
               start: start.toISOString(),
               end: end.toISOString(),
             })),
+          campaignDates: campaignDates
+            .filter((target) => target.date === date)
+            .map(({ id, title, kind }) => ({ id, title, kind })),
           work: dayWork(logs, date, query.view !== 'month'),
         })),
       };

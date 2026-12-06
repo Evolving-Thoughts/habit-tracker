@@ -153,6 +153,10 @@ export type TodayRead = {
   monthChallenge: MonthChallenge | null;
   /** A closed challenge on a Daily made for it, asking "in den Alltag übernehmen?". */
   challengeQuestion: ChallengeQuestion | null;
+  /** Campaign target dates today, for Heute's quiet line. */
+  campaignDates: DayPlannerResponse["campaignDates"];
+  /** An open campaign whose target date went by, asking what comes next. */
+  campaignQuestion: DayPlannerResponse["campaignQuestion"];
 };
 
 /**
@@ -348,6 +352,8 @@ export function todayRead(planner: DayPlannerResponse): TodayRead {
     workGoal: planner.workGoal ?? null,
     monthChallenge: planner.monthChallenge ?? null,
     challengeQuestion: planner.challengeQuestion ?? null,
+    campaignDates: planner.campaignDates ?? [],
+    campaignQuestion: planner.campaignQuestion ?? null,
   };
 }
 

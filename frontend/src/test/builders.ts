@@ -49,6 +49,9 @@ export function aTodo(overrides: Partial<TodoResponse> = {}): TodoResponse {
     weeklyTargetMinutes: null,
     color: null,
     icon: null,
+    targetDate: null,
+    targetKind: null,
+    createdOn: "2026-10-01",
     ...overrides,
   };
 }
@@ -208,6 +211,8 @@ export function aDayPlanner(
     questHours: NO_QUEST_HOURS,
     workGoal: null,
     challengeQuestion: null,
+    campaignDates: [],
+    campaignQuestion: null,
     ...overrides,
   };
 }

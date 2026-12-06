@@ -114,6 +114,7 @@ describe('History API (e2e)', () => {
         items: [],
         planned: [],
         external: [],
+        campaignDates: [],
         work: { minutes: 0, campaigns: [], logs: [] },
       },
     ]);

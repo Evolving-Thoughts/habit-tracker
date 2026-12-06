@@ -29,6 +29,10 @@ import {
 import { WeekPlanResponseDto } from './dto/week-plan.dto';
 import { todayItems } from './entry-wire';
 import { arrangePlan, planDates } from './week-plan';
+import {
+  campaignDatesBetween,
+  campaignQuestion,
+} from '../todos/campaign-dates';
 import { todayWorkGoal } from '../celebrations/work-goal-store';
 
 @Injectable()
@@ -83,6 +87,12 @@ export class DayPlannerService {
     // Runs are as of now: the challenge counts today's as stored.
     const monthChallenge = await runningChallengeResponse(manager, userId, now);
     const challengeQuestion = await openQuestion(manager, userId, now);
+    const campaignDates = await campaignDatesBetween(
+      manager,
+      userId,
+      today,
+      today,
+    );
 
     // The week's stretches: today's work and the week's quest hours.
     const { startDate, endDate } = weekRange(today);
@@ -146,6 +156,12 @@ export class DayPlannerService {
       },
       monthChallenge,
       challengeQuestion,
+      campaignDates: campaignDates.map(({ id, title, kind }) => ({
+        id,
+        title,
+        kind,
+      })),
+      campaignQuestion: await campaignQuestion(manager, userId, today),
     });
   }
 
