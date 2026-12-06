@@ -38,8 +38,8 @@ describe("AppNavigation: Mehr", () => {
     // Labelled links with icon and name, in the order of the navigation;
     // Kategorien is a section of Einstellungen, not a view of its own.
     expect(menu.findAll("a").map((link) => link.text())).toEqual([
-      "Fokus",
       "Plan",
+      "Kampagnen",
       "Dailies",
       "Wochenrückblick",
       "Das Beste",
@@ -181,7 +181,7 @@ describe("AppNavigation: top bar", () => {
       tabs
         .filter((tab) => !tab.classes("tab-bar__view--secondary"))
         .map((tab) => tab.text()),
-    ).toEqual(["Heute", "Kalender", "Questlog", "Kampagnen"]);
+    ).toEqual(["Heute", "Fokus", "Kalender", "Questlog"]);
   });
 
   it("ends with Einstellungen as a gear after the command button", async () => {

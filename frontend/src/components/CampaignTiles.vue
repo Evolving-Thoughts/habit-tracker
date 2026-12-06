@@ -11,6 +11,7 @@ import {
 } from "../utils/campaign-next";
 import { getCurrentDateInTimeZone } from "../utils/date";
 import { questWord } from "../utils/todo-hierarchy";
+import { campaignTargetFacts } from "../utils/campaign-target";
 import type { MenuEntry } from "../utils/row-actions";
 import ActionMenu from "./ActionMenu.vue";
 import AppIcon from "./AppIcon.vue";
@@ -66,6 +67,21 @@ const questCount = (tile: CampaignTile): string =>
 const todayDate = (): string => props.today ?? getCurrentDateInTimeZone();
 const dayOf = (tile: CampaignTile): string | null =>
   questDay(tile.next?.scheduledDate ?? null, todayDate());
+/** The target date in words with its Stand; the tile leaves Tempo to the detail. */
+const targetFacts = computed(
+  () =>
+    new Map(
+      props.tiles.map((tile) => [
+        tile.todo.id,
+        campaignTargetFacts(
+          { ...tile.todo, completed: done(tile) },
+          todayDate(),
+        ),
+      ]),
+    ),
+);
+const targetOf = (tile: CampaignTile) =>
+  targetFacts.value.get(tile.todo.id) ?? null;
 /** A daily goal of the campaign that still runs counts as open. */
 const goalOf = (tile: CampaignTile) => runningGoal(tile.todo, todayDate());
 /** "Abschließen" stands on the tile once nothing is open; else in its "…". */
@@ -175,6 +191,15 @@ function menu(tile: CampaignTile): MenuEntry[] {
             <span :style="{ width: `${questShare(tile)}%` }" />
           </span>
         </template>
+        <!-- A date it works towards: a count of days in ink, never a warning. -->
+        <div v-if="targetOf(tile)" class="campaign-tile__target">
+          <p class="campaign-tile__target-line">
+            <AppIcon name="flag" />{{ targetOf(tile)!.line }}
+          </p>
+          <p v-if="targetOf(tile)!.stand" class="campaign-tile__stand">
+            {{ targetOf(tile)!.stand }}
+          </p>
+        </div>
         <div v-if="tile.next && !done(tile)" class="campaign-tile__next">
           <ItemPlayButton
             class="campaign-tile__play"
@@ -426,6 +451,36 @@ function menu(tile: CampaignTile): MenuEntry[] {
 
 .campaign-tile__open:focus-visible {
   outline: none;
+}
+
+.campaign-tile__target {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.campaign-tile__target-line {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  color: var(--color-ink);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+
+.campaign-tile__target-line :deep(svg) {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--color-ink-muted);
+}
+
+.campaign-tile__stand {
+  color: var(--color-ink-muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
 }
 
 .campaign-tile__week {

@@ -533,10 +533,10 @@ describe('Session-scoped timer Push (e2e)', () => {
 
     it('leaves out a person whose devices only have expired sessions', async () => {
       await sub();
+      at(21 * 60);
       await db
         .getRepository(SessionEntity)
-        .update(sessionHash, { expiresAt: new Date(Date.now() - 1) });
-      at(21 * 60);
+        .update(sessionHash, { expiresAt: new Date(now.getTime() - 1) });
       await push.enqueueDayBestReminders();
       // Not even looked at: the reminder of today is still to come.
       expect(

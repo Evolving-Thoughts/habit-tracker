@@ -1,5 +1,6 @@
 import { IsIn, IsOptional, IsString } from 'class-validator';
 import type { CampaignColor } from '../todos/campaign-style';
+import type { CampaignDate } from '../todos/campaign-dates';
 import type { Campaign } from '../todos/todo-ancestry';
 import type { Cue } from '../habits/cue';
 import type { Postponed } from '../todos/postpone-count';
@@ -125,6 +126,8 @@ export type HistoryResponse = {
     planned?: HistoryPlannedItem[];
     /** Read-only events of the read Google calendars, in every view. */
     external?: HistoryExternalEvent[];
+    /** Target dates of the user's campaigns on this day, open or completed. */
+    campaignDates: CampaignDate[];
     work: HistoryDayWork;
   }[];
 };

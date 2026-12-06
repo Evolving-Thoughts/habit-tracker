@@ -44,6 +44,7 @@ import { getCurrentDateInTimeZone, weekStart } from "../utils/date";
 import { formatDuration } from "../utils/today-agenda";
 import { againstTargetParts, campaignTiles } from "../utils/quest-hours";
 import { readyToComplete } from "../utils/campaign-next";
+import { campaignTargetFacts } from "../utils/campaign-target";
 import type { QuestHoursResponse } from "../types/quest-hours";
 import { questRow, type MenuEntry } from "../utils/row-actions";
 const page = ref<HTMLElement | null>(null),
@@ -156,6 +157,15 @@ const openMark = computed(() =>
         color: openTile.value.color,
       })!
     : "",
+);
+/** The opened campaign's target date with Stand and Tempo; null without one. */
+const openTarget = computed(() =>
+  openTile.value
+    ? campaignTargetFacts(
+        { ...openTile.value.todo, completed: checked(openTile.value.todo) },
+        getCurrentDateInTimeZone(),
+      )
+    : null,
 );
 /** This week against the campaign's goal, for its bar; full when exceeded. */
 const weekShare = computed(() => {
@@ -572,15 +582,18 @@ useShortcutHandlers({
             </div>
           </section>
           <section
-            v-if="hasProgress(openTile.todo.progress)"
+            v-if="hasProgress(openTile.todo.progress) || openTarget"
             class="campaign-detail__group"
             aria-labelledby="campaign-progress-title"
           >
             <h3 id="campaign-progress-title" class="card-title">Fortschritt</h3>
-            <p class="campaign-detail__count">
+            <p
+              v-if="hasProgress(openTile.todo.progress)"
+              class="campaign-detail__count"
+            >
               {{ questCount(openTile.todo.progress) }}
             </p>
-            <div class="row__progress">
+            <div v-if="hasProgress(openTile.todo.progress)" class="row__progress">
               <span
                 class="row__bar"
                 role="progressbar"
@@ -597,7 +610,23 @@ useShortcutHandlers({
                 />
               </span>
             </div>
-            <GoalBurnup :todo-id="openTile.todo.id" beside-bar />
+            <!-- The date it works towards, how far it is and what pace is enough; no warning colour. -->
+            <div v-if="openTarget" class="campaign-detail__target">
+              <p class="campaign-detail__target-line">
+                <AppIcon name="flag" />{{ openTarget.line }}
+              </p>
+              <p v-if="openTarget.stand" class="campaign-detail__target-fact">
+                {{ openTarget.stand }}
+              </p>
+              <p v-if="openTarget.tempo" class="campaign-detail__target-fact">
+                {{ openTarget.tempo }}
+              </p>
+            </div>
+            <GoalBurnup
+              v-if="hasProgress(openTile.todo.progress)"
+              :todo-id="openTile.todo.id"
+              beside-bar
+            />
           </section>
           <div class="campaign-detail__actions">
             <button
@@ -1141,6 +1170,39 @@ useShortcutHandlers({
 
 .campaign-detail__figure {
   white-space: nowrap;
+}
+
+.campaign-detail__target {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.campaign-detail__target p {
+  margin: 0;
+}
+
+.campaign-detail__target-line {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  color: var(--color-ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+
+.campaign-detail__target-line :deep(svg) {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--color-ink-muted);
+}
+
+.campaign-detail__target-fact {
+  color: var(--color-ink-muted);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
 }
 
 .campaign-detail__bar {
