@@ -10,6 +10,7 @@ import FocusBlockSettings from "../components/FocusBlockSettings.vue";
 import FocusSoundSettings from "../components/FocusSoundSettings.vue";
 import NudgeSettings from "../components/NudgeSettings.vue";
 import PostponeSetting from "../components/PostponeSetting.vue";
+import NativeNotificationSettings from "../components/NativeNotificationSettings.vue";
 import PushSettings from "../components/PushSettings.vue";
 import QuestTargetSetting from "../components/QuestTargetSetting.vue";
 import ShortcutSettings from "../components/ShortcutSettings.vue";
@@ -19,11 +20,14 @@ import VoiceInputSettings from "../components/VoiceInputSettings.vue";
 import { useKeyboardLikely } from "../composables/useShortcuts";
 import { useMediaQuery } from "../composables/useMediaQuery";
 import { hrefOf, SECTION_QUERY, sectionId } from "../routes";
+import { reminderNative } from "../native/reminder-plugin";
 
 defineProps<{ email: string }>();
 defineEmits<{ signOut: [] }>();
 // Only where a keyboard is likely; a phone has no keys to switch off.
 const keyboardLikely = useKeyboardLikely();
+// The Android app notifies on its own; a browser through Web Push.
+const nativeReminders = reminderNative() !== null;
 
 /*
  * The jump list on top: every section by a short name, in the page's
@@ -215,7 +219,8 @@ watch(
         aria-labelledby="settings-push"
       >
         <h2 id="settings-push" class="section-title">Benachrichtigungen</h2>
-        <PushSettings />
+        <NativeNotificationSettings v-if="nativeReminders" />
+        <PushSettings v-else />
       </section>
 
       <section
