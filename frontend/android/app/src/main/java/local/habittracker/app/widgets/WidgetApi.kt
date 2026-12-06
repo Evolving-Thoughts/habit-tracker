@@ -53,6 +53,18 @@ object WidgetApi {
         SendOutcome.Unreachable to null
     }
 
+    /** Heute as the server has it now, with how the request went; null unless it was answered. */
+    fun today(config: WidgetConfig): Pair<SendOutcome, ServerToday?> = try {
+        val (outcome, body) = request(config, "GET", "/day-planner/today", null)
+        if (outcome is SendOutcome.Accepted && body != null) {
+            outcome to ServerToday.parse(JSONObject(body))
+        } else {
+            outcome to null
+        }
+    } catch (error: Exception) {
+        SendOutcome.Unreachable to null
+    }
+
     /** `GET /timers/current`'s shape, on the phone's clock. */
     fun stopwatchAfter(json: JSONObject, receivedAtMs: Long): StopwatchAfter {
         val timer = json.optJSONObject("timer") ?: return StopwatchAfter.None

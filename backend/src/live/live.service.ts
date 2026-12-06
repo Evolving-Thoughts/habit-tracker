@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { WakeService } from '../wake/wake.service';
 
 /** Tells a person's open apps that their data changed (docs/live-sync.md). */
 type Listener = (origin: string | null) => void;
@@ -13,6 +14,8 @@ type Listener = (origin: string | null) => void;
 export class LiveService {
   private readonly listeners = new Map<string, Set<Listener>>();
 
+  constructor(@Optional() private readonly wake?: WakeService) {}
+
   /** Listens for one person's changes; returns the way to stop. */
   subscribe(userId: string, listener: Listener): () => void {
     const own = this.listeners.get(userId) ?? new Set<Listener>();
@@ -24,9 +27,13 @@ export class LiveService {
     };
   }
 
-  /** Something of this person changed: every open app of theirs hears it. */
+  /**
+   * Something of this person changed: every open app of theirs hears it,
+   * and their phones with the app closed get woken (docs/phone-wake.md).
+   */
   notify(userId: string, origin: string | null = null): void {
     for (const listener of this.listeners.get(userId) ?? []) listener(origin);
+    this.wake?.changed(userId, origin);
   }
 
   /** How many apps of this person listen right now (for tests). */

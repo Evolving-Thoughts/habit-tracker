@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /**
  * The one way in for the widgets and the stopwatch notification
@@ -70,6 +71,32 @@ object WidgetSync {
         val app = context.applicationContext
         val config = WidgetStore.read(app).config ?: return
         if (applyCurrentStopwatch(app, config)) redraw(app)
+    }
+
+    /**
+     * Brings the stopwatch notification and the widgets up to date with the
+     * server while the app is closed: a phone woken because something
+     * changed elsewhere (docs/phone-wake.md). Blocking, and drawn before it
+     * returns, since a woken process may end soon after.
+     */
+    @JvmStatic
+    fun refreshFromServer(context: Context) {
+        val app = context.applicationContext
+        val config = WidgetStore.read(app).config ?: return
+        applyCurrentStopwatch(app, config)
+        val askedAt = System.currentTimeMillis()
+        val (outcome, today) = WidgetApi.today(config)
+        WidgetStore.edit(app) { state ->
+            val copy = state.copy
+            when {
+                state.config?.account != config.account -> state
+                outcome == SendOutcome.SignedOut -> WidgetState.SIGNED_OUT
+                // The page handed over a copy meanwhile: it knows better.
+                today == null || copy == null || copy.takenAtMs > askedAt -> state
+                else -> state.withCopy(copy.patchedWith(today, askedAt))
+            }
+        }
+        runBlocking { redrawNow(app) }
     }
 
     /** False when nothing changed: the server could not be asked. */
