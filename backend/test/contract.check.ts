@@ -16,6 +16,11 @@ import type {
   SaveDayBestDto,
   SaveDayBestSettingsDto,
 } from '../src/day-bests/day-best.dto';
+import type {
+  ImportPreviewResponse,
+  ImportResultResponse,
+} from '../src/data-export/data-export.dto';
+import type { CsvTable as BackendCsvTable } from '../src/data-export/export-csv';
 import type { SoundsResponse } from '../src/sounds/sound.dto';
 import type { DayPlannerResponseDto } from '../src/day-planner/dto/day-planner-response.dto';
 import type {
@@ -86,6 +91,11 @@ import type {
 } from '../../frontend/src/types/campaign';
 import type { CategoryResponse } from '../../frontend/src/types/category';
 import type { SoundListResponse } from '../../frontend/src/types/sound';
+import type {
+  CsvTable,
+  ImportPreview,
+  ImportResult,
+} from '../../frontend/src/types/data-export';
 import type {
   DayBest,
   DayBestMonths,
@@ -237,4 +247,7 @@ export type Contract = [
     Sends<Pick<NudgeSettings, 'workHours' | 'enabled'>, SaveNudgeSettingsDto>
   >,
   Assert<Reads<NudgeStateResponse, NudgeState>>,
+  Assert<Reads<ImportPreviewResponse, ImportPreview>>,
+  Assert<Reads<ImportResultResponse, ImportResult>>,
+  Assert<Same<BackendCsvTable, CsvTable>>,
 ];
