@@ -194,7 +194,11 @@ const progressParts = computed(() => progress.value?.split(" · ") ?? []);
 /* Worked time and quest hours in one line that says how they relate. */
 const timeLine = computed(() =>
   read.value
-    ? workLine(read.value.workedMinutes, read.value.questHours)
+    ? workLine(
+        read.value.workedMinutes,
+        read.value.questHours,
+        read.value.workGoal ?? null,
+      )
     : null,
 );
 /* A figure keeps its unit: "4 Std. 20 Min." never breaks inside. */

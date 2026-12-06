@@ -4,7 +4,9 @@ import {
   challengePlan,
   dayBestPlan,
   reminderKey,
+  durationText,
   timerPlan,
+  workGoalPlan,
   workStartPlan,
   type WorkStartState,
 } from './reminder-rules';
@@ -180,5 +182,68 @@ describe('reminderKey', () => {
     const first = reminderKey('timer', MONDAY, at(hm(10)), 'abc');
     const raised = reminderKey('timer', MONDAY, at(hm(10, 30)), 'abc');
     expect(first).not.toBe(raised);
+  });
+});
+
+describe('workGoalPlan', () => {
+  const state = {
+    enabled: true,
+    dayOff: false,
+    celebrated: false,
+    goal: { reachedAt: null, reachesAt: at(hm(13)) },
+  };
+
+  it('plans the moment the running stopwatch will reach the goal', () => {
+    expect(workGoalPlan(at(hm(11)), state)).toEqual({
+      kind: 'planned',
+      dueAt: at(hm(13)),
+      expiresAt: at(hm(14)),
+    });
+  });
+
+  it('still says a goal reached by logged time within the hour', () => {
+    const plan = workGoalPlan(at(hm(12, 30)), {
+      ...state,
+      goal: { reachedAt: at(hm(12)), reachesAt: null },
+    });
+    expect(plan).toMatchObject({ kind: 'planned', dueAt: at(hm(12)) });
+    expect(
+      workGoalPlan(at(hm(13, 1)), {
+        ...state,
+        goal: { reachedAt: at(hm(12)), reachesAt: null },
+      }),
+    ).toEqual({ kind: 'none', reason: 'missed' });
+  });
+
+  it('stays quiet when off, on a free day, once celebrated or without a goal', () => {
+    const now = at(hm(11));
+    expect(workGoalPlan(now, { ...state, enabled: false })).toEqual({
+      kind: 'none',
+      reason: 'off',
+    });
+    expect(workGoalPlan(now, { ...state, dayOff: true })).toEqual({
+      kind: 'none',
+      reason: 'day-off',
+    });
+    expect(workGoalPlan(now, { ...state, celebrated: true })).toEqual({
+      kind: 'none',
+      reason: 'settled',
+    });
+    expect(workGoalPlan(now, { ...state, goal: null })).toEqual({
+      kind: 'none',
+      reason: 'off',
+    });
+    expect(
+      workGoalPlan(now, {
+        ...state,
+        goal: { reachedAt: null, reachesAt: null },
+      }),
+    ).toEqual({ kind: 'none', reason: 'off' });
+  });
+
+  it('writes durations as the app does', () => {
+    expect(durationText(240)).toBe('4 Std.');
+    expect(durationText(90)).toBe('1 Std. 30 Min.');
+    expect(durationText(45)).toBe('45 Min.');
   });
 });

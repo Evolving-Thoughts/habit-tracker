@@ -17,7 +17,8 @@ import type { WorkInterval } from '../work-logs/work-time';
  * it again.
  */
 
-export type ReminderKind = 'timer' | 'day-best' | 'challenge' | 'work-start';
+export type ReminderKind =
+  'timer' | 'day-best' | 'challenge' | 'work-start' | 'work-goal';
 
 export type NoReminder =
   /** Switched off, or nothing to remind of (no Soll, no work hours today). */
@@ -139,6 +140,48 @@ export function workStartPlan(now: Date, state: WorkStartState): ReminderPlan {
     { dueAt, expiresAt: new Date(Math.min(latest, end.getTime())) },
     now,
   );
+}
+
+/** How long after the goal was reached it is still worth saying. */
+export const WORK_GOAL_WINDOW_MINUTES = 60;
+
+/**
+ * Arbeitsziel erreicht (docs/celebrations.md): when today's measured time
+ * reaches the goal, also while the stopwatch is only on its way there
+ * (`reachesAt`). Settled once the app showed its moment; quiet on a free
+ * day and without a goal.
+ */
+export function workGoalPlan(
+  now: Date,
+  state: {
+    enabled: boolean;
+    dayOff: boolean;
+    goal: { reachedAt: Date | null; reachesAt: Date | null } | null;
+    celebrated: boolean;
+  },
+): ReminderPlan {
+  if (!state.enabled) return { kind: 'none', reason: 'off' };
+  if (state.dayOff) return { kind: 'none', reason: 'day-off' };
+  if (state.celebrated) return { kind: 'none', reason: 'settled' };
+  const dueAt = state.goal?.reachedAt ?? state.goal?.reachesAt ?? null;
+  if (!dueAt) return { kind: 'none', reason: 'off' };
+  return planned(
+    {
+      dueAt,
+      expiresAt: new Date(
+        dueAt.getTime() + WORK_GOAL_WINDOW_MINUTES * MINUTE_MS,
+      ),
+    },
+    now,
+  );
+}
+
+/** "4 Std.", "1 Std. 30 Min.", "45 Min.", as the app writes a duration. */
+export function durationText(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (!hours) return `${rest} Min.`;
+  return rest ? `${hours} Std. ${rest} Min.` : `${hours} Std.`;
 }
 
 /** The key the phone remembers a shown reminder by. */

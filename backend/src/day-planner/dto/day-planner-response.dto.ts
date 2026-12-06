@@ -1,3 +1,4 @@
+import type { WorkGoalToday } from '../../celebrations/celebration.dto';
 import type { QuestHoursToday } from '../../quest-hours/quest-hours.dto';
 import type {
   ChallengeQuestion,
@@ -62,6 +63,8 @@ export class DayPlannerResponseDto {
   readonly workedMinutes: number;
   /** Quest minutes today and this week, against the overall weekly goal. */
   readonly questHours: QuestHoursToday;
+  /** Today's work goal (docs/celebrations.md); null without one today. */
+  readonly workGoal: WorkGoalToday | null;
   /** This month's running Monats-Challenge with its progress, for its card. */
   readonly monthChallenge: MonthChallengeResponse | null;
   /** The oldest closed challenge asking "in den Alltag übernehmen?". */
@@ -77,6 +80,7 @@ export class DayPlannerResponseDto {
     externalEvents?: DayPlannerExternalEventDto[];
     workedMinutes?: number;
     questHours?: QuestHoursToday;
+    workGoal?: WorkGoalToday | null;
     monthChallenge?: MonthChallengeResponse | null;
     challengeQuestion?: ChallengeQuestion | null;
     campaignDates?: CampaignDate[];
@@ -91,6 +95,7 @@ export class DayPlannerResponseDto {
       weekMinutes: 0,
       weeklyTargetMinutes: null,
     };
+    this.workGoal = properties.workGoal ?? null;
     this.monthChallenge = properties.monthChallenge ?? null;
     this.challengeQuestion = properties.challengeQuestion ?? null;
     this.campaignDates = properties.campaignDates ?? [];

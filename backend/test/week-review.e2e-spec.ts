@@ -101,6 +101,7 @@ describe('Week review (e2e)', () => {
       today: '2026-11-18',
       campaigns: [],
       weekQuota: null,
+      workGoal: null,
       perfectWeek: null,
       monthChallenge: null,
       days: [16, 17, 18, 19, 20, 21, 22].map((day) => ({

@@ -232,6 +232,7 @@ function onSaved(answers: WeekReviewAnswers): void {
         :hours="hours"
         :editable="goalEditable"
         :dailies="dailies"
+        :work-goal="ahead ? null : (review?.workGoal ?? null)"
         @target-saved="onTargetSaved"
       />
       <div v-if="quiet" class="empty-state">

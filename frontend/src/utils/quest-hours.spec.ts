@@ -59,7 +59,9 @@ describe("goal fields", () => {
     { hours: "100", minutes: "1" },
     { hours: "zwei", minutes: "" },
   ])("rejects %o", (fields) => {
-    expect(() => goalMinutes(fields)).toThrow("ganze Stunden und 0 bis 59 Minuten");
+    expect(() => goalMinutes(fields)).toThrow(
+      "ganze Stunden und 0 bis 59 Minuten",
+    );
   });
 });
 
@@ -82,6 +84,33 @@ describe("againstTarget", () => {
   it("keeps each figure with its words, so a line wraps only between them", () => {
     expect(againstTargetParts(60, 240)).toEqual(["1 Std.", "von 4 Std."]);
     expect(againstTargetParts(45, null)).toEqual(["45 Min."]);
+  });
+});
+
+describe("workLine with a work goal", () => {
+  const hours = {
+    todayMinutes: 80,
+    weekMinutes: 80,
+    weeklyTargetMinutes: null,
+  };
+
+  it("names the day's goal next to the time", () => {
+    expect(workLine(130, hours, { minutes: 240, workedMinutes: 130 })).toBe(
+      "2 Std. 10 Min. von 4 Std. heute, davon 1 Std. 20 Min. auf Kampagnen · Woche 1 Std. 20 Min.",
+    );
+  });
+
+  it("says what is planned before anything was measured", () => {
+    expect(
+      workLine(
+        0,
+        { todayMinutes: 0, weekMinutes: 0, weeklyTargetMinutes: null },
+        {
+          minutes: 240,
+          workedMinutes: 0,
+        },
+      ),
+    ).toBe("4 Std. vorgenommen");
   });
 });
 

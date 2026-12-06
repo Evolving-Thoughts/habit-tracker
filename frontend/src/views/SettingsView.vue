@@ -4,6 +4,7 @@ import { useRoute } from "vue-router";
 import AppIcon from "../components/AppIcon.vue";
 import CalendarConnection from "../components/CalendarConnection.vue";
 import CategorySettings from "../components/CategorySettings.vue";
+import CelebrationSettings from "../components/CelebrationSettings.vue";
 import DataExportSettings from "../components/DataExportSettings.vue";
 import DayBestSetting from "../components/DayBestSetting.vue";
 import FocusBlockSettings from "../components/FocusBlockSettings.vue";
@@ -36,6 +37,7 @@ const nativeReminders = reminderNative() !== null;
  */
 const SECTIONS = [
   { name: "wochenziel", label: "Wochenziel" },
+  { name: "arbeitsziel", label: "Arbeitsziel" },
   { name: "kategorien", label: "Kategorien" },
   { name: "darstellung", label: "Darstellung" },
   { name: "das-beste", label: "Das Beste" },
@@ -124,6 +126,17 @@ watch(
           Wochenziel Kampagnen-Stunden
         </h2>
         <QuestTargetSetting :key="dataVersion" />
+      </section>
+
+      <section
+        :id="sectionId('arbeitsziel')"
+        class="card"
+        aria-labelledby="settings-celebrations"
+      >
+        <h2 id="settings-celebrations" class="section-title">
+          Arbeitsziel und Feiern
+        </h2>
+        <CelebrationSettings />
       </section>
 
       <section

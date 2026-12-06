@@ -209,6 +209,7 @@ export function aDayPlanner(
     externalEvents: [],
     workedMinutes: 0,
     questHours: NO_QUEST_HOURS,
+    workGoal: null,
     challengeQuestion: null,
     campaignDates: [],
     campaignQuestion: null,

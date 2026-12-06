@@ -124,6 +124,35 @@ describe("ReviewAnswers", () => {
     expect(wrapper.get('[role="status"]').text()).toBe("Gespeichert");
   });
 
+  it("does not say saved while typing after a queued save still waits", async () => {
+    vi.useFakeTimers();
+    let finish: () => void = () => undefined;
+    vi.mocked(saveWeekReview)
+      .mockReturnValueOnce(
+        new Promise((resolve) => (finish = () => resolve({ ...EMPTY, wentWell: "Gut" }))),
+      )
+      .mockResolvedValue({ ...EMPTY, wentWell: "Gut", wentBadly: "Spät" });
+    const wrapper = mountAnswers();
+    // Each field left sends at once; the second save waits for the first.
+    await wrapper.get('[name="wentWell"]').setValue("Gut");
+    await wrapper.get('[name="wentWell"]').trigger("blur");
+    await wrapper.get('[name="wentBadly"]').setValue("Spät");
+    await wrapper.get('[name="wentBadly"]').trigger("blur");
+    // Typed in the third field before the waiting save went out.
+    await wrapper.get('[name="changeNext"]').setValue("Früher");
+    finish();
+    await flushPromises();
+    expect(saveWeekReview).toHaveBeenCalledTimes(2);
+    expect(wrapper.get('[role="status"]').text()).toBe("Speichert …");
+    await vi.advanceTimersByTimeAsync(800);
+    expect(saveWeekReview).toHaveBeenLastCalledWith(MONDAY, {
+      wentWell: "Gut",
+      wentBadly: "Spät",
+      changeNext: "Früher",
+    });
+    expect(wrapper.get('[role="status"]').text()).toBe("Gespeichert");
+  });
+
   it("shows a failed save in place and keeps the text", async () => {
     vi.mocked(saveWeekReview).mockRejectedValue(new TypeError("fetch"));
     const wrapper = mountAnswers();
