@@ -66,10 +66,8 @@ export function serverFailure(status: number, write: boolean): string {
   return "Der Server hatte gerade einen Fehler, die Änderung ist nicht gespeichert. Was du eingegeben hast, bleibt hier stehen; versuch es gleich noch einmal.";
 }
 
-export async function request<T>(
-  path: string,
-  options?: RequestInit,
-): Promise<T> {
+/** The answer to a request, or the failure as ApiError/ConnectionError. */
+async function send(path: string, options?: RequestInit): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`${apiBaseUrl}${path}`, {
@@ -90,44 +88,70 @@ export async function request<T>(
     throw cause;
   }
   reportConnection(true);
-  if (!response.ok) {
-    const write = (options?.method ?? "GET").toUpperCase() !== "GET";
-    let message =
-      response.status >= 500
-        ? serverFailure(response.status, write)
-        : `Die Anfrage wurde abgelehnt (Status ${response.status}).`;
-    let code: string | undefined;
-    try {
-      const body: unknown = await response.json();
-      if (
-        body &&
-        typeof body === "object" &&
-        "code" in body &&
-        typeof body.code === "string"
+  if (!response.ok) throw await failureOf(response, path, options);
+  return response;
+}
+
+async function failureOf(
+  response: Response,
+  path: string,
+  options?: RequestInit,
+): Promise<ApiError> {
+  const write = (options?.method ?? "GET").toUpperCase() !== "GET";
+  let message =
+    response.status >= 500
+      ? serverFailure(response.status, write)
+      : `Die Anfrage wurde abgelehnt (Status ${response.status}).`;
+  let code: string | undefined;
+  try {
+    const body: unknown = await response.json();
+    if (
+      body &&
+      typeof body === "object" &&
+      "code" in body &&
+      typeof body.code === "string"
+    )
+      code = body.code;
+    if (body !== null && typeof body === "object" && "message" in body) {
+      const detail = body.message;
+      // Nest's generic text names no cause; the plain words above stay.
+      if (typeof detail === "string") {
+        if (detail !== GENERIC_SERVER_MESSAGE)
+          message = TECHNICAL_MESSAGES[detail] ?? detail;
+      } else if (
+        Array.isArray(detail) &&
+        detail.every((item) => typeof item === "string")
       )
-        code = body.code;
-      if (body !== null && typeof body === "object" && "message" in body) {
-        const detail = body.message;
-        // Nest's generic text names no cause; the plain words above stay.
-        if (typeof detail === "string") {
-          if (detail !== GENERIC_SERVER_MESSAGE)
-            message = TECHNICAL_MESSAGES[detail] ?? detail;
-        } else if (
-          Array.isArray(detail) &&
-          detail.every((item) => typeof item === "string")
-        )
-          message = detail.join(" · ");
-      }
-    } catch {
-      /* retain status fallback */
+        message = detail.join(" · ");
     }
-    // Our words say how long to wait; the server's only say "later".
-    if (response.status === 429) message = TOO_MANY_REQUESTS;
-    if (response.status === 401 && !path.startsWith("/auth/"))
-      window.dispatchEvent(new Event("auth-expired"));
-    throw new ApiError(message, response.status, code);
+  } catch {
+    /* retain status fallback */
   }
+  // Our words say how long to wait; the server's only say "later".
+  if (response.status === 429) message = TOO_MANY_REQUESTS;
+  if (response.status === 401 && !path.startsWith("/auth/"))
+    window.dispatchEvent(new Event("auth-expired"));
+  return new ApiError(message, response.status, code);
+}
+
+export async function request<T>(
+  path: string,
+  options?: RequestInit,
+): Promise<T> {
+  const response = await send(path, options);
   return response.status === 204
     ? (undefined as T)
     : ((await response.json()) as T);
+}
+
+/** A file the server offers for download, with the name it gives. */
+export async function requestFile(
+  path: string,
+): Promise<{ blob: Blob; name: string | null }> {
+  const response = await send(path);
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  return {
+    blob: await response.blob(),
+    name: /filename="([^"]+)"/.exec(disposition)?.[1] ?? null,
+  };
 }

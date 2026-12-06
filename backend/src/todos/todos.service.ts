@@ -184,6 +184,8 @@ export class TodosService {
       weeklyTargetMinutes: dto.weeklyTargetMinutes ?? null,
       color: dto.color ?? null,
       icon: dto.icon ?? null,
+      targetDate: dto.targetDate ?? null,
+      targetKind: dto.targetKind ?? null,
     };
     assertCampaignFields({ parentId, ...campaign });
     return this.unitOfWork.run(userId, async (manager) => {
@@ -238,6 +240,8 @@ export class TodosService {
         todo.weeklyTargetMinutes = dto.weeklyTargetMinutes;
       if (dto.color !== undefined) todo.color = dto.color;
       if (dto.icon !== undefined) todo.icon = dto.icon;
+      if (dto.targetDate !== undefined) todo.targetDate = dto.targetDate;
+      if (dto.targetKind !== undefined) todo.targetKind = dto.targetKind;
       assertCampaignFields(todo);
       if (dto.categoryId !== undefined) {
         await assertOwnedCategory(manager, userId, dto.categoryId);

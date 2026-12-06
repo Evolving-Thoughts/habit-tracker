@@ -1,6 +1,7 @@
 import type { HabitResponse, UpdateHabitInput } from "../types/habit";
 import type {
   CampaignInput,
+  CampaignTargetKind,
   TodoGoalInput,
   TodoResponse,
   UpdateTodoInput,
@@ -41,6 +42,9 @@ export type TodoFields = AssignmentFields & {
   weeklyTarget: string | number;
   color: string | null;
   icon: string | null;
+  /** YYYY-MM-DD or "" without a target date; the kind goes only with a date. */
+  targetDate: string;
+  targetKind: CampaignTargetKind;
   focusBlock?: FocusBlockChoice;
 };
 
@@ -108,9 +112,20 @@ function goalChanges(fields: TodoFields, loaded: TodoResponse): TodoGoalInput {
   );
 }
 
+/** The target date with its kind, or neither: the server takes them together. */
+export function targetInput(fields: {
+  targetDate: string;
+  targetKind: CampaignTargetKind;
+}): Pick<CampaignInput, "targetDate" | "targetKind"> {
+  return fields.targetDate
+    ? { targetDate: fields.targetDate, targetKind: fields.targetKind }
+    : { targetDate: null, targetKind: null };
+}
+
 /**
- * Colour, icon and weekly goal, and only at the top: below another quest it
- * carries none of these (the server clears them when a campaign moves below).
+ * Colour, icon, weekly goal and target date, and only at the top: below
+ * another quest it carries none of these (the server clears them when a
+ * campaign moves below).
  */
 function campaignChanges(
   fields: TodoFields,
@@ -122,6 +137,7 @@ function campaignChanges(
       weeklyTargetMinutes: hoursToMinutes(fields.weeklyTarget),
       color: fields.color,
       icon: fields.icon,
+      ...targetInput(fields),
     },
     loaded,
   );

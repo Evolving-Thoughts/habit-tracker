@@ -14,6 +14,8 @@ import { useMediaQuery } from "../composables/useMediaQuery";
 import { timedItemKey, timerStateOf, useTimer } from "../composables/useTimer";
 import { focusWhenReady } from "../composables/useShortcuts";
 import AdoptionQuestion from "../components/AdoptionQuestion.vue";
+import CampaignDateQuestion from "../components/CampaignDateQuestion.vue";
+import { campaignTodayLabel } from "../utils/campaign-target";
 import AppIcon from "../components/AppIcon.vue";
 import CreateButton from "../components/CreateButton.vue";
 import CreateItemDialog from "../components/CreateItemDialog.vue";
@@ -921,6 +923,27 @@ onDeactivated(() => {
           @created="session.applied()"
         />
 
+        <!-- A campaign's target date today: one quiet line, no countdown. -->
+        <ul
+          v-if="read?.campaignDates.length && !isLoading"
+          class="today-view__targets"
+          aria-label="Zieldaten heute"
+        >
+          <li v-for="target in read.campaignDates" :key="target.id">
+            <AppIcon name="flag" />{{ campaignTodayLabel(target) }}
+          </li>
+        </ul>
+
+        <!-- An open campaign whose date went by asks, calmly, what comes next. -->
+        <CampaignDateQuestion
+          v-if="read?.campaignQuestion && !isLoading"
+          :key="`${read.campaignQuestion.id}-${read.campaignQuestion.targetDate}`"
+          :question="read.campaignQuestion"
+          :today="read.date"
+          :disabled="session.busy.value"
+          @answered="notice"
+        />
+
         <!-- A closed challenge on a Daily made for it asks once, calmly, until answered. -->
         <AdoptionQuestion
           v-if="read?.challengeQuestion && !isLoading"
@@ -1348,6 +1371,32 @@ onDeactivated(() => {
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-control);
   background: var(--color-surface);
+}
+
+/* Today's campaign dates: a fact in ink, never a warning colour. */
+.today-view__targets {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+.today-view__targets li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.today-view__targets :deep(svg) {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--color-ink-muted);
 }
 
 /* The focus card and the rows after it are one sortable order. */

@@ -18,10 +18,11 @@ stopwatch runs on. Nothing is completed automatically.
   nothing "runs out" (Einstellungen: "Benachrichtigen, wenn das Soll erreicht
   ist"; the push says "Du hast dein Soll erreicht", "Die Stoppuhr läuft
   weiter.").
-- A sticky bar ("Aktuelle Stoppuhr") stays visible across the views: time
-  worked, "von n Min." when there is a target, and round 44px controls:
-  pause/resume, change target, complete, end. The label reads "Stoppuhr läuft",
-  "Pausiert" or "Soll erreicht".
+- A sticky bar ("Aktuelle Stoppuhr") stays visible across the views while the
+  stopwatch **runs**: time worked, "von n Min." when there is a target, and
+  round 44px controls: pause, change target, complete, end. The label reads
+  "Stoppuhr läuft" or "Soll erreicht". A paused stopwatch has no bar; it waits
+  at its row, whose ▶ stays tinted and resumes it, and in the Fokus-Modus.
 - **Soll reached**: when the running stopwatch reaches its Soll while a page is
   open, `useTargetNotice` (`frontend/src/composables/useTargetNotice.ts`,
   mounted once in `TimerProvider.vue`) shows a `NoticeToast` on every view, the
@@ -53,8 +54,11 @@ stopwatch runs on. Nothing is completed automatically.
   run the week lists as completed today, which the ring opens again). Undo
   sets the run back to `pending`. There is no second completion path.
 - Ending needs no confirmation: every stretch is in the logbook already.
-  Switching to another target still asks, and checks the exact old timer ID, so a
-  stale device cannot end a newer stopwatch.
+  Starting another target while the stopwatch is **paused** replaces it
+  without asking (all its time is logged; the next start of the old target
+  counts on from it, see "Starting from logged time"). While it **runs**,
+  switching still asks. Either way the start names the exact old timer ID, so
+  a stale device cannot end a newer stopwatch.
 - The target can be changed while running or paused. The time worked stays; only
   the moment the target is reached moves. It is stored on the Todo or **only on
   that Habit occurrence**, never on the Habit default.

@@ -13,6 +13,8 @@ const fields = (props: Record<string, unknown> = {}) =>
       color: null,
       icon: null,
       target: "",
+      targetDate: "",
+      targetKind: "event",
       ...props,
     },
   });
@@ -71,5 +73,21 @@ describe("CampaignFields", () => {
     expect(input.attributes("aria-describedby")).toBe(
       "test-weekly-target-hint",
     );
+  });
+
+  it("offers the kind of a target date only once a date is set", async () => {
+    expect(fields().find('[aria-label="Art des Zieldatums"]').exists()).toBe(
+      false,
+    );
+    const wrapper = fields({ targetDate: "2027-07-03" });
+    const kinds = wrapper.get('[aria-label="Art des Zieldatums"]');
+    expect(kinds.text()).toContain("Ereignis");
+    expect(kinds.text()).toContain("Frist");
+    expect(kinds.get('input[value="event"]').element).toHaveProperty(
+      "checked",
+      true,
+    );
+    await kinds.get('input[value="deadline"]').setValue(true);
+    expect(wrapper.emitted("update:targetKind")).toEqual([["deadline"]]);
   });
 });
