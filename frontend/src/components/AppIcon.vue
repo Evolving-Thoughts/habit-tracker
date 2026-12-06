@@ -32,6 +32,8 @@ defineProps<{
     | "clock"
     | "refresh"
     | "logout"
+    | "download"
+    | "upload"
     | "search"
     | "filter"
     | "code"
@@ -245,6 +247,14 @@ defineProps<{
     <template v-else-if="name === 'logout'">
       <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
       <path d="M10 8l-4 4 4 4M6 12h10" />
+    </template>
+    <template v-else-if="name === 'download'">
+      <path d="M12 4v11M7 10l5 5 5-5" />
+      <path d="M5 20h14" />
+    </template>
+    <template v-else-if="name === 'upload'">
+      <path d="M12 15V4M7 9l5-5 5 5" />
+      <path d="M5 20h14" />
     </template>
     <template v-else-if="name === 'search'">
       <circle cx="11" cy="11" r="6.5" />

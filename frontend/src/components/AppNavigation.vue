@@ -11,7 +11,7 @@ import { ariaKeys, keyCaps, shortcutById } from "../utils/shortcuts";
  * The views as tabs: at the bottom on a phone, at the top from 56rem or
  * with a mouse.
  *
- * On a phone four views are tabs and "Mehr", a disclosure (a button that
+ * On a phone four views (Heute, Fokus, Kalender, Questlog) are tabs and "Mehr", a disclosure (a button that
  * shows or hides a list of links, walked with Tab), holds the rest as a
  * sheet from the bottom. Its first entry, "Suchen", opens the command menu
  * with the field focused, the keyboard up on a touch screen too. From
@@ -189,7 +189,7 @@ onUnmounted(() => {
   justify-content: center;
   min-width: 0;
   min-height: var(--tab-bar-height);
-  /* Narrow side padding: "Kampagnen" fits a fifth of a 360px phone uncut. */
+  /* Narrow side padding: "Questlog" and "Kalender" fit a fifth of a 360px phone uncut. */
   padding: var(--space-2) 0.0625rem;
   border: 0;
   border-radius: var(--radius-control);

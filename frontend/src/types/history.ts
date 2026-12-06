@@ -1,6 +1,7 @@
 import type { Postponed } from "./postpone.js";
 import type { Cue } from "./cue.js";
 import type { StreakProgress } from "./streak.js";
+import type { CampaignDate } from "./day-planner.js";
 
 export type HistoryItem = {
   type: "todo" | "habit";
@@ -121,6 +122,8 @@ export type HistoryResponse = {
     items: HistoryItem[];
     planned?: HistoryPlannedItem[];
     external?: { id: number; title: string; start: string; end: string }[];
+    /** Target dates of campaigns on this day, open or completed. */
+    campaignDates?: CampaignDate[];
     work: HistoryDayWork;
   }[];
 };

@@ -10,7 +10,12 @@ import {
 } from "../composables/useQuestFromText";
 import { useQuestParseContext } from "../composables/useQuestParseContext";
 import type { CategoryResponse } from "../types/category";
-import type { CreateTodoInput, TodoResponse } from "../types/todo";
+import type {
+  CampaignTargetKind,
+  CreateTodoInput,
+  TodoResponse,
+} from "../types/todo";
+import { targetInput } from "../utils/editor-changes";
 import type { HierarchyTodo } from "../types/todo-hierarchy";
 import { buildTodoInput } from "../utils/todo-input";
 import type { CampaignColor, CampaignIcon } from "../types/campaign";
@@ -55,6 +60,8 @@ const why = ref("");
 const color = ref<CampaignColor | null>(null);
 const icon = ref<CampaignIcon | null>(null);
 const weeklyTarget = ref<string | number>("");
+const targetDate = ref("");
+const targetKind = ref<CampaignTargetKind>("event");
 
 const isSubmitting = ref(false);
 const errorMessage = ref<string | null>(null);
@@ -247,6 +254,8 @@ function resetForm(): void {
   color.value = null;
   icon.value = null;
   weeklyTarget.value = "";
+  targetDate.value = "";
+  targetKind.value = "event";
   touched.value = untouched();
   ignored.value = [];
   notes.value = null;
@@ -319,6 +328,14 @@ async function submit(): Promise<void> {
           if (minutes !== null) input.weeklyTargetMinutes = minutes;
           if (color.value) input.color = color.value;
           if (icon.value) input.icon = icon.value;
+          if (targetDate.value)
+            Object.assign(
+              input,
+              targetInput({
+                targetDate: targetDate.value,
+                targetKind: targetKind.value,
+              }),
+            );
         }
         return input;
       },
@@ -423,6 +440,8 @@ async function submit(): Promise<void> {
             v-model:color="color"
             v-model:icon="icon"
             v-model:target="weeklyTarget"
+            v-model:target-date="targetDate"
+            v-model:target-kind="targetKind"
             id-prefix="todo-campaign"
             :title="title"
           />

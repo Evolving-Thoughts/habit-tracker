@@ -75,6 +75,8 @@ describe('questTimeOfDay', () => {
           weeklyTargetMinutes: null,
           color: 'berry',
           icon: 'book',
+          targetDate: null,
+          targetKind: null,
         },
         {
           id: 5,
@@ -87,6 +89,8 @@ describe('questTimeOfDay', () => {
           weeklyTargetMinutes: null,
           color: null,
           icon: null,
+          targetDate: null,
+          targetKind: null,
         },
       ],
       '2026-11-17',
