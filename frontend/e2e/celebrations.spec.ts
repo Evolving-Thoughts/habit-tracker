@@ -57,6 +57,14 @@ test("Rückblick: a completed campaign's look back opens again from its page, wi
     expect(response.status()).toBe(201);
     return ((await response.json()) as { id: number }).id;
   };
+  // Completing the campaign also completes today; only its moment is asked here.
+  expect(
+    (
+      await request.put(`${API_URL}/celebrations/settings`, {
+        data: { dayDone: false, workGoalReached: false, campaignDone: true },
+      })
+    ).status(),
+  ).toBe(200);
   const book = await post({
     title: "Buch schreiben",
     color: "berry",
