@@ -107,13 +107,21 @@ Einmal je Firebase-Projekt, nur von dir zu erledigen (Konto bei Google):
    `frontend/android/app/google-services.json` legen. Die Datei steht in
    `.gitignore`.
 3. Projekteinstellungen → Dienstkonten → „Neuen privaten Schlüssel
-   generieren“. Die JSON-Datei auf den Server legen, außerhalb des Repos.
-4. Im Backend `FCM_SERVICE_ACCOUNT_FILE` auf diese Datei zeigen lassen.
-   Lokal in `backend/.env`. Auf dem Server die Datei in den Container
-   einbinden, etwa in `compose.prod.yaml` unter `backend.volumes`
-   `- /home/jonas/habit-firebase/service-account.json:/app/firebase/service-account.json:ro`,
-   und in `.env.production`
-   `FCM_SERVICE_ACCOUNT_FILE=/app/firebase/service-account.json`.
+   generieren“. Lokal in `backend/.env` `FCM_SERVICE_ACCOUNT_FILE` auf die
+   Datei zeigen lassen, außerhalb des Repos.
+4. Auf dem Server, in dieser Reihenfolge: Steht `FCM_SERVICE_ACCOUNT_FILE`
+   in `.env.production` und die Datei ist nicht lesbar, startet das Backend
+   nicht.
+   1. Den Schlüssel als `~/habit-firebase/service-account.json` ablegen
+      (Ordner `chmod 700`, Datei `chmod 600`). `compose.prod.yaml` hängt
+      den Ordner nur lesend als `/app/firebase` ein, ein anderer Ort geht
+      über `FIREBASE_HOST_DIR`. Fehlt der Ordner, legt Docker ihn leer an.
+   2. Nach einem Deploy mit diesem Mount prüfen, ob der Container ihn lesen
+      kann: `docker compose -f compose.prod.yaml --env-file .env.production
+      exec backend node -e "JSON.parse(require('fs').readFileSync('/app/firebase/service-account.json','utf8')).client_email && console.log('ok')"`.
+   3. Erst dann `FCM_SERVICE_ACCOUNT_FILE=/app/firebase/service-account.json`
+      in `.env.production` eintragen und das Backend neu erstellen
+      (`… up -d --force-recreate backend`).
 5. Die APK neu bauen (`android-test.md`). Ohne `google-services.json`
    wendet Gradle das Google-Services-Plugin nicht an, und die App bleibt
    beim 15-Minuten-Durchgang.
