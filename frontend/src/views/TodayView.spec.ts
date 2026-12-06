@@ -1071,6 +1071,21 @@ describe("TodayView keyboard shortcuts", () => {
     expect(press("d", field).defaultPrevented).toBe(false);
     expect(updateTodoMock).not.toHaveBeenCalled();
   });
+
+  it("puts the cursor into the quick add when a widget asks with ?neu=quest", async () => {
+    route.query = { neu: "quest", tag: "2026-10-02" };
+    try {
+      await mountToday();
+      expect(document.activeElement).toBe(
+        document.querySelector('input[name="quickTitle"]'),
+      );
+      expect(routerReplace).toHaveBeenCalledWith({
+        query: { tag: "2026-10-02" },
+      });
+    } finally {
+      route.query = {};
+    }
+  });
 });
 
 describe("TodayView rows and focus card", () => {

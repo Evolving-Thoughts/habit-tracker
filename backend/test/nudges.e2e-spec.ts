@@ -75,6 +75,7 @@ describe('Nudges against procrastination (e2e)', () => {
       workHours: [],
       enabled: true,
       firstNudgeShown: false,
+      workStartReminder: true,
     });
     expect(await state()).toMatchObject({
       active: false,

@@ -47,3 +47,10 @@ export const MONTH_QUERY = "monat";
  */
 export const QUESTION_QUERY = "frage";
 export const DAY_OFF_QUESTION = "heute-frei";
+
+/**
+ * `#/heute?neu=quest` puts the cursor into Heute's „Quest hinzufügen“: the
+ * way in from the home-screen widgets and the app shortcuts (docs/widgets.md).
+ */
+export const NEW_QUERY = "neu";
+export const NEW_QUEST = "quest";

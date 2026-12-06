@@ -54,6 +54,7 @@ export class NudgesService {
           ? sortedWorkHours(dto.workHours)
           : current.workHours,
         enabled: dto.enabled ?? current.enabled,
+        workStartReminder: dto.workStartReminder ?? current.workStartReminder,
       };
       await this.store(manager, userId, next);
       return next;
@@ -165,6 +166,7 @@ export class NudgesService {
       workHours: sortedWorkHours(row?.workHours ?? []),
       enabled: row?.enabled ?? true,
       firstNudgeShown: row?.firstNudgeShown ?? false,
+      workStartReminder: row?.workStartReminder ?? true,
     };
   }
 }
