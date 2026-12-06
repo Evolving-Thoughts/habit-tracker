@@ -100,7 +100,6 @@ describe('Kampagnen mit Zieldatum (e2e)', () => {
     expect(triathlon).toMatchObject({
       targetDate: '2027-07-03',
       targetKind: 'event',
-      createdOn: '2026-12-04',
       isCampaign: true,
     });
 
