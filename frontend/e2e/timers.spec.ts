@@ -44,11 +44,6 @@ test("Quest timer: direct play, sticky bar, reload, second device, pause/target/
   const device = await other.newPage();
   await device.goto("/");
   await expect(device.getByRole("complementary")).toContainText("Schreiben");
-  await page
-    .getByRole("button", { name: "Stoppuhr pausieren", exact: true })
-    .click();
-  await expect(bar).toContainText("Pausiert");
-  await expect(device.getByRole("complementary")).toContainText("Pausiert");
   await timerBarAction(page, "Soll ändern");
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Geplante Minuten").fill("35");
@@ -57,8 +52,20 @@ test("Quest timer: direct play, sticky bar, reload, second device, pause/target/
     .click();
   await expect(dialog).not.toBeVisible();
   expect((await read(request)).timer?.targetMinutes).toBe(35);
+  // Paused, the bar leaves every view on both devices; the quest resumes
+  // from its own row.
   await page
-    .getByRole("button", { name: "Stoppuhr fortsetzen", exact: true })
+    .getByRole("button", { name: "Stoppuhr pausieren", exact: true })
+    .click();
+  await expect(bar).toHaveCount(0);
+  await expect(device.getByRole("complementary")).toHaveCount(0);
+  expect((await read(request)).timer?.state).toBe("paused");
+  await openView(page, "Questlog");
+  await page
+    .getByRole("button", {
+      name: "Stoppuhr für Schreiben fortsetzen",
+      exact: true,
+    })
     .click();
   await expect(bar).toContainText("Stoppuhr läuft");
   // Ending needs no confirmation: the time worked is in the logbook.
@@ -171,9 +178,6 @@ test("Daily play availability and occurrence-only timer duration", async ({
   ).toBeDisabled();
   await page
     .getByRole("button", { name: "Stoppuhr für Gitarre starten", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Stoppuhr pausieren", exact: true })
     .click();
   await timerBarAction(page, "Soll ändern");
   const dialog = page.getByRole("dialog");
