@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widgets and shortcuts in the app's tokens (frontend/src/style.css, light). -->
+<resources>
+    <color name="widget_ground">#FDE4D0</color>
+    <color name="widget_surface">#FFFFFF</color>
+    <color name="widget_ink">#2B1D16</color>
+    <color name="widget_ink_muted">#6B4D3D</color>
+    <color name="widget_ink_soft">#7A5846</color>
+    <color name="widget_action">#C2410C</color>
+    <color name="widget_on_action">#FFFFFF</color>
+</resources>

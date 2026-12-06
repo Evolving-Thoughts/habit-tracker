@@ -22,6 +22,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Long press on the app icon (docs/widgets.md). -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+
         </activity>
 
         <provider
@@ -90,6 +95,34 @@
             </intent-filter>
         </receiver>
 
+        <!-- Widgets (docs/widgets.md): Heute, Quest hinzufügen. -->
+        <receiver
+            android:name=".widgets.TodayWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_today_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_today" />
+        </receiver>
+        <receiver
+            android:name=".widgets.QuickAddWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_quick_add_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick_add" />
+        </receiver>
+        <!-- Laufende Stoppuhr (docs/widgets.md): Pausieren and Fortsetzen in the notification. -->
+        <receiver
+            android:name=".widgets.StopwatchActionReceiver"
+            android:exported="false" />
+
         <!-- Fokus-Klänge: the chosen sound loops on with the screen off. Media3 requires it exported. -->
         <service
             android:name=".sound.FocusSoundService"
@@ -113,6 +146,8 @@
     <!-- Fokus-Klänge: playback service, its media notification, CPU awake with the screen off. Nudges: their notifications. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Laufende Stoppuhr: Android 16+ shows it as a Live Update chip in the status bar. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Erinnerungen: plan them again after a restart, and the Soll on the minute where Android allows it. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />

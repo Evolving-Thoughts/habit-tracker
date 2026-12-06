@@ -13,6 +13,8 @@ import AuthView from "./views/AuthView.vue";
 import { useBackButton } from "./composables/useBackButton";
 import { startNativeReminders } from "./composables/native-reminders";
 import { reminderNative } from "./native/reminder-plugin";
+import { startNativeWidgets } from "./composables/native-widgets";
+import { widgetNative } from "./native/widget-plugin";
 import { getMe, logout } from "./api/auth.api";
 import type { User } from "./api/auth.api";
 import type { AuthLink } from "./router";
@@ -62,6 +64,22 @@ watch(
     stopReminders = null;
     if (id) stopReminders = startNativeReminders(reminders, id, router);
     else if (before) void reminders.configure(null).catch(() => {});
+  },
+);
+/*
+ * The home-screen widgets (docs/widgets.md) follow the person signed in the
+ * same way: signing out empties their copy and their queue.
+ */
+const widgets = widgetNative();
+let stopWidgets: (() => void) | null = null;
+watch(
+  () => user.value?.id ?? null,
+  (id, before) => {
+    if (!widgets) return;
+    stopWidgets?.();
+    stopWidgets = null;
+    if (id) stopWidgets = startNativeWidgets(widgets, id, router);
+    else if (before) void widgets.configure(null).catch(() => {});
   },
 );
 function clearLink(): void {
@@ -132,6 +150,7 @@ onMounted(() => {
 });
 onUnmounted(() => {
   stopReminders?.();
+  stopWidgets?.();
   window.removeEventListener("auth-expired", expire);
 });
 </script>

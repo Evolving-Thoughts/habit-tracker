@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import local.habittracker.app.widgets.WidgetSync;
 
 /**
  * One pass over the reminders (docs/native-notifications.md): ask the
@@ -62,6 +63,8 @@ public final class ReminderSync {
         }
         if (plan != null) ReminderStore.savePlan(context, plan);
         else plan = ReminderStore.plan(context);
+        // The stopwatch notification learns of a stopwatch started, paused or ended elsewhere.
+        WidgetSync.refreshStopwatch(context);
 
         long now = System.currentTimeMillis();
         Set<String> shown = ReminderStore.shown(context, now);
