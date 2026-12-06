@@ -4,6 +4,7 @@ import { getHabits } from "../api/day-planner.api";
 import type { HabitResponse } from "../types/habit";
 import ComboBox, { type ComboOption } from "./ComboBox.vue";
 import TimeField from "./TimeField.vue";
+import HintSpot from "./HintSpot.vue";
 import {
   chooseWhen,
   cueChoices,
@@ -86,6 +87,11 @@ const cue = computed({
     when.value.cueHabitId === null ? "" : String(when.value.cueHabitId),
   set: (value: string) => update({ cueHabitId: value ? Number(value) : null }),
 });
+/* `cue-anchor`: its moment is the first focus while nothing is chosen. */
+const cueMoment = ref(false);
+function onFocusIn(): void {
+  if (when.value.choice === null) cueMoment.value = true;
+}
 const hint = computed(() => {
   if (loading.value) return "Lädt die Dailies …";
   if (!habits.value) return null;
@@ -99,7 +105,7 @@ const hint = computed(() => {
 </script>
 
 <template>
-  <div class="field when-field">
+  <div class="field when-field" @focusin="onFocusIn">
     <span :id="`${id}-label`">Wann? · optional</span>
     <div
       class="segmented when-field__choice"
@@ -177,6 +183,7 @@ const hint = computed(() => {
         </button>
       </div>
     </div>
+    <HintSpot id="cue-anchor" :when="cueMoment" class="when-field__hint-note" />
   </div>
 </template>
 
@@ -193,6 +200,10 @@ const hint = computed(() => {
   width: 9rem;
   margin-top: var(--space-2);
 }
+.when-field__hint-note {
+  margin-top: var(--space-2);
+}
+
 .when-field__sub {
   display: grid;
   gap: var(--space-1);

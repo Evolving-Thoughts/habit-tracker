@@ -39,6 +39,7 @@ import { ScheduleVersionOverlap1798300000000 } from './migrations/1798300000000-
 import { CampaignTargetDate1798400000000 } from './migrations/1798400000000-CampaignTargetDate';
 import { WorkStartReminder1798400000000 } from './migrations/1798400000000-WorkStartReminder';
 import { Celebrations1798500000000 } from './migrations/1798500000000-Celebrations';
+import { Hints1798600000000 } from './migrations/1798600000000-Hints';
 import { WakeTokens1798700000000 } from './migrations/1798700000000-WakeTokens';
 
 type PostgresOptions = Extract<DataSourceOptions, { type: 'postgres' }>;
@@ -101,6 +102,7 @@ export function databaseOptions(
       CampaignTargetDate1798400000000,
       WorkStartReminder1798400000000,
       Celebrations1798500000000,
+      Hints1798600000000,
       WakeTokens1798700000000,
     ],
   };

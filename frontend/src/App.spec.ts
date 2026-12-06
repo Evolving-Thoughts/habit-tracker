@@ -399,6 +399,7 @@ describe("App shortcuts", () => {
         elapsedMilliseconds: 0,
         targetMinutes: null,
         targetReachedAt: null,
+        runningSince: null,
       },
     });
     const wrapper = mountApp();

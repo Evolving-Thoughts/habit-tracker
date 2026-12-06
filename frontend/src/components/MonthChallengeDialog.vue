@@ -2,6 +2,7 @@
 import { computed, ref, useId } from "vue";
 import { createMonthChallenge } from "../api/month-challenges.api";
 import CreateHabitForm from "./CreateHabitForm.vue";
+import HintSpot from "./HintSpot.vue";
 import ModalDialog from "./ModalDialog.vue";
 import TimeField from "./TimeField.vue";
 import type { CreateHabitInput, HabitResponse } from "../types/habit";
@@ -115,6 +116,7 @@ function close(): void {
         sie, wenn jeder fällige Lauf erledigt ist; Überspringen zählt als
         verpasst.
       </p>
+      <HintSpot id="habit-two-months" when />
 
       <fieldset class="challenge-dialog__group" :disabled="busy || formBusy">
         <legend>Monat</legend>

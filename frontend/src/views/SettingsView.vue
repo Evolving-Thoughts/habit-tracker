@@ -9,6 +9,7 @@ import DataExportSettings from "../components/DataExportSettings.vue";
 import DayBestSetting from "../components/DayBestSetting.vue";
 import FocusBlockSettings from "../components/FocusBlockSettings.vue";
 import FocusSoundSettings from "../components/FocusSoundSettings.vue";
+import HintSettings from "../components/HintSettings.vue";
 import NudgeSettings from "../components/NudgeSettings.vue";
 import PostponeSetting from "../components/PostponeSetting.vue";
 import NativeNotificationSettings from "../components/NativeNotificationSettings.vue";
@@ -44,6 +45,7 @@ const SECTIONS = [
   { name: "verschieben", label: "Verschieben" },
   { name: "fokus-sperre", label: "Fokus-Sperre" },
   { name: "ablenkung", label: "Ablenkung" },
+  { name: "hinweise", label: "Hinweise" },
   { name: "fokus-klaenge", label: "Fokus-Klänge" },
   { name: "toene", label: "Töne" },
   { name: "spracheingabe", label: "Spracheingabe" },
@@ -197,6 +199,15 @@ watch(
           Erinnerungen bei Ablenkung
         </h2>
         <NudgeSettings :key="dataVersion" />
+      </section>
+
+      <section
+        :id="sectionId('hinweise')"
+        class="card"
+        aria-labelledby="settings-hints"
+      >
+        <h2 id="settings-hints" class="section-title">Hinweise</h2>
+        <HintSettings />
       </section>
 
       <section

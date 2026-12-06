@@ -58,6 +58,7 @@ const response = (
     elapsedMilliseconds,
     targetMinutes,
     targetReachedAt: null,
+    runningSince: null,
   },
 });
 const none: TimerResponse = { serverNow: response().serverNow, timer: null };

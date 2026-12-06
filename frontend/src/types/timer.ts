@@ -18,5 +18,7 @@ export type Timer = {
   /** Planned minutes of the target, if it has any; the stopwatch runs on. */
   targetMinutes: number | null;
   targetReachedAt: string | null;
+  /** Start of the stretch running now, short pauses included; null while paused. */
+  runningSince: string | null;
 };
 export type TimerResponse = { serverNow: string; timer: Timer | null };

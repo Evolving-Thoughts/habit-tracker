@@ -60,6 +60,7 @@ describe("widgetCopy", () => {
         elapsedMilliseconds: 90_000,
         targetMinutes: null,
         targetReachedAt: null,
+        runningSince: null,
       },
     };
     const copy = widgetCopy("anna", read, timer, 1000, EIGHT);

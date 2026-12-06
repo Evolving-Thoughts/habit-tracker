@@ -64,6 +64,11 @@ import type {
   NudgeStateResponse,
   SaveNudgeSettingsDto,
 } from '../src/nudges/nudge.dto';
+import type {
+  HintsResponse as HintsResponseDto,
+  SaveHintSettingsDto,
+} from '../src/hints/hint.dto';
+import type { HINT_IDS as BACKEND_HINT_IDS } from '../src/hints/hint-ids';
 import type { TodoResponseDto } from '../src/todos/dto/todo-response.dto';
 import type { UpdateTodoDto } from '../src/todos/dto/update-todo.dto';
 import type {
@@ -157,6 +162,10 @@ import type {
   NudgeSettings,
   NudgeState,
 } from '../../frontend/src/types/nudges';
+import type {
+  HINT_IDS,
+  HintsResponse,
+} from '../../frontend/src/types/hints';
 
 /** What a value looks like after JSON: enums are strings, dates too. */
 type Json<T> = T extends Date
@@ -278,4 +287,7 @@ export type Contract = [
   Assert<Reads<ClaimMomentsResponse, ClaimMoments>>,
   Assert<Reads<CampaignReviewResponse, CampaignReview>>,
   Assert<Reads<CampaignMomentResponse, CampaignMoment>>,
+  Assert<Reads<HintsResponseDto, HintsResponse>>,
+  Assert<Sends<Pick<HintsResponse, 'enabled'>, SaveHintSettingsDto>>,
+  Assert<Same<typeof BACKEND_HINT_IDS, typeof HINT_IDS>>,
 ];
