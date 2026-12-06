@@ -29,6 +29,7 @@ import local.habittracker.app.widgets.WidgetSync;
 public class ReminderPlugin extends Plugin {
     static final String NOTIFICATIONS = "notifications";
     private static final String OPEN = "open";
+    static volatile boolean inForeground = false;
 
     @Override
     public void load() {
@@ -40,6 +41,18 @@ public class ReminderPlugin extends Plugin {
     protected void handleOnNewIntent(Intent intent) {
         super.handleOnNewIntent(intent);
         takeOpen(intent);
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        inForeground = true;
+    }
+
+    @Override
+    protected void handleOnPause() {
+        super.handleOnPause();
+        inForeground = false;
     }
 
     private void takeOpen(Intent intent) {

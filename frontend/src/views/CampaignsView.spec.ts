@@ -21,6 +21,10 @@ import { getCategories } from "../api/categories.api";
 import type { HierarchyTodo, TodoProgress } from "../types/todo-hierarchy";
 import { resetDeviceChoices } from "../composables/device-choice";
 import { provideTestTicks } from "../test/ticks";
+import { getCampaignReview } from "../api/celebrations.api";
+import { CELEBRATIONS } from "../composables/celebrations";
+import type { CampaignReview } from "../types/celebrations";
+vi.mock("../api/celebrations.api", () => ({ getCampaignReview: vi.fn() }));
 vi.mock("../api/todo-hierarchy.api", () => ({
   getTodoHierarchy: vi.fn(),
   getDeletionPreview: vi.fn(),
@@ -753,6 +757,54 @@ describe("CampaignsView", () => {
       expect(card.text()).toContain("45 Min. Kampagnen-Stunden");
       expect(card.findAll(".campaign-detail__group")).toHaveLength(1);
       expect(card.find(".burnup-stub").exists()).toBe(false);
+    });
+
+    const withCelebrations = (show: () => void) =>
+      mount(CampaignsView, {
+        global: {
+          plugins: [router],
+          provide: { [CELEBRATIONS as symbol]: { show } },
+          stubs: {
+            GoalBurnup: true,
+            PlannerItemEditor: true,
+            CreateTodoForm: true,
+          },
+        },
+      });
+
+    it("opens a completed campaign's look back again, without claiming it", async () => {
+      const review: CampaignReview = {
+        campaign: { id: 1, title: "Kampagne 1", why: null, color: null, icon: null },
+        totalMinutes: 90,
+        startDate: "2026-11-02",
+        endDate: "2026-11-18",
+        questsDone: 1,
+      };
+      vi.mocked(getCampaignReview).mockResolvedValue(review);
+      vi.mocked(getTodoHierarchy).mockResolvedValue([
+        campaignNode(1, { completed: true, progress: below(1, 1) }),
+        { ...node(2, 1), completed: true },
+      ]);
+      const show = vi.fn();
+      await router.push("/kampagnen?kampagne=1");
+      const w = withCelebrations(show);
+      await flushPromises();
+      await w.get(".campaign-detail [data-look-back-button]").trigger("click");
+      await flushPromises();
+      expect(getCampaignReview).toHaveBeenCalledWith(1);
+      expect(show).toHaveBeenCalledWith({ kind: "campaign", review });
+    });
+
+    it("offers no look back while a campaign is open", async () => {
+      vi.mocked(getTodoHierarchy).mockResolvedValue([
+        campaignNode(1, { progress: below(1) }),
+        node(2, 1),
+      ]);
+      const w = withCelebrations(vi.fn());
+      await flushPromises();
+      await button(w, "Kampagne 1").trigger("click");
+      await flushPromises();
+      expect(w.find("[data-look-back-button]").exists()).toBe(false);
     });
 
     it("keeps the campaign's actions on its detail card, completing as its tile does", async () => {

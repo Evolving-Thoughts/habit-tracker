@@ -169,6 +169,17 @@ export function createTicksController() {
   let answer: ((go: boolean) => void) | undefined;
   let asker: Owner | undefined;
   const { undo, offer, take, flush } = useUndo<Offer>();
+  const campaignListeners = new Set<(todoId: number) => void>();
+
+  /** Who wants to know that a quest that may be a campaign was completed. */
+  function onCampaignCompleted(listener: (todoId: number) => void): () => void {
+    campaignListeners.add(listener);
+    return () => campaignListeners.delete(listener);
+  }
+
+  function campaignCompleted(todoId: number): void {
+    for (const listener of campaignListeners) listener(todoId);
+  }
 
   /** Whether to go ahead: at once without open quests, else after a yes. */
   function confirm(owner: Owner, title: string, open: number): Promise<boolean> {
@@ -236,6 +247,8 @@ export function createTicksController() {
     openQuestsBelow,
     offer,
     release,
+    onCampaignCompleted,
+    campaignCompleted,
   };
 }
 
@@ -294,11 +307,14 @@ export function useTicks(
       key,
       fallbackError: options.fallbackError ?? failedText(target, "erledigt"),
     });
-    if (done)
+    if (done) {
       controller!.offer(
         { kind: "tick", owner, target, key, onUndone },
         doneLabel(target.title, open, options),
       );
+      if (target.kind === "todo" && campaign !== undefined)
+        controller!.campaignCompleted(target.targetId);
+    }
     return done;
   }
 

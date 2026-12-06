@@ -20,11 +20,14 @@ export const test = base.extend<{
   signedIn: boolean;
   /** Hints from research (docs/hints.md); off unless a test is about them. */
   hints: boolean;
+  celebrations: boolean;
 }>({
   signedIn: [true, { option: true }],
   hints: [false, { option: true }],
+  // A moment covers the whole screen; specs that are not about it switch it off.
+  celebrations: [false, { option: true }],
   isolatedDatabase: [
-    async ({ request, context, signedIn, hints }, use) => {
+    async ({ request, context, signedIn, hints, celebrations }, use) => {
       await reset();
       try {
         await clearMailbox(request);
@@ -59,6 +62,18 @@ export const test = base.extend<{
               (
                 await request.put(`${API_URL}/hint-settings`, {
                   data: { enabled: false },
+                })
+              ).status(),
+            ).toBe(200);
+          if (!celebrations)
+            expect(
+              (
+                await request.put(`${API_URL}/celebrations/settings`, {
+                  data: {
+                    dayDone: false,
+                    workGoalReached: false,
+                    campaignDone: false,
+                  },
                 })
               ).status(),
             ).toBe(200);

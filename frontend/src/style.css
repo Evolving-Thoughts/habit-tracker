@@ -78,6 +78,13 @@
   /* Measured work without a campaign: a warm neutral beside the marks. */
   --color-mark-none: #a38d7a;
   /*
+   * The two loud moments (DESIGN.md › Moment): a day done in sage, a work
+   * goal in navy, both together the one inside the other. Text on them.
+   */
+  --color-moment-day: var(--color-mark-sage);
+  --color-moment-goal: var(--color-mark-navy);
+  --color-on-moment: #ffffff;
+  /*
    * A Daily's progress (Dranbleiben): one colour per series difficulty and
    * one for the level, always beside its own icon and name, never alone.
    * Abenteuer is amber, not the action orange: it is a state, not a tap.
@@ -139,6 +146,16 @@
     1
   );
   --press: scale(0.97);
+  /*
+   * A moment (docs/celebrations.md): the ring's fill grows over the whole
+   * screen, then the figure and the words settle, one after the other.
+   */
+  --moment-bloom: 640ms;
+  --moment-settle: 420ms;
+  --moment-stagger: 90ms;
+  /* The sparks fly out from the figure and come to rest around it. */
+  --moment-burst: 760ms;
+  --ease-burst: cubic-bezier(0.16, 1, 0.3, 1);
 
   color: var(--color-ink);
   background: var(--color-ground);
@@ -217,6 +234,10 @@
   --color-mark-olive: #aab28b;
   --color-mark-lilac: #9872be;
   --color-mark-none: #857265;
+  /* The night marks are light: the moments carry dark ink on them. */
+  --color-moment-day: var(--color-mark-sage);
+  --color-moment-goal: var(--color-mark-navy);
+  --color-on-moment: #150f0b;
   --color-difficulty-hardcore: #e8939a;
   --color-difficulty-adventure: #e7b05a;
   --color-difficulty-relaxed: #7cc7b4;
@@ -1141,6 +1162,16 @@ textarea.input {
     .modal-dialog[open] {
       animation: reduced-fade-in 160ms var(--ease-out) !important;
     }
+  }
+
+  /* A moment fades in as a whole, in its colour; nothing flies. */
+  .moment,
+  .moment * {
+    animation: reduced-fade-in 240ms var(--ease-out) !important;
+  }
+
+  .moment__sparks {
+    display: none;
   }
 }
 

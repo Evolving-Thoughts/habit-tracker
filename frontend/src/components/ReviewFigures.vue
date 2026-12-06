@@ -29,8 +29,10 @@ const props = withDefaults(
       perfectWeek: PerfectWeek | null;
       challenge?: { title: string; done: number; due: number } | null;
     } | null;
+    /** On how many days with a work goal it was reached (docs/celebrations.md). */
+    workGoal?: { reached: number; days: number } | null;
   }>(),
-  { editable: false, dailies: null },
+  { editable: false, dailies: null, workGoal: null },
 );
 const emit = defineEmits<{ "target-saved": [minutes: number | null] }>();
 
@@ -164,6 +166,9 @@ function onSaved(minutes: number | null): void {
           >
         </dd>
         <dd class="figures__note">{{ averageNote }}</dd>
+        <dd v-if="workGoal && workGoal.days > 0" class="figures__note" data-test="work-goal-days">
+          Arbeitsziel an {{ workGoal.reached }} von {{ workGoal.days }} {{ workGoal.days === 1 ? "Tag" : "Tagen" }}
+        </dd>
       </div>
       <div class="figures__item">
         <dt class="card-title">Kampagnen-Arbeit</dt>

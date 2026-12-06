@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { deviceChoice, oneOf } from "../composables/device-choice";
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, inject, nextTick, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { getTodoHierarchy } from "../api/todo-hierarchy.api";
 import { getQuestHours } from "../api/quest-hours.api";
+import { getCampaignReview } from "../api/celebrations.api";
+import { CELEBRATIONS } from "../composables/celebrations";
 import { updateTodo } from "../api/day-planner.api";
 import type { HierarchyTodo, TodoProgress } from "../types/todo-hierarchy";
 import type { TodoResponse } from "../types/todo";
@@ -178,6 +180,35 @@ const weekShare = computed(() => {
  * running daily goal), the tiles' rule; otherwise it waits in the "…".
  * A completed campaign keeps "Wieder öffnen" visible.
  */
+/*
+ * A completed campaign's look back, opened again (docs/celebrations.md):
+ * the same card as its moment, without touching whether it was celebrated.
+ */
+const celebrations = inject(CELEBRATIONS, null);
+type LookBack =
+  | { kind: "idle" }
+  | { kind: "opening"; todoId: number }
+  | { kind: "failed"; todoId: number; message: string };
+const lookBack = ref<LookBack>({ kind: "idle" });
+async function openLookBack(todoId: number): Promise<void> {
+  if (!celebrations || lookBack.value.kind === "opening") return;
+  lookBack.value = { kind: "opening", todoId };
+  try {
+    const review = await getCampaignReview(todoId);
+    celebrations.show({ kind: "campaign", review });
+    lookBack.value = { kind: "idle" };
+  } catch (cause) {
+    lookBack.value = {
+      kind: "failed",
+      todoId,
+      message:
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Der Rückblick konnte nicht geladen werden.",
+    };
+  }
+}
+
 const completeVisible = computed(() => {
   const tile = openTile.value;
   if (!tile) return false;
@@ -656,7 +687,29 @@ useShortcutHandlers({
                 checked(openTile.todo) ? "Wieder öffnen" : "Abschließen"
               }}
             </button>
+            <button
+              v-if="
+                celebrations && openTile.todo.completed && checked(openTile.todo)
+              "
+              class="btn"
+              type="button"
+              data-look-back-button
+              :disabled="busy || lookBack.kind === 'opening'"
+              :aria-busy="lookBack.kind === 'opening'"
+              @click="openLookBack(openTile.todo.id)"
+            >
+              <AppIcon name="review" />Rückblick
+            </button>
           </div>
+          <p
+            v-if="
+              lookBack.kind === 'failed' && lookBack.todoId === openTile.todo.id
+            "
+            class="form-error"
+            role="alert"
+          >
+            {{ lookBack.message }}
+          </p>
         </section>
         <div class="quests-head">
           <h2 class="section-title">Quests der Kampagne</h2>

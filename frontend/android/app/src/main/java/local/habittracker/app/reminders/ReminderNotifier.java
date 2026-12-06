@@ -65,7 +65,7 @@ final class ReminderNotifier {
     /** Signed out: nothing of the person stays in the notification shade. */
     static void cancelAll(Context context) {
         NotificationManagerCompat manager = NotificationManagerCompat.from(context);
-        for (String kind : new String[] { "timer", "day-best", "challenge", "work-start" }) manager.cancel(idOf(kind));
+        for (String kind : new String[] { "timer", "day-best", "challenge", "work-start", "work-goal" }) manager.cancel(idOf(kind));
     }
 
     private static int idOf(String kind) {
@@ -76,6 +76,8 @@ final class ReminderNotifier {
                 return BASE_ID + 2;
             case "challenge":
                 return BASE_ID + 3;
+            case "work-goal":
+                return BASE_ID + 5;
             default:
                 return BASE_ID + 4;
         }

@@ -16,6 +16,10 @@ Die ursprüngliche Testgrundlage änderte keine Produkt-API. Der anschließende 
   ohne API-Mocks. API-Aufrufe werden nur zum Anlegen großer Listen und zur
   unabhängigen Prüfung der gespeicherten Ergebnisse verwendet.
 
+Die Feier-Momente (docs/celebrations.md) decken den ganzen Bildschirm ab. Die
+Fixture schaltet sie für den Testnutzer deshalb ab; eine Spec, die sie prüft,
+schaltet sie mit `test.use({ celebrations: true })` wieder an.
+
 Playwright führt die Abläufe in Desktop-Chromium und mobilem Chromium (Pixel-7-
 Emulation) aus. Das ersetzt keinen Test auf einem echten Android-Gerät.
 

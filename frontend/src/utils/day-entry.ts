@@ -147,6 +147,8 @@ export type TodayRead = {
   entries: DayEntry[];
   workedMinutes: number;
   questHours: DayPlannerResponse["questHours"];
+  /** Today's work goal; null without one today. */
+  workGoal: DayPlannerResponse["workGoal"];
   /** This month's running Monats-Challenge, for its run's line and evening place. */
   monthChallenge: MonthChallenge | null;
   /** A closed challenge on a Daily made for it, asking "in den Alltag übernehmen?". */
@@ -347,6 +349,7 @@ export function todayRead(planner: DayPlannerResponse): TodayRead {
     ],
     workedMinutes: planner.workedMinutes,
     questHours: planner.questHours,
+    workGoal: planner.workGoal ?? null,
     monthChallenge: planner.monthChallenge ?? null,
     challengeQuestion: planner.challengeQuestion ?? null,
     campaignDates: planner.campaignDates ?? [],

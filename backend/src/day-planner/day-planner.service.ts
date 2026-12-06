@@ -33,6 +33,7 @@ import {
   campaignDatesBetween,
   campaignQuestion,
 } from '../todos/campaign-dates';
+import { todayWorkGoal } from '../celebrations/work-goal-store';
 
 @Injectable()
 export class DayPlannerService {
@@ -109,6 +110,7 @@ export class DayPlannerService {
     );
     const logs = await logsOfDays(manager, userId, startDate, endDate);
     const questTarget = await weeklyQuestTarget(manager, userId, startDate);
+    const goal = await todayWorkGoal(manager, userId, now);
     const items = todayItems(entries, {
       parents,
       habitGoals: habitGoalsByHabit,
@@ -144,6 +146,13 @@ export class DayPlannerService {
           today,
         ),
         weeklyTargetMinutes: questTarget,
+      },
+      workGoal: goal && {
+        minutes: goal.minutes,
+        workedMinutes: goal.workedMinutes,
+        remainingMilliseconds: goal.reachesAt
+          ? goal.reachesAt.getTime() - now.getTime()
+          : null,
       },
       monthChallenge,
       challengeQuestion,

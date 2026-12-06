@@ -62,6 +62,7 @@ einen `key`; das Handy zeigt jeden Key höchstens einmal.
 | `day-best` | eine Stunde nach der Kartenzeit | 1 Stunde, nie über Mitternacht | die Erinnerung an ist und der Tag keine Zeile hat | `day-best:<Tag>` | Heute |
 | `challenge` | zur Erinnerungszeit der laufenden Challenge | 1 Stunde | der Lauf von heute offen ist (nicht erledigt, keine Auszeit) | `challenge:<Tag>` | Heute |
 | `work-start` | 15 Minuten nach Beginn der heutigen Arbeitszeit | 1 Stunde, nie über ihr Ende | der Schalter an ist, kein freier Tag („Heute frei“ oder eine Auszeit), keine Stoppuhr läuft und kein Abschnitt seit Beginn der Arbeitszeit geloggt ist | `work-start:<Tag>` | Fokus-Modus, ohne Fokus-Quest Heute |
+| `work-goal` | wenn die gemessene Zeit des Tages das Arbeitsziel erreicht (mit laufender Stoppuhr vorausberechnet) | 1 Stunde | der Schalter an ist, der Tag ein Ziel hat (kein freier Tag) und sein Moment noch nicht gezeigt wurde | `work-goal:<Tag>` | Heute |
 
 - Ein erhöhtes Soll gibt einen neuen Key: Die Stoppuhr meldet sich wieder.
 - Eine Stoppuhr, die schon vor der Arbeitszeit läuft, zählt als gemessen.
@@ -83,6 +84,9 @@ Ruhig, ohne Vorwurf (DESIGN.md › The No-Guilt Rule):
 - Arbeitsbeginn: „Schon dran und nur die Stoppuhr vergessen?“ / „Oder magst
   du mit „<Fokus-Quest>“ anfangen?“ (ohne Fokus-Quest: „Oder magst du
   anfangen?“).
+- Arbeitsziel: „Arbeitsziel erreicht“ / „<4 Std.> geschafft, wie vorgenommen.“
+  Ist die App gerade vorn, zeigt das Handy sie nicht: Dann kommt der Moment
+  in der App (docs/celebrations.md); der Key gilt trotzdem als gezeigt.
 
 Auf dem Sperrbildschirm steht nur „Soll erreicht“ oder „Erinnerung“, kein
 eigener Titel (`VISIBILITY_PRIVATE` mit neutraler öffentlicher Fassung).

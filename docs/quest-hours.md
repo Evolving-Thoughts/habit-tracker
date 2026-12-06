@@ -240,7 +240,9 @@ everywhere.
   Kampagnen" when all of it was; just "40 Min. gearbeitet · Kampagnen diese
   Woche …" when none was; only the week before anything was worked today;
   without a goal only the numbers; nothing without time and goal
-  (`workLine` in `utils/quest-hours.ts`). A figure keeps its unit (no-break
+  (`workLine` in `utils/quest-hours.ts`). A day with a work goal
+  (celebrations.md) names it instead of "gearbeitet": "2 Std. 10 Min. von
+  4 Std. heute, davon …"; before anything was measured "4 Std. vorgenommen". A figure keeps its unit (no-break
   spaces: "4 Std. 20 Min." never breaks inside). With a goal, a slim ink bar
   on deep apricot below shows the week's campaign hours against it (a
   `progressbar` with both figures as its text); behind the goal is a shorter

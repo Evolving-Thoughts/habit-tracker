@@ -83,6 +83,8 @@ export type WeekReviewResponse = {
    * running week), as it stood then: runs done of those decided.
    */
   monthChallenge?: { title: string; done: number; due: number } | null;
+  /** „Arbeitsziel an 4 von 5 Tagen“: days over with a goal, today once reached. */
+  workGoal: { reached: number; days: number } | null;
   /** Monday to Sunday. */
   days: { date: string; items: WeekReviewItem[] }[];
   answers: WeekReviewAnswers;

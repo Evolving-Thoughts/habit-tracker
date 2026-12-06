@@ -95,6 +95,11 @@ export type WeekReviewResponse = {
    * without one begun by then.
    */
   monthChallenge: { title: string; done: number; due: number } | null;
+  /**
+   * „Arbeitsziel an 4 von 5 Tagen“ (docs/celebrations.md): days with a goal
+   * that are over, and today once reached. Null without such a day.
+   */
+  workGoal: { reached: number; days: number } | null;
   /** Monday to Sunday, each with what was resolved that day. */
   days: { date: string; items: WeekReviewItem[] }[];
   answers: WeekReviewAnswers;
