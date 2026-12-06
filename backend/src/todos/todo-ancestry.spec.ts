@@ -18,6 +18,8 @@ const node = (
   weeklyTargetMinutes: null,
   color: null,
   icon: null,
+  targetDate: null,
+  targetKind: null,
   ...goal,
 });
 
@@ -167,12 +169,16 @@ describe('TodoAncestry', () => {
         node(3, 2, null),
         node(4, null, null, { color: 'moss' }),
         node(5, null, null),
+        node(6, null, null, {
+          targetDate: '2027-07-03',
+          targetKind: 'deadline',
+        }),
       ]);
       expect(
-        [1, 2, 3, 4, 5].filter((id) =>
+        [1, 2, 3, 4, 5, 6].filter((id) =>
           ancestry.isCampaign(at(id, id === 2 ? 1 : id === 3 ? 2 : null)),
         ),
-      ).toEqual([1, 4]);
+      ).toEqual([1, 4, 6]);
     });
 
     it('carries the stored colour and icon of the campaign', () => {

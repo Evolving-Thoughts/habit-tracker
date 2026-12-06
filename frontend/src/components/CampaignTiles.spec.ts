@@ -67,6 +67,35 @@ describe("CampaignTiles", () => {
     expect(card.attributes("style")).toContain("var(--color-mark-slate)");
   });
 
+  it("says the target date and its Stand under the progress, in ink", () => {
+    const made = withProgress(1, 3, 8);
+    const dated = {
+      ...made,
+      todo: {
+        ...made.todo,
+        targetDate: "2026-12-31",
+        targetKind: "event" as const,
+        createdOn: "2026-11-01",
+      },
+    };
+    const wrapper = mount(CampaignTiles, {
+      props: {
+        tiles: [dated, tile(2)],
+        starts: STARTS,
+        counted: false,
+        today: "2026-12-04",
+      },
+    });
+    const [first, second] = wrapper.findAll("[data-campaign-tile]");
+    expect(first!.get(".campaign-tile__target-line").text()).toBe(
+      "Noch 27 Tage bis 31. Dezember",
+    );
+    expect(first!.get(".campaign-tile__stand").text()).toBe(
+      "38 % erledigt, 55 % der Zeit vorbei",
+    );
+    expect(second!.find(".campaign-tile__target").exists()).toBe(false);
+  });
+
   it("opens a campaign from its title button", async () => {
     const wrapper = mount(CampaignTiles, {
       props: { tiles: [tile(4)], starts: STARTS, counted: true },

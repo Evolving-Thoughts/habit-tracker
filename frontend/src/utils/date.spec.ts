@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  daysBetween,
   fromLocalInput,
   toLocalInput,
   formatDateForGermanDisplay,
@@ -56,4 +57,20 @@ describe("Berlin wall-clock input", () => {
     "rejects %s",
     (input) => expect(fromLocalInput(input)).toBeNull(),
   );
+});
+
+describe("daysBetween", () => {
+  it.each([
+    ["2026-12-04", "2026-12-04", 0],
+    ["2026-12-04", "2026-12-05", 1],
+    ["2026-12-05", "2026-12-04", -1],
+    ["2026-12-04", "2027-07-03", 211],
+    ["2027-02-28", "2027-03-01", 1],
+    ["2028-02-28", "2028-03-01", 2],
+    // Across both daylight-saving changes, still whole days.
+    ["2027-03-27", "2027-03-29", 2],
+    ["2026-10-24", "2026-10-26", 2],
+  ])("counts from %s to %s as %i", (from, to, days) => {
+    expect(daysBetween(from, to)).toBe(days);
+  });
 });

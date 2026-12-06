@@ -16,6 +16,8 @@ import {
   weekStart,
 } from "../utils/history";
 import { compactDuration, formatDuration } from "../utils/logbook";
+import { campaignDateLabel } from "../utils/campaign-target";
+import AppIcon from "./AppIcon.vue";
 
 type Day = HistoryResponse["days"][number];
 
@@ -72,6 +74,7 @@ function cellLabel(day: Day): string {
       .join(", "),
     appointments &&
       `${appointments} ${appointments === 1 ? "Termin" : "Termine"}`,
+    ...(day.campaignDates ?? []).map(campaignDateLabel),
   ].filter(Boolean);
   const today = day.date === props.result.today ? ", heute" : "";
   const work = day.work.minutes
@@ -113,6 +116,7 @@ function cellLabel(day: Day): string {
         <i v-if="dayCounts(day).open" class="mark mark--open" />
         <!-- A quest with a time is an appointment too, not only Google's. -->
         <i v-if="appointmentCount(day)" class="mark mark--event" />
+        <i v-if="day.campaignDates?.length" class="mark mark--target" />
       </span>
       <!-- Measured work as a quiet figure; the label above says it in full. -->
       <span v-if="day.work.minutes" class="month-day__work" aria-hidden="true">
@@ -129,6 +133,7 @@ function cellLabel(day: Day): string {
     <span><i class="mark mark--done" />erledigt</span>
     <span><i class="mark mark--open" />offen</span>
     <span><i class="mark mark--event" />Termin</span>
+    <span><i class="mark mark--target" />Zieldatum</span>
     <span
       ><span class="legend__figure"
         ><span class="month-day__work-long">1 Std. 30 Min.</span
@@ -162,6 +167,19 @@ function cellLabel(day: Day): string {
       <strong>Für diesen Tag gibt es nichts.</strong>
     </div>
     <div v-else class="entries">
+      <ul v-if="selectedDay.campaignDates?.length" class="events">
+        <li
+          v-for="target in selectedDay.campaignDates"
+          :key="`target-${target.id}`"
+          class="event event--target"
+        >
+          <span class="event__time" aria-hidden="true"
+            ><AppIcon name="flag"
+          /></span>
+          <span class="event__title">{{ campaignDateLabel(target) }}</span>
+          <span class="event__source">Zieldatum der Kampagne</span>
+        </li>
+      </ul>
       <ul v-if="selectedDay.external?.length" class="events">
         <li
           v-for="event in selectedDay.external"
@@ -308,6 +326,20 @@ function cellLabel(day: Day): string {
   height: 0.1875rem;
   border-radius: var(--radius-pill);
   background: var(--color-ink-soft);
+}
+
+/* A campaign's target date: a small ink diamond, a fact and no alarm. */
+.mark--target {
+  width: 0.375rem;
+  height: 0.375rem;
+  margin: 0 0.0625rem;
+  background: var(--color-ink);
+  transform: rotate(45deg);
+}
+
+.event--target .event__time :deep(svg) {
+  width: 1.125rem;
+  height: 1.125rem;
 }
 
 .legend {

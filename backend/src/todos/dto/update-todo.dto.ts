@@ -12,6 +12,7 @@ import {
   Min,
 } from 'class-validator';
 import {
+  IsCalendarDay,
   IsDay,
   IsPlannedMinutes,
   IsTimeOfDay,
@@ -22,8 +23,10 @@ import {
 import {
   CAMPAIGN_COLORS,
   CAMPAIGN_ICONS,
+  CAMPAIGN_TARGET_KINDS,
   CampaignColor,
   CampaignIcon,
+  CampaignTargetKind,
   MAX_WEEKLY_TARGET_MINUTES,
 } from '../campaign-style';
 
@@ -95,6 +98,15 @@ export class UpdateTodoDto {
   @IsOptional()
   @IsIn(CAMPAIGN_ICONS)
   readonly icon?: CampaignIcon | null;
+
+  /** Campaign only: the day it works towards, with its kind (both or neither). */
+  @IsOptional()
+  @IsCalendarDay()
+  readonly targetDate?: string | null;
+
+  @IsOptional()
+  @IsIn(CAMPAIGN_TARGET_KINDS)
+  readonly targetKind?: CampaignTargetKind | null;
 
   /** Fokus-Sperre for this entry: the default rule, always or never. */
   @OptionalNotNull()

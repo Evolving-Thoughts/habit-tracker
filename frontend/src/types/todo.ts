@@ -7,7 +7,13 @@ export type CampaignInput = {
   weeklyTargetMinutes?: number | null;
   color?: string | null;
   icon?: string | null;
+  /** YYYY-MM-DD the campaign works towards; set together with its kind. */
+  targetDate?: string | null;
+  targetKind?: CampaignTargetKind | null;
 };
+
+/** An event one works towards, or a deadline to meet (campaign-target-date.md). */
+export type CampaignTargetKind = "event" | "deadline";
 
 export type CreateTodoInput = CampaignInput & {
   parentId?: number | null;
@@ -47,6 +53,11 @@ export type TodoResponse = Required<TodoGoalInput> & {
   weeklyTargetMinutes: number | null;
   color: string | null;
   icon: string | null;
+  /** Campaign only: the day it works towards and its kind, both or neither. */
+  targetDate: string | null;
+  targetKind: CampaignTargetKind | null;
+  /** The day (Europe/Berlin) it was created on. */
+  createdOn: string;
   /** Parent in the todo hierarchy; null for a root. */
   parentId: number | null;
   categoryId: number | null;
@@ -62,8 +73,8 @@ export type TodoResponse = Required<TodoGoalInput> & {
     icon: string | null;
   } | null;
   /**
-   * A campaign itself: top-level with quests below it or a colour, icon or
-   * weekly goal (the server's rule, PRODUCT.md › Glossar).
+   * A campaign itself: top-level with quests below it or a colour, icon,
+   * weekly goal or target date (the server's rule, PRODUCT.md › Glossar).
    */
   isCampaign: boolean;
   title: string;

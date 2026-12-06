@@ -1,4 +1,8 @@
-import type { CampaignColor, CampaignIcon } from '../campaign-style';
+import type {
+  CampaignColor,
+  CampaignIcon,
+  CampaignTargetKind,
+} from '../campaign-style';
 import type { Campaign } from '../todo-ancestry';
 import type { InheritedWhy } from '../todo-hierarchy';
 import type { FocusBlockOverride } from '../../focus-blocks/focus-block-rules';
@@ -21,6 +25,9 @@ export type TodoResponseDtoProperties = {
   weeklyTargetMinutes?: number | null;
   color?: CampaignColor | null;
   icon?: CampaignIcon | null;
+  targetDate?: string | null;
+  targetKind?: CampaignTargetKind | null;
+  createdOn: string;
   title: string;
   completed: boolean;
   completedAt: string | null;
@@ -47,6 +54,11 @@ export class TodoResponseDto {
   readonly weeklyTargetMinutes: number | null;
   readonly color: CampaignColor | null;
   readonly icon: CampaignIcon | null;
+  /** Campaign only: the day it works towards and its kind (campaign-target-date.md). */
+  readonly targetDate: string | null;
+  readonly targetKind: CampaignTargetKind | null;
+  /** The app day (Europe/Berlin) it was created on. */
+  readonly createdOn: string;
   /** The todo's own reason. */
   readonly why: string | null;
   /** What it takes over from an ancestor while it has none of its own. */
@@ -87,6 +99,9 @@ export class TodoResponseDto {
     this.weeklyTargetMinutes = properties.weeklyTargetMinutes ?? null;
     this.color = properties.color ?? null;
     this.icon = properties.icon ?? null;
+    this.targetDate = properties.targetDate ?? null;
+    this.targetKind = properties.targetKind ?? null;
+    this.createdOn = properties.createdOn;
     this.why = properties.why ?? null;
     this.inheritedWhy = properties.inheritedWhy ?? null;
     this.campaign = properties.campaign ?? null;

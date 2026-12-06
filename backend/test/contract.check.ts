@@ -45,6 +45,7 @@ import type {
 import type {
   CAMPAIGN_COLORS as BACKEND_COLORS,
   CAMPAIGN_ICONS as BACKEND_ICONS,
+  CampaignTargetKind as BackendTargetKind,
 } from '../src/todos/campaign-style';
 import type { SearchResponse as SearchResponseDto } from '../src/search/search.dto';
 import type { TimerResponse as TimerResponseDto } from '../src/timers/timers.service';
@@ -112,6 +113,7 @@ import type {
 import type { SearchResponse } from '../../frontend/src/types/search';
 import type { TimerResponse } from '../../frontend/src/types/timer';
 import type {
+  CampaignTargetKind,
   CreateTodoInput,
   TodoResponse,
   UpdateTodoInput,
@@ -218,6 +220,7 @@ export type Contract = [
   Assert<Sends<FocusBlockRequest, FocusBlockRequestDto>>,
   Assert<Same<typeof BACKEND_COLORS, typeof CAMPAIGN_COLORS>>,
   Assert<Same<typeof BACKEND_ICONS, typeof CAMPAIGN_ICONS>>,
+  Assert<Same<BackendTargetKind, CampaignTargetKind>>,
   Assert<Sends<CreateTodoInput, CreateTodoDto>>,
   Assert<Sends<UpdateTodoInput, UpdateTodoDto>>,
   Assert<Sends<CreateHabitInput, CreateHabitDto>>,

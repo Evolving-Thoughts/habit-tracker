@@ -7,6 +7,8 @@ type Node = {
   weeklyTargetMinutes: number | null;
   color: 'berry' | null;
   icon: 'book' | null;
+  targetDate: string | null;
+  targetKind: 'event' | null;
 };
 
 const node = (
@@ -20,6 +22,8 @@ const node = (
   weeklyTargetMinutes: null,
   color: null,
   icon: null,
+  targetDate: null,
+  targetKind: null,
   ...fields,
 });
 
@@ -39,13 +43,14 @@ describe('workableBacklog (the Questlog)', () => {
     expect(ids([done[0]], done)).toEqual([]);
   });
 
-  it('leaves out a campaign made only by its colour, icon or weekly goal', () => {
+  it('leaves out a campaign made only by its colour, icon, weekly goal or target date', () => {
     expect(
       ids([
         node(1, null, { color: 'berry' }),
         node(2, null, { icon: 'book' }),
         node(3, null, { weeklyTargetMinutes: 120 }),
         node(4),
+        node(5, null, { targetDate: '2027-07-03', targetKind: 'event' }),
       ]),
     ).toEqual([4]);
   });
