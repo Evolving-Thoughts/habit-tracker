@@ -85,7 +85,7 @@ describe("global Timer bar", () => {
     expect(w.find(".timer-bar__error").exists()).toBe(true);
     vi.mocked(getCurrentTimer).mockReset();
   });
-  it("shows the time worked against the target, pauses and ends without asking", async () => {
+  it("shows the time worked against the target and leaves when paused", async () => {
     const w = mount(TimerProvider);
     await flushPromises();
     expect(w.get('[aria-label="Gearbeitete Zeit"]').text()).toBe("01:05");
@@ -93,10 +93,19 @@ describe("global Timer bar", () => {
     expect(w.text()).toContain("Stoppuhr läuft");
     await w.get('button[aria-label="Stoppuhr pausieren"]').trigger("click");
     await flushPromises();
-    expect(w.text()).toContain("Pausiert");
-    expect(w.find('button[aria-label="Stoppuhr fortsetzen"]').exists()).toBe(
-      true,
-    );
+    // A paused stopwatch waits at its quest, not on every page.
+    expect(timerAction).toHaveBeenLastCalledWith("a", "pause");
+    expect(w.find("aside").exists()).toBe(false);
+  });
+  it("shows no bar for a paused stopwatch", async () => {
+    vi.mocked(getCurrentTimer).mockResolvedValueOnce(response("paused"));
+    const w = mount(TimerProvider);
+    await flushPromises();
+    expect(w.find("aside").exists()).toBe(false);
+  });
+  it("ends without asking", async () => {
+    const w = mount(TimerProvider);
+    await flushPromises();
     vi.mocked(timerAction).mockResolvedValue(none);
     await w.get('button[aria-label="Stoppuhr beenden"]').trigger("click");
     await flushPromises();
@@ -109,6 +118,7 @@ describe("global Timer bar", () => {
     const w = mount(TimerProvider);
     await flushPromises();
     expect(w.get("a.timer-bar__text").attributes("href")).toBe("#/fokus");
+    vi.mocked(timerAction).mockResolvedValue(response("running"));
     await w.get('button[aria-label="Stoppuhr pausieren"]').trigger("click");
     await flushPromises();
     expect(window.location.hash).toBe("#/heute");

@@ -1,6 +1,10 @@
 import { UserEntity } from '../../auth/auth.entities';
 import { CategoryEntity } from '../../categories/category.entity';
-import type { CampaignColor, CampaignIcon } from '../campaign-style';
+import type {
+  CampaignColor,
+  CampaignIcon,
+  CampaignTargetKind,
+} from '../campaign-style';
 import type { NotesDocument } from '../todo-notes';
 import type { FocusBlockOverride } from '../../focus-blocks/focus-block-rules';
 import {
@@ -23,7 +27,15 @@ import {
 )
 @Check(
   'CHK_todos_campaign_fields',
-  '"parentId" IS NULL OR ("weeklyTargetMinutes" IS NULL AND "color" IS NULL AND "icon" IS NULL)',
+  '"parentId" IS NULL OR ("weeklyTargetMinutes" IS NULL AND "color" IS NULL AND "icon" IS NULL AND "targetDate" IS NULL AND "targetKind" IS NULL)',
+)
+@Check(
+  'CHK_todos_target_date',
+  '("targetDate" IS NULL) = ("targetKind" IS NULL)',
+)
+@Check(
+  'CHK_todos_target_kind',
+  `"targetKind" IS NULL OR "targetKind" IN ('event', 'deadline')`,
 )
 @Check(
   'CHK_todos_weekly_target',
@@ -95,6 +107,16 @@ export class TodoEntity {
 
   @Column({ type: 'varchar', length: 16, nullable: true })
   icon!: CampaignIcon | null;
+
+  /**
+   * Campaign only (campaign-target-date.md): the day it works towards and
+   * whether that is an event or a deadline; both set or both null.
+   */
+  @Column({ type: 'date', nullable: true })
+  targetDate!: string | null;
+
+  @Column({ type: 'varchar', length: 8, nullable: true })
+  targetKind!: CampaignTargetKind | null;
 
   /** The personal reason for this entry. */
   @Column({ type: 'varchar', length: 1000, nullable: true })

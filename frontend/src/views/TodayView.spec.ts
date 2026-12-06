@@ -18,6 +18,7 @@ import {
   deleteHabit,
   rescheduleTodo,
   updateOccurrenceStatus,
+  updateTodo as updateTodoFields,
   updateTodoCompletion,
 } from "../api/day-planner.api";
 import type {
@@ -1491,6 +1492,96 @@ describe("TodayView: the Monats-Challenge's run in the day", () => {
     expect(wrapper.text()).toContain(
       "„Sport“ ist pausiert und ausgeblendet. Bei der Challenge kannst du es doch noch behalten.",
     );
+  });
+});
+
+describe("TodayView: campaign target dates", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-02T06:00:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.innerHTML = "";
+  });
+
+  it("names today's campaign dates in one quiet line each", async () => {
+    getTodayMock.mockResolvedValue(
+      aDayPlanner({
+        campaignDates: [
+          { id: 7, title: "Triathlon", kind: "event" },
+          { id: 8, title: "Bericht", kind: "deadline" },
+        ],
+      }),
+    );
+    const wrapper = mount(TodayView);
+    await flushPromises();
+    const lines = wrapper.get('[aria-label="Zieldaten heute"]').findAll("li");
+    expect(lines.map((line) => line.text())).toEqual([
+      "Heute: Triathlon",
+      "Frist heute: Bericht",
+    ]);
+  });
+
+  it("asks what comes after a passed target date: a new date in place, the error kept", async () => {
+    const question = { id: 7, title: "Triathlon", targetDate: "2026-09-27" };
+    getTodayMock.mockResolvedValue(aDayPlanner({ campaignQuestion: question }));
+    const updateTodo = vi.mocked(updateTodoFields);
+    updateTodo.mockRejectedValueOnce(new Error("Server nicht erreichbar."));
+    const wrapper = mount(TodayView);
+    await flushPromises();
+    const card = () => wrapper.get('[data-campaign-question="7"]');
+    expect(card().get("h2").text()).toBe(
+      "„Triathlon“ hatte den 27. September als Zieldatum. Wie geht es weiter?",
+    );
+
+    await card().get('[data-target-answer="move"]').trigger("click");
+    const save = () =>
+      card()
+        .findAll("button")
+        .find((button) => button.text() === "Speichern")!;
+    expect(save().attributes("disabled")).toBeDefined();
+    await card().get('input[name="targetDate"]').setValue("10.10.2026");
+    expect(save().attributes("disabled")).toBeUndefined();
+    await card().get("form").trigger("submit");
+    await flushPromises();
+    expect(updateTodo).toHaveBeenCalledWith(7, { targetDate: "2026-10-10" });
+    // The failure stays under the field, which keeps the date.
+    expect(card().get('[role="alert"]').text()).toBe("Server nicht erreichbar.");
+    expect(
+      (card().get('input[name="targetDate"]').element as HTMLInputElement)
+        .value,
+    ).toBe(formatDate("2026-10-10"));
+
+    updateTodo.mockResolvedValueOnce(aTodo({ id: 7 }));
+    getTodayMock.mockResolvedValue(aDayPlanner());
+    await card().get("form").trigger("submit");
+    await flushPromises();
+    expect(updateTodo).toHaveBeenCalledTimes(2);
+    expect(wrapper.find("[data-campaign-question]").exists()).toBe(false);
+    expect(wrapper.text()).toContain(
+      "„Triathlon“ hat jetzt den 10. Oktober als Zieldatum.",
+    );
+  });
+
+  it("completes the campaign as it is from the question", async () => {
+    getTodayMock.mockResolvedValue(
+      aDayPlanner({
+        campaignQuestion: { id: 7, title: "Bericht", targetDate: "2026-09-30" },
+      }),
+    );
+    updateTodoMock.mockResolvedValue(undefined);
+    const wrapper = mount(TodayView);
+    await flushPromises();
+    getTodayMock.mockResolvedValue(aDayPlanner());
+    await wrapper
+      .get('[data-campaign-question="7"] [data-target-answer="complete"]')
+      .trigger("click");
+    await flushPromises();
+    expect(updateTodoMock).toHaveBeenCalledWith(7, true);
+    expect(wrapper.find("[data-campaign-question]").exists()).toBe(false);
+    expect(wrapper.text()).toContain("„Bericht“ ist abgeschlossen.");
   });
 });
 

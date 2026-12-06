@@ -153,15 +153,17 @@ export function appointmentCount(day: {
   );
 }
 
-/** Whether a day has anything to show: entries, events or measured work. */
+/** Whether a day has anything to show: entries, events, target dates or measured work. */
 export function hasEntries(day: {
   items: HistoryItem[];
   planned?: HistoryPlannedItem[];
   external?: unknown[];
+  campaignDates?: unknown[];
   work: { minutes: number; logs?: unknown[] };
 }): boolean {
   return (
     day.items.length > 0 ||
+    (day.campaignDates?.length ?? 0) > 0 ||
     (day.planned?.length ?? 0) > 0 ||
     (day.external?.length ?? 0) > 0 ||
     day.work.minutes > 0 ||

@@ -118,7 +118,18 @@ describe("synced Timer controller", () => {
     await first;
     c.dispose();
   });
-  it("requests explicit replacement after conflict and never switches automatically", async () => {
+  it("switches from a paused stopwatch without asking", async () => {
+    vi.mocked(getCurrentTimer).mockResolvedValue(response("paused"));
+    const c = createTimerController();
+    await c.refresh();
+    expect(c.timer.value?.state).toBe("paused");
+    const other = { kind: "todo" as const, targetId: 2, title: "Lesen" };
+    await c.start(other);
+    expect(startTimer).toHaveBeenLastCalledWith(other, "timer-1");
+    expect(c.switching.value).toBeNull();
+    c.dispose();
+  });
+  it("asks before replacing a running stopwatch after a conflict", async () => {
     vi.mocked(startTimer).mockRejectedValueOnce(
       new ApiError("Already active", 409, "ACTIVE_TIMER_EXISTS"),
     );
@@ -381,6 +392,10 @@ describe("milestone sound of the quest hours", () => {
     await c.refresh();
     await c.action("resume");
     await c.action("pause");
+    vi.mocked(timerAction).mockResolvedValueOnce({
+      serverNow: response().serverNow,
+      timer: null,
+    });
     await c.action("stop");
     await c.start(target);
     await c.start(target, "timer-0");

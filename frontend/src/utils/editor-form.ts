@@ -6,7 +6,11 @@ import type {
   UpdateHabitInput,
 } from "../types/habit";
 import type { ProgressMode, Difficulty } from "../types/streak";
-import type { InheritedWhy, TodoResponse } from "../types/todo";
+import type {
+  CampaignTargetKind,
+  InheritedWhy,
+  TodoResponse,
+} from "../types/todo";
 import { isCampaignColor, isCampaignIcon } from "./campaign-style";
 import { isValidIsoDate } from "./date";
 import { habitChanges } from "./editor-changes";
@@ -45,6 +49,10 @@ export type EditorForm = {
   weeklyTarget: string | number;
   color: CampaignColor | null;
   icon: CampaignIcon | null;
+  /** YYYY-MM-DD or "" without a target date. */
+  targetDate: string;
+  /** Kept while the date is empty; sent only with a date. */
+  targetKind: CampaignTargetKind;
   // A daily's
   isActive: boolean;
   campaignId: number | null;
@@ -73,6 +81,8 @@ export function emptyEditorForm(): EditorForm {
     weeklyTarget: "",
     color: null,
     icon: null,
+    targetDate: "",
+    targetKind: "event",
     isActive: true,
     campaignId: null,
     when: emptyWhen(),
@@ -101,6 +111,8 @@ export function todoForm(todo: TodoResponse): EditorForm {
     weeklyTarget: minutesToHours(todo.weeklyTargetMinutes),
     color: isCampaignColor(todo.color) ? todo.color : null,
     icon: isCampaignIcon(todo.icon) ? todo.icon : null,
+    targetDate: todo.targetDate ?? "",
+    targetKind: todo.targetKind ?? "event",
   };
 }
 
