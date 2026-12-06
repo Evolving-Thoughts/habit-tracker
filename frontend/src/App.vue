@@ -14,6 +14,11 @@ import AuthView from "./views/AuthView.vue";
 import { useBackButton } from "./composables/useBackButton";
 import { startNativeReminders } from "./composables/native-reminders";
 import { reminderNative } from "./native/reminder-plugin";
+import { startNativeWidgets } from "./composables/native-widgets";
+import { widgetNative } from "./native/widget-plugin";
+import { startNativeWake } from "./composables/native-wake";
+import { wakeNative } from "./native/wake-plugin";
+import { registerWakeToken } from "./api/wake.api";
 import { getMe, logout } from "./api/auth.api";
 import type { User } from "./api/auth.api";
 import type { AuthLink } from "./router";
@@ -63,6 +68,37 @@ watch(
     stopReminders = null;
     if (id) stopReminders = startNativeReminders(reminders, id, router);
     else if (before) void reminders.configure(null).catch(() => {});
+  },
+);
+/*
+ * The home-screen widgets (docs/widgets.md) follow the person signed in the
+ * same way: signing out empties their copy and their queue.
+ */
+const widgets = widgetNative();
+let stopWidgets: (() => void) | null = null;
+watch(
+  () => user.value?.id ?? null,
+  (id, before) => {
+    if (!widgets) return;
+    stopWidgets?.();
+    stopWidgets = null;
+    if (id) stopWidgets = startNativeWidgets(widgets, id, router);
+    else if (before) void widgets.configure(null).catch(() => {});
+  },
+);
+/*
+ * Waking the phone when data changes elsewhere (docs/phone-wake.md): the
+ * server learns this phone's token while someone is signed in; signing out
+ * ends the session and the token with it.
+ */
+const wake = wakeNative();
+let stopWake: (() => void) | null = null;
+watch(
+  () => user.value?.id ?? null,
+  (id) => {
+    if (!wake) return;
+    stopWake?.();
+    stopWake = id ? startNativeWake(wake, registerWakeToken) : null;
   },
 );
 function clearLink(): void {
@@ -133,6 +169,8 @@ onMounted(() => {
 });
 onUnmounted(() => {
   stopReminders?.();
+  stopWidgets?.();
+  stopWake?.();
   window.removeEventListener("auth-expired", expire);
 });
 </script>

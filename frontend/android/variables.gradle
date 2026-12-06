@@ -14,4 +14,8 @@ ext {
     androidxEspressoCoreVersion = '3.7.0'
     cordovaAndroidVersion = '15.1.0'
     androidxMedia3Version = '1.9.4'
+    glanceVersion = '1.2.0'
+    androidxWorkVersion = '2.11.2'
+    orgJsonVersion = '20250517'
+    firebaseMessagingVersion = '26.0.2'
 }

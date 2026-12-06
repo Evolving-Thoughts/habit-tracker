@@ -8,6 +8,7 @@ Eine Änderung auf einem Gerät erscheint sofort in jeder anderen offenen App de
 - Nach jedem erfolgreichen Schreibzugriff einer angemeldeten Person (alles außer GET/HEAD/OPTIONS) sendet der Server an ihre offenen Ströme `event: changed`. Das übernimmt `LiveInterceptor` als globaler Interceptor. Ein fehlgeschlagener Schreibzugriff hat nichts geändert und meldet deshalb auch nichts.
 - Die Meldung nennt nur den Ursprung (`data: {"origin": "<X-Client-Id>"}`), nie den Inhalt der Änderung. Die Apps lesen danach mit ihrer eigenen Sitzung neu, was sie zeigen.
 - Auch der Kalender-Abgleich im Hintergrund (alle 5 Minuten) meldet sich nach jeder Person. So erscheint ein neuer Google-Termin ohne Neuladen.
+- Für Handys mit geschlossener App weckt dieselbe Meldung sie über FCM (`phone-wake.md`), damit Widgets, Stoppuhr-Benachrichtigung und Erinnerungen nachziehen.
 - Alle 10 Sekunden schickt der Server einen Herzschlag (`: ping`). Das liegt unter den 60 s, die nginx standardmäßig wartet, und unter den 15 s des lokalen Tunnels (`scripts/tunnel-server.mjs`). `retry: 5000` lässt den Browser nach einem Abbruch von selbst neu verbinden.
 
 ## Frontend

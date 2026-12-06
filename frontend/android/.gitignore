@@ -62,7 +62,8 @@ captures/
 .cxx/
 
 # Google Services (e.g. APIs or Firebase)
-# google-services.json
+# Firebase (docs/phone-wake.md): from the Firebase console, never in git.
+google-services.json
 
 # Freeline
 freeline.py

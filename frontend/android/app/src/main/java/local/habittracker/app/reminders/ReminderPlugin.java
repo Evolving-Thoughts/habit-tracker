@@ -12,6 +12,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import local.habittracker.app.widgets.WidgetSync;
 
 /**
  * The web layer's way to the phone's reminders
@@ -102,7 +103,10 @@ public class ReminderPlugin extends Plugin {
 
     @PermissionCallback
     private void onNotificationPermission(PluginCall call) {
-        if (ReminderNotifier.allowed(getContext())) ReminderSync.request(getContext(), null);
+        if (ReminderNotifier.allowed(getContext())) {
+            ReminderSync.request(getContext(), null);
+            WidgetSync.INSTANCE.redraw(getContext());
+        }
         call.resolve(status());
     }
 

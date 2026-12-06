@@ -80,7 +80,7 @@ import { useDayClock } from "../composables/useDayClock";
 import { workLine } from "../utils/quest-hours";
 import { CHALLENGE_HREF, runLine } from "../utils/month-challenge";
 import { useRoute, useRouter } from "vue-router";
-import { DAY_QUERY } from "../routes";
+import { DAY_QUERY, NEW_QUERY, NEW_QUEST } from "../routes";
 import {
   entryRow,
   targetOf,
@@ -155,6 +155,7 @@ const agenda = computed(() =>
  * address holds the day, so the tab bar always leads back to today.
  */
 const route = useRoute() as ReturnType<typeof useRoute> | undefined;
+const router = useRouter();
 const today = computed(() => read.value?.date ?? getCurrentDateInTimeZone());
 const otherDay = computed(() => {
   const tag = route?.query[DAY_QUERY];
@@ -305,6 +306,27 @@ const { hiddenLogs, removeLog, restoreLog } = useLogRemoval(
  * with each card (`callOf`); N and "Auf morgen" in the command menu are
  * Heute's own keys.
  */
+function focusQuickAdd(): void {
+  if (!showsList.value) choosePane("list");
+  void focusWhenReady(() =>
+    page.value?.querySelector<HTMLElement>('input[name="quickTitle"]'),
+  );
+}
+/*
+ * `?neu=quest` (a widget or app shortcut, docs/widgets.md) puts the cursor
+ * into „Quest hinzufügen“ once; the address loses the query again, so
+ * going back does not ask a second time.
+ */
+watch(
+  () => route?.query[NEW_QUERY],
+  (asked) => {
+    if (asked !== NEW_QUEST) return;
+    focusQuickAdd();
+    const { [NEW_QUERY]: _asked, ...rest } = route!.query;
+    void router.replace({ query: rest });
+  },
+  { immediate: true },
+);
 const host = useRowHost<ItemEntry>({
   root: page,
   today: () => today.value,
@@ -316,12 +338,7 @@ const host = useRowHost<ItemEntry>({
   said: (line) => (orderMessage.value = line),
   keys: {
     handlers: {
-      "quest.new": () => {
-        if (!showsList.value) choosePane("list");
-        void focusWhenReady(() =>
-          page.value?.querySelector<HTMLElement>('input[name="quickTitle"]'),
-        );
-      },
+      "quest.new": focusQuickAdd,
     },
     // The same offer as "Alles Offene auf morgen" in the head's "…".
     commands: () =>
@@ -630,7 +647,6 @@ async function onCreated(
   creationOpen.value = false;
 }
 
-const router = useRouter();
 /**
  * A card with what only Heute has: the order of the day, the focus card's
  * way into the Fokus-Modus, the challenge's page and what follows a cue.
