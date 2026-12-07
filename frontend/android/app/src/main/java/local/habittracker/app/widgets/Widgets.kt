@@ -98,10 +98,18 @@ class TodayWidget : GlanceAppWidget() {
             )
         }
     }
+
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        provideContent { TodayContent(context, WidgetPreviews.today(context)) }
+    }
 }
 
 class QuickAddWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        provideContent { QuickAddContent(context) }
+    }
+
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
         provideContent { QuickAddContent(context) }
     }
 }
