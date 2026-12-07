@@ -87,7 +87,8 @@ WebKit ist langsam (eine Spec mit sechs Tests dauert etwa drei Minuten für beid
 Bekannte Abweichungen in WebKit, damit du sie nicht für neue Funde hältst:
 
 - Tests mit `context.route` auf Anfragen, die der Service Worker stellt, sind in WebKit mit `test.skip` und Grund markiert: Playwright fängt solche Anfragen nur in Chromium ab. Bisher `todos.spec.ts` „switching back to Questlog …“. Vermutlich gilt dasselbe für `history.spec.ts` „Calendar: error retry …“ (noch nicht in WebKit gelaufen); hängt ein Test in WebKit bis zum Timeout an einem `route`, ist es meist dieser Fall.
-- `todos.spec.ts` „invalid Quest creation … Escape returns to plus“ scheitert in WebKit: Safari fokussiert Buttons beim Klick nicht, also kehrt der Fokus nach Escape nicht auf `+` zurück. Das ist ein echter Unterschied für Tastaturnutzer in Safari und offen.
+- Safari fokussiert Buttons beim Klick nicht. Damit Dialoge den Fokus trotzdem an den Auslöser zurückgeben, merkt sich `utils/pressed-control.ts` den zuletzt gedrückten Button; Fokus-Tests nach Escape bestehen deshalb auch in WebKit.
+- `dialogs.spec.ts` „Heute: long list …“ scheitert in WebKit manchmal an der Scroll-Position nach dem Schließen des Editors (erwartet etwa 1200, ist 178). Offen; der Fokus stimmt dabei.
 
 Neue Abweichungen hier eintragen: Grenze des Werkzeugs mit `test.skip` und Grund, echte App-Unterschiede als offenen Punkt.
 
@@ -134,7 +135,7 @@ Schließe mit diesem Bericht ab, auch wenn alles bestanden hat:
 | Quest anlegen und abhaken | Desktop hell, 375 px dunkel | bestanden | Screenshots; nach echtem Neuladen noch da; API zeigt `completed: true` |
 
 ## Befehle
-`npm test` in backend: 412 bestanden. `E2E_WEBKIT=1 npx playwright test --project=webkit --project=mobile-webkit e2e/todos.spec.ts`: 8 bestanden, 2 übersprungen und 2 gescheitert (beide bekannt, siehe WebKit-Abweichungen).
+`npm test` in backend: 412 bestanden. `E2E_WEBKIT=1 npx playwright test --project=webkit --project=mobile-webkit e2e/todos.spec.ts`: 10 bestanden, 2 übersprungen (bekannt, siehe WebKit-Abweichungen).
 
 ## Auffällig
 - Abbrechen im Dialog „Neue Quest“ leert den Titel nicht.

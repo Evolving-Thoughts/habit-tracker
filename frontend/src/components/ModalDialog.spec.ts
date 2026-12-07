@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, ref } from "vue";
 import ModalDialog from "./ModalDialog.vue";
 import { SHEET_CLOSE_DRAG_PX } from "../composables/useMediaQuery";
+import { watchPressedControls } from "../utils/pressed-control";
 
 /** A window as narrow as a phone: dialogs are sheets. */
 function phoneWidth(): void {
@@ -53,6 +54,43 @@ describe("ModalDialog", () => {
     });
     expect(document.activeElement).toBe(button);
   });
+  it("returns focus to the pressed button when the browser did not focus it (Safari)", async () => {
+    watchPressedControls();
+    const page = document.createElement("main");
+    page.tabIndex = -1;
+    const button = document.createElement("button");
+    page.append(button);
+    document.body.append(page);
+    page.focus();
+    button.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    const wrapper = mount(ModalDialog, {
+      attachTo: document.body,
+      props: { title: "Neu" },
+      slots: { default: '<input name="title" />' },
+    });
+    await flushPromises();
+    wrapper.unmount();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("returns focus to the keyboard's element, not an earlier pressed control", async () => {
+    watchPressedControls();
+    const pressed = document.createElement("button");
+    const focused = document.createElement("button");
+    document.body.append(pressed, focused);
+    pressed.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    focused.focus();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "n" }));
+    const wrapper = mount(ModalDialog, {
+      attachTo: document.body,
+      props: { title: "Neu" },
+      slots: { default: '<input name="title" />' },
+    });
+    await flushPromises();
+    wrapper.unmount();
+    expect(document.activeElement).toBe(focused);
+  });
+
   it("focuses an asynchronously loaded form without stealing subsequent focus", async () => {
     const loaded = ref(false);
     const Host = defineComponent({
