@@ -94,6 +94,16 @@ const checks = [
     args: ["--noEmit", "-p", "tsconfig.build.json"],
   },
   {
+    name: "Backend-Tests (tsc)",
+    when: (f) =>
+      (f.startsWith("backend/test/") || f.startsWith("backend/scripts/") || f.startsWith("backend/src/")) &&
+      f.endsWith(".ts") &&
+      f !== "backend/test/contract.check.ts",
+    cwd: "backend",
+    bin: "node_modules/typescript/bin/tsc",
+    args: ["-p", "tsconfig.test.json"],
+  },
+  {
     name: "API-Vertrag Backend/Frontend (tsc)",
     when: (f) =>
       (f.startsWith("backend/src/") && f.endsWith(".ts")) ||
