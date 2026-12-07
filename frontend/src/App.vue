@@ -182,12 +182,17 @@ onUnmounted(() => {
   </main>
   <main v-else-if="error" class="boot-error">
     <section class="boot-error__card card" role="alert">
-      <h1 class="boot-error__title">Keine Verbindung zum Server</h1>
-      <p v-if="error.detail" class="boot-error__detail">{{ error.detail }}</p>
-      <p class="boot-error__line">
-        Deine Daten sind sicher. Prüfe die Verbindung und versuch es noch
-        einmal.
-      </p>
+      <template v-if="error.detail">
+        <h1 class="boot-error__title">Der Server hat ein Problem</h1>
+        <p class="boot-error__detail">{{ error.detail }}</p>
+      </template>
+      <template v-else>
+        <h1 class="boot-error__title">Keine Verbindung zum Server</h1>
+        <p class="boot-error__line">
+          Deine Daten sind sicher. Prüfe die Verbindung und versuch es noch
+          einmal.
+        </p>
+      </template>
       <button type="button" class="btn btn--primary" @click="load">
         Erneut versuchen
       </button>
@@ -272,10 +277,6 @@ onUnmounted(() => {
   margin: 0;
   max-width: 34ch;
   color: var(--color-ink-muted);
-}
-
-.boot-error__detail {
-  font-weight: 700;
 }
 
 .boot-error .btn--primary {
