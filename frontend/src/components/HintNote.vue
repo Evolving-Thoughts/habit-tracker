@@ -36,26 +36,30 @@ const root = ref<HTMLElement | null>(null);
 const FOCUSABLE =
   "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
-/** Where the focus goes once the hint is gone: the control just before it. */
-function focusBefore(): void {
+/**
+ * Where the focus goes once the hint is gone: the control just before it.
+ * Found while the hint still stands; once the answer is in, it is gone.
+ */
+function controlBefore(): HTMLElement | null {
   const note = root.value;
-  if (!note) return;
+  if (!note) return null;
   const scope = note.closest("dialog, main") ?? document.body;
   const before = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
     (element) =>
       !note.contains(element) &&
       note.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING,
   );
-  before.at(-1)?.focus({ preventScroll: true });
+  return before.at(-1) ?? null;
 }
 
 async function acknowledge(): Promise<void> {
   if (!screen.store || saving.value) return;
   error.value = null;
   const hadFocus = root.value?.contains(document.activeElement) ?? false;
+  const before = hadFocus ? controlBefore() : null;
   try {
     await screen.store.acknowledge(props.id);
-    if (hadFocus) focusBefore();
+    before?.focus({ preventScroll: true });
     screen.spend();
   } catch {
     error.value =

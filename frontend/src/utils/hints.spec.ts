@@ -111,11 +111,13 @@ describe("the catalog", () => {
     }
   });
 
-  it("keeps sentences short and lists only hints with a place", () => {
+  it("keeps sentences short and lists every hint at its place, in rank", () => {
     for (const hint of Object.values(HINTS))
       expect(hint.text.length).toBeLessThanOrEqual(110);
-    expect(PLACED_HINTS.map((hint) => hint.id)).not.toContain("effort-goal");
-    expect(PLACED_HINTS).toHaveLength(11);
+    expect(PLACED_HINTS.map((hint) => hint.id)).toEqual(HINT_RANK);
+    expect(HINTS["effort-goal"].place).toBe(
+      "Einstellungen › Arbeitsziel, beim Festlegen",
+    );
   });
 });
 

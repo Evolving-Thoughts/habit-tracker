@@ -96,3 +96,41 @@ test("Heute in the evening with quests left offers the kind restart; the switch 
   await openView(page, "Heute");
   await expect(page.locator(".today-view [data-hint]")).toHaveCount(0);
 });
+
+test("Setting about the work goal brings the hint on the time goal, once", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/#/einstellungen?abschnitt=arbeitsziel");
+  const section = page.locator("#abschnitt-arbeitsziel");
+  const monday = section.getByRole("checkbox", { name: "Montag" });
+  await expect(monday).toBeEnabled();
+  await expect(section.locator("[data-hint]")).toHaveCount(0);
+
+  // The first step into the days: the sentence stands below them.
+  await monday.focus();
+  const hint = section.locator("[data-hint]");
+  await expect(hint).toHaveAttribute("data-hint-id", "effort-goal");
+  await expect(hint).toContainText("Ein Zeitziel liegt ganz bei dir");
+  await expect(monday).not.toBeChecked();
+
+  // By keyboard; the focus lands on the control before it, not on the page.
+  await hint.getByRole("button", { name: "Verstanden" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(hint).toHaveCount(0);
+  await expect(section.getByRole("checkbox", { name: "Sonntag" })).toBeFocused();
+  const stored = await request.get(`${API_URL}/hints`);
+  expect(await stored.json()).toEqual({
+    enabled: true,
+    acknowledged: ["effort-goal"],
+  });
+  await expect(
+    page.locator('[data-hint-setting="effort-goal"]'),
+  ).toContainText("Gesehen");
+
+  await page.reload();
+  await expect(monday).toBeEnabled();
+  await monday.focus();
+  await expect(monday).toBeFocused();
+  await expect(section.locator("[data-hint]")).toHaveCount(0);
+});

@@ -10,7 +10,8 @@ taken from there word for word (`utils/hints.spec.ts` checks it).
 
 ## Rules
 
-- **At most one hint per screen.** A view (Heute, Dailies, Fokus-Modus)
+- **At most one hint per screen.** A view (Heute, Dailies, Fokus-Modus,
+  Einstellungen)
   and every dialog (`ModalDialog`) is a screen of its own
   (`provideHintScreen`). Places say when their moment came (`HintSpot`,
   `trigger`); the screen shows the highest of them in the fixed rank
@@ -40,7 +41,7 @@ Rank, highest first: `cue-anchor`, `fixed-time`, `start-simple`,
 | `missed-day` | Dailies, at the end of the card | the Daily counts a series, had one (`best > 0`), stands at 0, and its last decided run (done or missed, before today, within the last 7 days) was missed |
 | `planning-buffer` | Heute, under the quick add | before 20:00: today's open Soll (minus time already worked) reaches the minutes until 22:00, or 8 quests are open |
 | `fixed-time` | Quest form and editor, below "Tag" (`PlanFields`) | a day taken away in this form (the quest had one, now none); the Questlog's own quests, which never had a day, never get it |
-| `effort-goal` | **not built**: belongs to the daily work-time goal of the Stoppuhr, which comes with PR #107 | in the catalog (`HINTS`, backend `HINT_IDS`) without a place; Einstellungen does not list it yet |
+| `effort-goal` | Einstellungen › "Arbeitsziel und Feiern", below the weekdays and "Arbeitsziel übernehmen" (`CelebrationSettings`) | first focus in the work goal's weekdays or fields (`focusin` on the fieldset), with or without a goal or proposal; standing below, it never moves what is being set |
 | `campaign-why` | "Neue Kampagne", below "Warum" (`CreateTodoForm` with `campaign`) | first focus in the Warum |
 | `habit-two-months` | "Monats-Challenge starten", below the lead | the dialog opens |
 | `obstacle-plan` | Dailies, at the end of the card | 3 or more missed runs in the 7 days before today |
@@ -110,8 +111,9 @@ stretch, null while paused) for `micro-break`.
 ## Einstellungen
 
 `HintSettings.vue` (`#/einstellungen?abschnitt=hinweise`): the switch
-"Hinweise zeigen", then "Alle Hinweise": per hint its sentence, where it
-stands, "Gesehen" (tapped "Verstanden") or "Noch nicht", "Warum?" with
+"Hinweise zeigen", then "Alle Hinweise": every hint of the catalog
+(`PLACED_HINTS`, all twelve in rank, `effort-goal` as "Einstellungen ›
+Arbeitsziel, beim Festlegen"), per hint its sentence, where it stands, "Gesehen" (tapped "Verstanden") or "Noch nicht", "Warum?" with
 reason and sources, and for a seen one "Wieder zeigen".
 
 ## Offen
@@ -133,8 +135,10 @@ in `utils/hints.ts`:
 - **Monatsanfang** (`fresh-start`): only the 1st, not Mondays.
 - **Quest ohne Termin** (`fixed-time`): shown when a day is taken away,
   not when a quest is created without one (the Questlog's normal case).
-- `effort-goal` waits for the work-time goal (PR #107): give it a place
-  there and remove `place: null`.
+- **Arbeitsziel** (`effort-goal`): on the first step into the goal, not
+  only for someone who never had one; a goal set before the hint came gets
+  it the next time it is changed. Not on Heute's goal line: that reads a
+  goal, it does not set one.
 
 ## Tests
 
@@ -145,7 +149,9 @@ in `utils/hints.ts`:
 - Frontend unit: `utils/hints.spec.ts` (rank, one per screen, sticky,
   spent, off, tapped away, every moment, texts word for word),
   `composables/useHints.spec.ts` (store, stale reads, write failure,
-  screens, `HintNote`).
+  screens, `HintNote`), `components/CelebrationSettings.spec.ts`
+  (`effort-goal`: waits for the focus, stands below the button, stays away
+  once understood).
 - Playwright: `e2e/hints.spec.ts` (shown, "Warum?", "Verstanden", gone
   after reload, Einstellungen "Wieder zeigen"; evening on Heute and the
-  switch). Every other spec runs with hints off (fixture option `hints`).
+  switch; the work goal in Einstellungen). Every other spec runs with hints off (fixture option `hints`).
