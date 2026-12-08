@@ -44,6 +44,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run check:contract
+      - run: npm run check:tests
       - run: node --test test/browser-e2e/environment.test.cjs
       - run: npm test -- --runInBand
       - run: npm run build

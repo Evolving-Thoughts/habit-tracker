@@ -126,6 +126,7 @@ bleiben zusätzlich durch die bestehenden Backend-Tests abgedeckt.
 `.github/workflows/ci.yml` läuft bei Pull Requests und Pushes auf `main`:
 
 1. **Backend tests and build**: `npm ci`, `npm run lint`, `npm run check:contract`,
+   `npm run check:tests` (Typen der Tests, die Jest nicht prüft),
    Schutzprüfungen, Jest, Build, Supertest mit eigener PostgreSQL-Serviceinstanz.
 2. **Frontend tests and build**: `npm ci`, Vitest, Gateway-Tests (`npm run test:tunnel`),
    Push-Worker-Tests (`npm run test:push-worker`), E2E-Typecheck, vue-tsc/Vite.
