@@ -83,6 +83,12 @@ test("Tastenkürzel: X ticks the hovered quest with undo, D moves it to tomorrow
   await expect
     .poll(async () => (await todo(request, tick.id)).completed)
     .toBe(false);
+  // The undone quest slides back into the list above the next one. A row
+  // shortcut acts on the row under the pointer, so hover only once the
+  // list has settled, or "Abhaken" moves under the mouse and takes the D.
+  await expect(
+    page.getByRole("button", { name: "Abhaken erledigen" }),
+  ).toBeVisible();
 
   await page.locator(`[data-focus-key="todo-${move.id}"]`).hover();
   await page.keyboard.press("d");
