@@ -1,15 +1,15 @@
 import { computed, ref } from "vue";
 import { previewImport, runImport } from "../api/data-export.api";
-import type {
-  ImportMode,
-  ImportPreview,
-  ImportResult,
+import {
+  READABLE_FORMAT_VERSIONS,
+  type ImportMode,
+  type ImportPreview,
+  type ImportResult,
 } from "../types/data-export";
 import { notifyDataChanged } from "./data-sync";
 
 export const IMPORT_LIMIT_BYTES = 20 * 1024 * 1024;
 export const EXPORT_FORMAT = "habit-tracker-export";
-export const EXPORT_FORMAT_VERSION = 1;
 
 type Picked = { fileName: string; text: string; mode: ImportMode };
 
@@ -46,8 +46,8 @@ export function fileProblem(text: string): string | null {
   )
     return FOREIGN;
   const version = (parsed as { formatVersion?: unknown }).formatVersion;
-  if (version !== EXPORT_FORMAT_VERSION)
-    return `Die Datei hat die Formatversion ${String(version)}; diese App liest nur Version ${EXPORT_FORMAT_VERSION}.`;
+  if (!(READABLE_FORMAT_VERSIONS as readonly unknown[]).includes(version))
+    return `Die Datei hat die Formatversion ${String(version)}; diese App liest die Versionen ${READABLE_FORMAT_VERSIONS.join(" bis ")}.`;
   return null;
 }
 

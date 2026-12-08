@@ -28,7 +28,7 @@ test("Meine Daten: export the account, then import it again with a preview", asy
   const text = await readFile(await download.path(), "utf8");
   expect(JSON.parse(text)).toMatchObject({
     format: "habit-tracker-export",
-    formatVersion: 1,
+    formatVersion: 2,
   });
 
   // The own file again: Ergänzen finds everything already there.

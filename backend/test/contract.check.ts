@@ -21,6 +21,7 @@ import type {
   ImportResultResponse,
 } from '../src/data-export/data-export.dto';
 import type { CsvTable as BackendCsvTable } from '../src/data-export/export-csv';
+import type { READABLE_FORMAT_VERSIONS as BACKEND_READABLE_FORMAT_VERSIONS } from '../src/data-export/export-format';
 import type { SoundsResponse } from '../src/sounds/sound.dto';
 import type { DayPlannerResponseDto } from '../src/day-planner/dto/day-planner-response.dto';
 import type {
@@ -109,6 +110,7 @@ import type {
   CsvTable,
   ImportPreview,
   ImportResult,
+  READABLE_FORMAT_VERSIONS,
 } from '../../frontend/src/types/data-export';
 import type {
   DayBest,
@@ -162,10 +164,7 @@ import type {
   NudgeSettings,
   NudgeState,
 } from '../../frontend/src/types/nudges';
-import type {
-  HINT_IDS,
-  HintsResponse,
-} from '../../frontend/src/types/hints';
+import type { HINT_IDS, HintsResponse } from '../../frontend/src/types/hints';
 
 /** What a value looks like after JSON: enums are strings, dates too. */
 type Json<T> = T extends Date
@@ -280,6 +279,12 @@ export type Contract = [
   Assert<Reads<ImportPreviewResponse, ImportPreview>>,
   Assert<Reads<ImportResultResponse, ImportResult>>,
   Assert<Same<BackendCsvTable, CsvTable>>,
+  Assert<
+    Same<
+      typeof BACKEND_READABLE_FORMAT_VERSIONS,
+      typeof READABLE_FORMAT_VERSIONS
+    >
+  >,
   Assert<Reads<CelebrationSettingsResponse, CelebrationSettings>>,
   Assert<Sends<CelebrationSettingsInput, SaveCelebrationSettingsDto>>,
   Assert<Reads<CelebrationsTodayResponse, CelebrationsToday>>,

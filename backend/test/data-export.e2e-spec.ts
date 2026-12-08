@@ -6,6 +6,10 @@ import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { SessionEntity, UserEntity } from '../src/auth/auth.entities';
 import { tokenHash } from '../src/auth/auth.crypto';
+import {
+  CelebratedCampaignEntity,
+  CelebratedDayEntity,
+} from '../src/celebrations/celebration.entities';
 import { addDays, dayOf, weekRange } from '../src/common/date/local-day';
 import { configureApp } from '../src/configure-app';
 import type {
@@ -32,6 +36,12 @@ const TOKENS: Record<string, string> = {
 };
 
 type Mode = 'merge' | 'replace';
+
+const without = <T extends object>(row: T, ...keys: (keyof T)[]) => {
+  const copy = { ...row };
+  for (const key of keys) delete copy[key];
+  return copy;
+};
 
 describe('Data export and import (e2e)', () => {
   let app: INestApplication, server: Server, db: DataSource;
@@ -108,7 +118,12 @@ describe('Data export and import (e2e)', () => {
     const campaign = (
       await client
         .post('/todos')
-        .send({ title: `Kampagne ${tag}`, color: 'pine' })
+        .send({
+          title: `Kampagne ${tag}`,
+          color: 'pine',
+          targetDate: addDays(today, 60),
+          targetKind: 'deadline',
+        })
         .expect(201)
     ).body as { id: number };
     const quest = (
@@ -213,6 +228,34 @@ describe('Data export and import (e2e)', () => {
       .put('/postpone-settings')
       .send({ askOnPostpone: false })
       .expect(200);
+    await client
+      .put('/nudge-settings')
+      .send({
+        workHours: [{ weekday: 'monday', from: '09:00', to: '17:00' }],
+        workStartReminder: false,
+      })
+      .expect(200);
+    await client
+      .put('/celebrations/settings')
+      .send({
+        campaignDone: false,
+        workGoals: [{ weekday: 'tuesday', minutes: 240 }],
+      })
+      .expect(200);
+    await client.put('/hint-settings').send({ enabled: false }).expect(200);
+    await client.put('/hints/cue-anchor/acknowledgement').expect(200);
+    // Spent moments, as a device's claim leaves them.
+    await db.getRepository(CelebratedDayEntity).insert({
+      userId,
+      date: addDays(today, -1),
+      occasion: 'work-goal',
+      shownAt: new Date(`${addDays(today, -1)}T16:00:00.000Z`),
+    });
+    await db.getRepository(CelebratedCampaignEntity).insert({
+      userId,
+      campaignId: campaign.id,
+      shownAt: new Date(`${addDays(today, -1)}T17:00:00.000Z`),
+    });
   }
 
   const counts = (data: ExportData) =>
@@ -269,12 +312,19 @@ describe('Data export and import (e2e)', () => {
         ...row,
         habitIds: row.habitIds.map((id) => habitTitle.get(id)),
       })),
+      celebratedCampaigns: data.celebratedCampaigns.map((row) => ({
+        ...row,
+        campaignId: todoTitle.get(row.campaignId),
+      })),
       rest: {
         reflections: data.reflections,
         dayBests: data.dayBests,
         weekReviews: data.weekReviews,
         weeklyQuestTargets: data.weeklyQuestTargets,
         focusBlockEntries: data.focusBlockEntries,
+        workGoals: data.workGoals,
+        celebratedDays: data.celebratedDays,
+        hintAcknowledgements: data.hintAcknowledgements,
         habitProgressChanges: data.habitProgressChanges.length,
         settings: data.settings,
       },
@@ -310,7 +360,7 @@ describe('Data export and import (e2e)', () => {
     const file = response.body as ExportDocument;
     expect(file).toMatchObject({
       format: 'habit-tracker-export',
-      formatVersion: 1,
+      formatVersion: 2,
     });
     expect(counts(file.data)).toMatchObject({
       categories: 1,
@@ -324,8 +374,38 @@ describe('Data export and import (e2e)', () => {
       absences: 1,
       weeklyQuestTargets: 1,
       focusBlockEntries: 1,
+      workGoals: 1,
+      celebratedDays: 1,
+      celebratedCampaigns: 1,
+      hintAcknowledgements: 1,
     });
     expect(file.data.todos[1].notes).toBeTruthy();
+    expect(file.data.todos[0]).toMatchObject({
+      targetDate: addDays(today, 60),
+      targetKind: 'deadline',
+    });
+    expect(file.data.workGoals).toEqual([
+      { validFrom: today, goals: [{ weekday: 'tuesday', minutes: 240 }] },
+    ]);
+    expect(file.data.celebratedCampaigns).toEqual([
+      {
+        campaignId: file.data.todos[0].id,
+        shownAt: expect.any(String) as string,
+      },
+    ]);
+    expect(file.data.hintAcknowledgements).toEqual([
+      { hintId: 'cue-anchor', acknowledgedAt: expect.any(String) as string },
+    ]);
+    expect(file.data.settings).toMatchObject({
+      nudge: { workStartReminder: false },
+      celebration: {
+        dayDone: true,
+        workGoalReached: true,
+        campaignDone: false,
+        workGoalNotification: true,
+      },
+      hint: { enabled: false },
+    });
     expect(file.data.settings.postpone).toEqual({
       askOnPostpone: false,
       firstQuestionShown: false,
@@ -377,6 +457,73 @@ describe('Data export and import (e2e)', () => {
     const copy = await exportOf(USER_C);
     expect(counts(copy.data)).toEqual(counts(original.data));
     expect(readable(copy.data)).toEqual(readable(original.data));
+    // The app itself reads the imported settings and goals.
+    const celebrations = (
+      await as(USER_C).get('/celebrations/settings').expect(200)
+    ).body as { campaignDone: boolean; workGoals: unknown };
+    expect(celebrations).toMatchObject({
+      campaignDone: false,
+      workGoals: [{ weekday: 'tuesday', minutes: 240 }],
+    });
+    expect((await as(USER_C).get('/hints').expect(200)).body).toEqual({
+      enabled: false,
+      acknowledged: ['cue-anchor'],
+    });
+  });
+
+  it('still imports a file of format version 1', async () => {
+    await seed(TEST_USER, 'A');
+    const current = await exportOf(TEST_USER);
+    // What version 1 wrote: none of the later fields and lists.
+    const { nudge, postpone, focusBlock, dayBest } = current.data.settings;
+    const version1 = {
+      ...current,
+      formatVersion: 1,
+      data: {
+        ...without(
+          current.data,
+          'workGoals',
+          'celebratedDays',
+          'celebratedCampaigns',
+          'hintAcknowledgements',
+        ),
+        todos: current.data.todos.map((todo) =>
+          without(todo, 'targetDate', 'targetKind'),
+        ),
+        settings: {
+          nudge: without(nudge!, 'workStartReminder'),
+          postpone,
+          focusBlock,
+          dayBest,
+        },
+      },
+    };
+
+    await importFile(USER_C, 'replace', version1);
+    const copy = (await exportOf(USER_C)).data;
+    expect(readable(copy)).toEqual(
+      readable({
+        ...current.data,
+        todos: current.data.todos.map((todo) => ({
+          ...todo,
+          targetDate: null,
+          targetKind: null,
+        })),
+        workGoals: [],
+        celebratedDays: [],
+        celebratedCampaigns: [],
+        hintAcknowledgements: [],
+        settings: {
+          ...current.data.settings,
+          nudge: { ...nudge!, workStartReminder: true },
+          celebration: null,
+          hint: null,
+        },
+      }),
+    );
+    // "Ergänzen" with the same old file finds everything already there.
+    const again = await preview(USER_C, 'merge', version1);
+    for (const kind of again.kinds) expect(kind.added).toBe(0);
   });
 
   it('"Alles ersetzen" by A replaces only A and leaves B intact', async () => {
@@ -513,10 +660,10 @@ describe('Data export and import (e2e)', () => {
     const newer = await preview(
       TEST_USER,
       'replace',
-      { ...file, formatVersion: 2 },
+      { ...file, formatVersion: 3 },
       400,
     );
-    expect(newer.message).toContain('Formatversion 2');
+    expect(newer.message).toContain('Formatversion 3');
     const broken = await preview(
       TEST_USER,
       'replace',

@@ -1,3 +1,7 @@
+import {
+  DAY_OCCASIONS,
+  MAX_WORK_GOAL_MINUTES,
+} from '../celebrations/celebration-rules';
 import { DAY_BEST_MAX_LENGTH } from '../day-bests/day-best.entities';
 import {
   FOCUS_BLOCK_MODES,
@@ -17,7 +21,11 @@ import {
   PROGRESS_REASONS,
 } from '../habits/progress/progress-rules';
 import { ADOPTIONS } from '../month-challenges/challenge-rules';
-import { CAMPAIGN_COLORS, CAMPAIGN_ICONS } from '../todos/campaign-style';
+import {
+  CAMPAIGN_COLORS,
+  CAMPAIGN_ICONS,
+  CAMPAIGN_TARGET_KINDS,
+} from '../todos/campaign-style';
 import {
   bool,
   day,
@@ -41,7 +49,9 @@ import {
  * owns whatever it takes in.
  */
 export const EXPORT_FORMAT = 'habit-tracker-export';
-export const EXPORT_FORMAT_VERSION = 1;
+export const EXPORT_FORMAT_VERSION = 2;
+/** Older versions the import still reads (export-upgrade.ts). */
+export const READABLE_FORMAT_VERSIONS = [1, EXPORT_FORMAT_VERSION] as const;
 
 const SKIPPED_BY = ['person', 'scheduler', 'pause'] as const;
 const CANCELLATION_REASONS = [
@@ -75,6 +85,8 @@ export const TABLES = {
     weeklyTargetMinutes: nullable(integer(1, 6000)),
     color: nullable(oneOf(CAMPAIGN_COLORS)),
     icon: nullable(oneOf(CAMPAIGN_ICONS)),
+    targetDate: nullable(day()),
+    targetKind: nullable(oneOf(CAMPAIGN_TARGET_KINDS)),
     completed: bool(),
     completedAt: nullable(instant()),
     scheduledDate: nullable(day()),
@@ -226,6 +238,29 @@ export const TABLES = {
     label: nullable(text(200)),
     createdAt: instant(),
   },
+  workGoals: {
+    validFrom: day(),
+    goals: list(
+      object({
+        weekday: oneOf(Object.values(Weekday)),
+        minutes: integer(1, MAX_WORK_GOAL_MINUTES),
+      }),
+      7,
+    ),
+  },
+  celebratedDays: {
+    date: day(),
+    occasion: oneOf(DAY_OCCASIONS),
+    shownAt: instant(),
+  },
+  celebratedCampaigns: {
+    campaignId: id(),
+    shownAt: instant(),
+  },
+  hintAcknowledgements: {
+    hintId: text(40, { empty: false }),
+    acknowledgedAt: instant(),
+  },
 } as const;
 
 export const SETTINGS = {
@@ -240,6 +275,7 @@ export const SETTINGS = {
       50,
     ),
     firstNudgeShown: bool(),
+    workStartReminder: bool(),
   },
   postpone: {
     askOnPostpone: bool(),
@@ -257,6 +293,15 @@ export const SETTINGS = {
     reminderEnabled: bool(),
     remindedOn: nullable(day()),
   },
+  celebration: {
+    dayDone: bool(),
+    workGoalReached: bool(),
+    campaignDone: bool(),
+    workGoalNotification: bool(),
+  },
+  hint: {
+    enabled: bool(),
+  },
 } as const;
 
 export type TableName = keyof typeof TABLES;
@@ -273,6 +318,7 @@ export type ExportData = { [T in TableName]: ExportRow<T>[] } & {
 
 export type ExportDocument = {
   format: typeof EXPORT_FORMAT;
+  /** Always the current version: older files are upgraded on reading. */
   formatVersion: typeof EXPORT_FORMAT_VERSION;
   exportedAt: string;
   data: ExportData;
@@ -281,7 +327,9 @@ export type ExportDocument = {
 /**
  * What the preview counts, by the names the person knows. The rows that
  * only belong to another (schedule versions, progress changes, forecast
- * places, goal snapshots) go and come with their Daily or quest.
+ * places, goal snapshots, celebrated campaigns) go and come with their
+ * Daily or quest; the marks of spent moments and read hints come along
+ * like settings.
  */
 export const COUNTED_KINDS = [
   'todos',
@@ -296,5 +344,6 @@ export const COUNTED_KINDS = [
   'absences',
   'weeklyQuestTargets',
   'focusBlockEntries',
+  'workGoals',
 ] as const satisfies readonly TableName[];
 export type CountedKind = (typeof COUNTED_KINDS)[number];

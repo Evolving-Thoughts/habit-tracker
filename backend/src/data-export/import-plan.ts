@@ -25,6 +25,12 @@ export type ExistingKeys = {
   absences: Set<string>;
   weeklyQuestTargets: Set<string>;
   focusBlockEntries: Set<string>;
+  workGoals: Set<string>;
+  /** `${date}|${occasion}`. */
+  celebratedDays: Set<string>;
+  /** Ids of the account's campaigns whose moment already came. */
+  celebratedCampaigns: Set<number>;
+  hintAcknowledgements: Set<string>;
 };
 
 export const noExistingKeys = (): ExistingKeys => ({
@@ -40,6 +46,10 @@ export const noExistingKeys = (): ExistingKeys => ({
   absences: new Set(),
   weeklyQuestTargets: new Set(),
   focusBlockEntries: new Set(),
+  workGoals: new Set(),
+  celebratedDays: new Set(),
+  celebratedCampaigns: new Set(),
+  hintAcknowledgements: new Set(),
 });
 
 /** Same moment, however it is written. */
@@ -55,6 +65,7 @@ export const keyOf = {
   absence: (startDate: string, endDate: string) => `${startDate}|${endDate}`,
   focusEntry: (list: string, kind: string, value: string) =>
     `${list}|${kind}|${value}`,
+  celebratedDay: (date: string, occasion: string) => `${date}|${occasion}`,
 };
 
 export type KindCount = {
@@ -115,6 +126,12 @@ export function planImport(
   const newTodos = new Set(add.todos.map((todo) => todo.id));
   add.goalSnapshots = data.goalSnapshots.filter((snapshot) =>
     newTodos.has(snapshot.rootTodoId),
+  );
+  // A present campaign takes the mark only if it has none yet.
+  add.celebratedCampaigns = data.celebratedCampaigns.filter(
+    (mark) =>
+      newTodos.has(mark.campaignId) ||
+      !existing.celebratedCampaigns.has(matched.todos.get(mark.campaignId)!),
   );
 
   for (const habit of data.habits) {
@@ -182,6 +199,17 @@ export function planImport(
       !existing.focusBlockEntries.has(
         keyOf.focusEntry(row.list, row.kind, row.value),
       ),
+  );
+
+  add.workGoals = data.workGoals.filter(
+    (row) => !existing.workGoals.has(row.validFrom),
+  );
+  add.celebratedDays = data.celebratedDays.filter(
+    (row) =>
+      !existing.celebratedDays.has(keyOf.celebratedDay(row.date, row.occasion)),
+  );
+  add.hintAcknowledgements = data.hintAcknowledgements.filter(
+    (row) => !existing.hintAcknowledgements.has(row.hintId),
   );
 
   const counts = COUNTED_KINDS.map((kind): KindCount => {

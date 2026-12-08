@@ -18,6 +18,7 @@ const preview = (
   kinds: [
     { kind: "todos", incoming: 3, added: 1, present: 2, left: 0, current: 5 },
     { kind: "habits", incoming: 0, added: 0, present: 0, left: 0, current: 2 },
+    { kind: "workGoals", incoming: 2, added: 2, present: 0, left: 0, current: 0 },
   ],
   refusal,
 });
@@ -43,7 +44,10 @@ describe("ImportDialog", () => {
     const wrapper = open("merge");
     expect(wrapper.text()).toContain("exportiert am 01.12.2026");
     const rows = wrapper.findAll("li").map((row) => row.text());
-    expect(rows).toEqual(["Quests und Kampagnen1 neu · 2 schon vorhanden"]);
+    expect(rows).toEqual([
+      "Quests und Kampagnen1 neu · 2 schon vorhanden",
+      "Arbeitsziele2 neu",
+    ]);
     const button = wrapper.get('[data-test="confirm-import"]');
     expect(button.text()).toBe("Ergänzen");
     expect(button.attributes("data-primary")).toBeDefined();
@@ -56,6 +60,7 @@ describe("ImportDialog", () => {
     expect(rows).toEqual([
       "Quests und Kampagnenjetzt 5 · danach 1",
       "Dailiesjetzt 2 · danach 0",
+      "Arbeitszielejetzt 0 · danach 2",
     ]);
     const button = wrapper.get('[data-test="confirm-import"]');
     expect(button.text()).toBe("Ja, alles ersetzen");

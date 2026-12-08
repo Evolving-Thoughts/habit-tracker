@@ -5,6 +5,12 @@ import {
 } from '../absences/absence.entities';
 import { CategoryEntity } from '../categories/category.entity';
 import {
+  CelebratedCampaignEntity,
+  CelebratedDayEntity,
+  CelebrationSettingsEntity,
+  WorkGoalEntity,
+} from '../celebrations/celebration.entities';
+import {
   DayBestEntity,
   DayBestSettingsEntity,
 } from '../day-bests/day-best.entities';
@@ -17,6 +23,10 @@ import { HabitForecastPlaceEntity } from '../habits/entities/habit-forecast-plac
 import { HabitProgressChangeEntity } from '../habits/entities/habit-progress-change.entity';
 import { HabitScheduleVersionEntity } from '../habits/entities/habit-schedule-version.entity';
 import { HabitEntity } from '../habits/entities/habit.entity';
+import {
+  HintAcknowledgementEntity,
+  HintSettingsEntity,
+} from '../hints/hint.entities';
 import { MonthChallengeEntity } from '../month-challenges/month-challenge.entity';
 import { NudgeSettingsEntity } from '../nudges/nudge.entities';
 import { WeeklyQuestTargetEntity } from '../quest-hours/weekly-quest-target.entity';
@@ -77,6 +87,7 @@ export async function readExportData(
     .where('todo.userId = :userId', { userId })
     .orderBy('todo.id', 'ASC')
     .getMany();
+  const todoIds = new Set(todos.map((todo) => todo.id));
   const habits = await manager.find(HabitEntity, {
     where: { userId },
     withDeleted: true,
@@ -211,11 +222,47 @@ export async function readExportData(
         order: { id: 'ASC' },
       }),
     ),
+    workGoals: rows(
+      TABLES.workGoals,
+      await manager.find(WorkGoalEntity, {
+        where: { userId },
+        order: { validFrom: 'ASC' },
+      }),
+    ),
+    celebratedDays: rows(
+      TABLES.celebratedDays,
+      await manager.find(CelebratedDayEntity, {
+        where: { userId },
+        order: { date: 'ASC', occasion: 'ASC' },
+      }),
+    ),
+    // Only marks of the user's own campaigns, so the file stays importable.
+    celebratedCampaigns: rows(
+      TABLES.celebratedCampaigns,
+      (
+        await manager.find(CelebratedCampaignEntity, {
+          where: { userId },
+          order: { campaignId: 'ASC' },
+        })
+      ).filter((mark) => todoIds.has(mark.campaignId)),
+    ),
+    hintAcknowledgements: rows(
+      TABLES.hintAcknowledgements,
+      await manager.find(HintAcknowledgementEntity, {
+        where: { userId },
+        order: { hintId: 'ASC' },
+      }),
+    ),
     settings: {
       nudge: await setting(SETTINGS.nudge, NudgeSettingsEntity),
       postpone: await setting(SETTINGS.postpone, PostponeSettingsEntity),
       focusBlock: await setting(SETTINGS.focusBlock, FocusBlockSettingsEntity),
       dayBest: await setting(SETTINGS.dayBest, DayBestSettingsEntity),
+      celebration: await setting(
+        SETTINGS.celebration,
+        CelebrationSettingsEntity,
+      ),
+      hint: await setting(SETTINGS.hint, HintSettingsEntity),
     },
   };
 }
