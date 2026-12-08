@@ -5,6 +5,13 @@
     <string name="widget_today_description">Dein Tag zum Abhaken, auch ohne Netz.</string>
     <string name="widget_quick_add_label">Neue Quest</string>
     <string name="widget_quick_add_description">Ein Tipp, und du schreibst die nächste Quest für heute.</string>
+    <!-- A day in the widget picker's preview (WidgetPreviews.kt, layout/widget_today_preview.xml). -->
+    <string name="widget_preview_quest_one">Steuererklärung abschicken</string>
+    <string name="widget_preview_time_two">14:30</string>
+    <string name="widget_preview_quest_two">Zahnarzt</string>
+    <string name="widget_preview_quest_three">Pflanzen gießen</string>
+    <string name="widget_preview_time_four">07:00</string>
+    <string name="widget_preview_quest_four"><strike>Meditieren</strike></string>
     <string name="shortcut_new_quest_short">Neue Quest</string>
     <string name="shortcut_new_quest_long">Quest hinzufügen</string>
     <string name="shortcut_today_short">Heute</string>

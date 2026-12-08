@@ -175,6 +175,18 @@ Apricot-Grund, weiße Zeilen, warme Tinte, Orange nur auf Antippbarem (Haken,
 Plus, „Neue Quest“). Der Haken ist der Ring von Heute;
 erledigt füllt er sich, der Titel wird durchgestrichen und gedämpft.
 
+**Vorschau in der Widget-Auswahl:** Beide Widgets zeigen dort sich selbst
+mit einem Beispieltag (vier Quests, eine erledigt), nicht das App-Symbol.
+Ab Android 15 erzeugt die App die Vorschau aus dem echten Widget-Code
+(`WidgetPreviews.kt`, `providePreview`) und übergibt sie einmal je
+installierter Version beim Start (`WidgetPlugin.load`). Android lässt nur
+wenige Übergaben pro Stunde zu; eine abgelehnte versucht es beim nächsten
+Start wieder. Davor, und auf Android 12 bis 14, zeigt die Auswahl die festen
+Layouts `res/layout/widget_*_preview.xml` mit demselben Tag. Das
+Durchstreichen der erledigten Zeile steckt dort im `<strike>` der Textressource;
+`getString` im Widget-Code wirft es weg, dort streicht Glance selbst. Unter
+Android 12 bleibt es beim App-Symbol.
+
 Texte: „Heute“, „In der App anmelden“, „Öffne die App einmal, dann steht dein
 Tag hier.“, „Für heute ist nichts geplant.“, „Neue Quest“ (Widget und
 Shortcut heißen gleich). Benachrichtigung: „Laufende Stoppuhr“ (Kanal),
@@ -192,9 +204,11 @@ Shortcut heißen gleich). Benachrichtigung: „Laufende Stoppuhr“ (Kanal),
     (Tipps, Neuzeichnen, `QueueWorker`), `Widgets.kt` (Glance-Oberflächen,
     Receiver, `WidgetOpen`), `StopwatchNotifier` (Benachrichtigung, Kanal,
     `StopwatchActionReceiver`), `WidgetPlugin` (`Widgets`: `configure`,
-    `update`, Ereignis `open`).
+    `update`, Ereignis `open`), `WidgetPreviews` (Beispieltag der Vorschau,
+    Übergabe ab Android 15).
   - `ReminderSync` fragt bei jedem Durchgang `WidgetSync.refreshStopwatch`.
-  - `res/xml/shortcuts.xml`, `res/xml/widget_*.xml`, `res/drawable/widget_*`,
+  - `res/xml/shortcuts.xml`, `res/xml/widget_*.xml`,
+    `res/layout/widget_*_preview.xml`, `res/drawable/widget_*`,
     `res/drawable/notification_*`, `res/values*/widget_colors.xml`.
 - Web: `frontend/src/native/widget-plugin.ts`,
   `frontend/src/utils/widget-copy.ts`,

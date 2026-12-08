@@ -17,6 +17,7 @@ import com.getcapacitor.annotation.CapacitorPlugin
 class WidgetPlugin : Plugin() {
     override fun load() {
         takeOpen(activity.intent)
+        WidgetPreviews.publish(context)
     }
 
     override fun handleOnNewIntent(intent: Intent) {
