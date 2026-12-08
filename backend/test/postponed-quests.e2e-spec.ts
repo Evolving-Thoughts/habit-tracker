@@ -134,7 +134,7 @@ describe('Often postponed quests (e2e)', () => {
     const history = (
       await request(server).get('/history?date=2026-11-25&view=day').expect(200)
     ).body as HistoryResponse;
-    expect(history.days[0].planned[0].postponed).toEqual(expected);
+    expect(history.days[0].planned?.[0]?.postponed).toEqual(expected);
 
     await move(id, '2026-11-26');
     expect((await todo(id)).postponed).toEqual({

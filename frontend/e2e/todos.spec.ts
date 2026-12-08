@@ -186,7 +186,12 @@ test("switching back to Questlog before reopen finishes refreshes it after the w
   page,
   request,
   context,
+  browserName,
 }) => {
+  test.skip(
+    browserName === "webkit",
+    "context.route fängt Anfragen des Service Workers nur in Chromium ab",
+  );
   const created = await request.post(`${API_URL}/todos`, {
     data: { title: "Verzögertes Quest" },
   });

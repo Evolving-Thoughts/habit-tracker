@@ -197,6 +197,21 @@ describe('Celebrations and the work goal (e2e)', () => {
     expect((await claim(['day'])).claimed).toEqual([]);
   });
 
+  it('does not count a quest without a day as planned for today', async () => {
+    const loose = await todo({ title: 'Irgendwann' });
+    await complete(loose.id);
+    expect((await today()).day).toEqual({
+      kind: 'off',
+      reason: 'nothing-planned',
+    });
+    expect((await claim(['day'])).claimed).toEqual([]);
+
+    const planned = await todo({ title: 'Heute', scheduledDate: MONDAY });
+    expect((await today()).day).toEqual({ kind: 'open' });
+    await complete(planned.id);
+    expect((await today()).day).toEqual({ kind: 'due' });
+  });
+
   it('gives a moment to only one of two devices claiming at once', async () => {
     const quest = await todo({ title: 'Eins', scheduledDate: MONDAY });
     await complete(quest.id);

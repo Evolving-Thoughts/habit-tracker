@@ -25,6 +25,12 @@ export default defineConfig({
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile-chromium", use: { ...devices["Pixel 7"] } },
+    ...(process.env.E2E_WEBKIT === "1"
+      ? [
+          { name: "webkit", use: { ...devices["Desktop Safari"] } },
+          { name: "mobile-webkit", use: { ...devices["iPhone 15"] } },
+        ]
+      : []),
   ],
   webServer: [
     {
