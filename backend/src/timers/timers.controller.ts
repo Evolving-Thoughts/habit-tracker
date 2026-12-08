@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { CurrentUser } from '../auth/auth.guard';
 import type { AuthUser } from '../auth/auth.dto';
+import { WakesNow } from '../live/wakes-now.decorator';
 import {
   ChangeTimerDurationDto,
   ResumeTimerDto,
@@ -23,26 +24,34 @@ export class TimersController {
   ): Promise<TimerResponse> {
     return this.service.current(user.id);
   }
-  @Post() start(
+  @WakesNow()
+  @Post()
+  start(
     @CurrentUser() user: AuthUser,
     @Body() dto: StartTimerDto,
   ): Promise<TimerResponse> {
     return this.service.start(user.id, dto);
   }
-  @Post(':id/pause') pause(
+  @WakesNow()
+  @Post(':id/pause')
+  pause(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<TimerResponse> {
     return this.service.action(user.id, id, 'pause');
   }
-  @Post(':id/resume') resume(
+  @WakesNow()
+  @Post(':id/resume')
+  resume(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ResumeTimerDto,
   ): Promise<TimerResponse> {
     return this.service.action(user.id, id, 'resume', dto.focusBlock);
   }
-  @Post(':id/stop') stop(
+  @WakesNow()
+  @Post(':id/stop')
+  stop(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<TimerResponse> {

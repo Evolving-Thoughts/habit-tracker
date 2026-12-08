@@ -42,6 +42,14 @@ describe('Waking the phone (e2e)', () => {
       .set('X-Client-Id', clientId)
       .send({ token: PHONE, clientId })
       .expect(204);
+  /** An immediate wake-up still reads the phones first: give it that long. */
+  const sentTimes = async (times: number) => {
+    for (let waited = 0; waited < WAKE_DEBOUNCE_MS / 2; waited += 25) {
+      if (transport.send.mock.calls.length >= times) break;
+      await pause(25);
+    }
+    expect(transport.send).toHaveBeenCalledTimes(times);
+  };
   /** Any write: it tells the person's apps, and so their phones. */
   const write = (origin?: string) => {
     const test = client().post('/todos').send({ title: 'Irgendwas' });
@@ -93,6 +101,25 @@ describe('Waking the phone (e2e)', () => {
     await afterWake();
     expect(transport.send).toHaveBeenCalledTimes(1);
     expect(transport.send).toHaveBeenCalledWith(PHONE);
+  });
+
+  it('wakes the phone at once for the stopwatch, with what was waiting', async () => {
+    await register();
+    const quest = (await write('the-pc')).body as { id: number };
+    const started = await client()
+      .post('/timers')
+      .set('X-Client-Id', 'the-pc')
+      .send({ kind: 'todo', targetId: quest.id })
+      .expect(201);
+    await sentTimes(1);
+    await afterWake();
+    expect(transport.send).toHaveBeenCalledTimes(1);
+
+    await client()
+      .post(`/timers/${(started.body as { timer: { id: string } }).timer.id}/stop`)
+      .set('X-Client-Id', 'the-pc')
+      .expect(201);
+    await sentTimes(2);
   });
 
   it('does not wake the phone for what it did itself', async () => {

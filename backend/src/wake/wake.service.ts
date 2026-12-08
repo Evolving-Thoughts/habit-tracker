@@ -20,6 +20,13 @@ import { WakeTokenEntity } from './wake.entity';
 export const WAKE_DEBOUNCE_MS = 2_000;
 
 /**
+ * `soon`: after the debounce, together with what follows. `now`: at once,
+ * for what the phone shows right away (the stopwatch); whatever was
+ * already waiting goes out with it.
+ */
+export type WakeWhen = 'soon' | 'now';
+
+/**
  * A person's changes waiting to wake their phones: which apps made them
  * (`null` for the server itself, a calendar sync). Absent: nothing waits.
  */
@@ -102,9 +109,21 @@ export class WakeService implements OnModuleDestroy {
   }
 
   /** Something of this person changed; `origin` is the app that did it. */
-  changed(userId: string, origin: string | null): void {
+  changed(
+    userId: string,
+    origin: string | null,
+    when: WakeWhen = 'soon',
+  ): void {
     if (!this.transport.configured) return;
     const waiting = this.pending.get(userId);
+    if (when === 'now') {
+      const origins = new Set(waiting?.origins);
+      origins.add(origin);
+      if (waiting) clearTimeout(waiting.timer);
+      this.pending.delete(userId);
+      void this.wake(userId, origins);
+      return;
+    }
     if (waiting) {
       waiting.origins.add(origin);
       return;
