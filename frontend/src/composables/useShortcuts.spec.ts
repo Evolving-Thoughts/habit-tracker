@@ -232,6 +232,27 @@ describe("targetRow", () => {
     expect(targetRow()).toBe(second);
   });
 
+  it("takes the row that slid under a still pointer, not the one it hovered", () => {
+    handle({});
+    document.body.innerHTML =
+      '<article data-focus-key="a"></article><article data-focus-key="b"></article>';
+    const [first, second] = document.querySelectorAll("article");
+    let underPointer: Element = second!;
+    document.elementFromPoint = () => underPointer;
+    try {
+      second!.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      document.dispatchEvent(
+        new MouseEvent("mousemove", { clientX: 40, clientY: 120 }),
+      );
+      expect(targetRow()).toBe(second);
+      // A re-render puts "a" back where the pointer rests (an undone tick).
+      underPointer = first!;
+      expect(targetRow()).toBe(first);
+    } finally {
+      delete (document as Partial<Document>).elementFromPoint;
+    }
+  });
+
   it("forgets the hovered row when the pointer leaves the window", () => {
     handle({});
     document.body.innerHTML = '<article data-focus-key="a"></article>';
