@@ -1,6 +1,9 @@
 /** Einstellungen › Meine Daten (docs/data-export.md). */
 export type ImportMode = "merge" | "replace";
 
+/** The versions the server imports; older ones it upgrades itself. */
+export const READABLE_FORMAT_VERSIONS = [1, 2] as const;
+
 export type ImportKind =
   | "todos"
   | "habits"
@@ -13,7 +16,8 @@ export type ImportKind =
   | "monthChallenges"
   | "absences"
   | "weeklyQuestTargets"
-  | "focusBlockEntries";
+  | "focusBlockEntries"
+  | "workGoals";
 
 export type ImportKindCount = {
   kind: ImportKind;

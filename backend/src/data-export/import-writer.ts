@@ -5,6 +5,12 @@ import {
 } from '../absences/absence.entities';
 import { CategoryEntity } from '../categories/category.entity';
 import {
+  CelebratedCampaignEntity,
+  CelebratedDayEntity,
+  CelebrationSettingsEntity,
+  WorkGoalEntity,
+} from '../celebrations/celebration.entities';
+import {
   DayBestEntity,
   DayBestSettingsEntity,
 } from '../day-bests/day-best.entities';
@@ -17,6 +23,10 @@ import { HabitForecastPlaceEntity } from '../habits/entities/habit-forecast-plac
 import { HabitProgressChangeEntity } from '../habits/entities/habit-progress-change.entity';
 import { HabitScheduleVersionEntity } from '../habits/entities/habit-schedule-version.entity';
 import { HabitEntity } from '../habits/entities/habit.entity';
+import {
+  HintAcknowledgementEntity,
+  HintSettingsEntity,
+} from '../hints/hint.entities';
 import { MonthChallengeEntity } from '../month-challenges/month-challenge.entity';
 import { NudgeSettingsEntity } from '../nudges/nudge.entities';
 import { WeeklyQuestTargetEntity } from '../quest-hours/weekly-quest-target.entity';
@@ -136,6 +146,11 @@ export async function loadExistingKeys(
     );
   const absences = await manager.find(AbsenceEntity, byUser);
   const entries = await manager.find(FocusBlockEntryEntity, byUser);
+  const celebratedDays = await manager.find(CelebratedDayEntity, byUser);
+  const celebratedCampaigns = await manager.find(
+    CelebratedCampaignEntity,
+    byUser,
+  );
   return {
     categories: new Map(
       categories.map((row) => [keyOf.category(row.name), row.id]),
@@ -161,6 +176,14 @@ export async function loadExistingKeys(
     focusBlockEntries: new Set(
       entries.map((row) => keyOf.focusEntry(row.list, row.kind, row.value)),
     ),
+    workGoals: await dates(WorkGoalEntity, 'validFrom'),
+    celebratedDays: new Set(
+      celebratedDays.map((row) => keyOf.celebratedDay(row.date, row.occasion)),
+    ),
+    celebratedCampaigns: new Set(
+      celebratedCampaigns.map((row) => row.campaignId),
+    ),
+    hintAcknowledgements: await dates(HintAcknowledgementEntity, 'hintId'),
   };
 }
 
@@ -190,6 +213,7 @@ export async function countCurrent(
     absences: await byUser('absences'),
     weeklyQuestTargets: await byUser('weekly_quest_targets'),
     focusBlockEntries: await byUser('focus_block_entries'),
+    workGoals: await byUser('work_goals'),
   };
 }
 
@@ -212,6 +236,7 @@ export async function wipeAccount(
     'absences',
     'month_challenges',
     'habit_forecast_places',
+    'celebrated_campaigns',
   ])
     await run(`DELETE FROM "${table}" WHERE "userId" = $1`);
   for (const table of [
@@ -235,6 +260,11 @@ export async function wipeAccount(
     'postpone_settings',
     'focus_block_settings',
     'day_best_settings',
+    'work_goals',
+    'celebrated_days',
+    'celebration_settings',
+    'hint_acknowledgements',
+    'hint_settings',
   ])
     await run(`DELETE FROM "${table}" WHERE "userId" = $1`);
 }
@@ -262,6 +292,13 @@ export async function writeSettings(
       userId,
       ...settings.dayBest,
     });
+  if (settings.celebration)
+    await manager.insert(CelebrationSettingsEntity, {
+      userId,
+      ...settings.celebration,
+    });
+  if (settings.hint)
+    await manager.insert(HintSettingsEntity, { userId, ...settings.hint });
 }
 
 /** Parents before their children, so every parent id is known in time. */
@@ -454,4 +491,20 @@ export async function writePlan(
     owned(add.weeklyQuestTargets),
   );
   await insertAll(manager, FocusBlockEntryEntity, owned(add.focusBlockEntries));
+  await insertAll(manager, WorkGoalEntity, owned(add.workGoals));
+  await insertAll(manager, CelebratedDayEntity, owned(add.celebratedDays));
+  await insertAll(
+    manager,
+    CelebratedCampaignEntity,
+    add.celebratedCampaigns.map((row) => ({
+      ...row,
+      userId,
+      campaignId: todos.to(row.campaignId),
+    })),
+  );
+  await insertAll(
+    manager,
+    HintAcknowledgementEntity,
+    owned(add.hintAcknowledgements),
+  );
 }

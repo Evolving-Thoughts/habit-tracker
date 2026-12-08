@@ -1,0 +1,55 @@
+import { EXPORT_FORMAT_VERSION } from './export-format';
+
+type Raw = Record<string, unknown>;
+
+const isObject = (value: unknown): value is Raw =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * Version 1 (until December 2026) had no campaign target date, work goals,
+ * celebration marks, hints or work start reminder. What it lacks becomes
+ * what the app does without it: no target date, no work goal, nothing
+ * celebrated or read yet, default settings, the reminder on. Fields the
+ * file has stay as they are; the checks run afterwards.
+ */
+function fromVersion1(data: Raw): Raw {
+  const settings = data.settings;
+  const nudge = isObject(settings) ? settings.nudge : undefined;
+  return {
+    ...data,
+    todos: Array.isArray(data.todos)
+      ? data.todos.map((todo: unknown) =>
+          isObject(todo)
+            ? { targetDate: null, targetKind: null, ...todo }
+            : todo,
+        )
+      : data.todos,
+    workGoals: data.workGoals ?? [],
+    celebratedDays: data.celebratedDays ?? [],
+    celebratedCampaigns: data.celebratedCampaigns ?? [],
+    hintAcknowledgements: data.hintAcknowledgements ?? [],
+    settings: isObject(settings)
+      ? {
+          celebration: null,
+          hint: null,
+          ...settings,
+          nudge: isObject(nudge)
+            ? { workStartReminder: true, ...nudge }
+            : nudge,
+        }
+      : settings,
+  };
+}
+
+/**
+ * A readable older file in the shape of the current version, untouched
+ * otherwise. Returns the input itself for the current version.
+ */
+export function upgradeExportFile(file: Raw): Raw {
+  if (file.formatVersion !== 1 || !isObject(file.data)) return file;
+  return {
+    ...file,
+    formatVersion: EXPORT_FORMAT_VERSION,
+    data: fromVersion1(file.data),
+  };
+}

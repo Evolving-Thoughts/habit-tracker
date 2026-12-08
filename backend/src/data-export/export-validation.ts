@@ -1,14 +1,15 @@
 import { rowProblems } from './export-fields';
 import {
   EXPORT_FORMAT,
-  EXPORT_FORMAT_VERSION,
   type ExportDocument,
+  READABLE_FORMAT_VERSIONS,
   SETTING_NAMES,
   SETTINGS,
   TABLE_NAMES,
   TABLES,
   type TableName,
 } from './export-format';
+import { upgradeExportFile } from './export-upgrade';
 
 /** How many problems a refusal names; the rest are counted. */
 export const SHOWN_PROBLEMS = 5;
@@ -44,6 +45,7 @@ const REFERENCES: readonly Reference[] = [
     target: 'habitScheduleVersions',
   },
   { table: 'monthChallenges', field: 'habitId', target: 'habits' },
+  { table: 'celebratedCampaigns', field: 'campaignId', target: 'todos' },
 ];
 
 const WITH_IDS = [
@@ -60,21 +62,23 @@ const where = (table: string, index: number) =>
 /**
  * Checks a parsed file completely before anything touches the database:
  * format and version, every field of every row, and every reference
- * between rows. Only an own export of this version passes.
+ * between rows. Only an own export of a readable version passes; an
+ * older one comes back in the shape of the current version.
  */
 export function checkExportFile(input: unknown): FileCheck {
   if (typeof input !== 'object' || input === null || Array.isArray(input))
     return { ok: false, foreign: true, problems: [] };
-  const file = input as Record<string, unknown>;
-  if (file.format !== EXPORT_FORMAT)
+  if ((input as Record<string, unknown>).format !== EXPORT_FORMAT)
     return { ok: false, foreign: true, problems: [] };
-  if (file.formatVersion !== EXPORT_FORMAT_VERSION)
+  const version = (input as Record<string, unknown>).formatVersion;
+  if (!(READABLE_FORMAT_VERSIONS as readonly unknown[]).includes(version))
     return {
       ok: false,
       problems: [
-        `Die Datei hat die Formatversion ${String(file.formatVersion)}; diese App liest nur Version ${EXPORT_FORMAT_VERSION}.`,
+        `Die Datei hat die Formatversion ${String(version)}; diese App liest die Versionen ${READABLE_FORMAT_VERSIONS.join(' bis ')}.`,
       ],
     };
+  const file = upgradeExportFile(input as Record<string, unknown>);
   const problems: string[] = [];
   const add = (problem: string): boolean => {
     problems.push(problem);
@@ -113,7 +117,7 @@ export function checkExportFile(input: unknown): FileCheck {
     }
   if (problems.length) return { ok: false, problems };
 
-  const document = input as ExportDocument;
+  const document = file as ExportDocument;
   problems.push(...referenceProblems(document).slice(0, MAX_PROBLEMS));
   return problems.length ? { ok: false, problems } : { ok: true, document };
 }

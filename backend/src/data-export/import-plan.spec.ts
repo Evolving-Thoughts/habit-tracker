@@ -1,3 +1,4 @@
+import { Weekday } from '../habits/enums/weekday.enum';
 import { toCsv } from './export-csv';
 import {
   EXPORT_FORMAT,
@@ -29,6 +30,8 @@ const todo = (
   weeklyTargetMinutes: null,
   color: null,
   icon: null,
+  targetDate: null,
+  targetKind: null,
   completed: false,
   completedAt: null,
   scheduledDate: null,
@@ -66,7 +69,18 @@ const empty = (): ExportData => ({
   absences: [],
   weeklyQuestTargets: [],
   focusBlockEntries: [],
-  settings: { nudge: null, postpone: null, focusBlock: null, dayBest: null },
+  workGoals: [],
+  celebratedDays: [],
+  celebratedCampaigns: [],
+  hintAcknowledgements: [],
+  settings: {
+    nudge: null,
+    postpone: null,
+    focusBlock: null,
+    dayBest: null,
+    celebration: null,
+    hint: null,
+  },
 });
 
 const file = (data: ExportData): ExportDocument => ({
@@ -92,9 +106,88 @@ describe('checkExportFile', () => {
   });
 
   it('names the version it cannot read', () => {
-    const check = checkExportFile({ ...file(empty()), formatVersion: 2 });
+    const check = checkExportFile({ ...file(empty()), formatVersion: 3 });
     expect(check).toMatchObject({ ok: false });
-    expect(!check.ok && check.problems[0]).toContain('Formatversion 2');
+    expect(!check.ok && check.problems[0]).toContain('Formatversion 3');
+  });
+
+  it('reads a file of version 1 as "not set" for what it did not have', () => {
+    const version1Todo: Record<string, unknown> = { ...todo(1, 'Kampagne') };
+    delete version1Todo.targetDate;
+    delete version1Todo.targetKind;
+    const workHours = [{ weekday: Weekday.MONDAY, from: '09:00', to: '17:00' }];
+    const version1 = {
+      format: EXPORT_FORMAT,
+      formatVersion: 1,
+      exportedAt: AT,
+      data: {
+        ...Object.fromEntries(
+          Object.entries(empty()).filter(
+            ([key]) =>
+              ![
+                'workGoals',
+                'celebratedDays',
+                'celebratedCampaigns',
+                'hintAcknowledgements',
+              ].includes(key),
+          ),
+        ),
+        todos: [version1Todo],
+        settings: {
+          nudge: { enabled: true, workHours, firstNudgeShown: true },
+          postpone: { askOnPostpone: false, firstQuestionShown: true },
+          focusBlock: null,
+          dayBest: null,
+        },
+      },
+    };
+    const check = checkExportFile(version1);
+    expect(check.ok).toBe(true);
+    const data = check.ok ? check.document.data : empty();
+    expect(check.ok && check.document.formatVersion).toBe(
+      EXPORT_FORMAT_VERSION,
+    );
+    expect(data.todos).toEqual([todo(1, 'Kampagne')]);
+    expect(data.workGoals).toEqual([]);
+    expect(data.celebratedDays).toEqual([]);
+    expect(data.celebratedCampaigns).toEqual([]);
+    expect(data.hintAcknowledgements).toEqual([]);
+    expect(data.settings).toEqual({
+      ...empty().settings,
+      nudge: {
+        enabled: true,
+        workHours,
+        firstNudgeShown: true,
+        workStartReminder: true,
+      },
+      postpone: { askOnPostpone: false, firstQuestionShown: true },
+    });
+    expect(planImport(data, noExistingKeys()).add.todos).toHaveLength(1);
+  });
+
+  it('checks the fields that came with version 2', () => {
+    const data: ExportData = {
+      ...empty(),
+      todos: [{ ...todo(1, 'Kampagne'), targetKind: 'party' as 'event' }],
+      workGoals: [
+        {
+          validFrom: '2026-11-02',
+          goals: [{ weekday: Weekday.MONDAY, minutes: 0 }],
+        },
+      ],
+      celebratedCampaigns: [{ campaignId: 9, shownAt: AT }],
+    };
+    const check = checkExportFile(file(data));
+    expect(!check.ok && check.problems).toEqual([
+      '„todos“, Eintrag 1, Feld „targetKind“: einer der Werte event, deadline erwartet.',
+      expect.stringContaining('„workGoals“, Eintrag 1, Feld „goals“'),
+    ]);
+    const dangling = checkExportFile(
+      file({ ...data, todos: [todo(1, 'Kampagne')], workGoals: [] }),
+    );
+    expect(!dangling.ok && dangling.problems).toEqual([
+      '„celebratedCampaigns“, Eintrag 1, Feld „campaignId“: 9 fehlt in „todos“.',
+    ]);
   });
 
   it('lists broken fields, missing references and cycles', () => {
@@ -190,6 +283,81 @@ describe('planImport', () => {
       added: 0,
       left: 1,
     });
+  });
+});
+
+describe('planImport of goals, moments and hints', () => {
+  const data: ExportData = {
+    ...empty(),
+    todos: [
+      { ...todo(1, 'Alt'), targetDate: '2027-03-01', targetKind: 'deadline' },
+      todo(2, 'Neu'),
+      todo(3, 'Alt gefeiert'),
+    ],
+    workGoals: [
+      {
+        validFrom: '2026-10-05',
+        goals: [{ weekday: Weekday.MONDAY, minutes: 240 }],
+      },
+      { validFrom: '2026-11-02', goals: [] },
+    ],
+    celebratedDays: [
+      { date: '2026-11-01', occasion: 'day', shownAt: AT },
+      { date: '2026-11-01', occasion: 'work-goal', shownAt: AT },
+    ],
+    celebratedCampaigns: [
+      { campaignId: 1, shownAt: AT },
+      { campaignId: 2, shownAt: AT },
+      { campaignId: 3, shownAt: AT },
+    ],
+    hintAcknowledgements: [
+      { hintId: 'cue-anchor', acknowledgedAt: AT },
+      { hintId: 'fresh-start', acknowledgedAt: AT },
+    ],
+  };
+
+  it('takes everything into an empty account and counts the work goals', () => {
+    const plan = planImport(data, noExistingKeys());
+    expect(plan.add.todos[0]).toMatchObject({
+      targetDate: '2027-03-01',
+      targetKind: 'deadline',
+    });
+    expect(plan.add.workGoals).toEqual(data.workGoals);
+    expect(plan.add.celebratedDays).toEqual(data.celebratedDays);
+    expect(plan.add.celebratedCampaigns).toEqual(data.celebratedCampaigns);
+    expect(plan.add.hintAcknowledgements).toEqual(data.hintAcknowledgements);
+    expect(plan.counts.find((count) => count.kind === 'workGoals')).toEqual({
+      kind: 'workGoals',
+      incoming: 2,
+      added: 2,
+      present: 0,
+      left: 0,
+    });
+  });
+
+  it('"Ergänzen" skips what the account already has', () => {
+    const existing = noExistingKeys();
+    existing.todos.set(keyOf.entry('Alt', AT), 50);
+    existing.todos.set(keyOf.entry('Alt gefeiert', AT), 51);
+    existing.celebratedCampaigns.add(51);
+    existing.workGoals.add('2026-11-02');
+    existing.celebratedDays.add(keyOf.celebratedDay('2026-11-01', 'day'));
+    existing.hintAcknowledgements.add('cue-anchor');
+    const plan = planImport(data, existing);
+    expect(plan.add.todos.map((row) => row.title)).toEqual(['Neu']);
+    expect(plan.add.workGoals.map((row) => row.validFrom)).toEqual([
+      '2026-10-05',
+    ]);
+    expect(plan.add.celebratedDays.map((row) => row.occasion)).toEqual([
+      'work-goal',
+    ]);
+    // The present campaign 50 had no mark yet, 51 had one.
+    expect(plan.add.celebratedCampaigns.map((row) => row.campaignId)).toEqual([
+      1, 2,
+    ]);
+    expect(plan.add.hintAcknowledgements.map((row) => row.hintId)).toEqual([
+      'fresh-start',
+    ]);
   });
 });
 

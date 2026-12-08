@@ -39,6 +39,7 @@ const KIND_LABELS: Record<ImportKindCount["kind"], string> = {
   absences: "Auszeiten",
   weeklyQuestTargets: "Wochenziele",
   focusBlockEntries: "Einträge der Fokus-Sperre",
+  workGoals: "Arbeitsziele",
 };
 const MODES: { value: ImportMode; label: string }[] = [
   { value: "merge", label: "Ergänzen" },
