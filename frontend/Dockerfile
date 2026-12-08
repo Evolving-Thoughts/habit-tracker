@@ -1,6 +1,8 @@
 FROM node:26.14.0-alpine AS build
 WORKDIR /app
 COPY package*.json ./
+# No CUDA download for onnxruntime-node: the image builds static files only.
+ENV ONNXRUNTIME_NODE_INSTALL=skip
 RUN npm ci
 COPY . .
 RUN npm run build

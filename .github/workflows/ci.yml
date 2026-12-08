@@ -5,6 +5,11 @@ on:
     branches: [main]
 permissions:
   contents: read
+# onnxruntime-node (from @huggingface/transformers) would fetch CUDA libraries
+# from NuGet on Linux at install time. Nothing here uses a GPU, and that
+# download repeatedly timed out and failed whole runs.
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
