@@ -249,13 +249,20 @@ describe("App boot error", () => {
     expect(wrapper.find('[data-view="today"]').exists()).toBe(true);
   });
 
-  it("shows the message of other failures under the title", async () => {
-    vi.mocked(getMe).mockRejectedValueOnce(new Error("Wartungsarbeiten"));
+  it("says the server answered with an error, without blaming the connection", async () => {
+    vi.mocked(getMe).mockRejectedValueOnce(
+      new Error(
+        "Der Server hatte gerade einen Fehler. Deine Daten sind davon nicht betroffen; versuch es gleich noch einmal.",
+      ),
+    );
     const wrapper = mountApp();
     await flushPromises();
     const alert = wrapper.get('[role="alert"]');
-    expect(alert.text()).toContain("Keine Verbindung zum Server");
-    expect(alert.text()).toContain("Wartungsarbeiten");
+    expect(alert.get("h1").text()).toBe("Der Server hat ein Problem");
+    expect(alert.text()).toContain("Der Server hatte gerade einen Fehler.");
+    expect(alert.text()).not.toContain("Keine Verbindung");
+    expect(alert.text()).not.toContain("Prüfe die Verbindung");
+    expect(alert.text().match(/Deine Daten sind/g)).toHaveLength(1);
   });
 });
 

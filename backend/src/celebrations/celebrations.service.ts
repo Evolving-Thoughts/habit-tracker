@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DataSource, EntityManager, IsNull } from 'typeorm';
+import { DataSource, EntityManager, In, IsNull } from 'typeorm';
 import { Clock } from '../common/clock';
 import { dayOf, weekRange } from '../common/date/local-day';
 import { refuseIf } from '../common/refusal';
@@ -163,7 +163,7 @@ export class CelebrationsService {
     const day = dayOf(now);
     const switches = await celebrationSwitches(manager, userId);
     const shown = await celebratedOn(manager, userId, day);
-    const tally = tallyOf(heute.items);
+    const tally = tallyOf(await plannedItems(manager, userId, heute.items));
     const goal = heute.workGoal;
     const goalReached =
       goal === null
@@ -275,4 +275,27 @@ function period(
   const days = [dayOf(createdAt), endDate];
   if (firstMeasured) days.push(dayOf(firstMeasured));
   return { startDate: days.sort()[0], endDate };
+}
+
+/**
+ * Heute also lists quests done today that never had a day; they were not
+ * planned for today, so they do not make the day done (docs/celebrations.md).
+ */
+async function plannedItems<T extends DayPlannerResponseDto['items'][number]>(
+  manager: EntityManager,
+  userId: string,
+  items: readonly T[],
+): Promise<T[]> {
+  const doneTodoIds = items.flatMap((item) =>
+    item.type === 'todo' && item.status === 'completed' ? [item.todoId] : [],
+  );
+  if (!doneTodoIds.length) return [...items];
+  const loose = await manager.find(TodoEntity, {
+    select: { id: true },
+    where: { userId, id: In(doneTodoIds), scheduledDate: IsNull() },
+  });
+  const looseIds = new Set(loose.map((todo) => todo.id));
+  return items.filter(
+    (item) => !(item.type === 'todo' && looseIds.has(item.todoId)),
+  );
 }

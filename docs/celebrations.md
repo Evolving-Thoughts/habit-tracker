@@ -19,7 +19,8 @@ und `utils/review-image.ts`.
   mit heutigem Datum und fällige Läufe der Dailies, nach der Zählregel des
   Tages). Ein übersprungener Eintrag verhindert den Moment, denn
   Überspringen ist eine Entscheidung, kein Abschluss. Was von früheren Tagen
-  wartet (Nachholen), zählt nicht. Ein Tag, für den nichts geplant war, hat
+  wartet (Nachholen), zählt nicht, ebenso eine Quest ohne Tag, die heute
+  erledigt wird. Ein Tag, für den nichts geplant war, hat
   keinen Moment.
 - **Arbeitsziel erreicht:** Die gemessene Zeit des Tages (alle Abschnitte im
   Logbuch, auch ohne Kampagne, dazu die laufende Strecke der Stoppuhr) hat

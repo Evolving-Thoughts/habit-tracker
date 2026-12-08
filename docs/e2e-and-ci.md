@@ -154,6 +154,9 @@ konfigurieren.
 ## Grenzen dieses Blocks
 
 Anmeldung, Nutzertrennung, Stoppuhr, PWA und Push sind inzwischen integriert.
-Firefox/WebKit und echte Mobilgeräte sind nicht Teil dieses Sicherheitsnetzes;
+Firefox/WebKit und echte Mobilgeräte sind nicht Teil dieses Sicherheitsnetzes in CI.
+Lokal laufen die Specs mit `E2E_WEBKIT=1` zusätzlich in den Projekten `webkit`
+(Desktop Safari) und `mobile-webkit` (iPhone 15); vorher einmal
+`npx playwright install webkit`. Der Skill `verify` sagt, wann das nötig ist;
 das Deployment läuft getrennt über `deploy.yml` ([Deploy](deploy.md)). Die vorhandene pg/TypeORM-Deprecation-Warnung kann in den
 Backend-E2E-Tests weiterhin auftreten; sie wird hier nicht unterdrückt.

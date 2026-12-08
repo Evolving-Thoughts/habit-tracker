@@ -9,6 +9,7 @@ import {
   watch,
 } from "vue";
 import AppIcon from "./AppIcon.vue";
+import { lastPressedControl } from "../utils/pressed-control";
 import {
   SHEET_CLOSE_DRAG_PX,
   SHEET_QUERY,
@@ -170,9 +171,11 @@ onMounted(async () => {
   window.visualViewport?.addEventListener("resize", fitViewport);
   window.visualViewport?.addEventListener("scroll", fitViewport);
   previousFocus =
-    document.activeElement instanceof HTMLElement
+    lastPressedControl() ??
+    (document.activeElement instanceof HTMLElement &&
+    document.activeElement !== document.body
       ? document.activeElement
-      : null;
+      : null);
   unlock = lockPageScroll();
   dialog.value?.showModal();
   dialog.value?.focus({ preventScroll: true });
@@ -192,6 +195,9 @@ onBeforeUnmount(() => {
   observer?.disconnect();
   window.visualViewport?.removeEventListener("resize", fitViewport);
   window.visualViewport?.removeEventListener("scroll", fitViewport);
+  // WebKit keeps a removed modal's page locked for a moment; closing it
+  // first lets onUnmounted restore the scroll position and the focus.
+  if (dialog.value?.open) dialog.value.close();
 });
 onUnmounted(() => {
   unlock?.();
