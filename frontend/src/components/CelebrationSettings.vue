@@ -20,6 +20,7 @@ import {
   type GoalParts,
 } from "../utils/celebrations";
 import { WEEKDAY_OPTIONS } from "../utils/habit";
+import HintSpot from "./HintSpot.vue";
 
 /**
  * Einstellungen › Feiern und Arbeitsziel (docs/celebrations.md): the work
@@ -75,6 +76,9 @@ const wrongField = ref<Weekday | null>(null);
 const fieldError = ref("");
 
 const nativeApp = reminderNative() !== null;
+
+/** The moment of `effort-goal`: someone sets about choosing a goal here. */
+const goalTouched = ref(false);
 
 const busy = ref(false);
 const saved = ref("");
@@ -171,7 +175,11 @@ const SWITCHES = [
       Zeile unter dem Datum.
     </p>
 
-    <fieldset class="celebration-settings__days" :disabled="!settings">
+    <fieldset
+      class="celebration-settings__days"
+      :disabled="!settings"
+      @focusin="goalTouched = true"
+    >
       <legend class="celebration-settings__legend">Arbeitsziel</legend>
       <p
         v-if="proposing"
@@ -256,6 +264,7 @@ const SWITCHES = [
     >
       Arbeitsziel übernehmen
     </button>
+    <HintSpot id="effort-goal" :when="goalTouched" />
     <p class="celebration-settings__text">
       An einem freien Tag, mit Auszeit oder „Heute frei“, gibt es kein Ziel.
       Eine Änderung gilt ab heute; vergangene Tage behalten ihr Ziel.

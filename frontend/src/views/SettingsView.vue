@@ -19,6 +19,7 @@ import ShortcutSettings from "../components/ShortcutSettings.vue";
 import SoundEffectSettings from "../components/SoundEffectSettings.vue";
 import ThemeSetting from "../components/ThemeSetting.vue";
 import VoiceInputSettings from "../components/VoiceInputSettings.vue";
+import { provideHintScreen } from "../composables/useHints";
 import { useKeyboardLikely } from "../composables/useShortcuts";
 import { useMediaQuery } from "../composables/useMediaQuery";
 import { hrefOf, SECTION_QUERY, sectionId } from "../routes";
@@ -26,6 +27,8 @@ import { reminderNative } from "../native/reminder-plugin";
 
 defineProps<{ email: string }>();
 defineEmits<{ signOut: [] }>();
+// A view is one hint screen (docs/hints.md); the work goal holds its place.
+provideHintScreen();
 // Only where a keyboard is likely; a phone has no keys to switch off.
 const keyboardLikely = useKeyboardLikely();
 // The Android app notifies on its own; a browser through Web Push.

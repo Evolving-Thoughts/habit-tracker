@@ -98,7 +98,7 @@ export const HINTS: Record<HintId, Hint> = {
         url: doi("10.1080/1750984X.2022.2116723"),
       },
     ],
-    place: null,
+    place: "Einstellungen › Arbeitsziel, beim Festlegen",
   },
   "campaign-why": {
     id: "campaign-why",

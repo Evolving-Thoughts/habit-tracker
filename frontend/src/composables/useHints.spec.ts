@@ -207,4 +207,32 @@ describe("HintNote", () => {
     await flushPromises();
     expect(wrapper.get("[role=alert]").text()).toContain("nicht speichern");
   });
+
+  it("puts the focus on the control before it once Verstanden is saved", async () => {
+    const store = createHintsStore(fakeApi());
+    await store.load();
+    const Screen = defineComponent({
+      setup() {
+        provideHintScreen();
+        return () =>
+          h("main", [
+            h("input", { name: "field" }),
+            h(HintSpot, { id: "effort-goal", when: true }),
+          ]);
+      },
+    });
+    const wrapper = mount(Screen, {
+      attachTo: document.body,
+      global: { provide: { [HINTS_STORE as symbol]: store } },
+    });
+    await nextTick();
+    const ok = wrapper
+      .findAll("button")
+      .find((button) => button.text() === "Verstanden")!;
+    (ok.element as HTMLButtonElement).focus();
+    await ok.trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-hint]").exists()).toBe(false);
+    expect(document.activeElement).toBe(wrapper.get("input").element);
+  });
 });

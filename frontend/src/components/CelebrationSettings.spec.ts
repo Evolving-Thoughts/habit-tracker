@@ -4,7 +4,9 @@ import {
   getCelebrationSettings,
   saveCelebrationSettings,
 } from "../api/celebrations.api";
+import { createHintsStore, HINTS_STORE } from "../composables/useHints";
 import type { CelebrationSettings as Settings } from "../types/celebrations";
+import type { HintId } from "../types/hints";
 import CelebrationSettings from "./CelebrationSettings.vue";
 
 vi.mock("../api/celebrations.api", () => ({
@@ -88,6 +90,64 @@ describe("CelebrationSettings", () => {
     await wrapper.get('[data-test="take-proposal"]').trigger("click");
     expect(saveCelebrationSettings).toHaveBeenCalledWith({
       workGoals: [{ weekday: "monday", minutes: 420 }],
+    });
+  });
+
+  describe("the hint on the time goal (effort-goal)", () => {
+    function hintsStore(acknowledged: HintId[] = []) {
+      return createHintsStore({
+        getHints: vi.fn(async () => ({ enabled: true, acknowledged })),
+        saveHintsEnabled: vi.fn(),
+        acknowledgeHint: vi.fn(),
+        allowHintAgain: vi.fn(),
+      });
+    }
+
+    async function mountWithHints(stored: Settings, acknowledged?: HintId[]) {
+      vi.mocked(getCelebrationSettings).mockResolvedValue(stored);
+      const store = hintsStore(acknowledged);
+      await store.load();
+      const wrapper = mount(CelebrationSettings, {
+        attachTo: document.body,
+        global: { provide: { [HINTS_STORE as symbol]: store } },
+      });
+      await flushPromises();
+      return wrapper;
+    }
+
+    it("waits until someone sets about a goal, then stands below the list and the button", async () => {
+      const wrapper = await mountWithHints(
+        settings({
+          workGoals: null,
+          suggestedWorkGoals: [{ weekday: "monday", minutes: 480 }],
+        }),
+      );
+      expect(wrapper.find("[data-hint]").exists()).toBe(false);
+
+      await wrapper.get('[name="goal-monday-hours"]').trigger("focusin");
+      const hint = wrapper.get("[data-hint]");
+      expect(hint.attributes("data-hint-id")).toBe("effort-goal");
+      expect(hint.text()).toContain("Ein Zeitziel liegt ganz bei dir");
+      // Never above what is being set: after the days and "übernehmen".
+      const take = wrapper.get('[data-test="take-proposal"]').element;
+      expect(
+        take.compareDocumentPosition(hint.element) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it("comes with a weekday chosen just as well, without a proposal", async () => {
+      const wrapper = await mountWithHints(settings({ workGoals: null }));
+      await wrapper.get('[name="goal-tuesday"]').trigger("focusin");
+      expect(wrapper.get("[data-hint]").attributes("data-hint-id")).toBe(
+        "effort-goal",
+      );
+    });
+
+    it("stays away once understood", async () => {
+      const wrapper = await mountWithHints(settings(), ["effort-goal"]);
+      await wrapper.get('[name="goal-monday-minutes"]').trigger("focusin");
+      expect(wrapper.find("[data-hint]").exists()).toBe(false);
     });
   });
 });
