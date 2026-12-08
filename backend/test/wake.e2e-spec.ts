@@ -97,8 +97,6 @@ describe('Waking the phone (e2e)', () => {
 
   it('does not wake the phone for what it did itself', async () => {
     await register();
-    await afterWake();
-    transport.send.mockClear();
     await write(PHONE_PAGE);
     await afterWake();
     expect(transport.send).not.toHaveBeenCalled();
