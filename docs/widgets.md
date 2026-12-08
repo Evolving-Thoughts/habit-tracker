@@ -182,8 +182,9 @@ Ab Android 15 erzeugt die App die Vorschau aus dem echten Widget-Code
 installierter Version beim Start (`WidgetPlugin.load`). Android lässt nur
 wenige Übergaben pro Stunde zu; eine abgelehnte versucht es beim nächsten
 Start wieder. Davor, und auf Android 12 bis 14, zeigt die Auswahl die festen
-Layouts `res/layout/widget_*_preview.xml` mit demselben Tag (die erledigte
-Zeile dort ohne Durchstreichen, das kann ein Widget-Layout nicht). Unter
+Layouts `res/layout/widget_*_preview.xml` mit demselben Tag. Das
+Durchstreichen der erledigten Zeile steckt dort im `<strike>` der Textressource;
+`getString` im Widget-Code wirft es weg, dort streicht Glance selbst. Unter
 Android 12 bleibt es beim App-Symbol.
 
 Texte: „Heute“, „In der App anmelden“, „Öffne die App einmal, dann steht dein
