@@ -101,6 +101,10 @@ test("switching requires confirmation and completing a Questlog Quest persists i
   await expect(
     page.getByRole("complementary", { name: "Aktuelle Stoppuhr" }),
   ).toContainText("Erste Quest");
+  // The bar shows the start before its POST has committed.
+  await expect
+    .poll(async () => (await read(request)).timer?.title)
+    .toBe("Erste Quest");
   const old = (await read(request)).timer!.id;
   await page
     .getByRole("button", {
