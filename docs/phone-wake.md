@@ -56,7 +56,12 @@ Google-Diensten; ohne sie läuft alles wie vorher, nur langsamer.
 4. **Bündeln.** Mehrere Änderungen innerhalb von 2 Sekunden
    (`WAKE_DEBOUNCE_MS`) ergeben einen Weckruf je Handy. Ein Handy, das alle
    diese Änderungen selbst gemacht hat (seine Client-Id ist der einzige
-   Ursprung), wird nicht geweckt.
+   Ursprung), wird nicht geweckt. Ausnahme: Starten, Pausieren, Fortsetzen
+   und Stoppen der Stoppuhr (`@WakesNow()` an den Routen in
+   `TimersController`) wecken sofort, weil das Handy die Stoppuhr gleich in
+   der Benachrichtigung zeigt; was schon wartete, geht mit. Live gemessen
+   kamen Start und Stopp mit Wartezeit nach etwa 3 Sekunden an, die
+   Zustellung über FCM selbst braucht etwa eine.
 5. **Senden.** Je Handy ein Datenweckruf `{type: "changed"}` mit hoher
    Priorität, `collapse_key` `changed` und 15 Minuten Lebensdauer. Ein
    älterer Weckruf lohnt nicht mehr, dann hat der eigene Durchgang des
