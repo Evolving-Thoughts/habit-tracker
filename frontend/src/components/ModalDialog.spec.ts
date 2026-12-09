@@ -54,6 +54,30 @@ describe("ModalDialog", () => {
     });
     expect(document.activeElement).toBe(button);
   });
+  it("lets go of the focus in it before it closes, so WebKit has no field to scroll to later", async () => {
+    let focusedOnClose: Element | null = null;
+    const close = vi
+      .spyOn(HTMLDialogElement.prototype, "close")
+      .mockImplementation(function (this: HTMLDialogElement) {
+        focusedOnClose = document.activeElement;
+        this.removeAttribute("open");
+      });
+    const open = ref(true);
+    const Host = defineComponent({
+      components: { ModalDialog },
+      setup: () => ({ open }),
+      template:
+        '<ModalDialog v-if="open" title="Bearbeiten"><input name="title" /></ModalDialog>',
+    });
+    const wrapper = mount(Host, { attachTo: document.body });
+    await flushPromises();
+    const field = wrapper.get("input").element;
+    expect(document.activeElement).toBe(field);
+    open.value = false;
+    await flushPromises();
+    expect(close).toHaveBeenCalledOnce();
+    expect(focusedOnClose).not.toBe(field);
+  });
   it("returns focus to the pressed button when the browser did not focus it (Safari)", async () => {
     watchPressedControls();
     const page = document.createElement("main");

@@ -88,7 +88,7 @@ Bekannte Abweichungen in WebKit, damit du sie nicht für neue Funde hältst:
 
 - Tests mit `context.route` auf Anfragen, die der Service Worker stellt, sind in WebKit mit `test.skip` und Grund markiert: Playwright fängt solche Anfragen nur in Chromium ab. Bisher `todos.spec.ts` „switching back to Questlog …“. Vermutlich gilt dasselbe für `history.spec.ts` „Calendar: error retry …“ (noch nicht in WebKit gelaufen); hängt ein Test in WebKit bis zum Timeout an einem `route`, ist es meist dieser Fall.
 - Safari fokussiert Buttons beim Klick nicht. Damit Dialoge den Fokus trotzdem an den Auslöser zurückgeben, merkt sich `utils/pressed-control.ts` den zuletzt gedrückten Button; Fokus-Tests nach Escape bestehen deshalb auch in WebKit.
-- `dialogs.spec.ts` „Heute: long list …“ scheitert in WebKit manchmal an der Scroll-Position nach dem Schließen des Editors (erwartet etwa 1200, ist 178). Offen; der Fokus stimmt dabei.
+- WebKit scrollt zu einem Feld, das kurz vor dem Schließen eines Dialogs den Fokus bekam, noch etwa 50 ms nach dem Zurücksetzen der Seite. `ModalDialog` nimmt deshalb den Fokus aus dem Dialog, bevor er schließt. Ein Wackeln, das nur ab und zu auftritt, misst man am besten mit `--repeat-each=20`. Protokollierungen, die das Layout lesen (`getBoundingClientRect`, `scrollHeight`), können so einen Fehler verdecken.
 
 Neue Abweichungen hier eintragen: Grenze des Werkzeugs mit `test.skip` und Grund, echte App-Unterschiede als offenen Punkt.
 
