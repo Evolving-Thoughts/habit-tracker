@@ -195,8 +195,13 @@ onBeforeUnmount(() => {
   observer?.disconnect();
   window.visualViewport?.removeEventListener("resize", fitViewport);
   window.visualViewport?.removeEventListener("scroll", fitViewport);
-  // WebKit keeps a removed modal's page locked for a moment; closing it
-  // first lets onUnmounted restore the scroll position and the focus.
+  // WebKit keeps a removed modal's page locked for a moment, and a field
+  // focused just before still gets scrolled to after the page is restored.
+  // Letting go of the focus and closing first leaves onUnmounted the last
+  // word on the scroll position and the focus.
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && dialog.value?.contains(focused))
+    focused.blur();
   if (dialog.value?.open) dialog.value.close();
 });
 onUnmounted(() => {
