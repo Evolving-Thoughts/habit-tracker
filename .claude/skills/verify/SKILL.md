@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Eine Änderung am Habit-Tracker so prüfen, wie ein Nutzer sie erlebt - App mit echter Datenbank starten, mit Testkonto im Browser durchklicken (Desktop, Handybreite, hell und dunkel, WebKit wie auf dem iPhone), Daten unabhängig nachprüfen und mit Nachweisen berichten. Verwende diesen Skill vor jedem Commit, der Verhalten oder Oberfläche ändert, wenn jemand "prüf das", "geht das wirklich?", "teste den Ablauf", "klick das mal durch" sagt, nach einer Fehlerbehebung, und bevor du irgendetwas als fertig meldest - auch wenn niemand ausdrücklich nach einer Prüfung fragt. Nicht für reine Tippfehler in Doku oder Kommentaren.
+description: Eine Änderung am Habit-Tracker so prüfen, wie ein Nutzer sie erlebt - App mit echter Datenbank starten, mit Testkonto im Browser durchklicken (Desktop, Handybreite, hell und dunkel, WebKit wie auf dem iPhone), Daten unabhängig nachprüfen und mit Nachweisen berichten. Verwende diesen Skill vor jedem Commit, der Verhalten oder Oberfläche ändert, wenn jemand "prüf das", "geht das wirklich?", "teste den Ablauf", "klick das mal durch" sagt, nach einer Fehlerbehebung und bevor du eine Änderung an Verhalten oder Oberfläche als fertig meldest, auch wenn niemand ausdrücklich nach einer Prüfung fragt. Nicht für Doku, Kommentare oder reine Umbenennungen ohne Verhaltensänderung.
 ---
 
 # Verify: Habit-Tracker wie ein Nutzer prüfen
