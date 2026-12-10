@@ -14,6 +14,7 @@ Aus der Wurzel des Repos, Node nach `.node-version`. Backend (NestJS, `backend/`
 | Backend-E2E (Supertest, eigene DB `habit_tracker_test`) | `npm run test:e2e` in `backend` |
 | Frontend prüfen | `npm test`, `npm run test:tunnel`, `npm run test:push-worker`, `npm run typecheck:e2e`, `npm run build` in `frontend` |
 | Browser-E2E | `docker compose -f compose.e2e.yaml -p habit-tracker-e2e up -d --wait`, Backend bauen, dann `npm run test:e2e` in `frontend`; danach `docker compose -f compose.e2e.yaml -p habit-tracker-e2e down` |
+| Gezielt testen (nach Zwischenschritten) | `npx vitest related <geänderte Dateien> --run` in `frontend`; `npm test -- <Name>` und `npm run test:e2e -- <Name>` in `backend` (z. B. `celebrations`); `npm run test:e2e -- e2e/<datei>.spec.ts` in `frontend` |
 | Android | siehe `docs/android-test.md`; `./gradlew.bat test assembleDebug` in `frontend/android` |
 
 Nie `npx jest` direkt aufrufen, immer über die npm-Skripte (ES-Module brauchen `--experimental-vm-modules`). Mehr zu den Testebenen: `docs/e2e-and-ci.md`.
