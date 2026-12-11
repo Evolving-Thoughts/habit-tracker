@@ -13,7 +13,7 @@ Code:
 - `utils/quest-parse.ts`: Tag und Dauer aus dem Text, mit `utils/quest-parse-names.ts` auch Kampagne und Kategorie; `components/QuestParseChips.vue` zeigt das Erkannte.
 - `composables/useQuestParseContext.ts`: die offenen Kampagnen und die Kategorien für das Schnell-Anlegen, einmal geladen für alle Felder; „Neue Quest“ reicht ihm die Listen seiner Auswahlfelder (`supply`).
 - `composables/useQuestFromText.ts`: was Schnell-Anlegen und „Neue Quest“ gleich aus dem Erkannten machen (Tag; Platz und Kategorie über denen des Formulars mit `placeFromText`; was „Neue Quest“ in seinen Feldern zeigt, mit `fieldsFromText`) und das Anlegen: erst das Neue, dann die Quest, ohne Doppeltes bei einem neuen Versuch: Was ein Versuch mit Antwort angelegt hat, nimmt der nächste wieder; ging die Antwort verloren, sorgt der `Idempotency-Key` dafür, dass der Server nichts zweimal anlegt (`idempotency.md`). Was ein gewählter Platz mitbringt (Warum und Kategorie), steht einmal in `utils/editor-form.ts` (`placeBrings`).
-- `api/new-places.api.ts`: legt eine genannte, noch fehlende Kampagne oder Kategorie vor der Quest an (`createCampaign` nutzt auch „Gehört zu“).
+- `api/new-places.api.ts`: legt eine genannte, noch fehlende Kampagne oder Kategorie vor der Quest an (`createCampaign` nutzt auch „Kampagne“).
 - `utils/insert-text.ts`: Diktat an der Schreibmarke in ein Textfeld.
 - `components/VoiceInputSettings.vue`: der Abschnitt in den Einstellungen.
 - `native/speech-plugin.ts` und in Android `frontend/android/app/src/main/java/local/habittracker/app/speech/` (`SpeechPlugin.java`, `SpeechAvailability.java`, `SpeechErrors.java`).
@@ -23,7 +23,7 @@ Code:
 | Ort | Knopf | Was mit dem Text passiert |
 |---|---|---|
 | Schnell-Anlegen (`QuickAddQuest.vue`: Heute, Questlog, Tage im Plan) | kurz, im Feld rechts | kommt ins Feld, hinter schon Getipptes mit Leerzeichen; Tag, Dauer, Kampagne und Kategorie werden erkannt (unten) |
-| Neue Quest (`CreateTodoForm.vue`) | kurz, im Titelfeld rechts | kommt in den Titel; Erkanntes füllt Tag, Dauer, „Gehört zu“ und Kategorie |
+| Neue Quest (`CreateTodoForm.vue`) | kurz, im Titelfeld rechts | kommt in den Titel; Erkanntes füllt Tag, Dauer, „Kampagne“ und Kategorie |
 | Notizen (`RichTextEditor.vue`) | lang, in der Werkzeugleiste | als reiner Text an der Schreibmarke (Tiptap `insertContent` mit einem Textknoten, kein HTML) |
 | Das Beste des Tages (`DayBestField.vue`) | lang, oben rechts im Feld | an der Schreibmarke; was über 280 Zeichen ginge, fällt weg, und still steht „Gekürzt auf 280 Zeichen.“ |
 | Reflexion (`DayReflection.vue`) | lang, oben rechts im Feld | an der Schreibmarke; „Speichern“ erscheint wie beim Tippen |
@@ -177,7 +177,7 @@ Passt ein Name **nach seinem Schlüsselwort** zu keiner Kampagne bzw. Kategorie 
 - Eine erledigte Kampagne zählt nicht als vorhanden: „Kampagne Umzug“ bietet dann eine neue an.
 - `matches` liefert die neue als `campaign` bzw. `category` mit `isNew: true` (ohne `id`), das Ergebnis `newCampaign` bzw. `newCategory`.
 - **Chip:** „Neue Kampagne: Umzug“ bzw. „Neue Kategorie: Haushalt“, mit Plus statt Symbol oder Marke, dem Wort „Neue“ und gestricheltem Rand statt Füllung, nie nur Farbe. Der Name sagt „…, wird beim Anlegen erstellt, entfernen“. Ein ✕ verwirft ihn wie die anderen: Seine Wörter bleiben im Titel, und nichts wird angelegt.
-- **Beim Anlegen** entsteht erst das Neue, dann die Quest (`useQuestFromText` mit `createNewPlaces` aus `api/new-places.api.ts`): zuerst die Kategorie, wie in ihrem Auswahlfeld (`createCategory`; der Server gibt ihr die erste Kernfarbe, die noch keine Kategorie zeigt), dann die Kampagne, wie „Gehört zu“ sie anlegt (`createCampaign`: oberste Quest ohne Tag und Dauer, in der Farbe ihres Titels), danach die Quest mit `parentId` der Kampagne.
+- **Beim Anlegen** entsteht erst das Neue, dann die Quest (`useQuestFromText` mit `createNewPlaces` aus `api/new-places.api.ts`): zuerst die Kategorie, wie in ihrem Auswahlfeld (`createCategory`; der Server gibt ihr die erste Kernfarbe, die noch keine Kategorie zeigt), dann die Kampagne, wie „Kampagne“ sie anlegt (`createCampaign`: oberste Quest ohne Tag und Dauer, in der Farbe ihres Titels), danach die Quest mit `parentId` der Kampagne.
   - Eine neue Kampagne bekommt die genannte Kategorie (neu oder vorhanden), die Quest dieselbe. Ohne genannte Kategorie bekommen beide keine.
   - Scheitert das Anlegen, entsteht keine Quest, der Text bleibt, und die Fehlerzeile sagt, was nicht ging: „Die Kategorie „Haushalt“ konnte nicht angelegt werden, die Quest ist nicht erstellt.“ und dahinter der Grund vom Server.
   - Was schon entstanden ist (die Kategorie, bevor die Kampagne scheiterte), kennt der nächste Versuch: Es wird nicht doppelt angelegt.
@@ -192,9 +192,9 @@ Passt ein Name **nach seinem Schlüsselwort** zu keiner Kampagne bzw. Kategorie 
 
 ### In „Neue Quest“
 
-- Wie Tag und Dauer nur aus dem Diktat. Erkanntes füllt „Gehört zu“ und Kategorie, solange niemand sie selbst gewählt hat; „Gehört zu“ zeigt dann auch das übernommene Warum der Kampagne. Die Listen kommen aus den beiden Auswahlfeldern, die sie ohnehin laden; sie gehen in die gemeinsame Kopie von `useQuestParseContext` (`supply`), erkannt wird aber nur, was die eigenen Auswahlfelder geladen haben.
+- Wie Tag und Dauer nur aus dem Diktat. Erkanntes füllt „Kampagne“ und Kategorie, solange niemand sie selbst gewählt hat; „Kampagne“ zeigt dann auch das übernommene Warum der Kampagne. Die Listen kommen aus den beiden Auswahlfeldern, die sie ohnehin laden; sie gehen in die gemeinsame Kopie von `useQuestParseContext` (`supply`), erkannt wird aber nur, was die eigenen Auswahlfelder geladen haben.
 - Eine genannte Kampagne bringt ihre Kategorie mit, wenn keine genannt ist. Verschwindet der Chip, kommt die Kategorie zurück, die vorher galt (keine, die der Kampagne, in der der Dialog geöffnet wurde, oder die eines gewählten Platzes).
-- Geöffnet in einer Kampagne steht „Gehört zu“ schon fest: Dort wird nur die Kategorie erkannt.
+- Geöffnet in einer Kampagne steht „Kampagne“ schon fest: Dort wird nur die Kategorie erkannt.
 - Eine neue Kampagne oder Kategorie steht vorläufig in ihrem Auswahlfeld, als letzte Wahl mit Plus: „Neue Kampagne: Umzug“, „Neue Kategorie: Haushalt“ (`pending` an `ParentPicker` und `CategoryPicker`); die eingeklappte Kategorie zeigt „Haushalt (neu)“. Angelegt wird erst beim Erstellen, wie im Schnell-Anlegen. Wählt jemand im Feld etwas anderes (auch „Keine“), verschwindet das Vorläufige samt Chip, und die Wörter bleiben im Titel.
 - Eine neue Kategorie verdrängt die vorher geltende wie eine genannte; verschwindet ihr Chip, kommt die alte zurück.
 - Scheitert die Quest nach dem Anlegen, nimmt der nächste Versuch das schon Angelegte, statt es doppelt anzulegen.
