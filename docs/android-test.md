@@ -117,9 +117,10 @@ Regeln und Aufbau: `native-notifications.md`. Für den Arbeitsbeginn in Einstell
 4. **Soll:** Eine Quest mit 1 Minute Soll starten, Handy sperren. Nach einer Minute: „Soll erreicht: <Titel>“, auf dem Sperrbildschirm nur „Soll erreicht“. Antippen öffnet den Fokus-Modus. Wiederholen und vor Ablauf pausieren: keine Meldung.
 5. **Anderes Gerät:** Am PC eine Stoppuhr mit 3 Minuten Soll starten, am Handy die App kurz öffnen und wieder schließen, Handy sperren: Die Meldung kommt zum Soll. Noch einmal, aber die Stoppuhr vor dem Soll am PC stoppen: Am Handy kommt nichts.
 6. **Arbeitsbeginn:** Ohne laufende Stoppuhr 15 Minuten nach Beginn der Arbeitszeit warten: „Schon dran und nur die Stoppuhr vergessen?“ mit der Fokus-Quest darunter. Antippen öffnet den Fokus-Modus. Sie kommt nur einmal am Tag. Mit laufender Stoppuhr, nach „Heute frei“, in einer Auszeit oder mit dem Schalter in Einstellungen › Benachrichtigungen aus: keine Meldung.
-7. **Das Beste und Challenge:** Die Kartenzeit des Besten auf in ein paar Minuten minus eine Stunde setzen (Einstellungen › Das Beste) bzw. die Erinnerungszeit der Challenge auf in ein paar Minuten (Dailies): Die Meldung kommt zur Zeit. Wird die Zeile vorher am PC geschrieben oder der Lauf abgehakt, kommt nichts.
-8. **Abmelden:** Einstellungen › Abmelden: keine Meldungen mehr, auch keine schon geplanten.
-9. **Neustart:** Ein Soll oder den Arbeitsbeginn planen, Handy neu starten, ohne die App zu öffnen: Die Meldung kommt trotzdem.
+7. **Das Beste und Challenge:** Die Kartenzeit des Besten auf in ein paar Minuten minus eine Stunde setzen (Einstellungen › Das Beste) bzw. die Erinnerungszeit der Challenge auf in ein paar Minuten (Dailies): Die Meldung kommt zur Zeit. Antippen beim Besten öffnet Das Beste mit dem Feld für heute, der Cursor steht darin; bei der Challenge Heute. Wird die Zeile vorher am PC geschrieben oder der Lauf abgehakt, kommt nichts.
+8. **Bitte nicht stören:** Den Modus einschalten (ohne Ausnahme für die App), dann ein Soll von 1 Minute starten und das Handy sperren: kein Ton, keine Vibration, kein Aufleuchten. Nach dem Ausschalten des Modus liegt „Soll erreicht“ in der Leiste. Gegenprobe: die App in Android als Ausnahme von „Bitte nicht stören“ eintragen, wiederholen: Die Meldung kommt mit Ton.
+9. **Abmelden:** Einstellungen › Abmelden: keine Meldungen mehr, auch keine schon geplanten.
+10. **Neustart:** Ein Soll oder den Arbeitsbeginn planen, Handy neu starten, ohne die App zu öffnen: Die Meldung kommt trotzdem.
 
 ## Widgets am Handy prüfen
 
