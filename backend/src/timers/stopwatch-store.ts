@@ -1,8 +1,13 @@
-import { EntityManager, In } from 'typeorm';
+import { EntityManager, In, Not } from 'typeorm';
 import { WorkLogEntity } from '../work-logs/work-log.entity';
 import { coveredMilliseconds } from '../work-logs/work-time';
 import { TimerEntity } from './timer.entity';
-import { StopwatchEvent, StopwatchState, transition } from './timer-transition';
+import {
+  liveSpan,
+  StopwatchEvent,
+  StopwatchState,
+  transition,
+} from './timer-transition';
 import { focusBlockFollowsStopwatch } from '../focus-blocks/focus-block-store';
 
 /*
@@ -62,6 +67,14 @@ export async function recordTransition(
     at,
   );
   for (const operation of logOps) {
+    if (operation.type === 'reshape') {
+      await manager.update(
+        WorkLogEntity,
+        { id: operation.id, userId: timer.userId },
+        { startedAt: operation.startedAt, endedAt: operation.endedAt },
+      );
+      continue;
+    }
     if (operation.type === 'extend') {
       await manager.update(
         WorkLogEntity,
@@ -87,7 +100,7 @@ export async function recordTransition(
     await focusBlockFollowsStopwatch(manager, timer.userId, event.type, at);
 }
 
-function stopwatchState(timer: TimerEntity): StopwatchState {
+export function stopwatchState(timer: TimerEntity): StopwatchState {
   return {
     state: timer.state,
     elapsedMilliseconds: timer.elapsedMilliseconds,
@@ -117,6 +130,84 @@ export async function loggedMilliseconds(
     where: { userId, ...target },
   });
   return coveredMilliseconds(logs);
+}
+
+/** The target columns of a stopwatch or log row. */
+export function columnsOf(row: {
+  todoId: number | null;
+  occurrenceId: number | null;
+}): TargetColumns {
+  return row.todoId !== null
+    ? { todoId: row.todoId }
+    : { occurrenceId: row.occurrenceId! };
+}
+
+/**
+ * What the stopwatch counts for its target at `now`: the target's logs and
+ * the stretch no log holds yet (`liveSpan`), overlaps counted once. With
+ * `instead`, the running stretch is taken to start there, and `without`
+ * leaves one log out (the block log that moves with the stretch).
+ */
+export async function countedMilliseconds(
+  manager: EntityManager,
+  timer: TimerEntity,
+  now: Date,
+  options: { instead?: Date; without?: number } = {},
+): Promise<number> {
+  const logs = await manager.find(WorkLogEntity, {
+    select: { startedAt: true, endedAt: true },
+    where: {
+      userId: timer.userId,
+      ...columnsOf(timer),
+      ...(options.without !== undefined ? { id: Not(options.without) } : {}),
+    },
+  });
+  const state = stopwatchState(timer);
+  if (options.instead && state.state === 'running')
+    state.segmentStartedAt = options.instead;
+  const live = liveSpan(state, now);
+  return coveredMilliseconds(live ? [...logs, live] : logs);
+}
+
+/**
+ * A hand-made change of one of the target's logs, kept in step with the
+ * user's open stopwatch on that target: `before` is read now, `settle`
+ * after the change moves the stopwatch by what the change added or took
+ * away (`correctLogs` in `timer-transition.ts`). Null when no open
+ * stopwatch is on the target. Runs under the user lock.
+ */
+export async function followStopwatch(
+  manager: EntityManager,
+  userId: string,
+  target: TargetColumns,
+  now: Date,
+): Promise<{
+  timer: TimerEntity;
+  settle: (
+    blockLog?: { startedAt: Date; endedAt: Date } | null,
+  ) => Promise<void>;
+} | null> {
+  const timer = await findOpenTimer(manager, userId);
+  if (
+    !timer ||
+    timer.todoId !== (target.todoId ?? null) ||
+    timer.occurrenceId !== (target.occurrenceId ?? null)
+  )
+    return null;
+  const before = await countedMilliseconds(manager, timer, now);
+  return {
+    timer,
+    settle: async (blockLog) => {
+      const after = await countedMilliseconds(manager, timer, now);
+      await recordTransition(
+        manager,
+        timer,
+        { type: 'correctLogs', coveredDelta: after - before, blockLog },
+        now,
+      );
+      await manager.save(TimerEntity, timer);
+    },
+  };
 }
 
 /**

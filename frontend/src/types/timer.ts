@@ -20,5 +20,11 @@ export type Timer = {
   targetReachedAt: string | null;
   /** Start of the stretch running now, short pauses included; null while paused. */
   runningSince: string | null;
+  /**
+   * While running on in a block resumed within a minute: that block's log,
+   * which the running stretch already holds. The Logbuch shows the stretch
+   * in its place.
+   */
+  runningLogId: number | null;
 };
 export type TimerResponse = { serverNow: string; timer: Timer | null };

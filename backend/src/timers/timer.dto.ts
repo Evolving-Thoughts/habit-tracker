@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  IsDateString,
   IsIn,
   IsInt,
   IsOptional,
@@ -49,4 +50,9 @@ export class ResumeTimerDto {
 export class ChangeTimerDurationDto {
   @IsPlannedMinutes()
   durationMinutes!: number;
+}
+/** PATCH /timers/:id/start: the running stretch started at `startedAt`. */
+export class MoveTimerStartDto {
+  @IsDateString()
+  startedAt!: string;
 }

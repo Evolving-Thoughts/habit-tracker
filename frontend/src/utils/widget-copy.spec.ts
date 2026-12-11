@@ -61,6 +61,7 @@ describe("widgetCopy", () => {
         targetMinutes: null,
         targetReachedAt: null,
         runningSince: null,
+        runningLogId: null,
       },
     };
     const copy = widgetCopy("anna", read, timer, 1000, EIGHT);

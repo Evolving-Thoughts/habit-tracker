@@ -14,10 +14,16 @@ import CampaignChip from "./CampaignChip.vue";
 import WorkLogDialog from "./WorkLogDialog.vue";
 import { updateWorkLog, type WorkTarget } from "../api/work-logs.api";
 import { withWorkLogSound } from "../composables/action-sounds";
-import { notifyViewsChanged } from "../composables/data-sync";
+import { notifyDataChanged } from "../composables/data-sync";
 import { useDayClock } from "../composables/useDayClock";
+import { useTimer } from "../composables/useTimer";
+import { hrefOf } from "../routes";
 import { useParentSession } from "../composables/useViewSession";
-import type { HistoryResponse, HistoryWorkLog } from "../types/history";
+import type {
+  Campaign,
+  HistoryResponse,
+  HistoryWorkLog,
+} from "../types/history";
 import { campaignMark } from "../utils/category-mark";
 import { APP_TIME_ZONE, getCurrentDateInTimeZone } from "../utils/date";
 import { dayLabel } from "../utils/history";
@@ -30,6 +36,9 @@ import {
   clockLabel,
   drawnEnd,
   formatDuration,
+  liveBlock,
+  liveLabel,
+  liveStretch,
   logBlocks,
   logLabel,
   logLabelMode,
@@ -58,6 +67,11 @@ type Edge = "start" | "end";
  * end on a 5-minute grid, never past the other edge and never into the
  * future; Escape cancels the drag. The dialog is the keyboard's way to the
  * same. A tap on empty time, or "Zeit nachtragen" in the head, adds time.
+ *
+ * While the stopwatch runs, its stretch stands in the Logbuch from its start
+ * to now and grows, marked "läuft"; a tap opens the Fokus-Modus, and its
+ * top edge drags like any other, moving the stopwatch's start (its end is
+ * now). A block the stretch continues stays out of view behind it.
  *
  * A stretch under half an hour names itself on one line ("Lesen · 5 Min.");
  * one under a line's height is still drawn a line high, its campaign stripe
@@ -95,8 +109,38 @@ const now = useDayClock((minutes) =>
 /** No stretch reaches past now; a past day ends at midnight. */
 const latest = computed(() => (isToday.value ? now.value : 24 * 60));
 
+const timer = useTimer();
+/** The campaign of the stopwatch's quest or run, as the day names it. */
+function campaignOf(kind: "todo" | "occurrence", id: number): Campaign | null {
+  const type = kind === "todo" ? "todo" : "habit";
+  const entry = [...props.day.items, ...(props.day.planned ?? [])].find(
+    (item) => item.type === type && item.id === id,
+  );
+  const logged = (props.day.work.logs ?? []).find((log) =>
+    kind === "todo" ? log.todoId === id : log.occurrenceId === id,
+  );
+  return entry?.campaign ?? logged?.campaign ?? null;
+}
+/* The stopwatch's running stretch on this day; it grows with the clock. */
+const live = computed(() => {
+  const current = timer?.timer.value ?? null;
+  if (!isPastOrToday.value || !current) return null;
+  // Read so the stretch grows each minute.
+  void now.value;
+  const stretch = liveStretch(
+    current,
+    new Date(),
+    campaignOf(current.kind, current.targetId),
+  );
+  if (!stretch) return null;
+  const block = liveBlock(stretch, props.day.date, latest.value);
+  return block && { stretch, block };
+});
 const logs = computed(() =>
-  (props.day.work.logs ?? []).filter((log) => !props.hiddenLogs?.has(log.id)),
+  (props.day.work.logs ?? []).filter(
+    (log) =>
+      !props.hiddenLogs?.has(log.id) && log.id !== live.value?.stretch.replaces,
+  ),
 );
 /*
  * The day's total comes from the server, which still counts a stretch whose
@@ -113,7 +157,10 @@ const plan = computed(() =>
 );
 const stretches = computed(() =>
   isPastOrToday.value
-    ? logBlocks({ ...props.day.work, logs: logs.value }, props.day.date)
+    ? [
+        ...logBlocks({ ...props.day.work, logs: logs.value }, props.day.date),
+        ...(live.value ? [live.value.block] : []),
+      ]
     : [],
 );
 const blocks = computed(() => calendarBlocks(plan.value, stretches.value));
@@ -222,6 +269,8 @@ function onLaneClick(event: MouseEvent): void {
 /* Resizing a Logbuch block by its edges. */
 type Drag = {
   log: HistoryWorkLog;
+  /** The stopwatch's running stretch: saving moves the stopwatch's start. */
+  live: boolean;
   edge: Edge;
   pointerId: number;
   y: number;
@@ -237,8 +286,12 @@ const drag = computed(() =>
 /** After a save the block keeps its new place until the reload brings it. */
 const settled = ref<{ id: number; start: number; end: number } | null>(null);
 
-/** Only an edge on this day can move; one on the day before or after stays. */
+/**
+ * Only an edge on this day can move; one on the day before or after stays.
+ * The running stretch ends now: only its start moves.
+ */
 function movable(block: LogBlock, edge: Edge): boolean {
+  if (block.live && edge === "end") return false;
   const day = (instant: string) =>
     getCurrentDateInTimeZone(APP_TIME_ZONE, new Date(instant));
   return edge === "start"
@@ -247,11 +300,7 @@ function movable(block: LogBlock, edge: Edge): boolean {
 }
 
 function startResize(event: PointerEvent, block: LogBlock, edge: Edge): void {
-  if (
-    event.button !== 0 ||
-    interaction.value ||
-    isWriting(`log-${block.log.id}`)
-  )
+  if (event.button !== 0 || interaction.value || isWriting(writeKey(block)))
     return;
   event.preventDefault();
   event.stopPropagation();
@@ -261,6 +310,7 @@ function startResize(event: PointerEvent, block: LogBlock, edge: Edge): void {
     kind: "drag",
     drag: {
       log: block.log,
+      live: block.live === true,
       edge,
       pointerId: event.pointerId,
       y: event.clientY,
@@ -317,7 +367,11 @@ onDeactivated(() => {
   closeDialog();
 });
 
+const writeKey = (block: { log: HistoryWorkLog; live?: boolean }) =>
+  block.live ? "live" : `log-${block.log.id}`;
+
 async function saveResize(done: Drag): Promise<void> {
+  if (done.live) return saveLiveStart(done);
   const { log } = done;
   const startedAt =
     done.edge === "start" ? wallTime(props.day.date, done.start) : log.startedAt;
@@ -338,7 +392,8 @@ async function saveResize(done: Drag): Promise<void> {
     {
       key: `log-${log.id}`,
       fallbackError: "Der Abschnitt konnte nicht geändert werden.",
-      notify: notifyViewsChanged,
+      // The stopwatch on the same quest counts on from the corrected time.
+      notify: notifyDataChanged,
       reloadOnFailure: false,
     },
   );
@@ -348,12 +403,55 @@ async function saveResize(done: Drag): Promise<void> {
   announcement.value = `„${log.title}“ geht jetzt von ${clockLabel(done.start)} bis ${clockLabel(done.end)}.`;
 }
 
+/*
+ * The running stretch started earlier or later: the stopwatch moves its
+ * start (and its time) with it; its answer brings the new start.
+ */
+async function saveLiveStart(done: Drag): Promise<void> {
+  const startedAt = wallTime(props.day.date, done.start);
+  const current = live.value?.stretch;
+  if (!startedAt || !current || !timer) {
+    error.value = startedAt
+      ? "Die Stoppuhr läuft nicht mehr."
+      : "Diese Uhrzeit gibt es an diesem Tag nicht.";
+    return;
+  }
+  const saved = await writeShown(
+    () => {
+      settled.value = { id: done.log.id, start: done.start, end: done.end };
+      return () => (settled.value = null);
+    },
+    () => timer.moveStart(startedAt, current.timerId),
+    {
+      key: "live",
+      fallbackError: "Der Start der Stoppuhr konnte nicht verschoben werden.",
+      // The stopwatch's own answer tells the other views.
+      notify: null,
+      reloadOnFailure: false,
+    },
+  );
+  settled.value = null;
+  if (saved)
+    announcement.value = `„${done.log.title}“ läuft jetzt seit ${clockLabel(done.start)}.`;
+}
+
+function openLive(): void {
+  window.location.hash = hrefOf("focus");
+}
+
 /** Where a block is drawn: dragged and just saved blocks at their new times. */
 function span(block: Placed<CalendarBlock>): { start: number; end: number } {
   if (block.kind !== "log") return block;
   const current = drag.value;
   if (current?.log.id === block.log.id) return current;
-  if (settled.value?.id === block.log.id) return settled.value;
+  // The running stretch keeps growing to now from its new start.
+  if (settled.value?.id === block.log.id)
+    return block.live
+      ? {
+          start: settled.value.start,
+          end: Math.max(settled.value.start, block.end),
+        }
+      : settled.value;
   return block;
 }
 function place(block: Placed<CalendarBlock>) {
@@ -382,6 +480,9 @@ function logMode(block: Placed<CalendarBlock>): LogLabelMode | null {
 }
 /** The live time of a block being dragged, else its stored times. */
 function blockTimes(block: Placed<CalendarBlock> & { kind: "log" }): string {
+  if (block.live && !resizing(block))
+    return `seit ${logTimes(block.log).slice(0, 5)}`;
+  if (block.live) return `seit ${clockLabel(span(block).start)}`;
   if (!resizing(block)) return logTimes(block.log);
   const { start, end } = span(block);
   return `${clockLabel(start)}–${clockLabel(end)}`;
@@ -546,14 +647,23 @@ watch(
                 <button
                   type="button"
                   class="log-block"
+                  :class="{ 'log-block--live': block.live }"
                   :style="{ '--campaign-mark': stripe(block.log) }"
-                  :title="logLabel(block.log)"
-                  :aria-label="`${logLabel(block.log)}, korrigieren`"
+                  :title="
+                    block.live ? liveLabel(block.log) : logLabel(block.log)
+                  "
+                  :aria-label="
+                    block.live
+                      ? `${liveLabel(block.log)}, Fokus-Modus öffnen`
+                      : `${logLabel(block.log)}, korrigieren`
+                  "
                   @click="
-                    openDialog(
-                      { kind: 'edit', log: block.log },
-                      $event.currentTarget,
-                    )
+                    block.live
+                      ? openLive()
+                      : openDialog(
+                          { kind: 'edit', log: block.log },
+                          $event.currentTarget,
+                        )
                   "
                 >
                   <template v-if="logMode(block) === 'full'">
@@ -563,6 +673,9 @@ watch(
                     <span class="day-calendar__meta">{{
                       blockTimes(block)
                     }}</span>
+                    <span v-if="block.live" class="log-block__running"
+                      ><i aria-hidden="true" />läuft</span
+                    >
                     <CampaignChip
                       v-if="block.log.campaign && !compact"
                       class="log-block__chip"
@@ -571,10 +684,21 @@ watch(
                   </template>
                   <!-- Short: one line at the usual size, "Lesen · 5 Min.". -->
                   <span v-else class="log-block__line">
+                    <i
+                      v-if="block.live"
+                      class="log-block__dot"
+                      aria-hidden="true"
+                    />
                     <strong class="day-calendar__title-text">{{
                       block.log.title
                     }}</strong
-                    ><template v-if="showsLength(block) || resizing(block)"
+                    ><template v-if="block.live && !resizing(block)"
+                      ><span
+                        v-if="showsLength(block)"
+                        class="log-block__running"
+                        >läuft</span
+                      ></template
+                    ><template v-else-if="showsLength(block) || resizing(block)"
                       >{{ " " }}<span class="day-calendar__meta"
                         >· {{
                           resizing(block)
@@ -948,6 +1072,48 @@ watch(
 
 .log-block__chip {
   flex: none;
+}
+
+/*
+ * The running stretch: the pulsing ink dot and "läuft" of a running row
+ * (ItemRow), so it reads as the stopwatch, not as a finished log.
+ */
+.log-block__running {
+  display: inline-flex;
+  flex: none;
+  gap: 0.375rem;
+  align-items: center;
+  color: var(--color-ink);
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.log-block__running i,
+.log-block__dot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--color-ink);
+  animation: log-block-pulse 1.6s var(--ease-out) infinite alternate;
+}
+
+.log-block__dot {
+  align-self: center;
+}
+
+@keyframes log-block-pulse {
+  to {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .log-block__running i,
+  .log-block__dot {
+    animation: none;
+  }
 }
 
 /* Short: title and length on one line, centred, the title giving way first. */

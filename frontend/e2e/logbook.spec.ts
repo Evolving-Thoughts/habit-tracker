@@ -3,6 +3,7 @@ import {
   berlinTime,
   calendarDate,
   daysAfter,
+  minutesIntoDay,
   openCalendar,
   openView,
   timerBarAction,
@@ -450,4 +451,126 @@ test("Logbuch: the axis reaches an early stretch and a completion, and time is a
   await expect(
     lane.getByRole("button", { name: /^Früh lesen, / }),
   ).toBeVisible();
+});
+
+test("Logbuch: the running stretch grows in it, and correcting an earlier block or the running start moves the stopwatch at once", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  const date = await today(request);
+  test.skip(
+    minutesIntoDay(date) < 180,
+    "The earlier block and the stretch must both lie on today.",
+  );
+  const todo = (
+    (await (
+      await request.post(`${API_URL}/todos`, {
+        data: { title: "Bericht", scheduledDate: date },
+      })
+    ).json()) as { id: number }
+  ).id;
+  // An hour of work earlier today, then a break.
+  const minutesAgo = (minutes: number) =>
+    new Date(Date.now() - minutes * 60_000).toISOString();
+  expect(
+    (
+      await request.post(`${API_URL}/work-logs`, {
+        data: {
+          kind: "todo",
+          targetId: todo,
+          startedAt: minutesAgo(150),
+          endedAt: minutesAgo(90),
+        },
+      })
+    ).status(),
+  ).toBe(201);
+
+  await page.goto("/");
+  await openView(page, "Heute");
+  await page
+    .getByRole("button", { name: "Stoppuhr für Bericht starten", exact: true })
+    .click();
+  const bar = page.getByRole("complementary", { name: "Aktuelle Stoppuhr" });
+  // It counts on from the hour already logged.
+  await expect(bar).toContainText(/1:00:\d\d/);
+
+  // Heute's Logbuch shows the running stretch at once, beside the list or
+  // in its own pane.
+  const panes = page.getByRole("radiogroup", { name: "Ansicht", exact: true });
+  if (await panes.isVisible())
+    await panes.getByRole("radio", { name: "Logbuch", exact: true }).check();
+  const running = /^Bericht, läuft seit \d\d:\d\d, .*Fokus-Modus öffnen$/;
+  await expect(
+    page
+      .getByRole("region", { name: /^Logbuch/ })
+      .getByRole("button", { name: running }),
+  ).toBeVisible();
+  test.skip(isMobile, "The edges drag with a pointer; the dialog covers phones.");
+
+  const view = await openCalendar(page, "Tag");
+  const lane = view
+    .getByRole("region", { name: /^Logbuch/ })
+    .getByRole("list", { name: "Zeitachse", exact: true });
+  const live = lane.getByRole("button", { name: running });
+  const earlier = lane.getByRole("button", { name: /^Bericht, .*korrigieren$/ });
+  await expect(live).toBeVisible();
+  await expect(earlier).toHaveAccessibleName(/, 1 Std\., /);
+
+  /* An hour of the axis is 4rem: 32px are half an hour. */
+  const pullStart = async (block: typeof live, pixels: number) => {
+    await block.scrollIntoViewIfNeeded();
+    const handle = block.locator("xpath=..").locator(".log-handle--start");
+    const box = (await handle.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + pixels, { steps: 5 });
+    await page.mouse.up();
+  };
+  const stopwatch = async () =>
+    (
+      (await (await request.get(`${API_URL}/timers/current`)).json()) as {
+        timer: { elapsedMilliseconds: number; runningSince: string };
+      }
+    ).timer;
+
+  // The earlier block really began half an hour sooner: the running
+  // stopwatch counts on from the corrected time, without a reload.
+  // The edge snaps to the 5-minute grid: 25 to 35 minutes more.
+  await pullStart(earlier, -32);
+  await expect(earlier).toHaveAccessibleName(/, 1 Std\. (2[5-9]|3[0-5]) Min\., /);
+  await expect(bar).toContainText(/1:(2[5-9]|3\d|4\d):\d\d/);
+
+  // The running stretch began half an hour sooner too.
+  const before = await stopwatch();
+  await pullStart(live, -32);
+  await expect
+    .poll(async () => (await stopwatch()).runningSince)
+    .not.toBe(before.runningSince);
+  const after = await stopwatch();
+  const moved =
+    Date.parse(before.runningSince) - Date.parse(after.runningSince);
+  expect(moved).toBeGreaterThanOrEqual(25 * 60_000);
+  expect(moved).toBeLessThanOrEqual(35 * 60_000);
+  expect(after.elapsedMilliseconds).toBeGreaterThanOrEqual(
+    before.elapsedMilliseconds + 25 * 60_000,
+  );
+  await expect(bar).toContainText(/(1:[45]\d|2:[01]\d):\d\d/);
+  await expect(live).toHaveAccessibleName(/, (2[5-9]|3\d) Min\., /);
+
+  // Ended, the stretch becomes a log from its moved start.
+  await timerBarAction(page, "Stoppuhr beenden");
+  await expect(live).toHaveCount(0);
+  const logs = (
+    (await (
+      await request.get(`${API_URL}/history?date=${date}&view=day`)
+    ).json()) as { days: { work: { logs: { startedAt: string }[] } }[] }
+  ).days[0]!.work.logs;
+  expect(logs.map((log) => log.startedAt)).toEqual([
+    expect.any(String),
+    after.runningSince,
+  ]);
+  await expect(lane.getByRole("button", { name: /^Bericht, / })).toHaveCount(2);
 });

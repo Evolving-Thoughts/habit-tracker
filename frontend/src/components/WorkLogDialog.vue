@@ -8,7 +8,7 @@ import {
   type WorkTarget,
 } from "../api/work-logs.api";
 import { withWorkLogSound } from "../composables/action-sounds";
-import { notifyViewsChanged } from "../composables/data-sync";
+import { notifyDataChanged } from "../composables/data-sync";
 import { useParentSession } from "../composables/useViewSession";
 import type { HistoryWorkLog } from "../types/history";
 import { fromLocalInput, toLocalInput } from "../utils/date";
@@ -88,8 +88,8 @@ async function save(): Promise<void> {
       ),
     {
       fallbackError: "Die Arbeitszeit konnte nicht gespeichert werden.",
-      // Heute names the worked time too; no target changed for the stopwatch.
-      notify: notifyViewsChanged,
+      // The stopwatch on the same quest counts on from the corrected time.
+      notify: notifyDataChanged,
     },
   );
   if (saved) emit("close");

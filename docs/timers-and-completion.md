@@ -179,6 +179,39 @@ stopwatch is marked reached right away (`targetReachedAt` and `pushHandledAt`
 set to the start, by `startedStopwatch`), so nothing announces it. A Soll
 lowered below the time worked is reached the same way (`changeTarget`).
 
+### Following the Logbuch
+
+The stopwatch follows hand-made corrections of its target's logs at once,
+under the same user lock (`followStopwatch` in `stopwatch-store.ts`, called
+by `POST`, `PATCH` and `DELETE /work-logs`): what it counts is the target's
+logs plus the stretch no log holds yet (`liveSpan`: the running stretch up to
+now, or a paused block under a minute), overlaps counted once
+(`countedMilliseconds`). A correction moves `elapsedMilliseconds` by exactly
+what it changed there (event `correctLogs` in `timer-transition.ts`), so an
+earlier block dragged half an hour earlier adds half an hour to the running
+stopwatch, and a log added over the running stretch counts only where it
+reaches beyond it. When the log is the paused block's own, the block follows
+its new times; once deleted, the block is gone and resuming starts a new one.
+The log of the block a stopwatch is *running* in (resumed within a minute)
+is refused with 409: it moves only with the stopwatch's start.
+
+The state these rules work on is one value, `StopwatchPhase` (`phaseOf`):
+`running` since a start, with or without the log of the block it continues;
+`paused` with the last block, logged or not; or `stopped`.
+
+`PATCH /timers/:id/start` with `{ startedAt }` moves the start of the running
+stretch (its top edge dragged in the Logbuch, event `moveStart`): never into
+the future, never 12 hours or more back (`MAX_SEGMENT_MS`), only while it
+runs (else 409). The shown time changes by what the new start adds to the
+covered time, so time the stretch now shares with an earlier log counts
+once; a continued block's log moves with it. The Soll is settled again like
+after `changeTarget`: passed by the move, it is reached without a
+notification; no longer passed, it is due again.
+
+Other devices hear of either change through the live channel (`live-sync.md`)
+and read the stopwatch again; on the device that made it, a log write
+notifies with `notifyDataChanged`, which reads the stopwatch at once.
+
 Foreground devices poll every **3 seconds**, and refresh on focus/visibility
 return and after a target changed (`startSync` in `useTimer.ts`, started by
 `TimerProvider.vue`); a hidden page reads nothing, and a read on its way
@@ -191,7 +224,9 @@ Protected endpoints, ownership taken exclusively from the session:
 
 - `GET /timers/current` -> `{ serverNow, timer }`, `timer: null` without a running
   or paused stopwatch. `timer` carries `state`, `elapsedMilliseconds` (as of
-  `serverNow`), `targetMinutes` and `targetReachedAt`.
+  `serverNow`), `targetMinutes`, `targetReachedAt`, `runningSince` (start of
+  the running stretch) and `runningLogId` (the log of the block it continues,
+  which the Logbuch leaves out behind the running stretch).
 - `POST /timers` -> `{ kind: "todo" | "occurrence", targetId, replaceTimerId?,
   focusBlock? }`. The target minutes come from the target. A conflicting active
   stopwatch returns HTTP 409 with `code: ACTIVE_TIMER_EXISTS`. `focusBlock:
@@ -199,6 +234,8 @@ Protected endpoints, ownership taken exclusively from the session:
   same transaction when the target calls for one (`focus-block.md`).
 - `POST /timers/:id/pause`, `/resume`, `/stop` with JSON `{}`; `/resume` also
   takes `focusBlock`. Stopping ends a Soft Fokus-Sperre.
+- `PATCH /timers/:id/start` with `{ startedAt }` moves the running stretch's
+  start (see "Following the Logbuch").
 - `PATCH /timers/:id/duration` with `{ durationMinutes }` sets the target:
   whole minutes from 1 to 10080, the bound of every planned duration
   (`IsPlannedMinutes` in `common/validation/field-rules.ts`).

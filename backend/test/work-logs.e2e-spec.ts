@@ -8,6 +8,7 @@ import { Clock } from '../src/common/clock';
 import { dayOf } from '../src/common/date/local-day';
 import { configureApp } from '../src/configure-app';
 import { HistoryResponse } from '../src/history/history.dto';
+import { TimerEntity } from '../src/timers/timer.entity';
 import { WorkLogEntity } from '../src/work-logs/work-log.entity';
 import {
   authenticatedRequest as request,
@@ -21,6 +22,15 @@ import { holdUserLock, stillPending } from './user-lock';
 const OTHER_USER = '44444444-4444-4444-8444-444444444444';
 type Log = { id: number; title: string; minutes: number; source: string };
 type Timer = { timer: { id: string } };
+type Stopwatch = {
+  timer: {
+    id: string;
+    state: string;
+    elapsedMilliseconds: number;
+    runningSince: string | null;
+    runningLogId: number | null;
+  } | null;
+};
 
 describe('Work logs (e2e)', () => {
   let app: INestApplication, server: Server, db: DataSource;
@@ -195,5 +205,161 @@ describe('Work logs (e2e)', () => {
       .patch(`/work-logs/${foreign.id}`)
       .send({ startedAt: iso(20), endedAt: iso(10) })
       .expect(404);
+  });
+
+  describe('with the stopwatch open on the same quest', () => {
+    const MIN = 60_000;
+    const current = async () =>
+      (
+        (await request(server).get('/timers/current').expect(200))
+          .body as Stopwatch
+      ).timer!;
+    const minutesShown = async () =>
+      Math.round((await current()).elapsedMilliseconds / MIN);
+
+    it('counts on from a corrected earlier block at once (the 4-hour case)', async () => {
+      const id = await todo();
+      // 4 hours of work, a break, then on again.
+      let timer = await start(id);
+      advance(240);
+      await request(server).post(`/timers/${timer}/stop`).send({}).expect(201);
+      advance(60);
+      timer = await start(id);
+      advance(30);
+      expect(await minutesShown()).toBe(270);
+      const [first] = (await day()).logs as Log[];
+      // The first block really began 45 minutes earlier.
+      await request(server)
+        .patch(`/work-logs/${first.id}`)
+        .send({ startedAt: iso(375), endedAt: iso(90) })
+        .expect(200);
+      expect(await minutesShown()).toBe(315);
+      advance(10);
+      expect(await minutesShown()).toBe(325);
+      await request(server).post(`/timers/${timer}/stop`).send({}).expect(201);
+      expect((await day()).totalMinutes).toBe(325);
+    });
+
+    it('follows a log added and deleted by hand', async () => {
+      const id = await todo();
+      await start(id);
+      advance(20);
+      const added = (await add(id, 80, 50).expect(201)).body as Log;
+      expect(await minutesShown()).toBe(50);
+      await request(server).delete(`/work-logs/${added.id}`).expect(204);
+      expect(await minutesShown()).toBe(20);
+    });
+
+    it('leaves the stopwatch of another quest alone', async () => {
+      await start(await todo());
+      advance(20);
+      await add(await todo(), 80, 50).expect(201);
+      expect(await minutesShown()).toBe(20);
+    });
+
+    it('refuses to edit the log of the block running on, and moves its start instead', async () => {
+      const id = await todo();
+      const timer = await start(id);
+      advance(10);
+      await request(server).post(`/timers/${timer}/pause`).send({}).expect(201);
+      await request(server)
+        .post(`/timers/${timer}/resume`)
+        .send({})
+        .expect(201);
+      const running = await current();
+      expect(running.runningLogId).not.toBeNull();
+      expect(running.runningSince).toBe(iso(10));
+      await request(server)
+        .patch(`/work-logs/${running.runningLogId}`)
+        .send({ startedAt: iso(30), endedAt: iso(0) })
+        .expect(409);
+      await request(server)
+        .delete(`/work-logs/${running.runningLogId}`)
+        .expect(409);
+
+      advance(5);
+      const moved = (
+        await request(server)
+          .patch(`/timers/${timer}/start`)
+          .send({ startedAt: iso(35) })
+          .expect(200)
+      ).body as Stopwatch;
+      expect(moved.timer!.runningSince).toBe(iso(35));
+      expect(Math.round(moved.timer!.elapsedMilliseconds / MIN)).toBe(35);
+      await request(server).post(`/timers/${timer}/stop`).send({}).expect(201);
+      const { logs, totalMinutes } = await day();
+      expect(logs.map((log) => log.minutes)).toEqual([35]);
+      expect(totalMinutes).toBe(35);
+    });
+
+    it('moves the start of a running stretch, never into the future or past its limit', async () => {
+      const id = await todo();
+      const timer = await start(id);
+      advance(10);
+      await request(server)
+        .patch(`/timers/${timer}/start`)
+        .send({ startedAt: iso(-1) })
+        .expect(400);
+      await request(server)
+        .patch(`/timers/${timer}/start`)
+        .send({ startedAt: iso(12 * 60) })
+        .expect(400);
+      await request(server)
+        .patch(`/timers/${timer}/start`)
+        .send({ startedAt: 'gestern' })
+        .expect(400);
+      const moved = (
+        await request(server)
+          .patch(`/timers/${timer}/start`)
+          .send({ startedAt: iso(25) })
+          .expect(200)
+      ).body as Stopwatch;
+      expect(Math.round(moved.timer!.elapsedMilliseconds / MIN)).toBe(25);
+      await request(server).post(`/timers/${timer}/pause`).send({}).expect(201);
+      await request(server)
+        .patch(`/timers/${timer}/start`)
+        .send({ startedAt: iso(40) })
+        .expect(409);
+      expect((await day()).logs.map((log) => log.minutes)).toEqual([25]);
+    });
+
+    it("never moves or counts another user's stopwatch or logs", async () => {
+      const id = await todo();
+      const timer = await start(id);
+      advance(10);
+      // Another user's log on the same id changes nothing here.
+      await db.getRepository(WorkLogEntity).save({
+        userId: OTHER_USER,
+        todoId: id,
+        occurrenceId: null,
+        title: 'Fremd',
+        startedAt: new Date(iso(120)),
+        endedAt: new Date(iso(60)),
+        source: 'manual',
+      });
+      await add(id, 40, 30).expect(201);
+      expect(await minutesShown()).toBe(20);
+      const moved = (
+        await request(server)
+          .patch(`/timers/${timer}/start`)
+          .send({ startedAt: iso(100) })
+          .expect(200)
+      ).body as Stopwatch;
+      // 100 minutes from the new start, the own log inside it counted once.
+      expect(Math.round(moved.timer!.elapsedMilliseconds / MIN)).toBe(100);
+
+      // A stopwatch that belongs to someone else cannot be moved.
+      await db
+        .getRepository(TimerEntity)
+        .update({ id: timer }, { userId: OTHER_USER });
+      await request(server)
+        .patch(`/timers/${timer}/start`)
+        .send({ startedAt: iso(5) })
+        .expect(404);
+      expect(
+        (await db.getRepository(TimerEntity).findOneByOrFail({ id: timer }))
+          .segmentStartedAt,
+      ).toEqual(new Date(iso(100)));
+    });
   });
 });

@@ -1,6 +1,9 @@
+import { coveredMilliseconds } from '../work-logs/work-time';
 import { elapsedAt, MAX_SEGMENT_MS, unloggedBlock } from './timer-math';
 import {
+  liveSpan,
   LogOperation,
+  phaseOf,
   startedStopwatch,
   StopwatchEvent,
   StopwatchState,
@@ -25,17 +28,25 @@ class Bench {
   }
   private apply(type: 'pause' | 'stop' | 'resume', time: string): void {
     const log = this.logs.find((entry) => entry.id === this.state.workLogId);
-    const next = transition(
-      this.state,
+    this.run(
       type === 'resume'
         ? { type }
         : { type, blockLog: log ? { startedAt: log.startedAt } : null },
-      at(time),
+      time,
     );
+  }
+  private run(event: StopwatchEvent, time: string): void {
+    const next = transition(this.state, event, at(time));
     this.ops.push(next.logOps);
     for (const op of next.logOps) {
       if (op.type === 'extend') {
         this.logs.find((entry) => entry.id === op.id)!.endedAt = op.endedAt;
+        continue;
+      }
+      if (op.type === 'reshape') {
+        const log = this.logs.find((entry) => entry.id === op.id)!;
+        log.startedAt = op.startedAt;
+        log.endedAt = op.endedAt;
         continue;
       }
       const id = this.logs.length + 1;
@@ -44,6 +55,64 @@ class Bench {
     }
     this.state = next.state;
   }
+  /** As `countedMilliseconds` in `stopwatch-store.ts`. */
+  private counted(
+    time: string,
+    options: { instead?: Date; without?: number } = {},
+  ): number {
+    const state = { ...this.state };
+    if (options.instead && state.state === 'running')
+      state.segmentStartedAt = options.instead;
+    const live = liveSpan(state, at(time));
+    const logs = this.logs.filter((log) => log.id !== options.without);
+    return coveredMilliseconds(live ? [...logs, live] : logs);
+  }
+  /** A hand-made change of the Logbuch, as `followStopwatch` follows it. */
+  private correct(time: string, id: number | null, change: () => void): void {
+    const before = this.counted(time);
+    change();
+    const log = this.logs.find((entry) => entry.id === id);
+    this.run(
+      {
+        type: 'correctLogs',
+        coveredDelta: this.counted(time) - before,
+        blockLog:
+          id !== null && id === this.state.workLogId
+            ? log
+              ? { startedAt: log.startedAt, endedAt: log.endedAt }
+              : null
+            : undefined,
+      },
+      time,
+    );
+  }
+  edit = (time: string, id: number, from: string, to: string) =>
+    this.correct(time, id, () => {
+      const log = this.logs.find((entry) => entry.id === id)!;
+      log.startedAt = at(from);
+      log.endedAt = at(to);
+    });
+  remove = (time: string, id: number) =>
+    this.correct(time, id, () => {
+      this.logs = this.logs.filter((entry) => entry.id !== id);
+    });
+  add = (time: string, from: string, to: string) =>
+    this.correct(time, null, () => {
+      this.logs.push({
+        id: this.logs.length + 100,
+        startedAt: at(from),
+        endedAt: at(to),
+      });
+    });
+  moveStart = (time: string, from: string) => {
+    const without = this.state.workLogId ?? undefined;
+    const before = this.counted(time, { without });
+    const after = this.counted(time, { without, instead: at(from) });
+    this.run(
+      { type: 'moveStart', startedAt: at(from), coveredDelta: after - before },
+      time,
+    );
+  };
   pause = (time: string) => this.apply('pause', time);
   resume = (time: string) => this.apply('resume', time);
   stop = (time: string) => this.apply('stop', time);
@@ -373,7 +442,9 @@ describe('The Soll of a stopwatch', () => {
     // A block log gets an id, as `recordTransition` gives it.
     const end = steps.reduce((state, [event, time]) => {
       const next = transition(state, event, at(time));
-      if (next.logOps.some((op) => op.type === 'insert' && op.isBlockLog))
+      if (
+        next.logOps.some((op) => op.type === 'insert' && op.isBlockLog === true)
+      )
         next.state.workLogId = 1;
       return next.state;
     }, start);
@@ -392,6 +463,155 @@ describe('The Soll of a stopwatch', () => {
       ...before,
       targetMinutes: 45,
       targetReachesAt: at('10:45:00'),
+    });
+  });
+});
+
+const MIN = 60_000;
+
+describe('A Logbuch corrected while the stopwatch is open', () => {
+  it('counts an earlier block moved earlier while running on (the 4-hour case)', () => {
+    // Four hours from 08:00, a break, then on again at 13:00.
+    const watch = new Bench('08:00:00');
+    watch.stop('12:00:00');
+    const resumed = new Bench('13:00:00', 240 * MIN);
+    resumed.logs = watch.logs;
+    expect(resumed.shown('13:30:00')).toBe(270 * MIN);
+    // The first block really started at 07:15.
+    resumed.edit('13:30:00', 1, '07:15:00', '12:00:00');
+    expect(resumed.shown('13:30:00')).toBe(315 * MIN);
+    expect(resumed.shown('13:40:00')).toBe(325 * MIN);
+    // Stopped, the logs hold exactly what it showed.
+    resumed.stop('13:40:00');
+    expect(resumed.shown('13:40:00')).toBe(coveredMilliseconds(resumed.logs));
+  });
+
+  it('follows an added, shortened and deleted log', () => {
+    const watch = new Bench('10:00:00', 60 * MIN);
+    watch.logs = [
+      { id: 1, startedAt: at('08:00:00'), endedAt: at('09:00:00') },
+    ];
+    watch.add('10:10:00', '07:00:00', '07:30:00');
+    expect(watch.shown('10:10:00')).toBe(100 * MIN);
+    watch.edit('10:10:00', 1, '08:30:00', '09:00:00');
+    expect(watch.shown('10:10:00')).toBe(70 * MIN);
+    watch.remove('10:10:00', 1);
+    expect(watch.shown('10:10:00')).toBe(40 * MIN);
+  });
+
+  it('counts a log added over the running stretch once', () => {
+    const watch = new Bench('10:00:00');
+    watch.add('10:30:00', '09:50:00', '10:20:00');
+    // Only the ten minutes before the stretch are new.
+    expect(watch.shown('10:30:00')).toBe(40 * MIN);
+  });
+
+  it('moves a paused block with its corrected log, and drops it once deleted', () => {
+    const watch = new Bench('10:00:00');
+    watch.pause('10:20:00');
+    watch.edit('10:20:30', 1, '09:50:00', '10:20:00');
+    expect(watch.shown('10:20:30')).toBe(30 * MIN);
+    // Resumed within the gap, the block goes on from its corrected start.
+    watch.resume('10:20:40');
+    expect(watch.state.segmentStartedAt).toEqual(at('09:50:00'));
+    watch.pause('10:30:00');
+    expect(watch.spans()).toEqual([['09:50:00', '10:30:00']]);
+    expect(watch.shown('10:30:00')).toBe(40 * MIN - 40_000);
+
+    watch.remove('10:30:10', 1);
+    expect(watch.shown('10:30:10')).toBe(0);
+    expect(phaseOf(watch.state)).toEqual({
+      kind: 'paused',
+      block: null,
+      blockLogId: null,
+    });
+    // Resuming starts a new block instead of one without a log.
+    watch.resume('10:30:20');
+    watch.stop('10:35:20');
+    expect(watch.spans()).toEqual([['10:30:20', '10:35:20']]);
+  });
+
+  it('re-arms the Soll when a correction takes the time below it', () => {
+    let state = startedStopwatch(70 * MIN, 60, at('10:00:00'));
+    expect(state.targetReachedAt).toEqual(at('10:00:00'));
+    state = transition(
+      state,
+      { type: 'correctLogs', coveredDelta: -30 * MIN },
+      at('10:05:00'),
+    ).state;
+    expect(state.targetReachedAt).toBeNull();
+    // 45 minutes shown at 10:05, so 15 to go.
+    expect(state.targetReachesAt).toEqual(at('10:20:00'));
+  });
+});
+
+describe('Moving the start of the running stretch', () => {
+  it('shows the time from the new start, earlier or later', () => {
+    const watch = new Bench('10:00:00', 30 * MIN);
+    watch.moveStart('10:20:00', '09:45:00');
+    expect(watch.shown('10:20:00')).toBe(65 * MIN);
+    watch.moveStart('10:20:00', '10:10:00');
+    expect(watch.shown('10:20:00')).toBe(40 * MIN);
+    watch.stop('10:30:00');
+    expect(watch.spans()).toEqual([['10:10:00', '10:30:00']]);
+  });
+
+  it('counts time shared with an earlier log once', () => {
+    const watch = new Bench('10:00:00', 30 * MIN);
+    watch.logs = [
+      { id: 1, startedAt: at('09:30:00'), endedAt: at('09:50:00') },
+    ];
+    watch.moveStart('10:10:00', '09:40:00');
+    // 09:40-09:50 is in the log already: only 09:50-10:00 is new.
+    expect(watch.shown('10:10:00')).toBe(50 * MIN);
+    watch.stop('10:10:00');
+    expect(watch.shown('10:10:00')).toBe(50 * MIN);
+  });
+
+  it('takes the log of a continued block along', () => {
+    const watch = new Bench('10:00:00');
+    watch.pause('10:10:00');
+    watch.resume('10:10:30');
+    expect(phaseOf(watch.state)).toMatchObject({
+      kind: 'running',
+      blockLogId: 1,
+    });
+    watch.moveStart('10:20:00', '09:50:00');
+    expect(watch.spans()).toEqual([['09:50:00', '10:20:00']]);
+    expect(watch.shown('10:20:00')).toBe(30 * MIN - 30_000);
+    watch.pause('10:25:00');
+    expect(watch.spans()).toEqual([['09:50:00', '10:25:00']]);
+    expect(watch.shown('10:25:00')).toBe(35 * MIN - 30_000);
+  });
+
+  it('moves when the Soll is reached', () => {
+    const state = startedStopwatch(0, 60, at('10:00:00'));
+    const { state: moved } = transition(
+      state,
+      { type: 'moveStart', startedAt: at('09:30:00'), coveredDelta: 30 * MIN },
+      at('10:10:00'),
+    );
+    expect(moved.targetReachesAt).toEqual(at('10:30:00'));
+  });
+
+  it('does nothing to a paused stopwatch', () => {
+    const watch = new Bench('10:00:00');
+    watch.pause('10:10:00');
+    const before = watch.state;
+    watch.moveStart('10:20:00', '09:00:00');
+    expect(watch.state).toEqual(before);
+  });
+
+  it('keeps the running stretch within its limit', () => {
+    const state = startedStopwatch(0, null, at('10:00:00'));
+    expect(
+      liveSpan(
+        state,
+        new Date(at('10:00:00').getTime() + MAX_SEGMENT_MS + MIN),
+      ),
+    ).toEqual({
+      startedAt: at('10:00:00'),
+      endedAt: new Date(at('10:00:00').getTime() + MAX_SEGMENT_MS),
     });
   });
 });
