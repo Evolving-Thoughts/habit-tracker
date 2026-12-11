@@ -74,6 +74,14 @@ export function reorderBacklog(ids: number[]): Promise<void> {
   });
 }
 
+/** Stores the order of the quests directly below a quest: these first, the rest after. */
+export function reorderChildren(parentId: number, ids: number[]): Promise<void> {
+  return request<void>(`/todos/${parentId}/children/order`, {
+    method: "PUT",
+    body: JSON.stringify({ ids }),
+  });
+}
+
 export function createTodo(input: CreateTodoInput): Promise<TodoResponse> {
   return request<TodoResponse>("/todos", {
     method: "POST",

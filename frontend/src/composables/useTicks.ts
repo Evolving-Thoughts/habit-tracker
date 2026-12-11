@@ -18,6 +18,7 @@ import type { ItemTarget } from "../types/item-target";
 import { targetOf, type QuestRow, type RunRow } from "../utils/row-actions";
 import { openBelow } from "../utils/todo-hierarchy";
 import { withActionSound } from "./action-sounds";
+import { notifyDataChanged } from "./data-sync";
 import { askBeforePostpone, mayAskBeforePostpone } from "./usePostponeQuestion";
 import { useUndo } from "./useUndo";
 
@@ -125,7 +126,18 @@ type Offer =
       key?: string;
       onUndone?: () => void;
     }
-  | { kind: "other"; owner: Owner; held: HeldOther };
+  | { kind: "other"; owner: Owner; held: HeldOther }
+  /**
+   * A step that brings its own way back (a quest moved below another one):
+   * it outlives the caller, so closing the editor that made it keeps the
+   * toast, and its undo tells every view through the data channel.
+   */
+  | {
+      kind: "step";
+      owner: Owner;
+      undo: () => Promise<unknown>;
+      onUndone?: () => void;
+    };
 
 export type CampaignQuestion = { title: string; open: number };
 
@@ -221,6 +233,16 @@ export function createTicksController() {
     const held = take();
     if (!held || label === undefined) return;
     if (held.kind === "other") return held.owner.onOtherUndo?.(held.held);
+    if (held.kind === "step") {
+      try {
+        await held.undo();
+        notifyDataChanged();
+        if (!held.owner.gone) held.onUndone?.();
+      } catch {
+        if (!undo.value) offer(held, label);
+      }
+      return;
+    }
     const { target } = held;
     const done = await held.owner.write(() => writeDone(target, false), {
       key: held.key ?? `undo-${target.kind}-${target.targetId}`,
@@ -233,7 +255,8 @@ export function createTicksController() {
   /** A caller goes: its question says no, its held offer goes through. */
   function release(owner: Owner): void {
     if (asker === owner) answerCampaign(false);
-    if (undo.value?.target.owner === owner) flush();
+    const held = undo.value?.target;
+    if (held?.owner === owner && held.kind !== "step") flush();
   }
 
   return {
@@ -406,6 +429,18 @@ export function useTicks(
     controller!.offer({ kind: "other", owner, held }, label, commit);
   }
 
+  /**
+   * A step already written, behind the toast: "Rückgängig" runs `undo`
+   * (the step back) and reloads every view. It stays when the caller goes.
+   */
+  function offerStep(
+    label: string,
+    undo: () => Promise<unknown>,
+    onUndone?: () => void,
+  ): void {
+    controller!.offer({ kind: "step", owner, undo, onUndone }, label);
+  }
+
   return {
     toggle,
     complete,
@@ -413,6 +448,7 @@ export function useTicks(
     skip,
     move,
     offerUndo,
+    offerStep,
     /** The campaign question is open: a caller holds its refresh meanwhile. */
     asking: computed(() => controller.question.value !== null),
   };

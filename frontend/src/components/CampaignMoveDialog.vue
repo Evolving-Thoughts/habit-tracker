@@ -6,9 +6,11 @@ import ParentPicker from "./ParentPicker.vue";
 import type { HierarchyTodo } from "../types/todo-hierarchy";
 
 /**
- * "In Kampagne verschieben …" from a card's menu: the editor's "Gehört zu"
- * in a small dialog, the way for keys and touch where dragging in the
- * Kampagnen tree is not at hand. The quest moves with everything below it.
+ * "In Kampagne verschieben …" from a card's menu: the editor's field
+ * "Kampagne" in a small dialog, the way for keys and touch where dragging
+ * in the Kampagnen tree is not at hand. The quest moves with everything
+ * below it, directly into the campaign (an Unter-Quest leaves its quest);
+ * below another quest it goes with "Unter eine Quest legen …".
  */
 const props = defineProps<{
   todoId: number;
@@ -38,7 +40,10 @@ watch(busy, (value) => emit("busy", value));
 onMounted(async () => {
   try {
     const todo = await getTodo(props.todoId);
-    parentId.value = original.value = todo.parentId;
+    original.value = todo.parentId;
+    // The field names campaigns only: an Unter-Quest shows its tree's.
+    parentId.value =
+      todo.parentId === null ? null : (todo.campaign?.id ?? todo.parentId);
     loaded.value = true;
   } catch (error) {
     errorMessage.value =
@@ -85,17 +90,18 @@ function close(): void {
     <form class="campaign-move" novalidate @submit.prevent="move">
       <p class="campaign-move__title">{{ title }}</p>
       <div v-if="loaded" class="field">
-        <label for="campaign-move-parent">Gehört zu</label>
+        <label for="campaign-move-parent">Kampagne</label>
         <ParentPicker
           id="campaign-move-parent"
           v-model="parentId"
+          campaigns-only
           :exclude="todoId"
           :none-label="noneLabel"
           described-by="campaign-move-hint"
           @ready="readTree"
         />
         <small id="campaign-move-hint" class="campaign-move__hint"
-          >Alle Unter-Quests ziehen mit. Eine Kampagne unter einer anderen Quest
+          >Alle Unter-Quests ziehen mit. Eine Kampagne in einer anderen
           verliert Farbe, Symbol und Wochenziel.</small
         >
       </div>

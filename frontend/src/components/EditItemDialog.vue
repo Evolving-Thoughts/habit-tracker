@@ -27,7 +27,22 @@ function onMode(next: "todo" | "habit"): void {
   mode.value = next;
 }
 /** The quest is a campaign (known once the editor has loaded it). */
-const campaign = ref(props.campaign);
+const campaign = ref<boolean | undefined>(props.campaign);
+/**
+ * The quest shown: the one opened, or another one reached from its editor
+ * (the quest above an Unter-Quest, or "›" on one below). Its editor starts
+ * afresh, with the focus on its title.
+ */
+const shownId = ref(props.entityId);
+const moved = ref(false);
+function openOther(id: number): void {
+  if (busy.value || id === shownId.value) return;
+  shownId.value = id;
+  moved.value = true;
+  campaign.value = undefined;
+  mode.value = "todo";
+  switched.value = false;
+}
 const title = computed(() =>
   props.kind === "habit"
     ? "Daily bearbeiten"
@@ -61,8 +76,10 @@ function changed(): void {
     @close="close"
   >
     <PlannerItemEditor
+      :key="shownId"
       :kind="kind"
-      :entity-id="entityId"
+      :entity-id="shownId"
+      :focus-title="moved"
       :occurrence-id="occurrenceId"
       embedded
       @busy="editorBusy = $event"
@@ -70,6 +87,7 @@ function changed(): void {
       @close="close"
       @mode="onMode"
       @campaign="campaign = $event"
+      @open="openOther"
     />
   </ModalDialog>
 </template>

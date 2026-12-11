@@ -253,6 +253,35 @@ describe("useTicks under TicksProvider", () => {
     expect(updateTodoCompletion).not.toHaveBeenCalled();
   });
 
+  it("keeps a step with its own way back after the caller left, and takes it back", async () => {
+    const { api, wrapper, shown } = setup();
+    const undo = vi.fn(async () => undefined);
+    const onUndone = vi.fn();
+    const changed = vi.fn();
+    window.addEventListener("timer-data-changed", changed);
+    api().offerStep("„Szene“ liegt jetzt unter „Kapitel“", undo, onUndone);
+    shown.value = false;
+    await flushPromises();
+    expect(toast(wrapper).text()).toContain("liegt jetzt unter");
+    await toast(wrapper).get("button").trigger("click");
+    await flushPromises();
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(changed).toHaveBeenCalled();
+    expect(onUndone).not.toHaveBeenCalled();
+    window.removeEventListener("timer-data-changed", changed);
+  });
+
+  it("offers a step again when its way back failed", async () => {
+    const { api, wrapper } = setup();
+    const onUndone = vi.fn();
+    api().offerStep("Gelöst", () => Promise.reject(new Error("weg")), onUndone);
+    await flushPromises();
+    await toast(wrapper).get("button").trigger("click");
+    await flushPromises();
+    expect(onUndone).not.toHaveBeenCalled();
+    expect(toast(wrapper).text()).toContain("Gelöst");
+  });
+
   it("ticks a row: its target, a campaign's question and a run's Level from the row", async () => {
     const { api, wrapper } = setup();
     const questRow = {
