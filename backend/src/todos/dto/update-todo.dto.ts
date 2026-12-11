@@ -80,6 +80,14 @@ export class UpdateTodoDto {
   @IsTimeOfDay()
   readonly timeOfDay?: string | null;
 
+  /**
+   * The time was set by dragging the quest into the day calendar: a quest
+   * without a time becomes a dragged-in appointment (docs/timebox.md).
+   */
+  @OptionalNotNull()
+  @IsBoolean()
+  readonly timeboxed?: boolean;
+
   @IsOptional()
   @IsPlannedMinutes()
   readonly plannedDurationMinutes?: number | null;

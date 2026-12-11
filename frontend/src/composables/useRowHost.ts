@@ -102,7 +102,8 @@ export function useRowHost<T>(host: {
   dialogs: Pick<
     RowDialogs,
     "edit" | "pickDay" | "reparent" | "remove" | "busy" | "close"
-  >;
+  > &
+    Partial<Pick<RowDialogs, "nest">>;
   /** The rows the keys can act on. */
   rows: () => Iterable<T>;
   /** A row as the view hands it over; null for one without steps. */
@@ -242,6 +243,10 @@ export function useRowHost<T>(host: {
         row.type === "quest"
           ? () =>
               dialogs.reparent(key, { todoId: row.todoId, title: row.title })
+          : undefined,
+      nest:
+        row.type === "quest" && !row.campaign && dialogs.nest
+          ? () => dialogs.nest!(key, { todoId: row.todoId, title: row.title })
           : undefined,
       remove: removal ? () => dialogs.remove(key, removal) : undefined,
       menuTimer: call.menuTimer ? timer : undefined,

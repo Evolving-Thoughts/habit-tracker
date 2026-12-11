@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { daysAfter, openView, today } from "./helpers";
+import { daysAfter, openSettingsGroup, openView, today } from "./helpers";
 import { test, expect } from "./fixtures";
 import { API_URL } from "./environment";
 
@@ -147,7 +147,7 @@ test("Befehle: Ctrl+K filters, says when nothing matches, and runs a command", a
   await expect(menu.locator(".command-menu__empty")).toContainText(
     "Sucht in Ansichten, Befehlen, Titeln und Notizen.",
   );
-  await expect(menu.getByRole("status")).toHaveText(
+  await expect(menu.getByRole("status").filter({ hasText: "Nichts" })).toHaveText(
     "Nichts gefunden für „zzz“.",
   );
 
@@ -238,6 +238,7 @@ test("Tastenkürzel: the switch in Einstellungen turns single keys off, and that
 }) => {
   await page.goto("/");
   await openView(page, "Einstellungen");
+  await openSettingsGroup(page, "Darstellung und Eingabe");
   const toggle = page.getByRole("switch", { name: "Tastenkürzel" });
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   await toggle.click();
@@ -245,13 +246,14 @@ test("Tastenkürzel: the switch in Einstellungen turns single keys off, and that
 
   await page.locator("main").focus();
   await page.keyboard.press("q");
-  await expect(page).toHaveURL(/#\/einstellungen$/);
+  await expect(page).toHaveURL(/#\/einstellungen(\?|$)/);
 
   await page.reload();
+  await openSettingsGroup(page, "Darstellung und Eingabe");
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await page.locator("main").focus();
   await page.keyboard.press("h");
-  await expect(page).toHaveURL(/#\/einstellungen$/);
+  await expect(page).toHaveURL(/#\/einstellungen(\?|$)/);
   // Ctrl+K stays on.
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("dialog", { name: "Befehle" })).toBeVisible();

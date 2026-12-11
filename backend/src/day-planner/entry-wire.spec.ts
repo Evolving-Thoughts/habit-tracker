@@ -87,6 +87,7 @@ describe('dayEntryDto', () => {
     expect(dayEntryDto(quest())).toEqual({
       type: 'todo',
       todoId: 7,
+      parentId: 3,
       title: 'Kapitel 2',
       timeOfDay: null,
       plannedDurationMinutes: 45,

@@ -37,6 +37,7 @@ import {
   nullable,
   object,
   oneOf,
+  optional,
   type RowOf,
   text,
   time,
@@ -49,9 +50,9 @@ import {
  * owns whatever it takes in.
  */
 export const EXPORT_FORMAT = 'habit-tracker-export';
-export const EXPORT_FORMAT_VERSION = 2;
+export const EXPORT_FORMAT_VERSION = 3;
 /** Older versions the import still reads (export-upgrade.ts). */
-export const READABLE_FORMAT_VERSIONS = [1, EXPORT_FORMAT_VERSION] as const;
+export const READABLE_FORMAT_VERSIONS = [1, 2, EXPORT_FORMAT_VERSION] as const;
 
 const SKIPPED_BY = ['person', 'scheduler', 'pause'] as const;
 const CANCELLATION_REASONS = [
@@ -93,6 +94,7 @@ export const TABLES = {
     timeOfDay: nullable(time()),
     dayPosition: nullable(integer()),
     backlogPosition: nullable(integer()),
+    siblingPosition: nullable(integer()),
     plannedDurationMinutes: nullable(integer(0)),
     setAsideAt: nullable(instant()),
     startedAt: nullable(instant()),
@@ -102,6 +104,7 @@ export const TABLES = {
     postponedThrough: nullable(day()),
     postponeAskedAt: nullable(integer()),
     focusBlock: oneOf(FOCUS_BLOCK_OVERRIDES),
+    timeboxed: bool(),
     createdAt: instant(),
     updatedAt: instant(),
     deletedAt: nullable(instant()),
@@ -244,6 +247,7 @@ export const TABLES = {
       object({
         weekday: oneOf(Object.values(Weekday)),
         minutes: integer(1, MAX_WORK_GOAL_MINUTES),
+        custom: optional(bool()),
       }),
       7,
     ),
@@ -274,6 +278,16 @@ export const SETTINGS = {
       }),
       50,
     ),
+    nudgeHours: nullable(
+      list(
+        object({
+          weekday: oneOf(Object.values(Weekday)),
+          from: time(),
+          to: time(),
+        }),
+        50,
+      ),
+    ),
     firstNudgeShown: bool(),
     workStartReminder: bool(),
   },
@@ -301,6 +315,9 @@ export const SETTINGS = {
   },
   hint: {
     enabled: bool(),
+  },
+  calendar: {
+    syncDraggedQuests: bool(),
   },
 } as const;
 

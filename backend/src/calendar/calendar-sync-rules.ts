@@ -61,6 +61,7 @@ export type SyncTodo = Pick<
   | 'completedAt'
   | 'deletedAt'
   | 'updatedAt'
+  | 'timeboxed'
 >;
 export type SyncRun = Pick<
   HabitOccurrenceEntity,
@@ -320,18 +321,29 @@ function todoChange(todo: SyncTodo): Change {
  * Only an appointment has an event: a quest that is gone or lost its day or
  * time loses it, a completed one keeps it but drops the link, a changed one
  * patches it. `open` are the open appointments within `lastSyncedDay`
- * (filtered by the query); each without a link gets a new event.
+ * (filtered by the query); each without a link gets a new event. A quest
+ * dragged into the day calendar (`timeboxed`) stands there only while
+ * `syncDragged` (the person's "Ins Logbuch gezogene Quests") is on; switched
+ * off, its event goes, switched on again, it comes back.
  */
 export function todoPushes<L extends SyncLink>(
   links: L[],
   known: SyncTodo[],
   open: SyncTodo[],
+  syncDragged = true,
 ): OutgoingPlan<L> {
+  const mirrored = (todo: SyncTodo) => syncDragged || !todo.timeboxed;
   const linked = links.filter((link) => link.todoId !== null);
   const plan: OutgoingPlan<L> = { unlink: [], push: [] };
   for (const link of linked) {
     const todo = known.find((item) => item.id === link.todoId);
-    if (!todo || todo.deletedAt || !todo.scheduledDate || !todo.timeOfDay)
+    if (
+      !todo ||
+      todo.deletedAt ||
+      !todo.scheduledDate ||
+      !todo.timeOfDay ||
+      !mirrored(todo)
+    )
       plan.push.push({ type: 'delete', link });
     else if (todo.completedAt) plan.unlink.push(link);
     else if (todo.updatedAt > link.syncedAt)
@@ -339,7 +351,7 @@ export function todoPushes<L extends SyncLink>(
   }
   const taken = new Set(linked.map((link) => link.todoId));
   for (const todo of open)
-    if (!taken.has(todo.id))
+    if (!taken.has(todo.id) && mirrored(todo))
       plan.push.push({
         type: 'insert',
         local: { todoId: todo.id, occurrenceId: null, workLogId: null },

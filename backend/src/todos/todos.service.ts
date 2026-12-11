@@ -30,6 +30,7 @@ import { backlogTodos } from './todo-agenda';
 import { inProgressTodoIds } from './campaign-board';
 import { cleanNotes, InvalidNotesError, NotesDocument } from './todo-notes';
 import {
+  bySiblingOrder,
   CorruptHierarchyError,
   InvalidPlacementError,
   TodoTree,
@@ -117,6 +118,38 @@ export class TodosService {
     });
   }
 
+  /**
+   * Stores the order of the quests directly below `parentId`: the given
+   * quests first, in that order, then every other one in the order it had.
+   * Nothing is written unless every id is one of its quests.
+   */
+  async reorderChildren(
+    userId: string,
+    parentId: number,
+    ids: number[],
+  ): Promise<void> {
+    if (new Set(ids).size !== ids.length)
+      throw new BadRequestException('Every quest may appear only once');
+    return this.unitOfWork.run(userId, async (manager) => {
+      await this.ownedTodo(manager, userId, parentId);
+      const repository = manager.getRepository(TodoEntity);
+      const children = bySiblingOrder(
+        await repository.find({ where: { userId, parentId } }),
+      );
+      const byId = new Map(children.map((todo) => [todo.id, todo]));
+      if (ids.some((id) => !byId.has(id)))
+        throw new NotFoundException('A quest to sort is not below this quest');
+      const listed = new Set(ids);
+      const order = [
+        ...ids.map((id) => byId.get(id)!),
+        ...children.filter((todo) => !listed.has(todo.id)),
+      ];
+      for (const [siblingPosition, todo] of order.entries())
+        if (todo.siblingPosition !== siblingPosition)
+          await repository.update({ id: todo.id, userId }, { siblingPosition });
+    });
+  }
+
   findOne(userId: string, id: number): Promise<TodoEntity> {
     return this.ownedTodo(this.todoRepository.manager, userId, id);
   }
@@ -159,7 +192,7 @@ export class TodosService {
    */
   hierarchy(userId: string): Promise<HierarchyTodoResponse[]> {
     return this.unitOfWork.read(async (manager) => {
-      const todos = await this.findAll(userId, manager);
+      const todos = bySiblingOrder(await this.findAll(userId, manager));
       const progress = this.tree(todos).progress();
       // One transaction, one connection: the reads go in order, not in parallel.
       const goals = await habitGoals(manager, todos);
@@ -233,6 +266,8 @@ export class TodosService {
       if (dto.parentId !== undefined && dto.parentId !== todo.parentId) {
         await this.assertCanPlace(manager, userId, id, dto.parentId);
         todo.parentId = dto.parentId;
+        // A quest that arrives below another one comes last there.
+        todo.siblingPosition = null;
         // Below another todo it is no campaign any more.
         if (dto.parentId !== null) Object.assign(todo, NO_CAMPAIGN_FIELDS);
       }
@@ -271,6 +306,7 @@ export class TodosService {
           timeOfDay: dto.timeOfDay,
           completed: dto.completed,
           blocked: dto.blocked,
+          timeboxed: dto.timeboxed,
         },
         this.clock.now(),
       );

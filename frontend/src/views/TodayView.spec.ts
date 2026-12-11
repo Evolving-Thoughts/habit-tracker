@@ -44,6 +44,7 @@ import { deleteWorkLog } from "../api/work-logs.api";
 import type { HistoryWorkLog } from "../types/history";
 import { getTodoHierarchy } from "../api/todo-hierarchy.api";
 import { createTimerController, timerKey } from "../composables/useTimer";
+import { startTimer } from "../api/timers.api";
 import { resetDeviceChoices } from "../composables/device-choice";
 import { provideTestTicks } from "../test/ticks";
 
@@ -58,8 +59,22 @@ vi.mock("vue-router", async (original) => ({
   useRoute: () => route,
 }));
 vi.mock("../api/history.api", () => ({ getHistory: vi.fn() }));
+vi.mock("../api/timers.api", () => ({
+  getCurrentTimer: vi.fn(),
+  startTimer: vi.fn(),
+  timerAction: vi.fn(),
+  changeTimerTarget: vi.fn(),
+}));
 /* Every list's options, so a test can drop a card on a day pill. */
-const sortables = vi.hoisted(() => [] as { dropTarget?: DropTarget }[]);
+const sortables = vi.hoisted(
+  () => [] as { dropTarget?: DropTarget | DropTarget[] }[],
+);
+/** The drop target of a list that takes cards on `selector`. */
+const dropTargetOf = (
+  options: { dropTarget?: DropTarget | DropTarget[] },
+  selector: string,
+): DropTarget | undefined =>
+  [options.dropTarget ?? []].flat().find((target) => target.selector === selector);
 vi.mock("../composables/useSortable", async (original) => {
   const real = await original<typeof import("../composables/useSortable")>();
   return {
@@ -1196,6 +1211,7 @@ describe("TodayView rows and focus card", () => {
       "Anderer Tag …",
       "Bearbeiten",
       "In Kampagne verschieben …",
+      "Unter eine Quest legen …",
       "Nach oben",
       "Löschen",
     ]);
@@ -1210,11 +1226,11 @@ describe("TodayView rows and focus card", () => {
     );
   });
 
-  it("puts the card whose stopwatch runs on top as the focus card", async () => {
+  it("leaves a card whose stopwatch runs or waits at its place in the order", async () => {
     getTodayMock.mockResolvedValue(
       aDayPlanner({ items: [
-        aPlannerTodo({ todoId: 1, title: "Erstens" }),
-        aPlannerTodo({ todoId: 2, title: "Zweitens" }),
+        aPlannerTodo({ todoId: 1, title: "Erstens", dayPosition: 0 }),
+        aPlannerTodo({ todoId: 2, title: "Zweitens", dayPosition: 1 }),
       ] }),
     );
     const controller = createTimerController();
@@ -1223,35 +1239,64 @@ describe("TodayView rows and focus card", () => {
       kind: "todo",
       targetId: 2,
       title: "Zweitens",
-      state: "running",
+      state: "paused",
       elapsedMilliseconds: 1000,
       targetMinutes: null,
       targetReachedAt: null,
       runningSince: null,
+      runningLogId: null,
     };
     const wrapper = mount(TodayView, {
       global: { provide: { [timerKey as symbol]: controller } },
     });
     await flushPromises();
-    // "Zweitens" is stored second, but the stopwatch brings it up.
-    const card = wrapper.get(".focus");
-    expect(card.attributes("data-focus-key")).toBe("todo-2");
-    expect(card.get(".focus__running").text()).toBe("läuft");
+    // Sorted below "Erstens", the paused "Zweitens" stays there.
+    expect(wrapper.get(".focus").attributes("data-focus-key")).toBe("todo-1");
     expect(
-      card
-        .find('[aria-label="Stoppuhr für Zweitens läuft, pausieren"]')
+      wrapper
+        .find('[aria-label="Stoppuhr für Zweitens fortsetzen"]')
         .exists(),
     ).toBe(true);
-    expect(wrapper.find(".item-row__running").exists()).toBe(false);
 
-    controller.timer.value = {
-      ...controller.timer.value,
-      targetId: 1,
-      title: "Erstens",
-      state: "paused",
-    };
+    // Running, read from the server, it still keeps its place.
+    controller.timer.value = { ...controller.timer.value, state: "running" };
     await flushPromises();
-    expect(wrapper.get(".focus__running").text()).toBe("pausiert");
+    expect(wrapper.get(".focus").attributes("data-focus-key")).toBe("todo-1");
+    expect(wrapper.get(".item-row__running").text()).toBe("läuft");
+    expect(reorderDay).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  it("brings a card up as the focus card once its stopwatch is started here", async () => {
+    getTodayMock.mockResolvedValue(
+      aDayPlanner({ items: [
+        aPlannerTodo({ todoId: 1, title: "Erstens", dayPosition: 0 }),
+        aPlannerTodo({ todoId: 2, title: "Zweitens", dayPosition: 1 }),
+      ] }),
+    );
+    vi.mocked(startTimer).mockReturnValue(new Promise(() => {}));
+    vi.mocked(reorderDay).mockImplementation(async () => {
+      getTodayMock.mockResolvedValue(
+        aDayPlanner({ items: [
+          aPlannerTodo({ todoId: 2, title: "Zweitens", dayPosition: 0 }),
+          aPlannerTodo({ todoId: 1, title: "Erstens", dayPosition: 1 }),
+        ] }),
+      );
+    });
+    const controller = createTimerController();
+    const wrapper = mount(TodayView, {
+      global: { provide: { [timerKey as symbol]: controller } },
+    });
+    await flushPromises();
+    await wrapper
+      .get('[aria-label="Stoppuhr für Zweitens starten"]')
+      .trigger("click");
+    await flushPromises();
+    expect(reorderDay).toHaveBeenCalledWith([
+      { type: "todo", id: 2 },
+      { type: "todo", id: 1 },
+    ]);
+    expect(wrapper.get(".focus").attributes("data-focus-key")).toBe("todo-2");
     controller.dispose();
   });
 });
@@ -1695,6 +1740,55 @@ describe("TodayView on wide screens", () => {
     expect(wrapper.find("button.log-block").exists()).toBe(true);
     wrapper.unmount();
     expect(deleteWorkLog).not.toHaveBeenCalled();
+  });
+
+  it("plans a quest dropped on the day calendar at that quarter hour, and takes it back", async () => {
+    vi.mocked(updateTodoFields).mockResolvedValue(undefined as never);
+    vi.mocked(restoreDayPlaces).mockResolvedValue(undefined as never);
+    sortables.length = 0;
+    const wrapper = mount(TodayView, { attachTo: document.body });
+    await flushPromises();
+    const target = sortables
+      .map((options) => dropTargetOf(options, "[data-timebox-lane]"))
+      .find((found) => found !== undefined)!;
+    const lane = wrapper.get("[data-timebox-lane]").element as HTMLElement;
+    const from = Number(lane.dataset.axisFrom);
+    const to = Number(lane.dataset.axisTo);
+    // One pixel a minute, so the pointer's height names the minute.
+    lane.getBoundingClientRect = () =>
+      ({ top: 0, left: 0, width: 300, height: (to - from) * 60 }) as DOMRect;
+    const card = wrapper.get('[data-sort-key="todo-1"]').element as HTMLElement;
+    const at1032 = { x: 10, y: 10 * 60 + 32 - from * 60 };
+
+    expect(target.accepts!(card, lane)).toBe(true);
+    target.track!(card, lane, at1032);
+    await flushPromises();
+    expect(wrapper.get(".drop-preview").text()).toContain("10:30–11:00");
+    expect(wrapper.text()).toContain(
+      "Loslassen legt „NestJS lernen“ auf 10:30. Escape bricht ab.",
+    );
+
+    await target.onDrop(card, lane, at1032);
+    await flushPromises();
+    expect(updateTodoFields).toHaveBeenCalledWith(1, {
+      scheduledDate: "2026-10-02",
+      timeOfDay: "10:30",
+      timeboxed: true,
+    });
+    expect(wrapper.find(".drop-preview").exists()).toBe(false);
+    expect(ticks.controller.undo.value?.label).toContain(
+      "„NestJS lernen“ um 10:30 eingeplant",
+    );
+
+    await ticks.controller.undoLast();
+    await flushPromises();
+    expect(updateTodoFields).toHaveBeenLastCalledWith(1, {
+      scheduledDate: "2026-10-02",
+      timeOfDay: null,
+    });
+    expect(restoreDayPlaces).toHaveBeenCalledWith([
+      { type: "todo", id: 1, dayPosition: null },
+    ]);
   });
 });
 
@@ -2176,6 +2270,7 @@ describe("TodayView on other days", () => {
       "Anderer Tag …",
       "Bearbeiten",
       "In Kampagne verschieben …",
+      "Unter eine Quest legen …",
       "Löschen",
     ]);
     await choose(wrapper, "Anderer Tag …");
@@ -2207,8 +2302,10 @@ describe("TodayView on other days", () => {
     const wrapper = mount(TodayView);
     await flushPromises();
     // The other day's list registers last; its pill is "Heute" in the head.
-    const target = sortables.filter((options) => options.dropTarget).at(-1)!
-      .dropTarget!;
+    const target = sortables
+      .map((options) => dropTargetOf(options, "[data-day-drop]"))
+      .filter((found) => found !== undefined)
+      .at(-1)!;
     const pill = wrapper.get("[data-day-drop]").element as HTMLElement;
     expect(pill.dataset.date).toBe("2026-10-02");
     const card = (key: string) =>
@@ -2221,7 +2318,7 @@ describe("TodayView on other days", () => {
     expect(wrapper.text()).toContain("„Lesen“ lässt sich nicht verschieben.");
 
     expect(target.accepts!(card("todo-41"), pill)).toBe(true);
-    target.onDrop(card("todo-41"), pill);
+    target.onDrop(card("todo-41"), pill, null);
     await flushPromises();
     expect(rescheduleTodo).toHaveBeenCalledWith(41, "2026-10-02", true);
     expect(wrapper.text()).toContain("„Steuer vorbereiten“ steht jetzt bei heute.");

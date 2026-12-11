@@ -13,8 +13,7 @@ loop), `composables/useFocusSoundSettings.ts` (settings),
 `composables/useSoundEffects.ts` (the Töne: switch, volume, the one player),
 `composables/action-sounds.ts` and `utils/milestones.ts` (which sound an
 action gets), `components/SoundEffectSettings.vue` (Einstellungen › Töne),
-`components/FocusSoundMenu.vue` (button and panel in the Fokus-Modus),
-`components/FocusSoundSettings.vue` (Einstellungen, a select), `components/SoundChoices.vue`
+`components/FocusSoundMenu.vue` (button and panel in the Fokus-Modus), `components/SoundChoices.vue`
 (the radios of the Fokus-Modus panel) and `native/focus-sound-plugin.ts`; the Android part
 in `frontend/android/app/src/main/java/local/habittracker/app/sound/`.
 
@@ -77,15 +76,11 @@ in Einstellungen › Tastatur turns it off with the others (`keyboard.md`).
 
 ## Settings, per device
 
-Einstellungen › Fokus-Klänge (after Fokus-Sperre): the same choice and the
-volume. Here the choice is one native select, labelled "Klang": "Aus",
-then the groups "Musik" and "Geräusche" (`optgroup`), so eleven sounds
-take one field's height; the Fokus-Modus panel keeps its radios
-(`SoundChoices.vue`). The volume slider is drawn in warm tokens: a deep
-apricot track, the part up to the thumb and the thumb in the action colour.
-With "Aus" chosen it is disabled: there is nothing to turn up or down.
-Without any sound on the server it says "Noch keine Klänge
-verfügbar." instead of a list. Everything is stored in `localStorage` under
+The sound is chosen only in the Fokus-Modus (`FocusSoundMenu.vue`, radios
+and volume); Einstellungen › Fokus has no field for it, only the quiet
+sentence "Den Klang wählst du direkt im Fokus-Modus, dort bleibt er für
+das nächste Mal." (found by searching "Klang"; the old address
+`?abschnitt=fokus-klaenge` leads there). Everything is stored in `localStorage` under
 `focus:sound`:
 
 ```json
@@ -133,7 +128,7 @@ Short sounds all over the app, independent of the Fokus-Klänge:
   milestone found already reached before an action is remembered without a
   sound, so neither a reload nor ticking off again replays it, and its
   kind is not read again in that period.
-- **Settings**: Einstellungen › Töne (after Fokus-Klänge): the switch
+- **Settings**: Einstellungen › Feiern und Töne › Töne: the switch
   "Töne" (on by default) and "Lautstärke der Töne" (60 %); letting go of
   the slider plays a sample. Stored per device under `sounds:effects`:
   `{ "enabled": true, "volume": 0.6 }`. A device that had
@@ -226,8 +221,7 @@ Tests use tiny self-made silent files in `backend/test/fixtures/sounds/`
   no start without a gesture (nor after it expired, nor for another
   stopwatch), M, "Soll erreicht" once per stopwatch, missing files, the
   plugin's `stopped` event and its replaced `play` calls.
-- `composables/useFocusSoundSettings.spec.ts`, `FocusSoundSettings.spec.ts`,
-  the sound part of `FocusView.spec.ts` ("Erledigt" through the shared
+- `composables/useFocusSoundSettings.spec.ts`, the sound part of `FocusView.spec.ts` ("Erledigt" through the shared
   completion).
 - `composables/useSoundEffects.spec.ts`: the switch, the migration from
   `chimes: false`, browser vs. plugin, silence when off or missing.
@@ -239,5 +233,6 @@ Tests use tiny self-made silent files in `backend/test/fixtures/sounds/`
 - Specs start with Töne off (`test/setup.ts`), so completions elsewhere
   never reach for the milestone reads.
 - `e2e/focus-sound.spec.ts`: pick "Regen", start (`playing`), pause, M,
-  leaving stops every audio element; both sections in Einstellungen. It
+  leaving stops every audio element; in Einstellungen the sentence for the
+  sound and the Töne switch. It
   follows the player's state rather than audible output.

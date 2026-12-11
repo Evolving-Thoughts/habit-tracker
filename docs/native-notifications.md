@@ -59,15 +59,16 @@ einen `key`; das Handy zeigt jeden Key höchstens einmal.
 | Art | Fällig | Fenster | Gewollt, solange | Key | Antippen |
 |---|---|---|---|---|---|
 | `timer` | wenn die laufende Stoppuhr ihr Soll erreicht (`targetReachesAt`, danach `targetReachedAt`) | 10 Minuten | sie läuft (nicht pausiert, nicht gestoppt) und ein Soll hat | `timer:<id>:<dueAt>` | Fokus-Modus |
-| `day-best` | eine Stunde nach der Kartenzeit | 1 Stunde, nie über Mitternacht | die Erinnerung an ist und der Tag keine Zeile hat | `day-best:<Tag>` | Heute |
+| `day-best` | eine Stunde nach der Kartenzeit | 1 Stunde, nie über Mitternacht | die Erinnerung an ist und der Tag keine Zeile hat | `day-best:<Tag>` | Das Beste mit dem Feld für heute, bereit zum Schreiben (`/das-beste?tag=<Tag>`) |
 | `challenge` | zur Erinnerungszeit der laufenden Challenge | 1 Stunde | der Lauf von heute offen ist (nicht erledigt, keine Auszeit) | `challenge:<Tag>` | Heute |
 | `work-start` | 15 Minuten nach Beginn der heutigen Arbeitszeit | 1 Stunde, nie über ihr Ende | der Schalter an ist, kein freier Tag („Heute frei“ oder eine Auszeit), keine Stoppuhr läuft und kein Abschnitt seit Beginn der Arbeitszeit geloggt ist | `work-start:<Tag>` | Fokus-Modus, ohne Fokus-Quest Heute |
 | `work-goal` | wenn die gemessene Zeit des Tages das Arbeitsziel erreicht (mit laufender Stoppuhr vorausberechnet) | 1 Stunde | der Schalter an ist, der Tag ein Ziel hat (kein freier Tag) und sein Moment noch nicht gezeigt wurde | `work-goal:<Tag>` | Heute |
 
 - Ein erhöhtes Soll gibt einen neuen Key: Die Stoppuhr meldet sich wieder.
 - Eine Stoppuhr, die schon vor der Arbeitszeit läuft, zählt als gemessen.
-- Arbeitszeiten und „Heute frei“ sind die der Erinnerungen bei Ablenkung
-  (docs/nudges.md). Der Schalter „Arbeitsbeginn ohne Stoppuhr“
+- Es gilt die Arbeitszeit (Einstellungen › Planen und Ziele,
+  `nudge_settings.workHours`), nie die eigenen Zeiten der Erinnerungen bei
+  Ablenkung, und „Heute frei“ (docs/nudges.md). Der Schalter „Arbeitsbeginn ohne Stoppuhr“
   (`nudge_settings.workStartReminder`, voreingestellt an) ist unabhängig vom
   Schalter der Ablenkungs-Erinnerungen und braucht keine Fokus-Sperre.
 - Die Monats-Challenge folgt `challengeReminderTitle`, Das Beste
@@ -90,6 +91,25 @@ Ruhig, ohne Vorwurf (DESIGN.md › The No-Guilt Rule):
 
 Auf dem Sperrbildschirm steht nur „Soll erreicht“ oder „Erinnerung“, kein
 eigener Titel (`VISIBILITY_PRIVATE` mit neutraler öffentlicher Fassung).
+
+### Bitte nicht stören
+
+Jede Art ist eine Erinnerung (`CATEGORY_REMINDER`), auch das Soll, nie ein
+Wecker. Android lässt Wecker (`CATEGORY_ALARM`) im Modus „Bitte nicht
+stören“ von sich aus klingeln; bis Dezember 2026 trug das Soll diese
+Kategorie und kam deshalb mit Ton und Vibration durch. Jetzt gilt Androids
+Regel: Während „Bitte nicht stören“ klingelt und vibriert nichts, die
+Benachrichtigung liegt still in der Leiste, wenn der Modus endet. Durch
+kommt sie nur, wenn man es in Android selbst erlaubt: die App als Ausnahme
+von „Bitte nicht stören“ (oder einen ihrer Kanäle) oder dort „Erinnerungen“
+zulassen.
+
+Die Kanäle bleiben, wie sie sind (`reminder_timer`, `reminder_daily`): Sie
+haben nie `setBypassDnd` gesetzt, und die Kategorie hängt an jeder einzelnen
+Benachrichtigung, nicht am Kanal. Bestehende Installationen sind mit dem
+Update richtig, ohne neuen Kanal; Ton, Wichtigkeit und eine Ausnahme, die
+jemand in Android gewählt hat, bleiben erhalten. Keine Art benutzt einen
+Vollbild-Intent, `setAlarmClock` oder eigene Vibration.
 
 ## Nutzer getrennt
 
@@ -131,7 +151,8 @@ sichtbare Erinnerungen.
     Fälliges zeigen, Alarme stellen), alle nacheinander auf einem Thread,
     damit nichts doppelt erscheint.
   - `ReminderApi`, `ReminderStore`, `ReminderNotifier` (Kanäle „Soll der
-    Stoppuhr“, hohe Wichtigkeit, und „Erinnerungen“), `ReminderReceiver`
+    Stoppuhr“, hohe Wichtigkeit, und „Erinnerungen“; Kategorie
+    `categoryOf`, JVM-Tests `ReminderNotifierTest`), `ReminderReceiver`
     (eigene Alarme), `ReminderSystemReceiver` (Start, Update, Uhrzeit,
     Zeitzone, Erlaubnis für genaue Alarme).
   - `ReminderPlugin` (`Reminders`): `configure`, `refresh`, `getStatus`,
@@ -139,7 +160,8 @@ sichtbare Erinnerungen.
     `openExactAlarmSettings`, Ereignis `open`.
 - Web: `frontend/src/native/reminder-plugin.ts`,
   `frontend/src/composables/native-reminders.ts` (in `App.vue`, folgt der
-  angemeldeten Person), `NotificationAsk.vue` (Heute),
+  angemeldeten Person; `openablePath` lässt nur Ansichten der App mit ihrer
+  Abfrage durch, alles andere öffnet Heute), `NotificationAsk.vue` (Heute),
   `NativeNotificationSettings.vue` (Einstellungen).
 
 ## Grenzen
@@ -154,6 +176,7 @@ sichtbare Erinnerungen.
 
 - Backend unit: `reminder-rules.spec.ts`; e2e: `test/reminders.e2e-spec.ts`.
 - Frontend unit: `NotificationAsk.spec.ts`,
-  `NativeNotificationSettings.spec.ts`, `native-reminders.spec.ts`.
-- Android JVM: `ReminderPolicyTest`.
+  `NativeNotificationSettings.spec.ts`, `native-reminders.spec.ts`,
+  `DayBestView.spec.ts` (das Feld für heute hat den Fokus).
+- Android JVM: `ReminderPolicyTest`, `ReminderNotifierTest`.
 - Am Gerät: docs/android-test.md › Benachrichtigungen am Handy prüfen.

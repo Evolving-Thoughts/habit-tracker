@@ -14,7 +14,7 @@ import { fileProblem, useDataImport } from "./useDataImport";
 
 const OWN = JSON.stringify({
   format: "habit-tracker-export",
-  formatVersion: 2,
+  formatVersion: 3,
   exportedAt: "2026-12-01T10:00:00.000Z",
   data: {},
 });
@@ -38,12 +38,13 @@ beforeEach(() => {
 describe("fileProblem", () => {
   it("passes an own export and names every other file", () => {
     expect(fileProblem(OWN)).toBeNull();
-    expect(fileProblem(OWN.replace('"formatVersion":2', '"formatVersion":1'))).toBeNull();
+    expect(fileProblem(OWN.replace('"formatVersion":3', '"formatVersion":1'))).toBeNull();
+    expect(fileProblem(OWN.replace('"formatVersion":3', '"formatVersion":2'))).toBeNull();
     expect(fileProblem("{kaputt")).toContain("kein gültiges JSON");
     expect(fileProblem('{"tasks":[]}')).toContain("keine Sicherung aus dieser App");
     expect(
-      fileProblem(JSON.stringify({ format: "habit-tracker-export", formatVersion: 3 })),
-    ).toContain("Formatversion 3");
+      fileProblem(JSON.stringify({ format: "habit-tracker-export", formatVersion: 4 })),
+    ).toContain("Formatversion 4");
   });
 });
 

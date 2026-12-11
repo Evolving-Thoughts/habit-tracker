@@ -4,6 +4,7 @@ import {
   today,
   visit,
   daysAfter,
+  openSettingsGroup,
   openView,
   showResolved,
   openCalendar,
@@ -244,6 +245,7 @@ test("Calendar: error retry and logout do not retain private results", async ({
     .click();
   await expect(page.locator(".month-day")).not.toHaveCount(0);
   await openView(page, "Einstellungen");
+  await openSettingsGroup(page, "Konto");
   await page.getByRole("button", { name: "Abmelden", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Willkommen zurück" }),

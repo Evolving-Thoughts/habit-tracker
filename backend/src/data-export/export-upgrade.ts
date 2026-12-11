@@ -42,14 +42,53 @@ function fromVersion1(data: Raw): Raw {
 }
 
 /**
+ * Version 2 (until December 2026) had no dragged-in quests (docs/timebox.md)
+ * and no order among the quests below a quest: none of its quests is dragged
+ * in, they stand by creation, and the calendar settings are the defaults.
+ */
+function fromVersion2(data: Raw): Raw {
+  const settings = data.settings;
+  return {
+    ...data,
+    todos: Array.isArray(data.todos)
+      ? data.todos.map((todo: unknown) =>
+          isObject(todo)
+            ? { timeboxed: false, siblingPosition: null, ...todo }
+            : todo,
+        )
+      : data.todos,
+    settings: isObject(settings) ? { calendar: null, ...settings } : settings,
+  };
+}
+
+/**
+ * Fields added within version 3 without a new version: the nudges' own hours
+ * (December 2026). Without them the nudges follow the Arbeitszeit, as before.
+ */
+function withLaterFields(data: Raw): Raw {
+  const settings = data.settings;
+  const nudge = isObject(settings) ? settings.nudge : undefined;
+  if (!isObject(settings) || !isObject(nudge)) return data;
+  return {
+    ...data,
+    settings: { ...settings, nudge: { nudgeHours: null, ...nudge } },
+  };
+}
+
+/**
  * A readable older file in the shape of the current version, untouched
- * otherwise. Returns the input itself for the current version.
+ * otherwise. A current file only gains the fields added since it was made.
  */
 export function upgradeExportFile(file: Raw): Raw {
-  if (file.formatVersion !== 1 || !isObject(file.data)) return file;
+  if (!isObject(file.data)) return file;
+  const version = file.formatVersion;
+  if (version === EXPORT_FORMAT_VERSION)
+    return { ...file, data: withLaterFields(file.data) };
+  if (version !== 1 && version !== 2) return file;
+  const data = version === 1 ? fromVersion1(file.data) : file.data;
   return {
     ...file,
     formatVersion: EXPORT_FORMAT_VERSION,
-    data: fromVersion1(file.data),
+    data: withLaterFields(fromVersion2(data)),
   };
 }

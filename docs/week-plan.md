@@ -113,8 +113,12 @@ Every query is scoped to the user; occurrences through their habit.
   phone: the open quests without a day that one can work on, in the
   Questlog's own order (`GET /todos/backlog`: no campaigns, no Questreihen
   with open quests, see `todo-hierarchy.md`; each names its `campaign`, so
-  the column draws the stripe). Its list is part of the board's SortableJS
-  group in both directions. Collapsed it is a rail as wide as its toggle
+  the column draws the stripe). Once a quest has a campaign the column is
+  sorted by campaign like the Questlog, each group a foldable list of its
+  own (see `day-order.md` › The Questlog's order); a drop names its group
+  (`data-questlog-group`, read by `boardDrop`) and the quest lands in its
+  own group. Its lists are part of the board's SortableJS group in both
+  directions. Collapsed it is a rail as wide as its toggle
   (2.75rem) with the count. Without a choice it opens when the board's
   frame fits the open column and one day (at least 12 + 0.5 + 14 = 26.5rem;
   before the frame is measured, from 56rem), and otherwise starts collapsed

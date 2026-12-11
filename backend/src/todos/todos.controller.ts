@@ -80,6 +80,17 @@ export class TodosController {
     return this.todosService.hierarchy(user.id);
   }
 
+  /** The quests directly below a quest, first to last (its "Unter-Quests"). */
+  @Put(':id/children/order')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  reorderChildren(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReorderBacklogDto,
+  ): Promise<void> {
+    return this.todosService.reorderChildren(user.id, id, dto.ids);
+  }
+
   @Get(':id/burnup')
   burnup(
     @CurrentUser() user: AuthUser,

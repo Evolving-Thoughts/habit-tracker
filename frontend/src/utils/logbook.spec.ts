@@ -11,6 +11,8 @@ import {
   compactDuration,
   drawnEnd,
   layoutLane,
+  liveBlock,
+  liveStretch,
   logBlocks,
   logLabel,
   logLabelMode,
@@ -106,6 +108,8 @@ describe("blocks of a day", () => {
       ["Telefonat", 990, 1020, "16:30"],
       ["Besprechung", 780, 840, "13:00–14:00"],
     ]);
+    // Only the own open quest's block can be dragged.
+    expect(blocks.map(({ todoId }) => todoId)).toEqual([undefined, 5, undefined]);
   });
 });
 
@@ -342,5 +346,52 @@ describe("labels", () => {
     expect(logLabel(log({ campaign: null }))).toContain("ohne Kampagne");
     expect(compactDuration(135)).toBe("2:15 h");
     expect(compactDuration(45)).toBe("0:45 h");
+  });
+});
+
+describe("the running stretch of the stopwatch", () => {
+  const timer = {
+    id: "t",
+    kind: "occurrence" as const,
+    targetId: 7,
+    title: "Laufen",
+    state: "running" as const,
+    elapsedMilliseconds: 0,
+    targetMinutes: null,
+    targetReachedAt: null,
+    // 23:30 in Berlin, the evening before.
+    runningSince: "2026-11-16T22:30:00.000Z",
+    runningLogId: 3,
+  };
+
+  it("runs from its start to now under the stopwatch's title", () => {
+    const stretch = liveStretch(timer, new Date("2026-11-16T23:15:00.000Z"), null)!;
+    expect(stretch).toMatchObject({ timerId: "t", replaces: 3 });
+    expect(stretch.log).toMatchObject({
+      id: 3,
+      title: "Laufen",
+      endedAt: "2026-11-16T23:15:00.000Z",
+      minutes: 45,
+      todoId: null,
+      occurrenceId: 7,
+    });
+  });
+
+  it("is none while the stopwatch waits paused", () => {
+    expect(
+      liveStretch({ ...timer, state: "paused", runningSince: null }, new Date(), null),
+    ).toBeNull();
+    expect(liveStretch(null, new Date(), null)).toBeNull();
+  });
+
+  it("stands on each day it covers, up to now", () => {
+    const stretch = liveStretch(timer, new Date("2026-11-16T23:15:00.000Z"), null)!;
+    expect(liveBlock(stretch, "2026-11-16", 24 * 60)).toMatchObject({
+      start: 23 * 60 + 30,
+      end: 24 * 60,
+      live: true,
+    });
+    expect(liveBlock(stretch, DAY, 15)).toMatchObject({ start: 0, end: 15 });
+    expect(liveBlock(stretch, "2026-11-15", 24 * 60)).toBeNull();
   });
 });

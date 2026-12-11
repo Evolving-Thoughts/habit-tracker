@@ -49,15 +49,44 @@ Re-parenting goes through the ordinary `PATCH /todos/:id` with `parentId`
 (a positive id or null): the server checks the parent's live ancestor chain
 (no cycle, no self, no descendant, owned and live), moves the whole subtree
 and, when a campaign goes below another todo, clears its weekly goal, colour
-and icon (`NO_CAMPAIGN_FIELDS`). The frontend offers it in three places with
-one picker (`ParentPicker.vue` on `utils/parent-choice.ts`): "Gehört zu" in
-the quest editor and in "Neue Quest", "In Kampagne verschieben …" in every
-quest card's menu (`CampaignMoveDialog.vue`) and dragging in the Kampagnen
-tree. The picker lists campaigns and every open quest below them as a path
-("Buch schreiben › Kapitel 2"), never the quest itself or its subtree; typing
-a name that does not exist offers "Neue Kampagne „…“ anlegen", which creates a
-top-level todo in the colour its title picks (so it is a campaign at once) and
-chooses it. Choosing a place shows its reason as the inherited Warum (live,
+and icon (`NO_CAMPAIGN_FIELDS`). The frontend offers it in these places:
+
+- The field "Kampagne" (`ParentPicker.vue` with `campaigns-only`, on
+  `utils/parent-choice.ts`) in the quest editor and in "Neue Quest", for a
+  top-level quest and a quest directly in a campaign, and in "In Kampagne
+  verschieben …" of every quest card's menu (`CampaignMoveDialog.vue`). It
+  lists campaigns only; typing a name that does not exist offers "Neue
+  Kampagne „…“ anlegen", which creates a top-level todo in the colour its
+  title picks (so it is a campaign at once) and chooses it.
+- A quest below another quest (`questPlace` in `utils/subquests.ts`) shows
+  "Unter-Quest von" (`SubquestOfCard.vue`) instead: the quest above as a link
+  and its campaign. "Lösen" moves it directly into that campaign, or to the
+  top without one (`releasedParentId`).
+- "Unter-Quests" in the editor of every quest that is no campaign
+  (`SubquestList.vue`) creates children (`subquestInput`: the parent's day
+  unless it is past, no time, no duration, the category from the server's
+  `parentCategory` default), ticks, opens and orders them.
+- "Unter eine Quest legen …" in the menu of every quest card that is no
+  campaign (`QuestNestDialog.vue`, choices from `nestChoices`: open quests
+  that are no campaign, never itself or its subtree), and in the Questlog
+  dropping a card onto the middle half of another row (`useSortable` with a
+  `dropTarget` whose `band` is 0.5; the edges keep sorting).
+- Dragging in the Kampagnen tree.
+
+Moving a quest below a loose top-level quest makes that one a campaign by the
+rule above (it has children now), so it leaves the Questlog. Every move from
+the menu, the Questlog or "Lösen" offers the undo toast, which restores the
+old `parentId` (not the old sibling position).
+
+### Sibling order
+
+`todos.siblingPosition` (nullable integer) orders the children of one parent.
+`PUT /todos/:id/children/order` with `{ ids }` writes it for the listed
+children of an owned parent (every id must be a child; duplicates are a 400).
+`GET /todos/hierarchy` sorts by it (`bySiblingOrder`: placed ones first, then
+by id), so the editor's list and the Kampagnen tree agree. A move to another
+parent resets the position to null, so the moved todo goes last. The export
+carries the column from format version 3 on. Choosing a place shows its reason as the inherited Warum (live,
 never copied) and, while the quest has no category, preselects the place's
 category or else its campaign's (`placeBrings` in `utils/editor-form.ts`, the
 one rule for the editor, "Neue Quest" and "Neues Daily").

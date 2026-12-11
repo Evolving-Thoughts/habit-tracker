@@ -116,7 +116,9 @@ describe('Waking the phone (e2e)', () => {
     expect(transport.send).toHaveBeenCalledTimes(1);
 
     await client()
-      .post(`/timers/${(started.body as { timer: { id: string } }).timer.id}/stop`)
+      .post(
+        `/timers/${(started.body as { timer: { id: string } }).timer.id}/stop`,
+      )
       .set('X-Client-Id', 'the-pc')
       .expect(201);
     await sentTimes(2);

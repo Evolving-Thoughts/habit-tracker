@@ -9,7 +9,10 @@ export type ScheduledReminder = {
   expiresAt: string;
   title: string;
   body: string;
-  /** Where a tap opens the app: a path of the router (`/heute`, `/fokus`). */
+  /**
+   * Where a tap opens the app: a path of the router, perhaps with a query
+   * (`/heute`, `/fokus`, `/das-beste?tag=2026-12-11`).
+   */
   open: string;
 };
 

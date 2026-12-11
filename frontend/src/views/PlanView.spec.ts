@@ -119,8 +119,8 @@ const openTitles = (wrapper: Wrapper, date: string) =>
     .map((title) => title.text());
 const columnTitles = (wrapper: Wrapper) =>
   wrapper
-    .get(".plan-questlog__list")
-    .findAll("h3")
+    .get(".plan-questlog")
+    .findAll(".plan-entry__title")
     .map((h) => h.text());
 const menuButton = (wrapper: Wrapper, title: string) =>
   wrapper.get(`button[aria-label="Aktionen für ${title}"]`);
@@ -302,6 +302,7 @@ describe("PlanView", () => {
       "Bearbeiten",
       "Stoppuhr starten",
       "In Kampagne verschieben …",
+      "Unter eine Quest legen …",
       "Löschen",
     ]);
   });
@@ -596,6 +597,8 @@ describe("PlanView keyboard shortcuts", () => {
 
 describe("PlanView Questlog column", () => {
   beforeEach(() => {
+    // Folded groups are kept on the device; each test starts with none.
+    resetDeviceChoices();
     screen(true);
     vi.mocked(getBacklogTodos).mockResolvedValue([backlogQuest()]);
     vi.mocked(getPlan).mockResolvedValue(
@@ -657,16 +660,16 @@ describe("PlanView Questlog column", () => {
 
   it("takes a quest from a day back into the column, where it was dropped", async () => {
     vi.mocked(getBacklogTodos).mockResolvedValue([
-      backlogQuest(),
-      backlogQuest({ id: 8, title: "Keller" }),
+      backlogQuest({ campaign: null }),
+      backlogQuest({ id: 8, title: "Keller", campaign: null }),
     ]);
     const { wrapper } = await mountPlan();
     // Shown at once; the reload after the write sees the same.
     vi.mocked(getPlan).mockResolvedValue(board(TODAY));
     vi.mocked(getBacklogTodos).mockResolvedValue([
-      backlogQuest(),
+      backlogQuest({ campaign: null }),
       backlogQuest({ id: 2, title: "Quest 2", campaign: null }),
-      backlogQuest({ id: 8, title: "Keller" }),
+      backlogQuest({ id: 8, title: "Keller", campaign: null }),
     ]);
 
     wrapper
@@ -685,6 +688,59 @@ describe("PlanView Questlog column", () => {
     expect(wrapper.get('[role="status"].visually-hidden').text()).toBe(
       "„Quest 2“ steht jetzt im Questlog an Stelle 2 von 3.",
     );
+  });
+
+  it("puts a quest from a day into its own campaign's group of the column", async () => {
+    vi.mocked(getBacklogTodos).mockResolvedValue([
+      backlogQuest(),
+      backlogQuest({ id: 8, title: "Keller", campaign: null }),
+    ]);
+    vi.mocked(getPlan).mockResolvedValue(
+      board(TODAY, {
+        [WEDNESDAY]: [quest(2, { scheduledDate: WEDNESDAY, campaign: null })],
+      }),
+    );
+    const { wrapper } = await mountPlan();
+    const heads = () =>
+      wrapper
+        .findAll("aside.plan-questlog h3 .quest-group__name")
+        .map((name) => name.text());
+    expect(heads()).toEqual(["Ordnung", "Ohne Kampagne"]);
+    vi.mocked(getPlan).mockResolvedValue(board(TODAY));
+    vi.mocked(getBacklogTodos).mockResolvedValue([
+      backlogQuest(),
+      backlogQuest({ id: 2, title: "Quest 2", campaign: null }),
+      backlogQuest({ id: 8, title: "Keller", campaign: null }),
+    ]);
+
+    // Dropped at the head of Ordnung, it has no campaign: the head of Ohne Kampagne.
+    wrapper
+      .findAllComponents(PlanDay)
+      .find((day) => day.props("day").date === WEDNESDAY)!
+      .vm.$emit("move", {
+        kind: "questlog",
+        drop: { todoId: 2, index: 0, group: "9" },
+      });
+    await flushPromises();
+
+    expect(reorderBacklog).toHaveBeenCalledWith([7, 2, 8]);
+    expect(columnTitles(wrapper)).toEqual(["Fahrrad putzen", "Quest 2", "Keller"]);
+    expect(wrapper.get('[role="status"].visually-hidden').text()).toBe(
+      "„Quest 2“ steht jetzt an Stelle 1 von 2 in „Ohne Kampagne“.",
+    );
+  });
+
+  it("folds a group of the column, and the Questlog shares it", async () => {
+    vi.mocked(getBacklogTodos).mockResolvedValue([
+      backlogQuest(),
+      backlogQuest({ id: 8, title: "Keller", campaign: null }),
+    ]);
+    const { wrapper } = await mountPlan();
+    const toggle = wrapper.get("aside.plan-questlog h3 .quest-group__toggle");
+    expect(toggle.attributes("aria-expanded")).toBe("true");
+    await toggle.trigger("click");
+    expect(columnTitles(wrapper)).toEqual(["Keller"]);
+    expect(localStorage.getItem("questlog:folded-groups")).toBe('["9"]');
   });
 
   it("sorts the column by dragging and with Nach unten in a card's menu", async () => {
@@ -732,6 +788,7 @@ describe("PlanView Questlog column", () => {
       "Bearbeiten",
       "Stoppuhr starten",
       "In Kampagne verschieben …",
+      "Unter eine Quest legen …",
       "Löschen",
     ]);
     await wrapper

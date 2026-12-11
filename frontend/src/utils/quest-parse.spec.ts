@@ -411,7 +411,10 @@ describe("campaigns and categories", () => {
 
   it("takes a campaign after „für“ only when spelt exactly", () => {
     const result = named("Kapitel 4 gliedern für Buch schreiben");
-    expect(result).toMatchObject({ campaignId: 1, title: "Kapitel 4 gliedern" });
+    expect(result).toMatchObject({
+      campaignId: 1,
+      title: "Kapitel 4 gliedern",
+    });
     expect(result.matches[0].text).toBe("für Buch schreiben");
     // "Buch schreibn" is not exact; "Buch" alone is.
     expect(named("Kapitel für Buch schreibn")).toMatchObject({
@@ -534,7 +537,9 @@ describe("new campaigns and categories", () => {
   });
 
   it("takes several words up to a duration, a comma, a period or the end", () => {
-    expect(fresh("Kisten packen Kampagne Umzug nach Berlin 30 Minuten")).toMatchObject({
+    expect(
+      fresh("Kisten packen Kampagne Umzug nach Berlin 30 Minuten"),
+    ).toMatchObject({
       title: "Kisten packen",
       newCampaign: "Umzug nach Berlin",
       plannedDurationMinutes: 30,
@@ -593,12 +598,16 @@ describe("new campaigns and categories", () => {
       newCategory: "Haushalt",
     });
     // An existing name on the other side.
-    expect(fresh("Kisten Kampagne Umzug in der Kategorie Sport")).toMatchObject({
-      title: "Kisten",
-      newCampaign: "Umzug",
-      categoryId: 10,
-    });
-    expect(fresh("Kapitel Kategorie Lektorat Kampagne Buch schreiben")).toMatchObject({
+    expect(fresh("Kisten Kampagne Umzug in der Kategorie Sport")).toMatchObject(
+      {
+        title: "Kisten",
+        newCampaign: "Umzug",
+        categoryId: 10,
+      },
+    );
+    expect(
+      fresh("Kapitel Kategorie Lektorat Kampagne Buch schreiben"),
+    ).toMatchObject({
       title: "Kapitel",
       campaignId: 1,
       newCategory: "Lektorat",
@@ -720,7 +729,142 @@ describe("times of day", () => {
 
   it("leaves the words in the title when the chip is discarded", () => {
     expect(
-      parseQuest("Zahnarzt um 13 Uhr", { today: TODAY_FOR_TIME, ignore: ["time"] }),
+      parseQuest("Zahnarzt um 13 Uhr", {
+        today: TODAY_FOR_TIME,
+        ignore: ["time"],
+      }),
     ).toMatchObject({ title: "Zahnarzt um 13 Uhr" });
+  });
+});
+
+describe("hashtags", () => {
+  const campaigns = [
+    { id: 1, title: "Buch schreiben", icon: "book" },
+    { id: 2, title: "Buch", icon: null },
+    { id: 3, title: "Arbeit" },
+  ];
+  const categories = [
+    { id: 10, name: "Arbeit", mark: "var(--color-mark-pine)" },
+    { id: 11, name: "Ämter" },
+    { id: 12, name: "Release" },
+  ];
+  const tagged = (text: string, ignore?: QuestParseKind[]) =>
+    parseQuest(text, { today, ignore, campaigns, categories, offerNew: true });
+
+  it("reads the example: a category tag leaves the title", () => {
+    const result = tagged("Bugfixen #Arbeit");
+    expect(result).toMatchObject({ title: "Bugfixen", categoryId: 10 });
+    expect(result.campaignId).toBeUndefined();
+    expect(result.matches).toEqual([
+      expect.objectContaining({
+        kind: "category",
+        id: 10,
+        label: "Arbeit",
+        text: "#Arbeit",
+      }),
+    ]);
+  });
+
+  it("takes a campaign name with a space, spelt exactly", () => {
+    expect(tagged("Kapitel 4 #Buch schreiben morgen")).toMatchObject({
+      title: "Kapitel 4",
+      campaignId: 1,
+      scheduledDate: "2026-11-25",
+    });
+  });
+
+  it("takes the name joined or with a hyphen", () => {
+    expect(tagged("Kapitel #BuchSchreiben").campaignId).toBe(1);
+    expect(tagged("Kapitel #buch-schreiben").campaignId).toBe(1);
+  });
+
+  it("prefers the longest name", () => {
+    expect(tagged("Kapitel #Buch").campaignId).toBe(2);
+    expect(tagged("Kapitel #Buch schreiben").campaignId).toBe(1);
+  });
+
+  it("ignores case and umlauts", () => {
+    expect(tagged("Antrag #aemter").categoryId).toBe(11);
+  });
+
+  it("takes one campaign and one category", () => {
+    const result = tagged("Bugfixen #Release #Buch schreiben");
+    expect(result).toMatchObject({
+      title: "Bugfixen",
+      categoryId: 12,
+      campaignId: 1,
+    });
+  });
+
+  it("counts a name that is both as the category", () => {
+    expect(tagged("Bugfixen #Arbeit")).toMatchObject({ categoryId: 10 });
+  });
+
+  it("leaves an unknown tag and a # inside a word in the title", () => {
+    expect(tagged("Lernen #Unbekannt").title).toBe("Lernen #Unbekannt");
+    expect(tagged("C#Arbeit lernen").categoryId).toBeUndefined();
+    expect(tagged("Lernen #Unbekannt").newCategory).toBeUndefined();
+  });
+
+  it("puts a discarded tag back into the title", () => {
+    const result = tagged("Bugfixen #Release", ["category"]);
+    expect(result.title).toBe("Bugfixen #Release");
+    expect(result.categoryId).toBeUndefined();
+  });
+
+  it("falls back to the campaign of the same name once the category is discarded", () => {
+    expect(tagged("Bugfixen #Arbeit", ["category"]).campaignId).toBe(3);
+  });
+
+  it("lets a tag win over a keyword of the same kind", () => {
+    const result = tagged("Bugfixen #Release Kategorie Ämter");
+    expect(result.categoryId).toBe(12);
+    expect(result.title).toBe("Bugfixen Kategorie Ämter");
+  });
+});
+
+describe("hashtags chosen as new", () => {
+  const campaigns = [{ id: 1, title: "Buch schreiben" }];
+  const categories = [{ id: 10, name: "Arbeit" }];
+
+  it("reads a tag chosen as a new category, and leaves it in the title otherwise", () => {
+    const result = parseQuest("Kartons packen #Umzug", {
+      today,
+      campaigns,
+      categories,
+      offerNew: true,
+      newTags: [{ kind: "category", name: "Umzug" }],
+    });
+    expect(result).toMatchObject({
+      title: "Kartons packen",
+      newCategory: "Umzug",
+    });
+    expect(result.matches).toEqual([
+      expect.objectContaining({
+        kind: "category",
+        isNew: true,
+        text: "#Umzug",
+      }),
+    ]);
+    expect(
+      parseQuest("Kartons packen #Umzug", {
+        today,
+        campaigns,
+        categories,
+        offerNew: true,
+      }).title,
+    ).toBe("Kartons packen #Umzug");
+  });
+
+  it("reads a tag chosen as a new campaign", () => {
+    expect(
+      parseQuest("Kartons packen #Umzug", {
+        today,
+        campaigns,
+        categories,
+        offerNew: true,
+        newTags: [{ kind: "campaign", name: "Umzug" }],
+      }),
+    ).toMatchObject({ title: "Kartons packen", newCampaign: "Umzug" });
   });
 });

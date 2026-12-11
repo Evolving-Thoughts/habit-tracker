@@ -99,19 +99,21 @@ test("Fokus-Klänge: a chosen sound runs with the stopwatch, M switches it, leav
   ).toContainText("Kapitel schreiben");
 });
 
-test("Fokus-Klänge: chosen per device in Einstellungen", async ({ page }) => {
+test("Fokus-Klänge: Einstellungen point to the Fokus-Modus; Töne have their own switch", async ({
+  page,
+}) => {
+  // The sound is chosen in the Fokus-Modus only; searching for it in
+  // Einstellungen finds the sentence that says so.
   await page.goto("/#/einstellungen");
-  const section = page.getByRole("region", { name: "Fokus-Klänge" });
-  await expect(section).toBeVisible();
-  // Only the files the server has: here the "rain" fixture.
-  const choice = section.getByRole("combobox", { name: "Klang" });
-  await expect(choice.locator("option")).toHaveText(["Aus", "Regen"]);
-  await choice.selectOption({ label: "Regen" });
-  const stored = await page.evaluate(() => localStorage.getItem("focus:sound"));
-  expect(JSON.parse(stored!)).toMatchObject({ soundId: "rain" });
+  await page.getByRole("searchbox", { name: "Einstellung suchen" }).fill("Klang");
+  await expect(
+    page.getByText(
+      "Den Klang wählst du direkt im Fokus-Modus, dort bleibt er für das nächste Mal.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Klang" })).toHaveCount(0);
 
-  // The short sounds have their own switch, "Töne", in place of the chimes.
-  await expect(section.getByRole("checkbox")).toHaveCount(0);
+  await page.getByRole("searchbox", { name: "Einstellung suchen" }).fill("Töne");
   const tones = page.getByRole("region", { name: "Töne" });
   const toggle = tones.getByRole("switch", { name: "Töne" });
   await expect(toggle).toHaveAttribute("aria-checked", "true");
@@ -122,10 +124,4 @@ test("Fokus-Klänge: chosen per device in Einstellungen", async ({ page }) => {
     localStorage.getItem("sounds:effects"),
   );
   expect(JSON.parse(effects!)).toMatchObject({ enabled: false });
-
-  await page.goto("/#/fokus");
-  await expect(page.locator("[data-sound-state]")).toHaveAttribute(
-    "data-sound-state",
-    "paused",
-  );
 });

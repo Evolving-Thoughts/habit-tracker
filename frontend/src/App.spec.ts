@@ -94,7 +94,7 @@ describe("App navigation", () => {
       global: { plugins: [router] },
     });
     await flushPromises();
-    const title = wrapper.get("#abschnitt-kategorien h2");
+    const title = wrapper.get("#abschnitt-kategorien h3");
     expect(title.text()).toBe("Kategorien");
     expect(document.activeElement).toBe(title.element);
   });
@@ -407,6 +407,7 @@ describe("App shortcuts", () => {
         targetMinutes: null,
         targetReachedAt: null,
         runningSince: null,
+        runningLogId: null,
       },
     });
     const wrapper = mountApp();

@@ -12,6 +12,7 @@ import type { AuthUser } from '../auth/auth.dto';
 import { WakesNow } from '../live/wakes-now.decorator';
 import {
   ChangeTimerDurationDto,
+  MoveTimerStartDto,
   ResumeTimerDto,
   StartTimerDto,
 } from './timer.dto';
@@ -56,6 +57,15 @@ export class TimersController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<TimerResponse> {
     return this.service.action(user.id, id, 'stop');
+  }
+  @WakesNow()
+  @Patch(':id/start')
+  moveStart(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: MoveTimerStartDto,
+  ): Promise<TimerResponse> {
+    return this.service.moveStart(user.id, id, new Date(dto.startedAt));
   }
   @Patch(':id/duration') duration(
     @CurrentUser() user: AuthUser,

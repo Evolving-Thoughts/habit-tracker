@@ -86,6 +86,8 @@ import type {
   ClaimMomentsDto,
   ClaimMomentsResponse,
   SaveCelebrationSettingsDto,
+  SaveWorkPlanDto,
+  WorkPlanResponse,
 } from '../src/celebrations/celebration.dto';
 import type {
   Absence,
@@ -156,6 +158,8 @@ import type {
   CelebrationSettings,
   CelebrationSettingsInput,
   CelebrationsToday,
+  WorkPlan,
+  WorkPlanInput,
   ClaimMoments,
   DayOccasion,
 } from '../../frontend/src/types/celebrations';
@@ -165,6 +169,11 @@ import type {
   NudgeState,
 } from '../../frontend/src/types/nudges';
 import type { HINT_IDS, HintsResponse } from '../../frontend/src/types/hints';
+import type { CalendarSettings } from '../../frontend/src/types/calendar-settings';
+import type {
+  CalendarSettingsResponse,
+  SaveCalendarSettingsDto,
+} from '../src/calendar/calendar-settings.dto';
 
 /** What a value looks like after JSON: enums are strings, dates too. */
 type Json<T> = T extends Date
@@ -271,7 +280,10 @@ export type Contract = [
   Assert<Reads<NudgeSettingsResponse, NudgeSettings>>,
   Assert<
     Sends<
-      Pick<NudgeSettings, 'workHours' | 'enabled' | 'workStartReminder'>,
+      Pick<
+        NudgeSettings,
+        'workHours' | 'nudgeHours' | 'enabled' | 'workStartReminder'
+      >,
       SaveNudgeSettingsDto
     >
   >,
@@ -287,6 +299,8 @@ export type Contract = [
   >,
   Assert<Reads<CelebrationSettingsResponse, CelebrationSettings>>,
   Assert<Sends<CelebrationSettingsInput, SaveCelebrationSettingsDto>>,
+  Assert<Reads<WorkPlanResponse, WorkPlan>>,
+  Assert<Sends<WorkPlanInput, SaveWorkPlanDto>>,
   Assert<Reads<CelebrationsTodayResponse, CelebrationsToday>>,
   Assert<Sends<{ occasions: DayOccasion[] }, ClaimMomentsDto>>,
   Assert<Reads<ClaimMomentsResponse, ClaimMoments>>,
@@ -295,4 +309,6 @@ export type Contract = [
   Assert<Reads<HintsResponseDto, HintsResponse>>,
   Assert<Sends<Pick<HintsResponse, 'enabled'>, SaveHintSettingsDto>>,
   Assert<Same<typeof BACKEND_HINT_IDS, typeof HINT_IDS>>,
+  Assert<Reads<CalendarSettingsResponse, CalendarSettings>>,
+  Assert<Sends<CalendarSettings, SaveCalendarSettingsDto>>,
 ];

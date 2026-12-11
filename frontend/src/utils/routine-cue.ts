@@ -187,14 +187,34 @@ export function chainLinks(rows: readonly ChainRow[]): boolean[] {
   });
 }
 
+/** A row of a day's order as a Questreihe reads it: a quest and its parent, else null. */
+export type SeriesRow = { todoId: number; parentId: number | null } | null;
+
+/**
+ * Which rows of a day's order are steps of a Questreihe shown under it: a
+ * quest right after its parent, or right after another step below that
+ * parent (Umzug, Kisten packen, Wohnung putzen).
+ */
+export function seriesLinks(rows: readonly SeriesRow[]): boolean[] {
+  let series = new Set<number>();
+  return rows.map((row) => {
+    const linked =
+      !!row && row.parentId !== null && series.has(row.parentId);
+    if (linked) series.add(row.todoId);
+    else series = new Set(row ? [row.todoId] : []);
+    return linked;
+  });
+}
+
 /** Where a chained row's line stands: under the ring, or after a time column. */
 export type ChainIndent = "ring" | "time";
 
 /**
  * The rows of a day's list, top to bottom, that hang in a routine's chain
- * (`chainLinks`; a stored or forecast run counts) and where their line
- * stands: under the ring, or after the time column when the chain's head
- * shows a time (`timed`). See docs/routine-cues.md › Chain line.
+ * (`chainLinks`; a stored or forecast run counts) or under their quest in a
+ * Questreihe (`seriesLinks`), and where their line stands: under the ring,
+ * or after the time column when the head shows a time (`timed`). See
+ * docs/routine-cues.md › Chain line.
  */
 export function chainIndents<T extends DayEntry>(
   rows: readonly T[],
@@ -207,10 +227,17 @@ export function chainIndents<T extends DayEntry>(
         : null,
     ),
   );
+  const steps = seriesLinks(
+    rows.map((row) =>
+      row.kind === "quest"
+        ? { todoId: row.todoId, parentId: row.parentId ?? null }
+        : null,
+    ),
+  );
   const indents = new Map<T, ChainIndent>();
   let head: T | undefined;
   rows.forEach((row, index) => {
-    if (!links[index]) head = row;
+    if (!links[index] && !steps[index]) head = row;
     else indents.set(row, head && timed(head) ? "time" : "ring");
   });
   return indents;

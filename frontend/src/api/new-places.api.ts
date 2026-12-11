@@ -7,7 +7,7 @@ import { createTodo } from "./day-planner.api";
 /**
  * A new campaign: a top-level quest in the colour its title picks, which
  * makes it a campaign (PRODUCT.md › Glossar), without day or duration.
- * "Gehört zu" creates one this way, and so does a quest that names one.
+ * The field "Kampagne" creates one this way, and so does a quest that names one.
  */
 export function createCampaign(
   title: string,
@@ -49,7 +49,7 @@ const failure = (what: string, name: string, error: unknown) =>
  * Creates a named category and campaign that do not exist yet, the
  * category first: a new campaign takes it, or `categoryId`, a category
  * that exists. The category is created as in its picker (the server
- * gives it a colour no other category shows), the campaign as in "Gehört zu" (`createCampaign`).
+ * gives it a colour no other category shows), the campaign as in the field "Kampagne" (`createCampaign`).
  */
 export async function createNewPlaces(
   wanted: NewPlaces,

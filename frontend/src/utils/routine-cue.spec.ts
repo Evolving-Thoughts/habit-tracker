@@ -18,6 +18,7 @@ import {
   emptyWhen,
   keptCueLines,
   nextInRoutine,
+  seriesLinks,
   whenDraftOf,
   whenValues,
   type ChainRow,
@@ -201,6 +202,28 @@ describe("chainLinks", () => {
   });
 });
 
+describe("seriesLinks", () => {
+  const step = (todoId: number, parentId: number | null = null) => ({
+    todoId,
+    parentId,
+  });
+
+  it("links the steps right after their quest, and deeper steps under them", () => {
+    expect(seriesLinks([step(1), step(2, 1), step(3, 1), step(4, 2)])).toEqual([
+      false,
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  it("links nothing apart from its quest, before it, or without it", () => {
+    expect(seriesLinks([step(1), null, step(2, 1)])).toEqual([false, false, false]);
+    expect(seriesLinks([step(2, 1), step(1)])).toEqual([false, false]);
+    expect(seriesLinks([step(2, 1), step(3, 1)])).toEqual([false, false]);
+  });
+});
+
 describe("chainIndents: the chain line of a day's rows", () => {
   const brushing = { kind: "habit" as const, habitId: 1, title: "Zähneputzen" };
   const teeth = plannerEntry(
@@ -234,6 +257,21 @@ describe("chainIndents: the chain line of a day's rows", () => {
       ),
     ).toBe("time");
     expect(chainIndents([teeth, chapter, stretch], untimed).size).toBe(0);
+  });
+
+  it("hangs the steps of a Questreihe under their quest, after its time column too", () => {
+    const move = plannerEntry(aPlannerTodo({ todoId: 5, title: "Umzug" }));
+    const boxes = plannerEntry(aPlannerTodo({ todoId: 6, parentId: 5 }));
+    const clean = plannerEntry(aPlannerTodo({ todoId: 7, parentId: 5 }));
+    const indents = chainIndents([move, boxes, clean, chapter], untimed);
+    expect(indents.get(boxes)).toBe("ring");
+    expect(indents.get(clean)).toBe("ring");
+    expect(indents.has(move)).toBe(false);
+    expect(indents.has(chapter)).toBe(false);
+    expect(chainIndents([move, boxes], (row) => row === move).get(boxes)).toBe(
+      "time",
+    );
+    expect(chainIndents([move, chapter, boxes], untimed).size).toBe(0);
   });
 
   it("reads a forecast run like a stored one, as on a later day", () => {

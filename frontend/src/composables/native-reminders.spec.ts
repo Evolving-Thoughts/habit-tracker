@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Router } from "vue-router";
 import type { ReminderNative } from "../native/reminder-plugin";
 import { notifyDataChanged } from "./data-sync";
-import { REFRESH_DEBOUNCE_MS, startNativeReminders } from "./native-reminders";
+import {
+  openablePath,
+  REFRESH_DEBOUNCE_MS,
+  startNativeReminders,
+} from "./native-reminders";
 
 let open: ((path: string) => void) | null = null;
 const native: ReminderNative = {
@@ -51,9 +55,25 @@ describe("startNativeReminders", () => {
     const stop = startNativeReminders(native, "user-1", router);
     open?.("/fokus");
     expect(router.push).toHaveBeenLastCalledWith("/fokus");
+    open?.("/das-beste?tag=2026-12-11");
+    expect(router.push).toHaveBeenLastCalledWith("/das-beste?tag=2026-12-11");
     open?.("https://example.invalid");
     expect(router.push).toHaveBeenLastCalledWith("/heute");
     stop();
     expect(open).toBeNull();
+  });
+
+  it.each([
+    ["/heute", "/heute"],
+    ["/fokus", "/fokus"],
+    ["/das-beste?tag=2026-12-11", "/das-beste?tag=2026-12-11"],
+    ["/das-beste", "/das-beste"],
+    ["/unbekannt?tag=2026-12-11", "/heute"],
+    ["//example.invalid/heute", "/heute"],
+    ["https://example.invalid/das-beste", "/heute"],
+    ["das-beste", "/heute"],
+    ["", "/heute"],
+  ])("opens %j as %j", (path, expected) => {
+    expect(openablePath(path)).toBe(expected);
   });
 });

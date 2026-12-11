@@ -25,7 +25,7 @@ export class WorkHoursRangeDto implements WorkHoursRange {
   readonly to!: string;
 }
 
-/** PUT /nudge-settings: the Arbeitszeiten and the switch in Einstellungen. */
+/** PUT /nudge-settings: the Arbeitszeit, the nudges' hours and the switches. */
 export class SaveNudgeSettingsDto {
   @IsOptional()
   @IsArray()
@@ -33,6 +33,14 @@ export class SaveNudgeSettingsDto {
   @ValidateNested({ each: true })
   @Type(() => WorkHoursRangeDto)
   readonly workHours?: WorkHoursRangeDto[];
+
+  /** The nudges' own hours; null follows the Arbeitszeit again. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(7)
+  @ValidateNested({ each: true })
+  @Type(() => WorkHoursRangeDto)
+  readonly nudgeHours?: WorkHoursRangeDto[] | null;
 
   @IsOptional()
   @IsBoolean()
@@ -44,8 +52,10 @@ export class SaveNudgeSettingsDto {
 }
 
 export type NudgeSettingsResponse = {
-  /** One range per weekday at most, Monday first; none means no nudges. */
+  /** The Arbeitszeit: one range per weekday at most, Monday first. */
   workHours: WorkHoursRange[];
+  /** The nudges' own hours, Monday first; null while they follow the Arbeitszeit. */
+  nudgeHours: WorkHoursRange[] | null;
   /** "Erinnerungen bei Ablenkung"; on by default, nudges need work hours too. */
   enabled: boolean;
   /** The very first nudge was shown; only it offers "Erinnerungen ausschalten". */
@@ -60,9 +70,9 @@ export type NudgeSettingsResponse = {
  */
 export type NudgeStateResponse = {
   serverNow: string;
-  /** Switched on and work hours set. */
+  /** Switched on and hours for the nudges set. */
   active: boolean;
-  /** Now lies within today's work hours (Berlin). */
+  /** Now lies within today's hours for the nudges (Berlin). */
   withinWorkHours: boolean;
   /** "Heute frei" was taken today. */
   dayOff: boolean;

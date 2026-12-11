@@ -73,6 +73,7 @@ describe('Nudges against procrastination (e2e)', () => {
   it('has no work hours and no nudges until they are set', async () => {
     expect(await settings()).toEqual({
       workHours: [],
+      nudgeHours: null,
       enabled: true,
       firstNudgeShown: false,
       workStartReminder: true,
@@ -196,5 +197,42 @@ describe('Nudges against procrastination (e2e)', () => {
       firstNudgeShown: true,
     });
     expect((await settings()).workHours).toHaveLength(2);
+  });
+
+  it('nudges within their own hours once set, and follows the Arbeitszeit again on null', async () => {
+    await save({ workHours }).expect(200);
+    await save({
+      nudgeHours: [{ weekday: 'monday', from: '11:00', to: '12:00' }],
+    }).expect(200);
+    expect(await settings()).toMatchObject({
+      workHours: [
+        { weekday: 'monday', from: '09:00', to: '17:00' },
+        { weekday: 'friday', from: '13:00', to: '16:00' },
+      ],
+      nudgeHours: [{ weekday: 'monday', from: '11:00', to: '12:00' }],
+    });
+    setTime(MONDAY, 10 * 60);
+    expect(await state()).toMatchObject({
+      active: true,
+      withinWorkHours: false,
+    });
+    setTime(MONDAY, 11 * 60 + 30);
+    expect((await state()).withinWorkHours).toBe(true);
+
+    await save({ nudgeHours: [] }).expect(200);
+    expect((await state()).active).toBe(false);
+
+    await save({ nudgeHours: null }).expect(200);
+    setTime(MONDAY, 10 * 60);
+    expect(await state()).toMatchObject({
+      active: true,
+      withinWorkHours: true,
+    });
+  });
+
+  it('refuses own hours that end before they begin', async () => {
+    await save({
+      nudgeHours: [{ weekday: 'monday', from: '12:00', to: '11:00' }],
+    }).expect(400);
   });
 });

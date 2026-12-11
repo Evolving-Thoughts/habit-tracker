@@ -10,15 +10,17 @@ Aus der Wurzel des Repos, Node nach `.node-version`. Backend (NestJS, `backend/`
 | Datenbank und Mailpit für die Entwicklung | `docker compose up -d --wait` (Werte aus `.env`, Mails unter http://127.0.0.1:8025) |
 | Starten | `npm run start:dev` in `backend` (Port 3000), `npm run dev` in `frontend` (Port 5173) |
 | Demo-Konto mit drei Wochen Verlauf | `npm run seed:demo` in `backend`; Zugang steht oben im Skript `backend/scripts/seed-demo.ts` |
-| Backend prüfen | `npm run lint` (korrigiert mit `--fix` gleich mit), `npm run check:contract`, `npm run check:tests` (Typen der Tests), `npm test`, `npm run build` in `backend` |
+| Gezielt prüfen, nach jedem Zwischenschritt | Frontend: `npx vitest related <geänderte Dateien> --run`, `npx vue-tsc -b`, für E2E-Dateien `npm run typecheck:e2e`. Backend: `npm test -- <Name oder Pfad>` (z. B. `celebrations`), `npx tsc --noEmit -p tsconfig.build.json`, `npm run check:tests`. Android: `./gradlew.bat :app:testDebugUnitTest --tests '<Klasse>'`. Einzelne E2E-Dateien (`npm run test:e2e -- <Name>` im Backend, `-- e2e/<datei>.spec.ts` im Frontend) nur, wenn keine parallelen Agents laufen |
+| Backend prüfen (voll, einmal am Ende) | `npm run lint` (korrigiert mit `--fix` gleich mit), `npm run check:contract`, `npm run check:tests` (Typen der Tests), `npm test`, `npm run build` in `backend` |
 | Backend-E2E (Supertest, eigene DB `habit_tracker_test`) | `npm run test:e2e` in `backend` |
-| Frontend prüfen | `npm test`, `npm run test:tunnel`, `npm run test:push-worker`, `npm run typecheck:e2e`, `npm run build` in `frontend` |
+| Frontend prüfen (voll, einmal am Ende) | `npm test`, `npm run test:tunnel`, `npm run test:push-worker`, `npm run typecheck:e2e`, `npm run build` in `frontend` |
 | Browser-E2E | `docker compose -f compose.e2e.yaml -p habit-tracker-e2e up -d --wait`, Backend bauen, dann `npm run test:e2e` in `frontend`; danach `docker compose -f compose.e2e.yaml -p habit-tracker-e2e down` |
-| Gezielt testen (nach Zwischenschritten) | `npx vitest related <geänderte Dateien> --run` in `frontend`; `npm test -- <Name>` und `npm run test:e2e -- <Name>` in `backend` (z. B. `celebrations`); `npm run test:e2e -- e2e/<datei>.spec.ts` in `frontend` |
 | Ladezeit messen | Chrome DevTools MCP (global eingerichtet): gegen `npm run build` + `npx vite preview` in `frontend` messen, nicht gegen den Dev-Server, dessen Ladezeit nichts über die echte App sagt |
 | Android | siehe `docs/android-test.md`; `./gradlew.bat test assembleDebug` in `frontend/android` |
 
 Nie `npx jest` direkt aufrufen, immer über die npm-Skripte (ES-Module brauchen `--experimental-vm-modules`). Mehr zu den Testebenen: `docs/e2e-and-ci.md`.
+
+Bei Arbeit in mehreren Schritten oder Teilaufgaben (auch für Subagents) läuft nach jedem Schritt nur „Gezielt prüfen“ für die geänderten Dateien. Volle Suiten, Build, Backend- und Browser-E2E laufen einmal am Ende auf dem Branch, der alles zusammenführt. Ein Auftrag an einen Subagent nennt das ausdrücklich; parallele Subagents starten keine Docker-Suiten, weil sie sich die Container teilen.
 
 Prüfen wie ein Nutzer: Skill `verify` (`.claude/skills/verify`). Ein Stop-Hook (`.claude/hooks/stop-checks.mjs`) prüft die Typen der Dateien, die die Session geändert hat, bevor eine Antwort fertig ist; was beim Start schon uncommittet war, zählt nicht.
 

@@ -18,6 +18,7 @@ import { getCategories } from "../api/categories.api";
 import { choose } from "../test/combobox";
 import { aHierarchyTodo, aTodo, NO_PROGRESS } from "../test/builders";
 import QuestlogView from "./QuestlogView.vue";
+import type { DropTarget } from "../composables/useSortable";
 import { resetDeviceChoices } from "../composables/device-choice";
 import { provideTestTicks } from "../test/ticks";
 
@@ -38,6 +39,24 @@ vi.mock("../api/day-planner.api", () => ({
 }));
 
 const ticks = provideTestTicks();
+/* Every list's options, so a test can drop a card onto a quest. */
+const sortables = vi.hoisted(
+  () =>
+    [] as {
+      dropTarget?: DropTarget | DropTarget[];
+      onMove: (from: number, to: number, drop: never) => void;
+    }[],
+);
+vi.mock("../composables/useSortable", async (original) => {
+  const real = await original<typeof import("../composables/useSortable")>();
+  return {
+    ...real,
+    useSortable: (...args: Parameters<typeof real.useSortable>) => {
+      sortables.push(args[1]);
+      return real.useSortable(...args);
+    },
+  };
+});
 enableAutoUnmount(afterEach);
 
 const backlogMock = vi.mocked(getBacklogTodos);
@@ -104,6 +123,29 @@ describe("QuestlogView", () => {
       expect.objectContaining({ title: "Neu", scheduledDate: null }),
     );
     expect(wrapper.text()).toContain("Neu");
+  });
+
+  it("puts a card dropped onto the middle of another quest below it, with the way back", async () => {
+    const lesen = makeTodo({ id: 1, title: "Lesen" });
+    const steuer = makeTodo({ id: 2, title: "Steuer" });
+    backlogMock.mockResolvedValue([lesen, steuer]);
+    const wrapper = mountView();
+    await flushPromises();
+    const target = sortables.filter((options) => options.dropTarget).at(-1)!
+      .dropTarget as DropTarget;
+    expect(target.band).toBe(0.5);
+    const rows = wrapper.findAll<HTMLElement>("[data-nest-target]");
+    expect(rows[1]!.attributes("data-nest-label")).toBe("Unter „Steuer“ legen");
+    backlogMock.mockResolvedValue([steuer]);
+    target.onDrop(rows[0]!.element, rows[1]!.element, null);
+    await flushPromises();
+    expect(updateTodoMock).toHaveBeenCalledWith(1, { parentId: 2 });
+    expect(wrapper.findAll("[data-todo-id]")).toHaveLength(1);
+    expect(ticks.controller.undo.value?.label).toBe(
+      "„Lesen“ liegt jetzt unter „Steuer“",
+    );
+    await ticks.controller.undoLast();
+    expect(updateTodoMock).toHaveBeenLastCalledWith(1, { parentId: null });
   });
 
   it("removes a newly completed todo after reloading the backlog", async () => {
@@ -289,7 +331,7 @@ describe("QuestlogView", () => {
    * The Questlog edits with the shared editor (PlannerItemEditor has its
    * own spec); here only that it opens, saves and deletes like elsewhere.
    */
-  it("edits in the shared editor with Warum, Gehört zu, Kategorie and notes", async () => {
+  it("edits in the shared editor with Warum, Kampagne, Kategorie and notes", async () => {
     backlogMock.mockResolvedValue([makeTodo()]);
     const wrapper = mountView();
     await flushPromises();
@@ -584,7 +626,8 @@ describe("QuestlogView Einplanen", () => {
       "Anderer Tag …",
       "Bearbeiten",
       "In Kampagne verschieben …",
-      "Nach oben",
+      "Unter eine Quest legen …",
+      // Alone in „Ohne Kampagne“: no place to step to.
       "Löschen",
     ]);
     await wrapper
@@ -614,6 +657,10 @@ describe("QuestlogView Einplanen", () => {
 
   it("keeps the order it is sorted into: Nach unten in the menu, or dragging the whole card", async () => {
     vi.mocked(reorderBacklog).mockResolvedValue(undefined);
+    backlogMock.mockResolvedValue([
+      makeTodo({ id: 1, title: "Steuer" }),
+      makeTodo({ id: 2, title: "Fahrrad", plannedDurationMinutes: null }),
+    ]);
     const wrapper = await mountAttached();
     expect(
       wrapper.get('[data-focus-key="todo-1"] .item-row').classes(),
@@ -643,6 +690,10 @@ describe("QuestlogView Einplanen", () => {
 
   it("takes a failed sort back and says why", async () => {
     vi.mocked(reorderBacklog).mockRejectedValueOnce(new Error("Offline"));
+    backlogMock.mockResolvedValue([
+      makeTodo({ id: 1, title: "Steuer" }),
+      makeTodo({ id: 2, title: "Fahrrad", plannedDurationMinutes: null }),
+    ]);
     const wrapper = await mountAttached();
     await wrapper.get('[aria-label="Aktionen für Fahrrad"]').trigger("click");
     await wrapper.get('[aria-label="Fahrrad nach oben"]').trigger("click");
@@ -673,5 +724,117 @@ describe("QuestlogView Einplanen", () => {
     expect(
       wrapper.find('[data-focus-key="todo-2"] .item-row--campaign').exists(),
     ).toBe(false);
+  });
+});
+
+describe("QuestlogView sorted by campaign", () => {
+  const book = { id: 9, title: "Buch schreiben", color: "slate", icon: "book" };
+  const garden = { id: 4, title: "Garten", color: null, icon: null };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    localStorage.clear();
+    resetDeviceChoices();
+    sortables.length = 0;
+    vi.mocked(getCategories).mockResolvedValue([]);
+    vi.mocked(reorderBacklog).mockResolvedValue(undefined);
+    // Stored order mixes the groups.
+    backlogMock.mockResolvedValue([
+      makeTodo({ id: 1, title: "Kapitel", campaign: book }),
+      makeTodo({ id: 2, title: "Lose" }),
+      makeTodo({ id: 3, title: "Beet", campaign: garden }),
+      makeTodo({ id: 4, title: "Lektorat", campaign: book }),
+    ]);
+  });
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  async function mountAttached() {
+    const wrapper = mount(QuestlogView, {
+      attachTo: document.body,
+      global: { stubs: { CreateTodoForm: true } },
+    });
+    await flushPromises();
+    return wrapper;
+  }
+  const shownIds = (wrapper: ReturnType<typeof mount>) =>
+    wrapper
+      .findAll("[data-todo-id]")
+      .map((row) => Number(row.attributes("data-todo-id")));
+  const toggles = (wrapper: ReturnType<typeof mount>) =>
+    wrapper.findAll("h2 .quest-group__toggle");
+
+  it("groups the quests under their campaign, Ohne Kampagne last", async () => {
+    const wrapper = await mountAttached();
+    expect(toggles(wrapper).map((toggle) => toggle.text())).toEqual([
+      "Kampagne Buch schreiben2 Quests",
+      "Kampagne Garten1 Quest",
+      "Ohne Kampagne1 Quest",
+    ]);
+    expect(shownIds(wrapper)).toEqual([1, 4, 3, 2]);
+    const first = toggles(wrapper)[0]!;
+    expect(first.attributes("aria-expanded")).toBe("true");
+    expect(
+      wrapper.get(`#${first.attributes("aria-controls")}`).attributes("aria-label"),
+    ).toBe("Buch schreiben");
+    expect(first.find(".quest-group__badge").exists()).toBe(true);
+    expect(toggles(wrapper)[2]!.find(".quest-group__badge").exists()).toBe(false);
+  });
+
+  it("stays a flat list while no quest has a campaign", async () => {
+    backlogMock.mockResolvedValue([
+      makeTodo({ id: 1, title: "Kapitel" }),
+      makeTodo({ id: 2, title: "Lose" }),
+    ]);
+    const wrapper = await mountAttached();
+    expect(toggles(wrapper)).toHaveLength(0);
+    expect(wrapper.findAll("ul.dump-list")).toHaveLength(1);
+  });
+
+  it("folds a group away and remembers it on the device", async () => {
+    const wrapper = await mountAttached();
+    await toggles(wrapper)[0]!.trigger("click");
+    expect(toggles(wrapper)[0]!.attributes("aria-expanded")).toBe("false");
+    expect(shownIds(wrapper)).toEqual([3, 2]);
+    expect(JSON.parse(localStorage.getItem("questlog:folded-groups")!)).toEqual([
+      "9",
+    ]);
+    await toggles(wrapper)[0]!.trigger("click");
+    expect(shownIds(wrapper)).toEqual([1, 4, 3, 2]);
+  });
+
+  it("steps only within the group and stores the whole grouped order", async () => {
+    const wrapper = await mountAttached();
+    await wrapper.get('[aria-label="Aktionen für Lektorat"]').trigger("click");
+    const labels = wrapper
+      .findAll("[role=menuitem] .action-menu__label")
+      .map((label) => label.text());
+    expect(labels).toContain("Nach oben");
+    expect(labels).not.toContain("Nach unten");
+    await wrapper.get('[aria-label="Lektorat nach oben"]').trigger("click");
+    await flushPromises();
+    expect(reorderBacklog).toHaveBeenCalledWith([4, 1, 3, 2]);
+    expect(wrapper.get(".questlog__status").text()).toBe(
+      "„Lektorat“ steht jetzt an Stelle 1 von 2 in „Buch schreiben“.",
+    );
+  });
+
+  it("sorts a dragged card within its group's own list", async () => {
+    const wrapper = await mountAttached();
+    // One list per group, in their order: Buch schreiben, Garten, Ohne Kampagne.
+    expect(sortables).toHaveLength(3);
+    await toggles(wrapper)[1]!.trigger("click");
+    // Lektorat, second of Buch schreiben, dragged to its head.
+    backlogMock.mockResolvedValue([
+      makeTodo({ id: 4, title: "Lektorat", campaign: book }),
+      makeTodo({ id: 1, title: "Kapitel", campaign: book }),
+      makeTodo({ id: 3, title: "Beet", campaign: garden }),
+      makeTodo({ id: 2, title: "Lose" }),
+    ]);
+    sortables[0]!.onMove(1, 0, undefined as never);
+    await flushPromises();
+    expect(reorderBacklog).toHaveBeenCalledWith([4, 1, 3, 2]);
+    expect(shownIds(wrapper)).toEqual([4, 1, 2]);
   });
 });

@@ -18,6 +18,7 @@ import { NudgeDayOffEntity, NudgeSettingsEntity } from './nudge.entities';
 import {
   focusOf,
   nudgesActive,
+  reminderHours,
   sortedWorkHours,
   withinWorkHours,
   workHoursRefusal,
@@ -46,6 +47,7 @@ export class NudgesService {
     dto: SaveNudgeSettingsDto,
   ): Promise<NudgeSettingsResponse> {
     if (dto.workHours) refuseIf(workHoursRefusal(dto.workHours));
+    if (dto.nudgeHours) refuseIf(workHoursRefusal(dto.nudgeHours));
     return this.unitOfWork.run(userId, async (manager) => {
       const current = await this.settingsOf(manager, userId);
       const next: NudgeSettingsResponse = {
@@ -53,6 +55,10 @@ export class NudgesService {
         workHours: dto.workHours
           ? sortedWorkHours(dto.workHours)
           : current.workHours,
+        nudgeHours:
+          dto.nudgeHours === undefined
+            ? current.nudgeHours
+            : dto.nudgeHours && sortedWorkHours(dto.nudgeHours),
         enabled: dto.enabled ?? current.enabled,
         workStartReminder: dto.workStartReminder ?? current.workStartReminder,
       };
@@ -99,7 +105,7 @@ export class NudgesService {
         serverNow: now.toISOString(),
         active: nudgesActive(settings),
         withinWorkHours: withinWorkHours(
-          settings.workHours,
+          reminderHours(settings),
           weekdayOf(today),
           clock,
         ),
@@ -164,6 +170,7 @@ export class NudgesService {
       .findOneBy({ userId });
     return {
       workHours: sortedWorkHours(row?.workHours ?? []),
+      nudgeHours: row?.nudgeHours ? sortedWorkHours(row.nudgeHours) : null,
       enabled: row?.enabled ?? true,
       firstNudgeShown: row?.firstNudgeShown ?? false,
       workStartReminder: row?.workStartReminder ?? true,

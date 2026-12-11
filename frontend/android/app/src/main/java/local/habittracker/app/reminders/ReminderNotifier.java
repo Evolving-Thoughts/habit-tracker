@@ -25,6 +25,7 @@ final class ReminderNotifier {
     static final String CHANNEL_DAILY = "reminder_daily";
     /** MainActivity's extra: the app's path to open. */
     static final String EXTRA_OPEN = "local.habittracker.app.REMINDER_OPEN";
+    static final String[] KINDS = { "timer", "day-best", "challenge", "work-start", "work-goal" };
     private static final int BASE_ID = 4800;
 
     private ReminderNotifier() {}
@@ -50,7 +51,7 @@ final class ReminderNotifier {
             .setStyle(new NotificationCompat.BigTextStyle().bigText(reminder.body))
             .setContentIntent(open(context, reminder))
             .setAutoCancel(true)
-            .setCategory(timer ? NotificationCompat.CATEGORY_ALARM : NotificationCompat.CATEGORY_REMINDER)
+            .setCategory(categoryOf(reminder.kind))
             .setPriority(timer ? NotificationCompat.PRIORITY_HIGH : NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion);
@@ -65,7 +66,16 @@ final class ReminderNotifier {
     /** Signed out: nothing of the person stays in the notification shade. */
     static void cancelAll(Context context) {
         NotificationManagerCompat manager = NotificationManagerCompat.from(context);
-        for (String kind : new String[] { "timer", "day-best", "challenge", "work-start", "work-goal" }) manager.cancel(idOf(kind));
+        for (String kind : KINDS) manager.cancel(idOf(kind));
+    }
+
+    /**
+     * Every kind is a reminder, never an alarm: Bitte nicht stören lets
+     * alarms ring by default, reminders only when the person allows them
+     * there (or gives the app an exception).
+     */
+    static String categoryOf(String kind) {
+        return NotificationCompat.CATEGORY_REMINDER;
     }
 
     private static int idOf(String kind) {

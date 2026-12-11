@@ -19,7 +19,7 @@ import { listenDataChanged } from "./data-sync";
  * The open campaigns and the categories a quick add may name ("Kampagne
  * Buch schreiben", "Kategorie Sport"), for `parseQuest`. One copy for every
  * field on the page (the Plan has one per day), loaded only once a text
- * could name one (a keyword or "für"), never per keystroke. It goes stale
+ * could name one (a keyword, "für" or "#"), never per keystroke. It goes stale
  * when data changes or after a minute and reloads on the next such text;
  * until then the old copy keeps the chips. A failed read waits half a
  * minute before it tries again and leaves the names unrecognised.
@@ -45,7 +45,7 @@ const FRESH_MS = 60_000;
 const RETRY_MS = 30_000;
 
 /** Words that may introduce a name; anything else needs no list. */
-const MAY_NAME = /kampagn|kategor|f(?:ü|ue)r/iu;
+const MAY_NAME = /kampagn|kategor|f(?:ü|ue)r|#/iu;
 
 function load(): Promise<void> {
   const now = Date.now();

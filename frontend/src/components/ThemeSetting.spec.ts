@@ -30,7 +30,7 @@ describe("ThemeSetting", () => {
   it("is a radio group of three looks, the device's own chosen", () => {
     const wrapper = mountSetting();
     const group = wrapper.get('[role="radiogroup"]');
-    expect(group.attributes("aria-labelledby")).toBe("settings-theme");
+    expect(group.attributes("aria-labelledby")).toBe("settings-darstellung");
     const radios = wrapper.findAll<HTMLInputElement>('input[type="radio"]');
     expect(radios.map((radio) => radio.element.parentElement!.textContent!.trim())).toEqual([
       "Wie das Gerät",

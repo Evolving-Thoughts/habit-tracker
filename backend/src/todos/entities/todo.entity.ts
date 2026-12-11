@@ -170,6 +170,13 @@ export class TodoEntity {
   @Column({ type: 'integer', nullable: true })
   backlogPosition!: number | null;
 
+  /**
+   * Place among the quests below the same parent, set by sorting them in
+   * the editor's "Unter-Quests"; null sorts last, then by id.
+   */
+  @Column({ type: 'integer', nullable: true })
+  siblingPosition!: number | null;
+
   @Column({
     type: 'integer',
     nullable: true,
@@ -210,6 +217,14 @@ export class TodoEntity {
 
   @Column({ type: 'integer', nullable: true })
   postponeAskedAt!: number | null;
+
+  /**
+   * Became an appointment by being dragged into the day calendar
+   * (docs/timebox.md): it stays in Google Kalender only while the person's
+   * "Ins Logbuch gezogene Quests" is on. Losing its time clears it.
+   */
+  @Column({ type: 'boolean', default: false })
+  timeboxed!: boolean;
 
   /** Fokus-Sperre: the default rule, always or never (focus-block-rules.ts). */
   @Column({ type: 'varchar', length: 8, default: 'default' })

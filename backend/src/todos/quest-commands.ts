@@ -29,6 +29,8 @@ import { afterMove, NO_POSTPONE } from './postpone-count';
  *   Questlog's order (`backlogPosition`), one that gets a day leaves it;
  * - a new or cleared time resets its place, so it anchors anew;
  * - an appointment needs a day;
+ * - a quest that gets its first time from a drag into the day calendar is
+ *   `timeboxed`; losing its time clears that again;
  * - completing stamps `completedAt` once, clears its "Geblockt" marker and
  *   ends its stopwatch and its Fokus-Sperre in the same transaction;
  *   reopening clears the stamp and sets it aside;
@@ -48,6 +50,12 @@ export type QuestChange = {
   completed?: boolean;
   /** Marks or unmarks it as "Geblockt". */
   blocked?: boolean;
+  /**
+   * The time comes from a drag into the day calendar: a quest without a
+   * time that gets one this way is `timeboxed` (docs/timebox.md). Ignored
+   * for a quest that already had a time.
+   */
+  timeboxed?: boolean;
 };
 
 export type QuestChangeOptions = {
@@ -72,7 +80,8 @@ export async function saveQuest(
   now: Date,
   options: QuestChangeOptions = {},
 ): Promise<TodoEntity> {
-  const { scheduledDate, timeOfDay, completed, blocked } = change;
+  const { scheduledDate, timeOfDay, completed, blocked, timeboxed } = change;
+  const hadTime = todo.timeOfDay !== null;
   if (blocked !== undefined)
     applyBoard(
       todo,
@@ -91,6 +100,8 @@ export async function saveQuest(
     todo.timeOfDay = timeOfDay;
     todo.dayPosition = null;
   }
+  if (timeboxed && !hadTime && todo.timeOfDay !== null) todo.timeboxed = true;
+  if (todo.timeOfDay === null) todo.timeboxed = false;
   if (completed !== undefined) {
     Object.assign(todo, completed ? complete(todo) : reopen(todo, now));
     todo.completed = completed;

@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures";
-import { openView, today } from "./helpers";
+import { openSettingsGroup, openView, today } from "./helpers";
 import { API_URL } from "./environment";
 
 test("Kampagnen-Stunden: goals, a campaign's colour and icon, its tile and the line in Heute", async ({
@@ -24,6 +24,7 @@ test("Kampagnen-Stunden: goals, a campaign's colour and icon, its tile and the l
   // The overall goal in the settings.
   await page.goto("/");
   await openView(page, "Einstellungen");
+  await openSettingsGroup(page, "Planen und Ziele");
   const goal = page.locator('[name="weeklyQuestTargetHours"]');
   await expect(goal).toBeEnabled();
   await goal.fill("20");

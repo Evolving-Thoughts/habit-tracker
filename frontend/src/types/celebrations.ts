@@ -1,6 +1,7 @@
 // ".js": the backend's contract check resolves these files as Node modules.
 import type { CampaignColor, CampaignIcon } from "./campaign.js";
 import type { Weekday } from "./habit.js";
+import type { WorkHoursRange } from "./nudges.js";
 
 /** Celebrations and the work goal per day (docs/celebrations.md). */
 
@@ -19,8 +20,12 @@ export type MomentState =
   | { kind: "due" }
   | { kind: "shown" };
 
-/** A weekday's goal in minutes; a weekday without one is free. */
-export type WorkGoal = { weekday: Weekday; minutes: number };
+/**
+ * A weekday's goal in minutes; a weekday without one is free. `custom`:
+ * typed by the person, so it stays when the Arbeitszeit moves; goals from
+ * before the flag have none.
+ */
+export type WorkGoal = { weekday: Weekday; minutes: number; custom?: boolean };
 
 /** GET and PUT /celebrations/settings */
 export type CelebrationSettings = {
@@ -32,6 +37,18 @@ export type CelebrationSettings = {
   workGoals: WorkGoal[] | null;
   /** The first proposal, from the work hours; empty without any. */
   suggestedWorkGoals: WorkGoal[];
+};
+
+/** GET and PUT /work-plan: the Arbeitszeit and the goals, saved as one. */
+export type WorkPlan = {
+  workHours: WorkHoursRange[];
+  /** Monday first; null while never set up. */
+  workGoals: WorkGoal[] | null;
+};
+
+export type WorkPlanInput = {
+  workHours: WorkHoursRange[];
+  workGoals: WorkGoal[];
 };
 
 export type CelebrationSettingsInput = Partial<

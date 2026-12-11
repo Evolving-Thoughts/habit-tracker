@@ -16,6 +16,7 @@ import {
   useMediaQuery,
 } from "../composables/useMediaQuery";
 import { useOverlay } from "../composables/useOverlayStack";
+import { trackOpenDialog } from "../composables/open-dialogs";
 import { provideHintScreen } from "../composables/useHints";
 
 /**
@@ -166,6 +167,7 @@ function fitViewport(): void {
     window.innerHeight - view.height - view.offsetTop,
   );
 }
+let untrack: (() => void) | undefined;
 onMounted(async () => {
   fitViewport();
   window.visualViewport?.addEventListener("resize", fitViewport);
@@ -178,6 +180,7 @@ onMounted(async () => {
       : null);
   unlock = lockPageScroll();
   dialog.value?.showModal();
+  if (dialog.value) untrack = trackOpenDialog(dialog.value);
   dialog.value?.focus({ preventScroll: true });
   observer = new MutationObserver(() => {
     void focusContent();
@@ -192,6 +195,7 @@ onMounted(async () => {
   await focusContent();
 });
 onBeforeUnmount(() => {
+  untrack?.();
   observer?.disconnect();
   window.visualViewport?.removeEventListener("resize", fitViewport);
   window.visualViewport?.removeEventListener("scroll", fitViewport);
@@ -311,9 +315,11 @@ onUnmounted(() => {
 }
 /*
  * One control language for every dialog body: tinted secondary, solid
- * primary. The date and time fields draw their own buttons (icon, month).
+ * primary. The date and time fields draw their own buttons (icon, month),
+ * and so does a part marked `.dialog-own` (the Unter-Quests' rows).
  */
-.modal-dialog__content :deep(button:not(.segmented > button, .picker button)) {
+.modal-dialog__content
+  :deep(button:not(.segmented > button, .picker button, .dialog-own button)) {
   min-height: var(--tap);
   padding: 0 var(--space-4);
   border: 0;
@@ -323,12 +329,16 @@ onUnmounted(() => {
   font-weight: 700;
   cursor: pointer;
 }
-.modal-dialog__content :deep(button[type="submit"]),
-.modal-dialog__content :deep(button[data-primary]) {
+/* The same exceptions again, so the primary outweighs the rule above. */
+.modal-dialog__content
+  :deep(button[type="submit"]:not(.segmented > button, .picker button, .dialog-own button)),
+.modal-dialog__content
+  :deep(button[data-primary]:not(.segmented > button, .picker button, .dialog-own button)) {
   background: var(--color-action);
   color: var(--color-on-action);
 }
-.modal-dialog__content :deep(button:disabled:not(.picker button)) {
+.modal-dialog__content
+  :deep(button:disabled:not(.picker button, .dialog-own button)) {
   background: var(--color-ground);
   color: var(--color-ink-soft);
   cursor: not-allowed;
@@ -338,7 +348,7 @@ onUnmounted(() => {
   :deep(
     input:not([type="checkbox"]):not([type="radio"]):not(.combo__input):not(
         .picker__input
-      )
+      ):not(.dialog-own input)
   ),
 .modal-dialog__content :deep(select),
 .modal-dialog__content :deep(textarea) {

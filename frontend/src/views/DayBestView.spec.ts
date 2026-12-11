@@ -187,6 +187,16 @@ describe("DayBestView", () => {
     );
   });
 
+  it("opens today's field ready to type from the evening reminder", async () => {
+    const { wrapper } = await render("/das-beste?tag=2026-11-23");
+    expect(wrapper.findAll(".day-best-month__head")[0]!.text()).toContain(
+      "November 2026",
+    );
+    expect(document.activeElement).toBe(
+      wrapper.get(".day-best-view__today textarea").element,
+    );
+  });
+
   it("jumps to a month with lines; months without lines are not links", async () => {
     const { wrapper, router } = await render();
     const toggle = wrapper.get('button[aria-controls="day-best-jump"]');

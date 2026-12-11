@@ -21,6 +21,7 @@ enableAutoUnmount(afterEach);
 
 const settings = (over: Partial<NudgeSettings> = {}): NudgeSettings => ({
   workHours: [{ weekday: "monday", from: "09:00", to: "17:00" }],
+  nudgeHours: null,
   enabled: true,
   firstNudgeShown: false,
   workStartReminder: true,
@@ -132,6 +133,8 @@ describe("NativeNotificationSettings", () => {
       notifications: "granted",
       exactAlarms: true,
     });
-    expect(wrapper.text()).toContain("Braucht Arbeitszeiten");
+    const link = wrapper.get('a[href$="abschnitt=arbeitszeit"]');
+    expect(link.text()).toContain("Braucht eine Arbeitszeit");
+    expect(link.text()).toContain("Planen und Ziele");
   });
 });

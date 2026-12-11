@@ -27,6 +27,7 @@ import { whyBelow } from "../utils/why";
 import CampaignFields from "./CampaignFields.vue";
 import CategoryPicker from "./CategoryPicker.vue";
 import ParentPicker from "./ParentPicker.vue";
+import SubquestOfCard from "./SubquestOfCard.vue";
 import PlanFields from "./PlanFields.vue";
 import AppointmentFields from "./AppointmentFields.vue";
 import FormDisclosure from "./FormDisclosure.vue";
@@ -91,7 +92,7 @@ const unsaved = ref<TodoResponse | null>(null);
  * words leave the title.
  *
  * A campaign or category named in it ("Kampagne Buch schreiben",
- * "Kategorie Sport") fills "Gehört zu" and Kategorie the same way, from the
+ * "Kategorie Sport") fills "Kampagne" and Kategorie the same way, from the
  * lists the two pickers load (shared with the quick add through
  * `useQuestParseContext`). A named campaign brings its category, as a
  * chosen place does, unless a category was named too. A form opened inside
@@ -396,11 +397,19 @@ async function submit(): Promise<void> {
           eine Farbe, ein Symbol oder ein Wochenziel bekommt.
         </p>
 
+        <!-- Created below a quest: it takes that quest's campaign. -->
+        <SubquestOfCard
+          v-else-if="parent && parent.parentId !== null"
+          :parent-title="parent.title"
+          :campaign="parent.campaign"
+        />
+
         <div v-else class="field">
-          <label for="todo-parent">Gehört zu · optional</label>
+          <label for="todo-parent">Kampagne · optional</label>
           <ParentPicker
             id="todo-parent"
             v-model="parentId"
+            campaigns-only
             :pending="parsed?.newCampaign ?? null"
             @chosen="choose"
             @ready="preset"

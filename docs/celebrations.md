@@ -87,14 +87,20 @@ verbraucht.
 
 ## Arbeitsziel
 
-- Ein Wert je Wochentag in ganzen Minuten (1–1440), eingestellt als Stunden
-  und Minuten wie das Wochenziel; ein Wochentag
+- Ein Wert je Wochentag in ganzen Minuten (1–1440); ein Wochentag
   ohne Wert ist frei. Gespeichert als Verlauf (`work_goals`, Schlüssel
   `userId, validFrom`, `goals` als JSON): Eine Änderung gilt ab heute, frühere
   Tage behalten ihr Ziel, damit der Wochenrückblick ehrlich zählt.
-- Der erste Vorschlag kommt aus den Arbeitszeiten der Erinnerungen bei
-  Ablenkung (docs/nudges.md), minutengenau; übernommen wird er
-  erst mit „Arbeitsziel übernehmen“.
+- Eingestellt wird es zusammen mit der Arbeitszeit (Einstellungen › Planen
+  und Ziele, DESIGN.md › Arbeitsziel-Einstellung): Das Ziel folgt der
+  Spanne des Tages, bis man es eintippt. Ein getipptes Ziel trägt
+  `custom: true` und bleibt, wenn sich die Zeit verschiebt; ein geleertes
+  folgt wieder. Ältere Ziele ohne die Angabe gelten als getippt, wenn sie
+  von der Spanne abweichen. Hat jemand nie Ziele angelegt (`workGoals`
+  `null`), zeigen die Zeilen die folgenden Ziele, gespeichert werden sie
+  aber erst mit der ersten Änderung.
+- `suggestedWorkGoals` (aus der Arbeitszeit, minutengenau) bleibt in der API
+  für ältere Apps; die Einstellungen brauchen ihn nicht mehr.
 - „Heute frei“ und Auszeiten sind freie Tage: kein Ziel, kein Moment, keine
   Benachrichtigung, und im Wochenrückblick zählen sie nicht mit.
 - Heute nennt das Ziel in der Zeile unter dem Datum: „2 Std. 10 Min. von
@@ -122,6 +128,11 @@ Alles gilt nur für die angemeldete Person.
 - `GET /celebrations/settings` → `{ dayDone, workGoalReached, campaignDone,
   workGoalNotification, workGoals: { weekday, minutes }[] | null,
   suggestedWorkGoals }`; ohne Zeile gilt alles an.
+- `GET /work-plan` → `{ workHours, workGoals: { weekday, minutes, custom? }[]
+  | null }`; `PUT /work-plan` mit beidem speichert Arbeitszeit
+  (`nudge_settings.workHours`) und Ziele ab heute in einer Transaktion; 400
+  bei ungültigen Zeiten oder Zielen, dann ist nichts gespeichert. Die
+  eigenen Zeiten der Erinnerungen (`nudgeHours`) bleiben unberührt.
 - `PUT /celebrations/settings` mit einem Teil davon; `workGoals` ersetzt die
   Woche ab heute. 400 bei einem Wochentag doppelt oder einem Wert außerhalb
   aus ganzen Minuten von 1 bis 1440.

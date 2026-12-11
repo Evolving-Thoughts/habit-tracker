@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { openView } from "./helpers";
+import { openSettingsGroup, openView } from "./helpers";
 import { test, expect } from "./fixtures";
 
 /* The ground of each theme, as getComputedStyle writes it. */
@@ -17,6 +17,7 @@ test.use({ serviceWorkers: "block" });
 async function openSettings(page: Page) {
   await page.goto("/");
   await openView(page, "Einstellungen");
+  await openSettingsGroup(page, "Darstellung und Eingabe");
   const group = page.getByRole("radiogroup", { name: "Darstellung" });
   await expect(group).toBeVisible();
   return group;
@@ -40,7 +41,7 @@ test("Darstellung: Dunkel turns the app dark and survives a reload without a lig
     "background-color",
     DARK_GROUND,
   );
-  await expect(page.locator(".settings-view .card").first()).not.toHaveCSS(
+  await expect(page.locator(".settings-view .settings-item").first()).not.toHaveCSS(
     "background-color",
     "rgb(255, 255, 255)",
   );

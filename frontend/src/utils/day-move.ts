@@ -29,6 +29,15 @@ import {
 } from "./row-actions";
 import { nextInRoutine } from "./routine-cue";
 import {
+  groupKey,
+  groupTitle,
+  groupedOrder,
+  groupedStepTarget,
+  groupedTarget,
+  showsGroups,
+  type Groupable,
+} from "./questlog-groups";
+import {
   sortableRows,
   withDayOrder,
   withPlaces,
@@ -243,6 +252,23 @@ export function todayStep(
   return to === null ? null : todayDrop(day, rows.indexOf(item), to);
 }
 
+/**
+ * A stopwatch started on a card of today's order brings that card up as
+ * the focus card, stored like a drag to the head. Only once: afterwards
+ * the order is the person's again, so it can be sorted down while the
+ * stopwatch runs or waits. Null when it heads the day already or has no
+ * place today.
+ */
+export function startedOnTop(
+  day: TodayDay,
+  key: string,
+): OrderOutcome<TodayRead> {
+  const from = sortableRows(day.agenda).findIndex(
+    (row) => entryKey(row) === key,
+  );
+  return from > 0 ? todayDrop(day, from, 0) : null;
+}
+
 /** A row's stored place on Heute, named by its key: what `restoredPlaces` gives back. */
 export type DayPlace = StoredPlace & { key: string };
 
@@ -260,9 +286,8 @@ export type RoutineFollowUp = {
   next: RunEntry | null;
   /**
    * The follower brought up as the focus card, stored as the head of the
-   * order like a drag. Null while the stopwatch holds another card (the
-   * Turn Rule, read from the agenda), when it is the focus already, or
-   * without a follower.
+   * order like a drag. Null while the stopwatch runs or waits on another
+   * card, when it is the focus already, or without a follower.
    */
   bringUp: OrderOutcome<TodayRead>;
   /** Every open row's place as it stands, for the undo (`restoredPlaces`). */
@@ -398,17 +423,52 @@ export function backlogMove<T extends { id: number; title: string }>(
   };
 }
 
-/** "Nach oben" / "Nach unten" in the Questlog: one place; null at its ends. */
-export function backlogStep<T extends { id: number; title: string }>(
+/**
+ * A quest put at a place of the Questlog sorted by campaign
+ * (`questlog-groups.ts`): `drop.index` counts within the list of
+ * `drop.group`, or within the whole grouped list. It stays in its own
+ * group, and the whole order is written in grouped form. Null when
+ * nothing changes.
+ */
+export function questlogMove<T extends Groupable & { title: string }>(
+  list: readonly T[],
+  item: T,
+  drop: { group?: string; index: number },
+): OrderChange<T[]> | null {
+  return withGroupLine(
+    backlogMove(groupedOrder(list), item, groupedTarget(list, item, drop)),
+    item,
+  );
+}
+
+/** "Nach oben" / "Nach unten" in the Questlog: one place in its group; null at its edges. */
+export function questlogStep<T extends Groupable & { title: string }>(
   list: readonly T[],
   item: T,
   direction: "up" | "down",
 ): OrderChange<T[]> | null {
-  const at = list.indexOf(item);
-  const to = at + (direction === "up" ? -1 : 1);
-  return at === -1 || to < 0 || to >= list.length
+  const to = groupedStepTarget(list, item, direction);
+  return to === null
     ? null
-    : backlogMove(list, item, to);
+    : withGroupLine(backlogMove(groupedOrder(list), item, to), item);
+}
+
+/** Once the Questlog shows groups, a quest's place is said within its group. */
+function withGroupLine<T extends Groupable & { title: string }>(
+  change: OrderChange<T[]> | null,
+  item: T,
+): OrderChange<T[]> | null {
+  if (!change || !showsGroups(change.shown)) return change;
+  const group = change.shown.filter(
+    (quest) => groupKey(quest) === groupKey(item),
+  );
+  const place = group.findIndex((quest) => quest.id === item.id) + 1;
+  return {
+    ...change,
+    line: `„${item.title}“ steht jetzt an Stelle ${place} von ${
+      group.length
+    } in „${groupTitle(item)}“.`,
+  };
 }
 
 /* A day pill */
@@ -454,8 +514,11 @@ export type EventDrop = { eventId: number; toDate: string; index: number };
 /** A forecast run sorted within its day (it never moves to another). */
 export type ForecastDrop = { habitId: number; toDate: string; index: number };
 
-/** A quest dropped into the Questlog column, at `index` of its list. */
-export type ShelfDrop = { todoId: number; index: number };
+/**
+ * A quest dropped into the Questlog column, at `index` of its list: the
+ * list of campaign `group` (`questlog-groups.ts`), or the whole column.
+ */
+export type ShelfDrop = { todoId: number; index: number; group?: string };
 
 /**
  * A move by the kind of entry: a quest onto a day (from a day, from what was
@@ -764,7 +827,7 @@ function shelve(board: Board, drop: ShelfDrop): MoveOutcome {
       timerEligible: true,
     });
   if (!quest) return null;
-  const sorted = backlogMove(backlog, quest, drop.index);
+  const sorted = questlogMove(backlog, quest, drop);
   if (!sorted) return null;
   return {
     ...sorted,
@@ -887,8 +950,13 @@ export function boardDrop(
 ): BoardDrop | null {
   const drag = dragOf(item);
   if (!drag) return null;
-  if (drag.kind === "quest" && list.dataset.questlog !== undefined)
-    return { kind: "questlog", drop: { todoId: drag.todoId, index } };
+  if (drag.kind === "quest" && list.dataset.questlog !== undefined) {
+    const group = list.dataset.questlogGroup;
+    return {
+      kind: "questlog",
+      drop: { todoId: drag.todoId, index, ...(group && { group }) },
+    };
+  }
   const toDate = list.dataset.date;
   if (!toDate) return null;
   switch (drag.kind) {

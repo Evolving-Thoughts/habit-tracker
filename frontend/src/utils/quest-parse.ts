@@ -7,6 +7,7 @@ import {
 import {
   findAfterFuer,
   findAfterKeyword,
+  findHashtags,
   findNewAfterKeyword,
   keywordStarts,
   type NamedEntry,
@@ -21,16 +22,13 @@ import {
  * the caller shows what was recognised (`matches`, as chips) before anything
  * is saved, and a chip the person discards goes back into the title via
  * `ignore`. Only the first of each kind counts; anything further stays in
- * the title. With `offerNew`, a name after its keyword that matches none
+ * the title. A "#" tag names a campaign or category spelt exactly
+ * ("Bugfixen #Arbeit") and goes before the keywords. With `offerNew`, a name after its keyword that matches none
  * of them comes back as one to create (`newCampaign`, `newCategory`).
  */
 
 export type QuestParseKind =
-  | "date"
-  | "time"
-  | "duration"
-  | "campaign"
-  | "category";
+  "date" | "time" | "duration" | "campaign" | "category";
 
 type MatchBase = {
   /** For the chip: "morgen", "Fr., 27.11.", "30 Min.", "Buch schreiben". */
@@ -95,6 +93,11 @@ export type QuestParseOptions = {
    * and never after a bare "für".
    */
   offerNew?: boolean;
+  /**
+   * Names the person chose to create from the tag suggestions: "#Umzug"
+   * then counts as a new campaign or category with `offerNew`.
+   */
+  newTags?: readonly { kind: "campaign" | "category"; name: string }[];
 };
 
 /** Longest new names: the server's limits for a quest title and a category. */
@@ -544,7 +547,11 @@ function asEntries(
 ): NamedEntry[] {
   let entries = campaignEntries.get(campaigns);
   if (!entries) {
-    entries = campaigns.map(({ id, title, icon }) => ({ id, name: title, icon }));
+    entries = campaigns.map(({ id, title, icon }) => ({
+      id,
+      name: title,
+      icon,
+    }));
     campaignEntries.set(campaigns, entries);
   }
   return entries;
@@ -573,13 +580,25 @@ export function parseQuest(
     ignore.has("campaign") || !options.campaigns?.length
       ? []
       : asEntries(options.campaigns);
-  const campaign = campaigns.length
-    ? (findAfterKeyword(searched, "kampagne", campaigns) ??
-      findAfterFuer(searched, campaigns))
-    : null;
+  // A tag ("#Arbeit") says outright what it names, so it goes first.
+  const categories =
+    ignore.has("category") || !options.categories?.length
+      ? []
+      : options.categories;
+  const tags = findHashtags(searched, { campaigns, categories });
+  for (const tag of tags) searched = blank(searched, tag.start, tag.end);
+  const taggedCampaign = tags.find((tag) => tag.kind === "campaign") ?? null;
+  const taggedCategory = tags.find((tag) => tag.kind === "category") ?? null;
+  const campaign =
+    taggedCampaign ??
+    (campaigns.length
+      ? (findAfterKeyword(searched, "kampagne", campaigns) ??
+        findAfterFuer(searched, campaigns))
+      : null);
   if (campaign) {
     removed.push(asCandidate(campaign));
-    searched = blank(searched, campaign.start, campaign.end);
+    if (!taggedCampaign)
+      searched = blank(searched, campaign.start, campaign.end);
     matches.push({
       kind: "campaign",
       id: campaign.entry.id,
@@ -591,12 +610,14 @@ export function parseQuest(
     });
   }
   const category =
-    ignore.has("category") || !options.categories?.length
-      ? null
-      : findAfterKeyword(searched, "kategorie", options.categories);
+    taggedCategory ??
+    (categories.length
+      ? findAfterKeyword(searched, "kategorie", categories)
+      : null);
   if (category) {
     removed.push(asCandidate(category));
-    searched = blank(searched, category.start, category.end);
+    if (!taggedCategory)
+      searched = blank(searched, category.start, category.end);
     matches.push({
       kind: "category",
       id: category.entry.id,
@@ -624,9 +645,25 @@ export function parseQuest(
   ];
   const offer = (kind: "campaign" | "category", listed: unknown) =>
     options.offerNew === true && listed !== undefined && !ignore.has(kind);
+  // A tag the person chose to create from the suggestions ("#Umzug").
+  const newTag = (kind: "campaign" | "category") => {
+    const names = (options.newTags ?? [])
+      .filter((tag) => tag.kind === kind)
+      .map((tag, index) => ({ id: -1 - index, name: tag.name }));
+    const found = names.length
+      ? findHashtags(
+          searched,
+          kind === "campaign" ? { campaigns: names } : { categories: names },
+        )[0]
+      : undefined;
+    return found
+      ? { name: found.entry.name, start: found.start, end: found.end }
+      : null;
+  };
   const newCampaign =
     !campaign && offer("campaign", options.campaigns)
-      ? findNewAfterKeyword(searched, "kampagne", stops, MAX_CAMPAIGN_TITLE)
+      ? (newTag("campaign") ??
+        findNewAfterKeyword(searched, "kampagne", stops, MAX_CAMPAIGN_TITLE))
       : null;
   if (newCampaign) {
     removed.push({ ...newCampaign, value: 0, label: newCampaign.name });
@@ -642,7 +679,8 @@ export function parseQuest(
   }
   const newCategory =
     !category && offer("category", options.categories)
-      ? findNewAfterKeyword(searched, "kategorie", stops, MAX_CATEGORY_NAME)
+      ? (newTag("category") ??
+        findNewAfterKeyword(searched, "kategorie", stops, MAX_CATEGORY_NAME))
       : null;
   if (newCategory) {
     removed.push({ ...newCategory, value: 0, label: newCategory.name });

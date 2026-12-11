@@ -117,7 +117,7 @@ test("Plan: opens on today, steps through the days by as many as fit and keeps t
   );
 
   // The quick add sits on top of the column, above its cards.
-  const field = page.getByRole("textbox", {
+  const field = page.getByRole("combobox", {
     name: `Quest für ${dayLabel(next)} hinzufügen`,
   });
   await field.fill("Geschenk besorgen");
@@ -494,7 +494,8 @@ test("Plan: the Questlog column lists only quests to work on, no campaigns, in t
   const chapter = await plan(request, { title: "Kapitel 1", parentId: series.id });
   await plan(request, { title: "Marathon im Frühjahr", icon: "dumbbell" });
   const shopping = await plan(request, { title: "Einkaufen" });
-  // Sorted in the Questlog: the order holds in the column too.
+  // Sorted in the Questlog: the order holds in the column too, grouped by
+  // campaign with the loose quests last.
   expect(
     (
       await request.put(`${API_URL}/todos/backlog/order`, {
@@ -504,15 +505,14 @@ test("Plan: the Questlog column lists only quests to work on, no campaigns, in t
   ).toBe(204);
   await page.goto("/#/plan");
   await loaded(page);
-  await expect(page.locator("aside.plan-questlog li[data-todo-id] h3")).toHaveText([
-    "Einkaufen",
-    "Kapitel 1",
-  ]);
+  await expect(
+    page.locator("aside.plan-questlog li[data-todo-id] :is(h3, h4)"),
+  ).toHaveText(["Kapitel 1", "Einkaufen"]);
   // The Questlog view reads the same list.
   await openView(page, "Questlog");
   await expect(page.locator(".questlog li[data-todo-id] .item-row__heading")).toHaveText([
-    "Einkaufen",
     "Kapitel 1",
+    "Einkaufen",
   ]);
 });
 

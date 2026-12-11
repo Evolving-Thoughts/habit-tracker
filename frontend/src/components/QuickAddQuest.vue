@@ -23,6 +23,8 @@ import { parseQuest, type QuestParseKind } from "../utils/quest-parse";
 import InsertPlaceToggle from "./InsertPlaceToggle.vue";
 import MicButton from "./MicButton.vue";
 import QuestParseChips from "./QuestParseChips.vue";
+import TagSuggestList from "./TagSuggestList.vue";
+import { useTagSuggest } from "../composables/useTagSuggest";
 
 type OrderedItem = OrderRef;
 
@@ -50,6 +52,10 @@ type OrderedItem = OrderRef;
  * on adding, before the quest: the category first, so a new campaign takes
  * the category named. If that fails, no quest is created and the text
  * stays; what was created already is known from then on.
+ *
+ * A "#" tags a campaign or category by name ("Bugfixen #Arbeit"): while it
+ * is typed, a list under the field suggests the person's categories and
+ * campaigns, and a new one to create (useTagSuggest).
  */
 const props = withDefaults(
   defineProps<{
@@ -94,16 +100,27 @@ const notice = ref<string | null>(null);
 /** Chips discarded for the text being typed; a fresh title starts clean. */
 const ignored = ref<QuestParseKind[]>([]);
 const names = useQuestParseContext();
+const field = ref<HTMLInputElement | null>(null);
+const tags = useTagSuggest({
+  text: title,
+  field,
+  names: names.options,
+  maxLength: MAX_TITLE,
+});
 const parsed = computed(() =>
   parseQuest(title.value, {
     ignore: ignored.value,
     ...names.options.value,
     offerNew: true,
+    newTags: tags.newTags.value,
   }),
 );
 watch(title, (text) => {
   if (text.trim()) notice.value = null;
-  else ignored.value = [];
+  else {
+    ignored.value = [];
+    tags.reset();
+  }
   void names.need(text);
 });
 function discard(kind: QuestParseKind): void {
@@ -126,7 +143,6 @@ async function onDictated(text: string): Promise<void> {
  */
 const PLACEHOLDERS = ["Quest hinzufügen …", "Hinzufügen …", "Neu …"];
 const placeholder = ref(PLACEHOLDERS[0]!);
-const field = ref<HTMLInputElement | null>(null);
 
 /** Puts a suggested title in the field and the focus on it; nothing is added yet. */
 function fill(text: string): void {
@@ -176,17 +192,26 @@ function add(): Promise<void> {
     errorMessage.value = "Der Titel darf höchstens 200 Zeichen enthalten.";
     return queue;
   }
-  const typed = { text: title.value, ignored: ignored.value };
+  const typed = {
+    text: title.value,
+    ignored: ignored.value,
+    newTags: tags.newTags.value,
+  };
   const result = parsed.value;
   title.value = "";
   ignored.value = [];
+  tags.reset();
   errorMessage.value = null;
   queue = queue.then(() => create(typed, result));
   return queue;
 }
 
 async function create(
-  typed: { text: string; ignored: QuestParseKind[] },
+  typed: {
+    text: string;
+    ignored: QuestParseKind[];
+    newTags: typeof tags.newTags.value;
+  },
   result: typeof parsed.value,
 ): Promise<void> {
   const date = questDay(result, props.date);
@@ -242,6 +267,7 @@ async function create(
     else if (!title.value.trim()) {
       title.value = typed.text;
       ignored.value = typed.ignored;
+      tags.newTags.value = typed.newTags;
     }
   } finally {
     busy.value = false;
@@ -269,6 +295,25 @@ async function create(
           :placeholder="placeholder"
           :aria-label="label"
           :aria-busy="busy || undefined"
+          role="combobox"
+          aria-autocomplete="list"
+          :aria-expanded="tags.open.value"
+          :aria-controls="tags.listId"
+          :aria-activedescendant="tags.activeId.value"
+          @input="tags.onCaret"
+          @click="tags.onCaret"
+          @keyup="tags.onCaret"
+          @keydown="tags.onKeydown"
+          @blur="tags.close"
+        />
+        <TagSuggestList
+          v-if="tags.open.value"
+          :id="tags.listId"
+          :rows="tags.rows.value"
+          :active="tags.active.value"
+          :option-id="tags.optionId"
+          @pick="tags.pick"
+          @hover="tags.active.value = $event"
         />
         <MicButton
           placement="field"
@@ -310,6 +355,7 @@ async function create(
 }
 
 .quick-add__field {
+  position: relative;
   flex: 1 1 auto;
 }
 

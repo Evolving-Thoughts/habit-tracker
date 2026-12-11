@@ -14,7 +14,7 @@ export type EditTarget = {
   campaign?: boolean;
 };
 
-/** A quest for "In Kampagne verschieben …". */
+/** A quest for "In Kampagne verschieben …" or "Unter eine Quest legen …". */
 export type ReparentTarget = { todoId: number; title: string };
 
 /** The one dialog a row asked for. */
@@ -22,6 +22,7 @@ export type RowDialog =
   | { kind: "edit"; target: EditTarget }
   | { kind: "move"; target: MoveTarget; offerToday: boolean }
   | { kind: "reparent"; target: ReparentTarget }
+  | { kind: "nest"; target: ReparentTarget }
   | { kind: "delete"; target: DeleteTarget };
 
 /**
@@ -106,6 +107,9 @@ export function useRowDialogs({
       open(key, { kind: "move", target, offerToday }),
     reparent: (key: string, target: ReparentTarget) =>
       open(key, { kind: "reparent", target }),
+    /** "Unter eine Quest legen …". */
+    nest: (key: string, target: ReparentTarget) =>
+      open(key, { kind: "nest", target }),
     remove: (key: string, target: DeleteTarget) =>
       open(key, { kind: "delete", target }),
     /** For `RowDialogs`: the open dialog's busy flag, its close and its save. */

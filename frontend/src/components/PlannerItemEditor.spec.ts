@@ -8,6 +8,7 @@ import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   changeHabitSchedule,
+  createTodo,
   deleteHabit,
   deleteTodo,
   getHabit,
@@ -44,6 +45,7 @@ vi.mock("../api/day-planner.api", () => ({
   changeHabitSchedule: vi.fn(),
   deleteTodo: vi.fn(),
   deleteHabit: vi.fn(),
+  reorderChildren: vi.fn(),
 }));
 vi.mock("../api/http", () => ({ request: vi.fn() }));
 vi.mock("./QuestNotes.vue", () => import("../test/quest-notes-stub"));
@@ -364,7 +366,7 @@ describe("PlannerItemEditor", () => {
     );
   });
 
-  describe("Gehört zu", () => {
+  describe("Kampagne", () => {
     beforeEach(() => {
       vi.mocked(getTodoHierarchy).mockResolvedValue([
         aHierarchyTodo({
@@ -388,15 +390,18 @@ describe("PlannerItemEditor", () => {
         props: { kind: "todo", entityId: 1, embedded: true },
       });
 
-    it("moves the quest below a chosen one, inheriting its why and the campaign's category", async () => {
+    it("moves the quest into a chosen campaign, inheriting its why and category", async () => {
       const wrapper = mountQuest();
       await flushPromises();
-      await choose(wrapper, "#planner-edit-parent", "Kapitel");
+      expect(wrapper.get('label[for="planner-edit-parent"]').text()).toBe(
+        "Kampagne · optional",
+      );
+      await choose(wrapper, "#planner-edit-parent", "Buch");
       expect(wrapper.get("blockquote").text()).toContain("Erzählen");
       await save(wrapper);
       expect(updateTodo).toHaveBeenCalledWith(
         1,
-        expect.objectContaining({ parentId: 5, categoryId: 7 }),
+        expect.objectContaining({ parentId: 4, categoryId: 7 }),
       );
       expect(vi.mocked(updateTodo).mock.calls[0]![1]).not.toHaveProperty("why");
     });
@@ -420,24 +425,141 @@ describe("PlannerItemEditor", () => {
       );
     });
 
-    it("never offers the quest itself, and offers Keine to detach", async () => {
+    it("offers only campaigns, and Keine to detach", async () => {
       vi.mocked(getTodo).mockResolvedValue({ ...todo, parentId: 4 });
       const wrapper = mountQuest();
       await flushPromises();
       const options = wrapper
         .findAll("#planner-edit-parent ~ ul [role=option]")
         .map((option) => option.text());
-      expect(options).toEqual([
-        "Keine (lose Quest)",
-        "Buch",
-        "Buch › Kapitel 2",
-      ]);
+      expect(options).toEqual(["Keine (lose Quest)", "Buch"]);
       await choose(wrapper, "#planner-edit-parent", "Keine");
       await save(wrapper);
       expect(updateTodo).toHaveBeenCalledWith(
         1,
         expect.objectContaining({ parentId: null }),
       );
+    });
+  });
+
+  describe("Unter-Quests", () => {
+    const BUCH = { id: 4, title: "Buch", color: "pine", icon: null };
+    const tree = [
+      aHierarchyTodo({ id: 4, title: "Buch", isCampaign: true, color: "pine" }),
+      aHierarchyTodo({ id: 5, title: "Kapitel 2", parentId: 4, campaign: BUCH }),
+      aHierarchyTodo({ id: 1, title: "Szene", parentId: 5, campaign: BUCH }),
+      aHierarchyTodo({
+        id: 2,
+        title: "Gliederung",
+        parentId: 1,
+        campaign: BUCH,
+        completed: true,
+      }),
+      aHierarchyTodo({
+        id: 3,
+        title: "Entwurf",
+        parentId: 1,
+        campaign: BUCH,
+        plannedDurationMinutes: 25,
+      }),
+    ];
+    const subquest = { ...todo, parentId: 5, campaign: BUCH };
+    beforeEach(() => {
+      vi.mocked(getTodoHierarchy).mockResolvedValue(tree);
+      vi.mocked(getTodo).mockResolvedValue(subquest);
+    });
+    const mountQuest = () =>
+      mount(PlannerItemEditor, {
+        props: { kind: "todo", entityId: 1, embedded: true },
+      });
+
+    it("shows the quest above and its campaign instead of a campaign field", async () => {
+      const wrapper = mountQuest();
+      await flushPromises();
+      expect(wrapper.find("#planner-edit-parent").exists()).toBe(false);
+      const card = wrapper.get(".subquest-of");
+      expect(card.text()).toContain("Unter-Quest von");
+      expect(card.get('[data-test="open-parent"]').text()).toBe("Kapitel 2");
+      expect(card.text()).toContain("Buch");
+      await card.get('[data-test="open-parent"]').trigger("click");
+      await flushPromises();
+      expect(wrapper.emitted("open")).toEqual([[5]]);
+    });
+
+    it("saves what is typed before it opens another quest", async () => {
+      const wrapper = mountQuest();
+      await flushPromises();
+      await wrapper.get('input[name="title"]').setValue("Szene neu");
+      await wrapper.get('[data-test="open-parent"]').trigger("click");
+      await flushPromises();
+      expect(updateTodo).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ title: "Szene neu" }),
+      );
+      expect(wrapper.emitted("open")).toEqual([[5]]);
+    });
+
+    it("puts it directly into its campaign with Lösen", async () => {
+      vi.mocked(updateTodo).mockResolvedValue({ ...subquest, parentId: 4 });
+      const wrapper = mountQuest();
+      await flushPromises();
+      await wrapper.get('[data-test="release-subquest"]').trigger("click");
+      await flushPromises();
+      expect(updateTodo).toHaveBeenCalledWith(1, { parentId: 4 });
+      expect(wrapper.find(".subquest-of").exists()).toBe(false);
+      expect(wrapper.find("#planner-edit-parent").exists()).toBe(true);
+    });
+
+    it("lists the quests below with how many are done, and opens one", async () => {
+      const wrapper = mountQuest();
+      await flushPromises();
+      const section = wrapper.get(".subquest-list");
+      expect(section.text()).toContain("Unter-Quests");
+      expect(section.text()).toContain("1 von 2 erledigt");
+      const rows = section.findAll("[data-subquest-id]");
+      expect(rows.map((row) => row.get(".subquest-list__name").text())).toEqual(
+        ["Gliederung", "Entwurf"],
+      );
+      expect(rows[0]!.get(".subquest-list__name").classes()).toContain(
+        "subquest-list__name--done",
+      );
+      expect(rows[1]!.text()).toContain("25 Min.");
+      await rows[1]!.get('[aria-label="Entwurf bearbeiten"]').trigger("click");
+      await flushPromises();
+      expect(wrapper.emitted("open")).toEqual([[3]]);
+      expect(wrapper.find(".kind-switch").exists()).toBe(false);
+    });
+
+    it("adds one with Enter on the quest's day and keeps the field", async () => {
+      vi.mocked(createTodo).mockResolvedValue(aTodo({ id: 9, title: "Szene 2" }));
+      const wrapper = mountQuest();
+      await flushPromises();
+      const field = wrapper.get('input[name="subquestTitle"]');
+      await field.setValue("Notizen sortieren");
+      await field.trigger("keydown", { key: "Enter" });
+      await flushPromises();
+      expect(createTodo).toHaveBeenCalledWith({
+        title: "Notizen sortieren",
+        parentId: 1,
+        scheduledDate: "2026-10-02",
+        timeOfDay: null,
+        plannedDurationMinutes: null,
+      });
+      expect(updateTodo).not.toHaveBeenCalled();
+      expect((field.element as HTMLInputElement).value).toBe("");
+      expect(getTodoHierarchy).toHaveBeenCalledTimes(2);
+    });
+
+    it("shows only the field for a quest without quests below", async () => {
+      vi.mocked(getTodo).mockResolvedValue({ ...subquest, id: 3, parentId: 1 });
+      const wrapper = mount(PlannerItemEditor, {
+        props: { kind: "todo", entityId: 3, embedded: true },
+      });
+      await flushPromises();
+      const section = wrapper.get(".subquest-list");
+      expect(section.find("[data-subquest-id]").exists()).toBe(false);
+      expect(section.find(".subquest-list__card--empty").exists()).toBe(true);
+      expect(section.text()).not.toContain("erledigt");
     });
   });
 
@@ -452,7 +574,7 @@ describe("PlannerItemEditor", () => {
     };
 
     // Which groups a campaign keeps once set is told in editor-form.spec.ts.
-    it("leaves out day, duration, appointment and Gehört zu, and says what makes a campaign", async () => {
+    it("leaves out day, duration, appointment and Kampagne, and says what makes a campaign", async () => {
       vi.mocked(getTodo).mockResolvedValue(campaign);
       const wrapper = mount(PlannerItemEditor, {
         props: { kind: "todo", entityId: 1 },

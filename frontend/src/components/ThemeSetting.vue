@@ -5,11 +5,18 @@ import {
   theme,
   themeChoice,
 } from "../composables/useTheme";
+import { reportSummary } from "../composables/useSettingSummary";
 
 /**
  * Light, dark or as the device says, stored on this device. A radio group
  * in the segmented look: arrow keys move the choice, as with any radios.
  */
+reportSummary(
+  "theme",
+  () =>
+    THEME_CHOICES.find((choice) => choice.value === themeChoice.value)?.label ??
+    null,
+);
 </script>
 
 <template>
@@ -17,7 +24,7 @@ import {
     <div
       class="segmented theme-setting__choices"
       role="radiogroup"
-      aria-labelledby="settings-theme"
+      aria-labelledby="settings-darstellung"
       aria-describedby="theme-setting-text"
     >
       <label v-for="choice in THEME_CHOICES" :key="choice.value">

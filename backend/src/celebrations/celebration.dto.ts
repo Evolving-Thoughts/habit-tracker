@@ -14,6 +14,8 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Weekday } from '../habits/enums/weekday.enum';
+import { WorkHoursRangeDto } from '../nudges/nudge.dto';
+import type { WorkHoursRange } from '../nudges/nudge-rules';
 import type { CampaignColor, CampaignIcon } from '../todos/campaign-style';
 import {
   DAY_OCCASIONS,
@@ -31,6 +33,10 @@ export class WorkGoalDto implements WorkGoal {
   @Min(1)
   @Max(MAX_WORK_GOAL_MINUTES)
   readonly minutes!: number;
+
+  @IsOptional()
+  @IsBoolean()
+  readonly custom?: boolean;
 }
 
 /** PUT /celebrations/settings: any of the switches and the goals. */
@@ -59,6 +65,32 @@ export class SaveCelebrationSettingsDto {
   @Type(() => WorkGoalDto)
   readonly workGoals?: WorkGoalDto[];
 }
+
+/**
+ * PUT /work-plan: Einstellungen › Planen und Ziele saves the Arbeitszeit
+ * and the goals of the week together, so neither is ever stored without
+ * the other. The goals hold from today on, like PUT /celebrations/settings.
+ */
+export class SaveWorkPlanDto {
+  @IsArray()
+  @ArrayMaxSize(7)
+  @ValidateNested({ each: true })
+  @Type(() => WorkHoursRangeDto)
+  readonly workHours!: WorkHoursRangeDto[];
+
+  @IsArray()
+  @ArrayMaxSize(7)
+  @ValidateNested({ each: true })
+  @Type(() => WorkGoalDto)
+  readonly workGoals!: WorkGoalDto[];
+}
+
+export type WorkPlanResponse = {
+  /** The Arbeitszeit, Monday first. */
+  workHours: WorkHoursRange[];
+  /** The goals as they hold today, Monday first; null while never set up. */
+  workGoals: WorkGoal[] | null;
+};
 
 export type CelebrationSettingsResponse = {
   dayDone: boolean;

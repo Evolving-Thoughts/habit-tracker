@@ -152,11 +152,13 @@ As built: [postponed-quests.md](postponed-quests.md).
 ## 4. Nudges against procrastination (Android)
 
 Only on Android with the Fokus-Sperre set up (its accessibility service
-sees the app in front), only within **Arbeitszeiten**.
+sees the app in front), only within the reminder hours.
 
-- **Arbeitszeiten** in Einstellungen: weekdays + from/to (one range per day
-  is enough). Setting them switches nudges on (default on once set);
-  „Erinnerungen bei Ablenkung“ can be switched off there.
+- **Reminder hours** in Einstellungen › Fokus: weekdays + from/to (one
+  range per day is enough), by default the Arbeitszeit from Planen und
+  Ziele, or own ones (docs/nudges.md). Setting them switches nudges on
+  (default on once set); „Erinnerungen bei Ablenkung“ can be switched off
+  there.
 - **Distracting** = what the Fokus-Sperre lists say: in block-list mode the
   listed apps, in allow-list mode every app not allowed (never the launcher,
   this app, phone or emergency). Version 1 counts **apps only**; websites

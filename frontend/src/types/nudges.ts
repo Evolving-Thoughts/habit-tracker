@@ -11,8 +11,13 @@ export type WorkHoursRange = { weekday: Weekday; from: string; to: string };
 
 /** GET and PUT /nudge-settings */
 export type NudgeSettings = {
-  /** One range per weekday at most, Monday first; none means no nudges. */
+  /** The Arbeitszeit (Planen und Ziele): one range per weekday at most, Monday first. */
   workHours: WorkHoursRange[];
+  /**
+   * The hours the nudges watch, Monday first; null while they follow the
+   * Arbeitszeit, an empty list means no nudges.
+   */
+  nudgeHours: WorkHoursRange[] | null;
   /** "Erinnerungen bei Ablenkung"; on by default, nudges need work hours too. */
   enabled: boolean;
   /** The very first nudge was shown; only it offers "Erinnerungen ausschalten". */

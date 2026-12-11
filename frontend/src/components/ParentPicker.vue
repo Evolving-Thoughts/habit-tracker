@@ -10,12 +10,13 @@ import { asHierarchyTodo } from "../utils/todo-hierarchy";
 import ComboBox, { type ComboOption } from "./ComboBox.vue";
 
 /**
- * "Gehört zu": the campaign, Questreihe or quest an entry belongs to, shown
- * as its path ("Buch schreiben › Kapitel 2") with the campaign's badge.
+ * The campaign, Questreihe or quest an entry belongs to, shown as its path
+ * ("Buch schreiben › Kapitel 2") with the campaign's badge; `campaignsOnly`
+ * (the field "Kampagne" of a quest or a daily) lists just the campaigns.
  * Typing searches; "Keine" detaches. A name that does not exist yet offers
  * "Neue Kampagne „…“ anlegen": a new top-level quest in the colour its
  * title picks, which makes it a campaign (PRODUCT.md › Glossar), chosen
- * right away. `campaignsOnly` lists just the campaigns (a daily's field).
+ * right away.
  *
  * `pending` shows a campaign the form will create on saving (a dictated
  * "Kampagne Umzug") as the choice while none is chosen: "Neue Kampagne:
