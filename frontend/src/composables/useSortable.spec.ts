@@ -268,3 +268,106 @@ describe("pressesControl", () => {
     expect(pressesControl(article.querySelector(".ring"), article)).toBe(true);
   });
 });
+
+describe("useSortable with targets among its own items", () => {
+  /** Two rows; the second takes a card in the middle half of its height. */
+  function mountNesting(onDrop = vi.fn(), onMove = vi.fn()) {
+    const Nesting = defineComponent({
+      setup() {
+        const container = ref<HTMLElement | null>(null);
+        useSortable(container, {
+          item: "[data-key]",
+          onMove,
+          dropTarget: { selector: "[data-key]", band: 0.5, onDrop },
+        });
+        return () =>
+          h("ul", { ref: container }, [
+            h("li", { "data-key": "A" }, "A"),
+            h("li", { "data-key": "B" }, "B"),
+          ]);
+      },
+    });
+    const wrapper = mount(Nesting, { attachTo: document.body });
+    return { wrapper, onDrop, onMove };
+  }
+  const options = () => sortables.at(-1)! as unknown as Record<string, unknown>;
+
+  it("sorts only near an item's edges and takes the card in its middle", async () => {
+    const { wrapper, onDrop, onMove } = mountNesting();
+    await nextTick();
+    expect(options()).toMatchObject({
+      invertSwap: true,
+      invertedSwapThreshold: 0.5,
+    });
+    const [a, b] = [...(wrapper.element as HTMLElement).querySelectorAll<HTMLElement>("li")];
+    b!.getBoundingClientRect = () =>
+      ({ top: 100, bottom: 140, height: 40 }) as DOMRect;
+    const at = vi.fn(() => b);
+    document.elementFromPoint = at as never;
+    const move = (y: number) =>
+      document.dispatchEvent(
+        new MouseEvent("mousemove", { clientX: 10, clientY: y }),
+      );
+
+    sortables.at(-1)!.onStart({ item: a! });
+    move(102);
+    expect(b!.classList).not.toContain("drop-target--over");
+    move(120);
+    expect(b!.classList).toContain("drop-target--over");
+    sortables.at(-1)!.onEnd({
+      item: a,
+      from: wrapper.element,
+      to: wrapper.element,
+      oldIndex: 0,
+      newIndex: 0,
+      oldDraggableIndex: 0,
+      newDraggableIndex: 0,
+    });
+    expect(onDrop).toHaveBeenCalledWith(a, b);
+    expect(onMove).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("never lands a card on itself", async () => {
+    const { wrapper, onDrop } = mountNesting();
+    await nextTick();
+    const [a] = [...(wrapper.element as HTMLElement).querySelectorAll<HTMLElement>("li")];
+    a!.getBoundingClientRect = () =>
+      ({ top: 0, bottom: 40, height: 40 }) as DOMRect;
+    document.elementFromPoint = (() => a) as never;
+    sortables.at(-1)!.onStart({ item: a! });
+    document.dispatchEvent(new MouseEvent("mousemove", { clientY: 20 }));
+    expect(a!.classList).not.toContain("drop-target--over");
+    expect(a!.classList).not.toContain("drop-target--refused");
+    sortables.at(-1)!.onEnd({ item: a, from: wrapper.element, to: wrapper.element });
+    expect(onDrop).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("lifts an item by its handle alone, at once for a finger", async () => {
+    const Handled = defineComponent({
+      setup() {
+        const container = ref<HTMLElement | null>(null);
+        useSortable(container, {
+          item: "[data-key]",
+          handle: ".grip",
+          onMove: vi.fn(),
+        });
+        return () =>
+          h("ul", { ref: container }, [
+            h("li", { "data-key": "A" }, [h("button", { class: "grip" })]),
+          ]);
+      },
+    });
+    const wrapper = mount(Handled, { attachTo: document.body });
+    await nextTick();
+    expect(options()).toMatchObject({ handle: ".grip", delay: 0 });
+    const filter = options().filter as (
+      event: { target: EventTarget },
+      item: HTMLElement,
+    ) => boolean;
+    const item = wrapper.element.querySelector("li")!;
+    expect(filter({ target: item.querySelector(".grip")! }, item)).toBe(false);
+    wrapper.unmount();
+  });
+});

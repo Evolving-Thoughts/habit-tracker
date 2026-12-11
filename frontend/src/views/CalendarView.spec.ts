@@ -297,6 +297,7 @@ describe("CalendarView month", () => {
       "Anderer Tag …",
       "Bearbeiten",
       "In Kampagne verschieben …",
+      "Unter eine Quest legen …",
       "Löschen",
     ]);
     await wrapper.get('[aria-label="Saugen verschieben"]').trigger("click");

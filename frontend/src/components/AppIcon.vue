@@ -16,6 +16,8 @@ defineProps<{
     | "history"
     | "settings"
     | "more"
+    // Two columns of dots: the handle that sorts a row by dragging.
+    | "grip"
     | "check"
     | "tomorrow"
     | "chevron"
@@ -176,6 +178,14 @@ defineProps<{
       <circle cx="5.5" cy="12" r="1.2" fill="currentColor" />
       <circle cx="12" cy="12" r="1.2" fill="currentColor" />
       <circle cx="18.5" cy="12" r="1.2" fill="currentColor" />
+    </template>
+    <template v-else-if="name === 'grip'">
+      <circle cx="9" cy="6" r="1.2" fill="currentColor" />
+      <circle cx="15" cy="6" r="1.2" fill="currentColor" />
+      <circle cx="9" cy="12" r="1.2" fill="currentColor" />
+      <circle cx="15" cy="12" r="1.2" fill="currentColor" />
+      <circle cx="9" cy="18" r="1.2" fill="currentColor" />
+      <circle cx="15" cy="18" r="1.2" fill="currentColor" />
     </template>
     <template v-else-if="name === 'check'">
       <path d="m5 12.5 4.5 4.5L19 7.5" />

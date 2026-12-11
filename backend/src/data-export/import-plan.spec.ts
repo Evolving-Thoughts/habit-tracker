@@ -38,6 +38,7 @@ const todo = (
   timeOfDay: null,
   dayPosition: null,
   backlogPosition: null,
+  siblingPosition: null,
   plannedDurationMinutes: null,
   setAsideAt: null,
   startedAt: null,
@@ -117,6 +118,7 @@ describe('checkExportFile', () => {
     const version1Todo: Record<string, unknown> = { ...todo(1, 'Kampagne') };
     delete version1Todo.targetDate;
     delete version1Todo.targetKind;
+    delete version1Todo.siblingPosition;
     const workHours = [{ weekday: Weekday.MONDAY, from: '09:00', to: '17:00' }];
     const version1 = {
       format: EXPORT_FORMAT,
@@ -167,7 +169,7 @@ describe('checkExportFile', () => {
     expect(planImport(data, noExistingKeys()).add.todos).toHaveLength(1);
   });
 
-  it('reads a file of version 2 without dragged-in quests and with default calendar settings', () => {
+  it('reads a file of version 2 without dragged-in quests, sibling order or calendar settings', () => {
     const version2Todo: Record<string, unknown> = { ...todo(1, 'Putzen') };
     delete version2Todo.timeboxed;
     const version2Settings: Record<string, unknown> = { ...empty().settings };

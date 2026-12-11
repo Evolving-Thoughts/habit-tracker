@@ -259,6 +259,7 @@ describe("CampaignsView", () => {
         "Bearbeiten",
         "Unter-Quest hinzufügen",
         "In Kampagne verschieben …",
+        "Unter eine Quest legen …",
         "Löschen",
       ]);
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));

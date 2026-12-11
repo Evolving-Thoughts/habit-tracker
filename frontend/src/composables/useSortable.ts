@@ -59,6 +59,12 @@ type SortableOptions = {
    * The click that may follow the release opens nothing (`noteDragEnd`).
    */
   onHold?: (item: HTMLElement) => void;
+  /**
+   * Selector of a handle inside each item: only it lifts the item, at once
+   * for a finger too (it is no scrolling surface). Without one the whole
+   * card drags.
+   */
+  handle?: string;
 };
 
 /** Where the pointer is, in the viewport's pixels. */
@@ -80,6 +86,13 @@ export type DropTarget = {
   track?: (item: HTMLElement, target: HTMLElement | null, point: DropPoint) => void;
   /** The drag ended anywhere but on this target, Escape included. */
   onCancel?: (item: HTMLElement) => void;
+  /**
+   * Targets that are items of the list itself (a quest dropped onto another
+   * one goes below it): only this middle share of a target's height takes
+   * the card; near its top and bottom edge the list sorts as before, and
+   * in the middle it does not.
+   */
+  band?: number;
 };
 
 /**
@@ -143,10 +156,15 @@ function trackDropTarget(targets: DropTarget[], item: HTMLElement) {
     let hit: { target: DropTarget; element: HTMLElement } | null = null;
     for (const target of targets) {
       const element = under?.closest<HTMLElement>(target.selector);
-      if (element) {
-        hit = { target, element };
-        break;
+      // A card never lands on itself (its own slot stays in the list).
+      if (!element || element === item || element.contains(item)) continue;
+      if (target.band !== undefined) {
+        const box = element.getBoundingClientRect();
+        const edge = (box.height * (1 - target.band)) / 2;
+        if (point.y < box.top + edge || point.y > box.bottom - edge) continue;
       }
+      hit = { target, element };
+      break;
     }
     const takes = !!hit && (hit.target.accepts?.(item, hit.element) ?? true);
     const next = hit && !takes ? hit : null;
@@ -238,6 +256,8 @@ export function useSortable(
       : Array.isArray(options.dropTarget)
         ? options.dropTarget
         : [options.dropTarget];
+  const band = (): number | undefined =>
+    targets().find((target) => target.band !== undefined)?.band;
   function onDragKey(event: KeyboardEvent): void {
     if (event.key !== "Escape" || !lifted) return;
     event.preventDefault();
@@ -257,7 +277,12 @@ export function useSortable(
         // Ring, ▶, "…" and links keep their own tap; they never lift the card.
         // The title is no such control: see TITLE.
         filter: (event, item) =>
-          pressesControl(event.target, item),
+          !(
+            options.handle &&
+            event.target instanceof Element &&
+            event.target.closest(options.handle)
+          ) && pressesControl(event.target, item),
+        handle: options.handle,
         preventOnFilter: false,
         group: options.group && {
           name: options.group,
@@ -269,7 +294,12 @@ export function useSortable(
         // so cards of different heights (the focus card, a row) do not
         // trade places at the first touch of an edge and jump back and forth.
         swapThreshold: 0.5,
-        delay: TOUCH_HOLD_MS,
+        // Items that take a card in their middle sort only near their edges.
+        ...(options.dropTarget?.band !== undefined && {
+          invertSwap: true,
+          invertedSwapThreshold: 1 - options.dropTarget.band,
+        }),
+        delay: options.handle ? 0 : TOUCH_HOLD_MS,
         delayOnTouchOnly: true,
         // A finger that moves before the hold is over scrolls instead.
         touchStartThreshold: 5,

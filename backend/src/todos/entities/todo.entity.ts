@@ -170,6 +170,13 @@ export class TodoEntity {
   @Column({ type: 'integer', nullable: true })
   backlogPosition!: number | null;
 
+  /**
+   * Place among the quests below the same parent, set by sorting them in
+   * the editor's "Unter-Quests"; null sorts last, then by id.
+   */
+  @Column({ type: 'integer', nullable: true })
+  siblingPosition!: number | null;
+
   @Column({
     type: 'integer',
     nullable: true,

@@ -672,6 +672,72 @@ describe('Todos API (e2e)', () => {
     });
   });
 
+  describe('PUT /todos/:id/children/order', () => {
+    const create = async (body: object) =>
+      (
+        (await request(httpServer).post('/todos').send(body).expect(201))
+          .body as TodoResponseDto
+      ).id;
+    const childrenOf = async (parentId: number) =>
+      (
+        (await request(httpServer).get('/todos/hierarchy').expect(200))
+          .body as TodoResponseDto[]
+      )
+        .filter((todo) => todo.parentId === parentId)
+        .map((todo) => todo.title);
+    const sort = (parentId: number, ids: unknown) =>
+      request(httpServer)
+        .put(`/todos/${parentId}/children/order`)
+        .send({ ids });
+
+    it('keeps the order the quests below a quest were sorted into; one moved in joins the end', async () => {
+      const campaign = await create({ title: 'Kampagne' });
+      const parent = await create({ title: 'Reihe', parentId: campaign });
+      const first = await create({ title: 'Erstes', parentId: parent });
+      await create({ title: 'Zweites', parentId: parent });
+      const third = await create({ title: 'Drittes', parentId: parent });
+      expect(await childrenOf(parent)).toEqual([
+        'Erstes',
+        'Zweites',
+        'Drittes',
+      ]);
+
+      await sort(parent, [third, first]).expect(204);
+      expect(await childrenOf(parent)).toEqual([
+        'Drittes',
+        'Erstes',
+        'Zweites',
+      ]);
+
+      const moved = await create({ title: 'Dazu', parentId: campaign });
+      await request(httpServer)
+        .patch(`/todos/${moved}`)
+        .send({ parentId: parent })
+        .expect(200);
+      await create({ title: 'Neu', parentId: parent });
+      expect(await childrenOf(parent)).toEqual([
+        'Drittes',
+        'Erstes',
+        'Zweites',
+        'Dazu',
+        'Neu',
+      ]);
+    });
+
+    it('writes nothing unless every quest is directly below the quest', async () => {
+      const campaign = await create({ title: 'Kampagne' });
+      const parent = await create({ title: 'Reihe', parentId: campaign });
+      const child = await create({ title: 'Kind', parentId: parent });
+      const other = await create({ title: 'Anders', parentId: campaign });
+
+      await sort(parent, [child, other]).expect(404);
+      await sort(parent, [child, child]).expect(400);
+      await sort(999_999, [child]).expect(404);
+      await sort(parent, 'nichts').expect(400);
+      expect(await childrenOf(parent)).toEqual(['Kind']);
+    });
+  });
+
   describe('GET /todos/:id', () => {
     it('returns 400 for a non-numeric ID', async () => {
       const response = await request(httpServer)

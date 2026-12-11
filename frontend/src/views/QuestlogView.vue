@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { getBacklogTodos } from "../api/day-planner.api";
+import { getBacklogTodos, updateTodo } from "../api/day-planner.api";
 import { useRowDialogs, type RowDialog } from "../composables/useRowDialogs";
 import { useRowHost } from "../composables/useRowHost";
 import { useSortable } from "../composables/useSortable";
@@ -20,6 +20,7 @@ import type { TodoResponse } from "../types/todo";
 import { questFacts } from "../utils/card-facts";
 import { backlogMove, backlogStep } from "../utils/day-move";
 import { measureOf, questRow } from "../utils/row-actions";
+import { nestedLabel } from "../utils/subquests";
 
 const page = ref<HTMLElement | null>(null);
 
@@ -158,7 +159,35 @@ useSortable(openList, {
     if (todo && !dialogOpen.value && !isLoading.value)
       void order.run((list) => backlogMove(list, todo, to));
   },
+  // Held over the middle of another quest, the card goes below it.
+  dropTarget: {
+    selector: "[data-nest-target]",
+    band: 0.5,
+    accepts: () => !dialogOpen.value && !isLoading.value && !isSaving.value,
+    onDrop: (item, target) =>
+      void nestByDrag(Number(item.dataset.todoId), Number(target.dataset.todoId)),
+  },
 });
+
+/**
+ * Dropped onto another quest: it becomes an Unter-Quest of that one (which
+ * leaves the Questlog, now worked on through it), with the toast's way back.
+ */
+async function nestByDrag(id: number, parentId: number): Promise<void> {
+  const todo = todos.value.find((entry) => entry.id === id);
+  const parent = todos.value.find((entry) => entry.id === parentId);
+  if (!todo || !parent || id === parentId) return;
+  const before = todo.parentId;
+  successMessage.value = null;
+  const nested = await write(() => updateTodo(id, { parentId }), {
+    key: "order",
+    fallbackError: "Die Quest konnte nicht verschoben werden.",
+  });
+  if (!nested) return;
+  const label = nestedLabel(todo.title, parent.title);
+  successMessage.value = `${label}.`;
+  ticks.offerStep(label, () => updateTodo(id, { parentId: before }));
+}
 function shiftInList(todo: TodoResponse, direction: "up" | "down"): void {
   if (dialogOpen.value || isLoading.value) return;
   void order.run((list) => backlogStep(list, todo, direction), {
@@ -311,6 +340,10 @@ const host = useRowHost<TodoResponse>({
             :key="todo.id"
             :data-todo-id="todo.id"
             :data-focus-key="`todo-${todo.id}`"
+            :data-nest-target="list.key === 'open' ? '' : undefined"
+            :data-nest-label="
+              list.key === 'open' ? `Unter „${todo.title}“ legen` : undefined
+            "
           >
             <ItemRow
               class="dump-item"
@@ -366,6 +399,43 @@ const host = useRowHost<TodoResponse>({
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/*
+ * A quest held over the middle of another one goes below it: that row
+ * rises as the target, outlined in ink, and says so in a pill.
+ */
+.dump-list > li {
+  position: relative;
+  border-radius: var(--radius-card);
+  transition:
+    outline-color 160ms var(--ease-out),
+    background-color 160ms var(--ease-out);
+}
+
+[data-card-dragging] .dump-list > li.drop-target--over {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+  background: var(--color-action-tint-hover);
+}
+
+[data-card-dragging] .dump-list > li.drop-target--over::after {
+  content: attr(data-nest-label);
+  position: absolute;
+  top: 50%;
+  right: var(--space-4);
+  max-width: 60%;
+  padding: var(--space-1) var(--space-3);
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-ink);
+  color: var(--color-surface);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  translate: 0 -50%;
+  pointer-events: none;
 }
 
 /* Finished items fold away, like on Heute; the heading only carries the level. */

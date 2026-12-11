@@ -2,7 +2,7 @@ import type { HierarchyTodo } from "../types/todo-hierarchy";
 import { hierarchyChildren } from "./todo-hierarchy";
 
 /**
- * Where a quest can belong ("Gehört zu"): a campaign, or a quest anywhere
+ * Where a quest can belong: a campaign, or a quest anywhere
  * below one (a Questreihe or a single quest that gets quests below it).
  */
 export type ParentChoice = {

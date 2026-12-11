@@ -178,7 +178,7 @@ describe("CreateTodoForm", () => {
     );
   });
 
-  it("belongs to a chosen quest: inherits its why and takes the campaign's category", async () => {
+  it("goes into a chosen campaign: inherits its why and takes its category", async () => {
     vi.mocked(getTodoHierarchy).mockResolvedValue([
       aHierarchyTodo({ id: 4, title: "Buch", why: "Erzählen", categoryId: 7, isCampaign: true }),
       aHierarchyTodo({
@@ -190,18 +190,51 @@ describe("CreateTodoForm", () => {
     ]);
     const wrapper = mount(CreateTodoForm);
     await flushPromises();
-    await choose(wrapper, "#todo-parent", "Kapitel");
+    expect(wrapper.get('label[for="todo-parent"]').text()).toBe(
+      "Kampagne · optional",
+    );
+    expect(
+      wrapper.findAll("#todo-parent ~ ul [role=option]").map((o) => o.text()),
+    ).toEqual(["Keine", "Buch"]);
+    await choose(wrapper, "#todo-parent", "Buch");
     expect(wrapper.get<HTMLInputElement>("#todo-parent").element.value).toBe(
-      "Buch › Kapitel 2",
+      "Buch",
     );
     expect(wrapper.get("blockquote").text()).toContain("Erzählen");
     await wrapper.get('input[name="title"]').setValue("Szene");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(createTodoMock).toHaveBeenCalledWith(
-      expect.objectContaining({ parentId: 5, categoryId: 7 }),
+      expect.objectContaining({ parentId: 4, categoryId: 7 }),
     );
     expect(createTodoMock.mock.calls[0]![0]).not.toHaveProperty("why");
+  });
+
+  it("created below a quest, names that quest and its campaign instead of a field", async () => {
+    const wrapper = mount(CreateTodoForm, {
+      props: {
+        parent: aHierarchyTodo({
+          id: 5,
+          title: "Kapitel 2",
+          parentId: 4,
+          categoryId: 7,
+          campaign: { id: 4, title: "Buch", color: "pine", icon: null },
+        }),
+      },
+    });
+    await flushPromises();
+    expect(wrapper.find("#todo-parent").exists()).toBe(false);
+    const card = wrapper.get(".subquest-of");
+    expect(card.text()).toContain("Unter-Quest von");
+    expect(card.text()).toContain("Kapitel 2");
+    expect(card.text()).toContain("Buch");
+    expect(card.find('[data-test="release-subquest"]').exists()).toBe(false);
+    await wrapper.get('input[name="title"]').setValue("Szene");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(createTodoMock).toHaveBeenCalledWith(
+      expect.objectContaining({ parentId: 5 }),
+    );
   });
 
   it("creates a new campaign from a typed name and puts the quest below it", async () => {
@@ -586,7 +619,7 @@ describe("CreateTodoForm", () => {
       return createTodoMock.mock.calls.at(-1)![0];
     };
 
-    it("fills Gehört zu and the campaign's category from dictation", async () => {
+    it("fills Kampagne and the campaign's category from dictation", async () => {
       const wrapper = await mountForm();
       await dictate(wrapper, "Kapitel 4 gliedern morgen Kampagne Buch schreiben");
       expect(chipNames(wrapper)).toEqual([
@@ -737,7 +770,7 @@ describe("CreateTodoForm", () => {
 
       it("takes a pending category over the one a chosen place brought, and gives it back", async () => {
         const wrapper = await mountForm();
-        await choose(wrapper, "#todo-parent", "Kapitel 3");
+        await choose(wrapper, "#todo-parent", "Buch schreiben");
         expect(value(wrapper, "#todo-category")).toBe("Schreiben");
         await dictate(wrapper, "Szene Kategorie Lektorat");
         expect(value(wrapper, "#todo-category")).toBe("Neue Kategorie: Lektorat");
@@ -749,7 +782,7 @@ describe("CreateTodoForm", () => {
         expect(value(wrapper, "#todo-category")).toBe("Schreiben");
         expect(await submit(wrapper)).toMatchObject({
           title: "Szene Kategorie Lektorat",
-          parentId: 2,
+          parentId: 1,
           categoryId: 11,
         });
         expect(createCategory).not.toHaveBeenCalled();

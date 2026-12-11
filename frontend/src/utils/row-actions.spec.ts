@@ -526,6 +526,25 @@ describe("rowMenu", () => {
     });
   });
 
+  it("offers Unter eine Quest legen after In Kampagne verschieben, never for a campaign", () => {
+    const nest = vi.fn();
+    const entries = rowMenu(everything(quest(), { nest }));
+    const names = entries.map((entry) => entry.label);
+    expect(names.indexOf("Unter eine Quest legen …")).toBe(
+      names.indexOf("In Kampagne verschieben …") + 1,
+    );
+    const entry = entries.find((e) => e.id === "nest")!;
+    expect(entry.ariaLabel).toBe("Lesen unter eine Quest legen");
+    entry.run();
+    expect(nest).toHaveBeenCalled();
+    expect(
+      labels(everything(quest({ campaign: true }), { nest })),
+    ).not.toContain("Unter eine Quest legen …");
+    expect(labels(everything(run(), { nest }))).not.toContain(
+      "Unter eine Quest legen …",
+    );
+  });
+
   it("runs the view's writes; a quick move goes to its day", () => {
     const actions = everything(quest());
     const entries = rowMenu(actions);

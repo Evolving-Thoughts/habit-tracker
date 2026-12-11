@@ -123,6 +123,11 @@ Per row kind:
 Questlog and the Plan's Questlog column sort by key; the focus stays on the
 card's menu button.
 
+"Unter eine Quest legen …" in a quest card's menu is the keyboard's way to
+what dropping a card onto another does in the Questlog. In the quest editor
+the grip of an Unter-Quest sorts it with ArrowUp / ArrowDown, and Enter in
+"Unter-Quest hinzufügen …" creates one and keeps the focus there.
+
 The row menus "Aktionen für …" (Heute, Questlog, Kalender) name the same
 keys on their entries: Heute/Morgen/Nächste Woche carry `aria-keyshortcuts`
 (T, D, W) and show them as key caps where a keyboard is likely, and they run

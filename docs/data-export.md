@@ -33,9 +33,9 @@ Die Felder jeder Liste stehen an einer Stelle: `TABLES` und `SETTINGS` in `expor
 |---|---|---|
 | 1 | Dezember 2026 | |
 | 2 | Dezember 2026 | `todos[].targetDate` und `targetKind` (Zieldatum einer Kampagne), `workGoals`, `celebratedDays`, `celebratedCampaigns`, `hintAcknowledgements`, `settings.celebration`, `settings.hint`, `settings.nudge.workStartReminder` |
-| 3 | Dezember 2026 | `todos[].timeboxed` (in den Tageskalender gezogen), `settings.calendar.syncDraggedQuests` (`docs/timebox.md`) |
+| 3 | Dezember 2026 | `todos[].timeboxed` (in den Tageskalender gezogen), `todos[].siblingPosition` (Reihenfolge der Unter-Quests einer Quest), `settings.calendar.syncDraggedQuests` (`docs/timebox.md`) |
 
-Eine Datei der Version 1 liest die App so: kein Zieldatum, kein Arbeitsziel, noch kein Moment gefeiert und kein Hinweis verstanden, Feiern und Hinweise mit den Voreinstellungen (alles an), „Arbeitsbeginn ohne Stoppuhr“ an. Eine Datei der Version 1 oder 2 liest sie ohne gezogene Quests und mit der Voreinstellung für den Google-Spiegel (an).
+Eine Datei der Version 1 liest die App so: kein Zieldatum, kein Arbeitsziel, noch kein Moment gefeiert und kein Hinweis verstanden, Feiern und Hinweise mit den Voreinstellungen (alles an), „Arbeitsbeginn ohne Stoppuhr“ an. Eine Datei der Version 1 oder 2 liest sie ohne gezogene Quests, mit der Voreinstellung für den Google-Spiegel (an) und noch ohne Reihenfolge der Unter-Quests: Sie stehen nach ihrem Anlegen, wie damals.
 
 ## Tabellen
 

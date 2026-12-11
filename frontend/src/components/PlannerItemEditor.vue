@@ -19,10 +19,20 @@ import KindSwitch from "./KindSwitch.vue";
 import WhenField from "./WhenField.vue";
 import KeptCueNote from "./KeptCueNote.vue";
 import ParentPicker from "./ParentPicker.vue";
+import SubquestList from "./SubquestList.vue";
+import SubquestOfCard from "./SubquestOfCard.vue";
 import AppIcon from "./AppIcon.vue";
+import { getTodoHierarchy } from "../api/todo-hierarchy.api";
+import { notifyDataChanged } from "../composables/data-sync";
+import { TICKS, useTicks } from "../composables/useTicks";
+import {
+  childrenOf,
+  questPlace,
+  releasedParentId,
+} from "../utils/subquests";
 
 import { TIMER_MAX_MINUTES } from "../utils/timer-duration";
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, inject, nextTick, onMounted, ref, watch } from "vue";
 import { useMediaQuery } from "../composables/useMediaQuery";
 import type { CategoryResponse } from "../types/category";
 import {
@@ -65,6 +75,8 @@ const props = defineProps<{
   embedded?: boolean;
   /** The run a daily was opened from: its notes are shown and saved here. */
   occurrenceId?: number | null;
+  /** Reached from another quest's editor: the title takes the focus once loaded. */
+  focusTitle?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -75,6 +87,8 @@ const emit = defineEmits<{
   mode: [kind: "todo" | "habit"];
   /** The quest turned out to be a campaign, once it is loaded. */
   campaign: [value: boolean];
+  /** The editor of another quest instead (the one above, or one below). */
+  open: [id: number];
 }>();
 
 const isLoading = ref(true);
@@ -83,6 +97,7 @@ const hasLoaded = ref(false);
 const errorMessage = ref<string | null>(null);
 const confirmDeletion = ref(false);
 const keepButton = ref<HTMLButtonElement | null>(null);
+const titleInput = ref<HTMLInputElement | null>(null);
 /*
  * In a sheet on a phone the sticky footer holds only Speichern and
  * Abbrechen, right above the keyboard; the way to deletion waits at the end
@@ -142,10 +157,30 @@ const focusBlockSummary = computed(() =>
 const progressSummaryText = computed(() =>
   progressSummary(fields.value.progressMode, fields.value.difficulty),
 );
-/** The places "Gehört zu" offers, once loaded. */
+/** The campaigns the field "Kampagne" offers, once loaded. */
 const parentChoicesLoaded = ref<ParentChoice[]>([]);
-/** Known once "Gehört zu" has read the tree; until then no switch to Daily. */
-const hasChildren = ref<boolean | null>(null);
+/** Every quest, for the place and the Unter-Quests; null until read (or failed). */
+const tree = ref<HierarchyTodo[] | null>(null);
+/** Known once the tree is read; until then no switch to Daily. */
+const hasChildren = computed<boolean | null>(() =>
+  tree.value
+    ? tree.value.some((todo) => todo.parentId === props.entityId)
+    : null,
+);
+/** Where the quest stands: in the field "Kampagne", or below another quest. */
+const place = computed(() =>
+  loadedTodo.value ? questPlace(loadedTodo.value, tree.value) : null,
+);
+const children = computed(() =>
+  tree.value ? childrenOf(tree.value, props.entityId) : [],
+);
+async function loadTree(): Promise<void> {
+  try {
+    tree.value = await getTodoHierarchy();
+  } catch {
+    // Without the tree the place stays as loaded; the Unter-Quests wait.
+  }
+}
 const isCampaign = computed(() => isCampaignTodo(loadedTodo.value));
 /** The way to deletion names what goes. */
 const deleteLabel = computed(() =>
@@ -220,7 +255,7 @@ const isBusy = computed(() => {
   return isLoading.value || isSaving.value;
 });
 
-/** "Gehört zu" changed: the reason now comes from there, live as ever. */
+/** The campaign changed: the reason now comes from there, live as ever. */
 function chooseParent(choice: ParentChoice | null): void {
   const next = placeBringsInEditor(choice, fields.value.categoryId, {
     returned: fields.value.parentId === loadedTodo.value?.parentId,
@@ -229,9 +264,88 @@ function chooseParent(choice: ParentChoice | null): void {
   fields.value.categoryId = next.categoryId;
   inheritedWhy.value = next.inheritedWhy;
 }
-function readParents(choices: ParentChoice[], todos: HierarchyTodo[]): void {
+function readParents(choices: ParentChoice[]): void {
   parentChoicesLoaded.value = choices;
-  hasChildren.value = todos.some((todo) => todo.parentId === props.entityId);
+}
+
+/** A step written at once (Lösen): its error shows above the actions. */
+async function writeNow(
+  action: () => Promise<unknown>,
+  { fallbackError }: { fallbackError: string },
+): Promise<boolean> {
+  errorMessage.value = null;
+  isSaving.value = true;
+  emit("busy", true);
+  try {
+    await action();
+    return true;
+  } catch (error) {
+    errorMessage.value =
+      error instanceof Error ? error.message : fallbackError;
+    return false;
+  } finally {
+    isSaving.value = false;
+    emit("busy", false);
+  }
+}
+const ticks = inject(TICKS, null) ? useTicks(writeNow) : null;
+
+/** The quest's place as the server has it now; what is typed stays. */
+async function takePlace(todo: TodoResponse): Promise<void> {
+  loadedTodo.value = todo;
+  fields.value.parentId = todo.parentId;
+  inheritedWhy.value = loadedInheritedWhy.value = todo.inheritedWhy ?? null;
+  await loadTree();
+}
+
+/**
+ * "Lösen": the Unter-Quest stands directly in its campaign from now on (at
+ * the top without one), written at once and offered back in the toast.
+ */
+async function release(): Promise<void> {
+  const todo = loadedTodo.value;
+  if (!todo || isBusy.value) return;
+  const before = todo.parentId;
+  let moved: TodoResponse | null = null;
+  const went = await writeNow(
+    async () =>
+      (moved = await updateTodo(todo.id, {
+        parentId: releasedParentId(todo),
+      })),
+    { fallbackError: "Die Unter-Quest konnte nicht gelöst werden." },
+  );
+  if (!went || !moved) return;
+  notifyDataChanged();
+  await takePlace(moved);
+  ticks?.offerStep(
+    `„${todo.title}“ gelöst`,
+    () => updateTodo(todo.id, { parentId: before }),
+    () => void getTodo(todo.id).then(takePlace, () => undefined),
+  );
+}
+
+/**
+ * Another quest's editor (the one above, or "›" below): what is typed here
+ * is saved first, so nothing is lost on the way.
+ */
+async function openOther(id: number): Promise<void> {
+  const loaded = loadedTodo.value;
+  if (!loaded || isBusy.value) return;
+  let changes;
+  try {
+    changes = todoChanges(fields.value, loaded);
+  } catch (error) {
+    errorMessage.value = (error as Error).message;
+    return;
+  }
+  if (Object.keys(changes).length > 0) {
+    const saved = await writeNow(() => updateTodo(props.entityId, changes), {
+      fallbackError: "Speichern fehlgeschlagen.",
+    });
+    if (!saved) return;
+    notifyDataChanged();
+  }
+  emit("open", id);
 }
 
 /*
@@ -276,6 +390,7 @@ async function loadEntity(): Promise<void> {
       fields.value = todoForm(todo);
       inheritedWhy.value = loadedInheritedWhy.value = todo.inheritedWhy ?? null;
       loadedTodo.value = todo;
+      void loadTree();
     } else {
       const habit = await getHabit(props.entityId);
       fields.value = habitForm(habit);
@@ -287,6 +402,10 @@ async function loadEntity(): Promise<void> {
     }
 
     hasLoaded.value = true;
+    if (props.focusTitle) {
+      await nextTick();
+      titleInput.value?.focus({ preventScroll: true });
+    }
   } catch (error: unknown) {
     errorMessage.value =
       error instanceof Error
@@ -457,7 +576,13 @@ onMounted(loadEntity);
       <fieldset :disabled="isBusy">
         <label class="field">
           Titel
-          <input v-model="fields.title" name="title" maxlength="200" required />
+          <input
+            ref="titleInput"
+            v-model="fields.title"
+            name="title"
+            maxlength="200"
+            required
+          />
         </label>
 
         <!--
@@ -472,11 +597,24 @@ onMounted(loadEntity);
             oder eine Farbe, ein Symbol oder ein Wochenziel bekommt.
           </p>
 
+          <!-- Below another quest it takes that quest's campaign. -->
+          <SubquestOfCard
+            v-else-if="place?.kind === 'subquest'"
+            :parent-title="place.parentTitle"
+            :campaign="place.campaign"
+            releasable
+            linked
+            :disabled="isBusy"
+            @open="openOther(place.parentId)"
+            @release="release"
+          />
+
           <div v-else class="field">
-            <label for="planner-edit-parent">Gehört zu · optional</label>
+            <label for="planner-edit-parent">Kampagne · optional</label>
             <ParentPicker
               id="planner-edit-parent"
               v-model="fields.parentId"
+              campaigns-only
               :exclude="entityId"
               :none-label="
                 hasChildren ? 'Keine (eigene Kampagne)' : 'Keine (lose Quest)'
@@ -519,6 +657,15 @@ onMounted(loadEntity);
             id="planner-edit-why"
             v-model="fields.why"
             :inherited="inheritedWhy"
+          />
+
+          <SubquestList
+            v-if="!isCampaign && tree && loadedTodo"
+            :parent="loadedTodo"
+            :children="children"
+            :disabled="isBusy"
+            @changed="loadTree"
+            @open="openOther"
           />
 
           <template v-if="isCampaign">

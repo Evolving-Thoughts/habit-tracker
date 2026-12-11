@@ -93,6 +93,7 @@ export const TABLES = {
     timeOfDay: nullable(time()),
     dayPosition: nullable(integer()),
     backlogPosition: nullable(integer()),
+    siblingPosition: nullable(integer()),
     plannedDurationMinutes: nullable(integer(0)),
     setAsideAt: nullable(instant()),
     startedAt: nullable(instant()),

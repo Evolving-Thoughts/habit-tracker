@@ -43,6 +43,7 @@ import { Hints1798600000000 } from './migrations/1798600000000-Hints';
 import { WakeTokens1798700000000 } from './migrations/1798700000000-WakeTokens';
 import { IdempotencyKeys1798800000000 } from './migrations/1798800000000-IdempotencyKeys';
 import { TimeboxedQuests1798960000000 } from './migrations/1798960000000-TimeboxedQuests';
+import { SiblingOrder1798900000000 } from './migrations/1798900000000-SiblingOrder';
 
 type PostgresOptions = Extract<DataSourceOptions, { type: 'postgres' }>;
 
@@ -108,6 +109,7 @@ export function databaseOptions(
       WakeTokens1798700000000,
       IdempotencyKeys1798800000000,
       TimeboxedQuests1798960000000,
+      SiblingOrder1798900000000,
     ],
   };
 }

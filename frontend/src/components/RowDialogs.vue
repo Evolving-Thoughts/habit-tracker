@@ -2,13 +2,14 @@
 import { computed } from "vue";
 import type { RowDialogs } from "../composables/useRowDialogs";
 import CampaignMoveDialog from "./CampaignMoveDialog.vue";
+import QuestNestDialog from "./QuestNestDialog.vue";
 import DeleteItemDialog from "./DeleteItemDialog.vue";
 import EditItemDialog from "./EditItemDialog.vue";
 import MoveItemDialog from "./MoveItemDialog.vue";
 
 /**
  * The dialog a row asked for (`useRowDialogs`): its editor, "Anderer Tag
- * …", "In Kampagne verschieben …" or "Löschen". Each reports its busy flag
+ * …", "In Kampagne verschieben …", "Unter eine Quest legen …" or "Löschen". Each reports its busy flag
  * and its save back to the module, which reloads and closes.
  */
 const props = defineProps<{ dialogs: RowDialogs }>();
@@ -41,6 +42,15 @@ const open = computed(() => props.dialogs.dialog.value);
   />
   <CampaignMoveDialog
     v-else-if="open?.kind === 'reparent'"
+    :todo-id="open.target.todoId"
+    :title="open.target.title"
+    :return-focus="dialogs.returnFocus"
+    @busy="dialogs.report"
+    @moved="dialogs.done"
+    @close="dialogs.close"
+  />
+  <QuestNestDialog
+    v-else-if="open?.kind === 'nest'"
     :todo-id="open.target.todoId"
     :title="open.target.title"
     :return-focus="dialogs.returnFocus"
