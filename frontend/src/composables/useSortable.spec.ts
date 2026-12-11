@@ -2,6 +2,7 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import { defineComponent, h, nextTick, ref } from "vue";
 import {
+  clearClickGuard,
   HELD_CLASS,
   LIFT_VIBRATION_MS,
   pressesControl,
@@ -369,5 +370,25 @@ describe("useSortable with targets among its own items", () => {
     const item = wrapper.element.querySelector("li")!;
     expect(filter({ target: item.querySelector(".grip")! }, item)).toBe(false);
     wrapper.unmount();
+  });
+});
+
+describe("clearClickGuard", () => {
+  it("sends one quiet click that no listener of the page sees", () => {
+    vi.useFakeTimers();
+    const seen = vi.fn();
+    document.addEventListener("click", seen);
+    const guard = vi.fn((event: Event) => event.stopImmediatePropagation());
+    document.addEventListener("click", guard, true);
+    clearClickGuard();
+    expect(guard).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    expect(guard).toHaveBeenCalledTimes(1);
+    document.removeEventListener("click", guard, true);
+    clearClickGuard();
+    vi.runAllTimers();
+    expect(seen).not.toHaveBeenCalled();
+    document.removeEventListener("click", seen);
+    vi.useRealTimers();
   });
 });

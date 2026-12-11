@@ -147,7 +147,7 @@ test("Befehle: Ctrl+K filters, says when nothing matches, and runs a command", a
   await expect(menu.locator(".command-menu__empty")).toContainText(
     "Sucht in Ansichten, Befehlen, Titeln und Notizen.",
   );
-  await expect(menu.getByRole("status")).toHaveText(
+  await expect(menu.getByRole("status").filter({ hasText: "Nichts" })).toHaveText(
     "Nichts gefunden für „zzz“.",
   );
 

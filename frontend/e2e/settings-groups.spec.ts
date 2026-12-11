@@ -26,7 +26,11 @@ async function openWorkPlan(page: Page) {
 /** Drags a handle of the double slider to a minute of the day. */
 async function dragHandle(page: Page, handle: Locator, to: number) {
   const box = (await handle.boundingBox())!;
-  const at = (minute: number) => box.x + (box.width * minute) / 1440;
+  // A native range runs its thumb's middle from half a thumb in to half a
+  // thumb before the end (the thumb is 1.5rem wide).
+  const thumb = 24;
+  const at = (minute: number) =>
+    box.x + thumb / 2 + ((box.width - thumb) * minute) / 1440;
   const from = Number(await handle.inputValue());
   const y = box.y + box.height / 2;
   await page.mouse.move(at(from), y);
@@ -70,8 +74,8 @@ test("Einstellungen: groups open with a summary, the search finds a setting or s
   if (!isMobile) await expect(page).toHaveURL(/gruppe=fokus/);
 
   const search = page.getByRole("searchbox", { name: "Einstellung suchen" });
-  await search.fill("Tastatur");
-  await expect(page.getByRole("switch", { name: "Tastenkürzel" })).toBeVisible();
+  await search.fill("Mikrofon");
+  await expect(page.getByRole("switch", { name: "Spracheingabe" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Fokus-Sperre" })).toBeHidden();
 
   await search.fill("Wetterbericht");

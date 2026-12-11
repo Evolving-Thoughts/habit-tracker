@@ -110,7 +110,22 @@ function summaryOf(group: SettingGroup): string[] {
 /* Which group is open (phone) or chosen (wide); the address names it. */
 const route = useRoute();
 const router = useRouter();
-const opened = ref(new Set<GroupId>());
+/*
+ * The groups open on the phone belong to this entry of the history: Back
+ * from another view finds them open again, and the page its old height.
+ */
+const OPENED_STATE = "settingsOpened";
+const opened = ref(
+  new Set<GroupId>(
+    (history.state?.[OPENED_STATE] as GroupId[] | undefined) ?? [],
+  ),
+);
+watch(opened, (groups) =>
+  history.replaceState(
+    { ...history.state, [OPENED_STATE]: [...groups] },
+    "",
+  ),
+);
 const addressed = computed<GroupId | null>(() => {
   const group = groupOf(route.query[GROUP_QUERY]);
   if (group) return group.id;

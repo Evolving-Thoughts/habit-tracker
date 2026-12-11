@@ -216,6 +216,25 @@ function releaseDrag(): void {
     document.dispatchEvent(new Event(type, { bubbles: true }));
 }
 
+/**
+ * SortableJS swallows the first click after a drag with its own drag layer,
+ * meant for the click the release itself makes. A drop that makes no click
+ * (released over the day calendar) would then cost the next real click, such
+ * as "Rückgängig" in the toast. A quiet click of our own takes that place
+ * once the release is over; whoever sees it first stops it.
+ */
+export function clearClickGuard(): void {
+  setTimeout(() => {
+    const quiet = new Event("click");
+    const stop = (event: Event) => {
+      if (event === quiet) event.stopImmediatePropagation();
+    };
+    document.addEventListener("click", stop, true);
+    document.dispatchEvent(quiet);
+    document.removeEventListener("click", stop, true);
+  });
+}
+
 /** A finger has to rest this long before a card lifts, so a swipe still scrolls. */
 export const TOUCH_HOLD_MS = 300;
 /** A mouse or pen has to move this far before a press becomes a drag. */
@@ -351,7 +370,10 @@ export function useSortable(
           oldDraggableIndex,
           newDraggableIndex,
         }) {
-          if (lifted) noteDragEnd();
+          if (lifted) {
+            noteDragEnd();
+            clearClickGuard();
+          }
           lifted = false;
           window.removeEventListener("keydown", onDragKey, true);
           const origin = home;

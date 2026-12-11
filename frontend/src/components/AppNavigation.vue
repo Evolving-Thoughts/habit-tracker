@@ -132,6 +132,7 @@ onUnmounted(() => {
             :key="view.name"
             :to="{ name: view.name }"
             class="tab-bar__tab"
+            @click="close()"
           >
             <AppIcon :name="view.name" />
             <span>{{ view.label }}</span>

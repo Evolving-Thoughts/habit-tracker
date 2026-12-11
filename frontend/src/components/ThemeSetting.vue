@@ -24,7 +24,7 @@ reportSummary(
     <div
       class="segmented theme-setting__choices"
       role="radiogroup"
-      aria-labelledby="settings-theme"
+      aria-labelledby="settings-darstellung"
       aria-describedby="theme-setting-text"
     >
       <label v-for="choice in THEME_CHOICES" :key="choice.value">

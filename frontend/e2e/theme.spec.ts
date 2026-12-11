@@ -41,7 +41,7 @@ test("Darstellung: Dunkel turns the app dark and survives a reload without a lig
     "background-color",
     DARK_GROUND,
   );
-  await expect(page.locator(".settings-view .card").first()).not.toHaveCSS(
+  await expect(page.locator(".settings-view .settings-item").first()).not.toHaveCSS(
     "background-color",
     "rgb(255, 255, 255)",
   );
