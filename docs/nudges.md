@@ -9,12 +9,18 @@ spec (docs/dranbleiben.md › 4) says why; this page is the rule as built.
 
 - **Where:** only the Android app with the Fokus-Sperre's accessibility
   service switched on (it alone sees the app in front), only within the
-  **Arbeitszeiten**, not on a day taken off, and only while nudges are on.
-- **Arbeitszeiten:** per weekday one range "from–to" (the end not
-  included; no range across midnight). No work hours, no nudges. Setting
-  them switches the nudges on (`enabled` defaults to true); the switch
-  "Erinnerungen bei Ablenkung" in Einstellungen turns them off and keeps the
-  hours.
+  **reminder hours**, not on a day taken off, and only while nudges are on.
+- **Reminder hours:** per weekday one range "from–to" (the end not
+  included; no range across midnight). Own hours (`nudgeHours`) or, while
+  those are `null`, the Arbeitszeit (`workHours`): `reminderHours` in
+  `nudge-rules.ts`. `[]` means own hours with none, so no nudges. No hours,
+  no nudges. Setting them switches the nudges on (`enabled` defaults to
+  true); the switch "Erinnerungen bei Ablenkung" in Einstellungen turns
+  them off and keeps the hours.
+- **Arbeitszeit** (`workHours`) is set in Einstellungen › Planen und Ziele
+  together with the work goal (docs/celebrations.md). „Arbeitsbeginn ohne
+  Stoppuhr“ and the goal suggestion read the Arbeitszeit, never the own
+  reminder hours.
 - **Distracting** is what the Fokus-Sperre's lists say, whether a block
   holds or not (`FocusBlockPolicy.isPackageBlocked`): in Sperrliste mode
   the listed apps, in strict mode every app not on the Erlaubt-Liste. Never
@@ -89,8 +95,10 @@ Quest?“ and the stage's button opens the app on Heute.
 ## Data
 
 - `nudge_settings (userId PK, enabled default true, workHours jsonb default
-  '[]', firstNudgeShown default false, workStartReminder default true)`; no
-  row means no work hours. `workStartReminder` is the phone's „Arbeitsbeginn
+  '[]', nudgeHours jsonb NULL, firstNudgeShown default false,
+  workStartReminder default true)`; no row means no work hours. `nudgeHours`
+  (migration `1798910000000-NudgeHours`, additive) holds the own reminder
+  hours, `NULL` = like the Arbeitszeit. `workStartReminder` is the phone's „Arbeitsbeginn
   ohne Stoppuhr“ (docs/native-notifications.md), which uses the same work
   hours and days off but not the nudges' switch. Work
   hours: `[{ weekday: 'monday'…'sunday', from: 'HH:MM', to: 'HH:MM' }]`,
@@ -104,9 +112,10 @@ Quest?“ and the stage's button opens the app on Heute.
 
 Protected, like every endpoint.
 
-- `GET /nudge-settings` → `{ workHours, enabled, firstNudgeShown,
-  workStartReminder }`; `PUT /nudge-settings` with `workHours`, `enabled`
-  and/or `workStartReminder` (400 for two ranges
+- `GET /nudge-settings` → `{ workHours, nudgeHours, enabled,
+  firstNudgeShown, workStartReminder }`; `PUT /nudge-settings` with
+  `workHours`, `nudgeHours` (`null` follows the Arbeitszeit again),
+  `enabled` and/or `workStartReminder` (400 for two ranges
   on a day, an end not after the start, a bad time or weekday).
 - `GET /nudges/state` → `NudgeStateResponse`: `serverNow`, `active` (on and
   work hours set), `withinWorkHours` (Berlin, now), `dayOff`,
@@ -122,9 +131,11 @@ The code: `backend/src/nudges/`.
 
 ## Web
 
-`NudgeSettings.vue` in Einstellungen (`#/einstellungen?abschnitt=ablenkung`,
-DESIGN.md › Erinnerungen bei Ablenkung): the weekdays with their ranges,
-saved on each whole change, the switch once work hours exist, the sentence
+`NudgeSettings.vue` in Einstellungen › Fokus (`#/einstellungen?abschnitt=ablenkung`,
+DESIGN.md › Erinnerungen bei Ablenkung): the day rows (`DayRangeRows`,
+without goal) showing the reminder hours, saved as own `nudgeHours` when a
+drag ends or a field is done, „Arbeitszeit übernehmen“ (only with own
+hours) saving `null`, the switch once hours exist, the sentence
 on Android, Fokus-Sperre and apps only. In the app it also offers what the
 phone lacks: the accessibility service ("Bedienungshilfe einschalten") and
 the notification permission ("Benachrichtigungen erlauben", plugin

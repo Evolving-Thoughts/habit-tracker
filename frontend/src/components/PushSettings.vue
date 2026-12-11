@@ -9,12 +9,14 @@ import {
   type PushConfig,
 } from "../push/device";
 import { readPreference } from "../push/preferences";
+import { reportSummary } from "../composables/useSettingSummary";
 const busy = ref(false);
 const enabled = ref(false);
 const available = ref(false);
 const permission = ref<NotificationPermission>("default");
 const config = ref<PushConfig>({ configured: false, publicKey: null });
 const error = ref("");
+reportSummary("notifications", () => (enabled.value ? "An" : "Aus"));
 /** Turning it on opens the browser's own question first. */
 const asksFirst = computed(
   () =>

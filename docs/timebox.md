@@ -15,7 +15,7 @@ Am Desktop (und auf dem quer gehaltenen Handy) steht neben der Liste von Heute d
 | Feld | Bedeutung |
 |---|---|
 | `todos.timeboxed` (boolean, Standard `false`) | Die Quest bekam ihre Uhrzeit durch Ziehen in den Tageskalender. Gesetzt nur, wenn sie vorher keine Uhrzeit hatte (ein vorhandener Termin, der so verschoben wird, bleibt ein gewöhnlicher Termin); gelöscht, sobald sie ihre Uhrzeit oder ihren Tag verliert (`saveQuest` in `quest-commands.ts`). |
-| `calendar_settings.syncDraggedQuests` (boolean, Standard `true`, eine Zeile je Person, `userId` als Schlüssel) | Einstellung „Ins Logbuch gezogene Quests – Stehen auch im Google Kalender. Aus: nur im Logbuch“. Fehlt die Zeile, gilt an. |
+| `calendar_settings.syncDraggedQuests` (boolean, Standard `true`, eine Zeile je Person, `userId` als Schlüssel) | Einstellungen › Kalender und Daten › „Ins Logbuch gezogene Quests“, Schalter „Auch im Google Kalender“. Fehlt die Zeile, gilt an. |
 
 Die Einstellung lesen und schreiben `GET`/`PUT /calendar/settings` (`CalendarSettingsController`); nach dem Speichern läuft der Abgleich der Person sofort. `todoPushes` in `calendar-sync-rules.ts` spiegelt eine Quest mit `timeboxed` nur, wenn die Einstellung an ist; ist sie aus, löscht der nächste Abgleich die schon gespiegelten Termine aus Google, und wieder an legt sie neu an. Andere Termine spiegelt die App unabhängig davon. Die Einstellung gilt nur für die eigene Person; der Abgleich liest sie je Person.
 

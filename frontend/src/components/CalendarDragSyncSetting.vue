@@ -55,7 +55,7 @@ async function toggle(): Promise<void> {
   <div class="drag-sync-setting">
     <div class="drag-sync-setting__row">
       <span id="drag-sync-label" class="drag-sync-setting__label">
-        Ins Logbuch gezogene Quests
+        Auch im Google Kalender
       </span>
       <button
         class="switch"
@@ -73,7 +73,7 @@ async function toggle(): Promise<void> {
       </button>
     </div>
     <p id="drag-sync-text" class="drag-sync-setting__text">
-      Stehen auch im Google Kalender. Aus: nur im Logbuch
+      Aus: Sie stehen nur im Logbuch.
     </p>
     <p class="drag-sync-setting__saved" role="status">{{ saved }}</p>
     <p v-if="saveError || loadError" class="form-error" role="alert">

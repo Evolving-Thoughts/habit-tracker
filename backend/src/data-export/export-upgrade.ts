@@ -62,16 +62,33 @@ function fromVersion2(data: Raw): Raw {
 }
 
 /**
+ * Fields added within version 3 without a new version: the nudges' own hours
+ * (December 2026). Without them the nudges follow the Arbeitszeit, as before.
+ */
+function withLaterFields(data: Raw): Raw {
+  const settings = data.settings;
+  const nudge = isObject(settings) ? settings.nudge : undefined;
+  if (!isObject(settings) || !isObject(nudge)) return data;
+  return {
+    ...data,
+    settings: { ...settings, nudge: { nudgeHours: null, ...nudge } },
+  };
+}
+
+/**
  * A readable older file in the shape of the current version, untouched
- * otherwise. Returns the input itself for the current version.
+ * otherwise. A current file only gains the fields added since it was made.
  */
 export function upgradeExportFile(file: Raw): Raw {
+  if (!isObject(file.data)) return file;
   const version = file.formatVersion;
-  if ((version !== 1 && version !== 2) || !isObject(file.data)) return file;
+  if (version === EXPORT_FORMAT_VERSION)
+    return { ...file, data: withLaterFields(file.data) };
+  if (version !== 1 && version !== 2) return file;
   const data = version === 1 ? fromVersion1(file.data) : file.data;
   return {
     ...file,
     formatVersion: EXPORT_FORMAT_VERSION,
-    data: fromVersion2(data),
+    data: withLaterFields(fromVersion2(data)),
   };
 }

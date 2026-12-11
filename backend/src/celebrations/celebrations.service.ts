@@ -11,6 +11,7 @@ import { UserUnitOfWork } from '../common/user-unit-of-work';
 import { DayPlannerService } from '../day-planner/day-planner.service';
 import type { DayPlannerResponseDto } from '../day-planner/dto/day-planner-response.dto';
 import { NudgeSettingsEntity } from '../nudges/nudge.entities';
+import { sortedWorkHours, workHoursRefusal } from '../nudges/nudge-rules';
 import { questWeek } from '../quest-hours/quest-time';
 import { TodoEntity } from '../todos/entities/todo.entity';
 import { loadTodoAncestry } from '../todos/todo-ancestry';
@@ -23,6 +24,8 @@ import type {
   CelebrationsTodayResponse,
   ClaimMomentsResponse,
   SaveCelebrationSettingsDto,
+  SaveWorkPlanDto,
+  WorkPlanResponse,
 } from './celebration.dto';
 import {
   CelebratedCampaignEntity,
@@ -79,6 +82,27 @@ export class CelebrationsService {
       if (dto.workGoals)
         await setWorkGoals(manager, userId, this.clock.today(), dto.workGoals);
       return this.settingsOf(manager, userId);
+    });
+  }
+
+  workPlan(userId: string): Promise<WorkPlanResponse> {
+    return this.workPlanOf(this.db.manager, userId);
+  }
+
+  saveWorkPlan(
+    userId: string,
+    dto: SaveWorkPlanDto,
+  ): Promise<WorkPlanResponse> {
+    refuseIf(workHoursRefusal(dto.workHours));
+    refuseIf(workGoalsRefusal(dto.workGoals));
+    return this.unitOfWork.run(userId, async (manager) => {
+      await manager
+        .getRepository(NudgeSettingsEntity)
+        .upsert({ userId, workHours: sortedWorkHours(dto.workHours) }, [
+          'userId',
+        ]);
+      await setWorkGoals(manager, userId, this.clock.today(), dto.workGoals);
+      return this.workPlanOf(manager, userId);
     });
   }
 
@@ -245,6 +269,17 @@ export class CelebrationsService {
         todo.completedAt,
       ),
       questsDone: done,
+    };
+  }
+
+  private async workPlanOf(
+    manager: EntityManager,
+    userId: string,
+  ): Promise<WorkPlanResponse> {
+    const nudges = await manager.findOneBy(NudgeSettingsEntity, { userId });
+    return {
+      workHours: sortedWorkHours(nudges?.workHours ?? []),
+      workGoals: await currentGoals(manager, userId, this.clock.today()),
     };
   }
 

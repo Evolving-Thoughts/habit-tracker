@@ -26,9 +26,9 @@ describe("CalendarDragSyncSetting", () => {
     expect(wrapper.get('[role="switch"]').attributes("aria-checked")).toBe(
       "true",
     );
-    expect(wrapper.text()).toContain("Ins Logbuch gezogene Quests");
+    expect(wrapper.text()).toContain("Auch im Google Kalender");
     expect(wrapper.text()).toContain(
-      "Stehen auch im Google Kalender. Aus: nur im Logbuch",
+      "Aus: Sie stehen nur im Logbuch.",
     );
   });
 

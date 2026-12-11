@@ -93,6 +93,25 @@ export async function openView(page: Page, name: string) {
       (url) => url.hash.split("?")[0] === href,
     );
 }
+/**
+ * Opens a group of Einstellungen: on a wide screen it is chosen in the list
+ * at the side, on a phone its card opens in place.
+ */
+export async function openSettingsGroup(page: Page, title: string) {
+  const name = new RegExp(`^${title}`);
+  const side = page.getByRole("navigation", { name: "Gruppen der Einstellungen" });
+  const toggle = page.getByRole("button", { name });
+  await expect(side.or(toggle.first())).toBeVisible();
+  if (await side.isVisible()) {
+    const link = side.getByRole("link", { name });
+    await link.click();
+    await expect(link).toHaveAttribute("aria-current", "true");
+    return;
+  }
+  if ((await toggle.getAttribute("aria-expanded")) === "false")
+    await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+}
 /** Opens Kalender (Monat by default) and waits until it has loaded. */
 export async function openCalendar(
   page: Page,

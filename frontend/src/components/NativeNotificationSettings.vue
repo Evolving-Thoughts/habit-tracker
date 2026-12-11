@@ -8,6 +8,7 @@ import {
 } from "../native/reminder-plugin";
 import { hrefOf, SECTION_QUERY } from "../routes";
 import type { NudgeSettings } from "../types/nudges";
+import { reportSummary } from "../composables/useSettingSummary";
 
 /**
  * Einstellungen › Benachrichtigungen in the Android app
@@ -31,6 +32,13 @@ const status = computed(() =>
   permission.value.kind === "known" || permission.value.kind === "asking"
     ? permission.value.status
     : null,
+);
+reportSummary("notifications", () =>
+  status.value === null
+    ? null
+    : status.value.notifications === "granted"
+      ? "An"
+      : "Aus",
 );
 
 async function readStatus(): Promise<void> {
@@ -209,9 +217,7 @@ const challengeHref = `${hrefOf("dailies")}?${SECTION_QUERY}=challenge`;
         <strong>Arbeitsziel erreicht.</strong>
         Sobald die gemessene Zeit des Tages dein Arbeitsziel erreicht, höchstens
         einmal am Tag.
-        <a :href="settingsHref('arbeitsziel')"
-          >Unter „Arbeitsziel“ abschaltbar.</a
-        >
+        <a :href="settingsHref('feiern')">Unter „Feiern“ abschaltbar.</a>
       </li>
     </ul>
 
@@ -239,8 +245,9 @@ const challengeHref = `${hrefOf("dailies")}?${SECTION_QUERY}=challenge`;
       15 Minuten nach Beginn deiner Arbeitszeit, wenn noch nichts gemessen ist:
       Schon dran und nur die Stoppuhr vergessen? Höchstens einmal am Tag, nicht
       an freien Tagen.
-      <a v-if="settings && !hasHours" :href="settingsHref('ablenkung')"
-        >Braucht Arbeitszeiten, die legst du unter „Ablenkung“ fest.</a
+      <a v-if="settings && !hasHours" :href="settingsHref('arbeitszeit')"
+        >Braucht eine Arbeitszeit, die legst du unter „Planen und Ziele“
+        fest.</a
       >
     </p>
     <p v-if="saveError || loadError" class="form-error" role="alert">

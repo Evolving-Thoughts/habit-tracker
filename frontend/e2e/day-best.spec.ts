@@ -1,6 +1,6 @@
 import { test, expect } from "./fixtures";
 import { API_URL } from "./environment";
-import { berlinTime, daysAfter, openView, today } from "./helpers";
+import { berlinTime, daysAfter, openSettingsGroup, openView, today } from "./helpers";
 
 test("Das Beste des Tages: written in Heute in the evening, then in its timeline, the Wochenrückblick and the search", async ({
   page,
@@ -110,6 +110,7 @@ test("Das Beste des Tages: the card time and the reminder live in Einstellungen"
   await page.clock.install({ time: berlinTime(date, "07:30") });
   await page.goto("/");
   await openView(page, "Einstellungen");
+  await openSettingsGroup(page, "Benachrichtigungen");
   const time = page.getByLabel("Heute fragt ab");
   await expect(time).toHaveValue("20:00");
   const reminder = page.getByRole("switch", {

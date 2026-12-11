@@ -6,6 +6,7 @@ import type { APIRequestContext } from "@playwright/test";
 type NudgeState = { dayOff: boolean; active: boolean };
 type NudgeSettings = {
   workHours: { weekday: string; from: string; to: string }[];
+  nudgeHours: { weekday: string; from: string; to: string }[] | null;
   enabled: boolean;
 };
 
@@ -16,25 +17,57 @@ const nudgeSettings = async (request: APIRequestContext) =>
     await request.get(`${API_URL}/nudge-settings`)
   ).json()) as NudgeSettings;
 
-test("Einstellungen: Arbeitszeiten switch the nudges on", async ({
+test("Einstellungen: own reminder hours switch the nudges on, Arbeitszeit übernehmen follows the Arbeitszeit again", async ({
   page,
   request,
 }) => {
+  const workPlan = await request.put(`${API_URL}/work-plan`, {
+    data: {
+      workHours: [{ weekday: "tuesday", from: "08:00", to: "12:00" }],
+      workGoals: [{ weekday: "tuesday", minutes: 240, custom: false }],
+    },
+  });
+  expect(workPlan.ok()).toBe(true);
+
+  // The old address still leads to the reminders, now in the group Fokus.
   await page.goto("/#/einstellungen?abschnitt=ablenkung");
   const section = page.locator("#abschnitt-ablenkung");
   await expect(
     section.getByRole("heading", { name: "Erinnerungen bei Ablenkung" }),
   ).toBeVisible();
-  await expect(section.getByRole("switch")).toHaveCount(0);
+  // Without own hours they follow the Arbeitszeit.
+  await expect(section.getByRole("combobox", { name: "Dienstag von" })).toHaveValue(
+    "08:00",
+  );
+  const follow = section.getByRole("button", { name: "Arbeitszeit übernehmen" });
+  await expect(follow).toHaveCount(0);
 
-  await section.getByRole("checkbox", { name: "Montag" }).check();
-  await expect(section.getByLabel("Montag ab")).toHaveValue("09:00");
+  const mondayFrom = section.getByRole("combobox", { name: "Montag von" });
+  await mondayFrom.fill("09:00");
+  await mondayFrom.press("Enter");
+  await expect(section.getByRole("combobox", { name: "Montag bis" })).toHaveValue(
+    "17:00",
+  );
+  await expect
+    .poll(async () => (await nudgeSettings(request)).nudgeHours)
+    .toEqual([
+      { weekday: "monday", from: "09:00", to: "17:00" },
+      { weekday: "tuesday", from: "08:00", to: "12:00" },
+    ]);
+  // The Arbeitszeit itself stays as it was.
+  expect((await nudgeSettings(request)).workHours).toEqual([
+    { weekday: "tuesday", from: "08:00", to: "12:00" },
+  ]);
   await expect(
     section.getByRole("switch", { name: "Erinnerungen bei Ablenkung" }),
   ).toHaveAttribute("aria-checked", "true");
+
+  await follow.click();
   await expect
-    .poll(async () => (await nudgeSettings(request)).workHours)
-    .toEqual([{ weekday: "monday", from: "09:00", to: "17:00" }]);
+    .poll(async () => (await nudgeSettings(request)).nudgeHours)
+    .toBeNull();
+  await expect(mondayFrom).toHaveValue("");
+  await expect(follow).toHaveCount(0);
 
   await section.getByRole("switch").click();
   await expect

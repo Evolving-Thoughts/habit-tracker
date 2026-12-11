@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
-import { useRoute } from "vue-router";
+import { computed, nextTick, ref, watch, type Component } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import AppIcon from "../components/AppIcon.vue";
 import CalendarConnection from "../components/CalendarConnection.vue";
 import CategorySettings from "../components/CategorySettings.vue";
@@ -8,294 +8,326 @@ import CelebrationSettings from "../components/CelebrationSettings.vue";
 import DataExportSettings from "../components/DataExportSettings.vue";
 import DayBestSetting from "../components/DayBestSetting.vue";
 import FocusBlockSettings from "../components/FocusBlockSettings.vue";
-import FocusSoundSettings from "../components/FocusSoundSettings.vue";
 import HintSettings from "../components/HintSettings.vue";
+import NativeNotificationSettings from "../components/NativeNotificationSettings.vue";
 import NudgeSettings from "../components/NudgeSettings.vue";
 import PostponeSetting from "../components/PostponeSetting.vue";
-import NativeNotificationSettings from "../components/NativeNotificationSettings.vue";
 import PushSettings from "../components/PushSettings.vue";
 import QuestTargetSetting from "../components/QuestTargetSetting.vue";
 import ShortcutSettings from "../components/ShortcutSettings.vue";
 import SoundEffectSettings from "../components/SoundEffectSettings.vue";
 import ThemeSetting from "../components/ThemeSetting.vue";
 import VoiceInputSettings from "../components/VoiceInputSettings.vue";
+import WorkPlanSetting from "../components/WorkPlanSetting.vue";
 import { provideHintScreen } from "../composables/useHints";
-import { useKeyboardLikely } from "../composables/useShortcuts";
 import { useMediaQuery } from "../composables/useMediaQuery";
-import { hrefOf, SECTION_QUERY, sectionId } from "../routes";
+import { provideSettingSummaries } from "../composables/useSettingSummary";
+import { useKeyboardLikely } from "../composables/useShortcuts";
 import { reminderNative } from "../native/reminder-plugin";
+import { hrefOf, SECTION_QUERY, sectionId } from "../routes";
+import {
+  GROUP_QUERY,
+  groupOf,
+  groupOfSetting,
+  matches,
+  SETTING_GROUPS,
+  settingOf,
+  summaryParts,
+  type GroupId,
+  type SettingEntry,
+  type SettingGroup,
+  type SettingId,
+} from "../utils/settings-groups";
 
-defineProps<{ email: string }>();
+const props = defineProps<{ email: string }>();
 defineEmits<{ signOut: [] }>();
 // A view is one hint screen (docs/hints.md); the work goal holds its place.
 provideHintScreen();
+const { partOf } = provideSettingSummaries();
 // Only where a keyboard is likely; a phone has no keys to switch off.
 const keyboardLikely = useKeyboardLikely();
 // The Android app notifies on its own; a browser through Web Push.
 const nativeReminders = reminderNative() !== null;
-
-/*
- * The jump list on top: every section by a short name, in the page's
- * order. A tap scrolls to the section and puts the focus on its title,
- * the same as opening it by address (?abschnitt=…).
- */
-const SECTIONS = [
-  { name: "wochenziel", label: "Wochenziel" },
-  { name: "arbeitsziel", label: "Arbeitsziel" },
-  { name: "kategorien", label: "Kategorien" },
-  { name: "darstellung", label: "Darstellung" },
-  { name: "das-beste", label: "Das Beste" },
-  { name: "verschieben", label: "Verschieben" },
-  { name: "fokus-sperre", label: "Fokus-Sperre" },
-  { name: "ablenkung", label: "Ablenkung" },
-  { name: "hinweise", label: "Hinweise" },
-  { name: "fokus-klaenge", label: "Fokus-Klänge" },
-  { name: "toene", label: "Töne" },
-  { name: "spracheingabe", label: "Spracheingabe" },
-  { name: "benachrichtigungen", label: "Benachrichtigungen" },
-  { name: "google-kalender", label: "Google Kalender" },
-  { name: "tastatur", label: "Tastatur" },
-  { name: "meine-daten", label: "Meine Daten" },
-  { name: "konto", label: "Konto" },
-] as const;
-const jumps = computed(() =>
-  SECTIONS.filter(
-    (section) => section.name !== "tastatur" || keyboardLikely.value,
-  ),
-);
-const sectionHref = (name: string) =>
-  `${hrefOf("settings")}?${SECTION_QUERY}=${name}`;
+/** Where the app shows its bar on top: groups as a list beside their settings. */
+const wide = useMediaQuery("(min-width: 56rem)");
 /** After an import the server-backed settings read their values anew. */
 const dataVersion = ref(0);
-const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 
-function focusTitle(name: string): HTMLElement | null {
-  const title = document.querySelector<HTMLElement>(`#${sectionId(name)} h2`);
-  if (!title) return null;
-  title.tabIndex = -1;
-  title.focus({ preventScroll: true });
-  return title;
+const COMPONENTS: Partial<Record<SettingId, Component>> = {
+  arbeitszeit: WorkPlanSetting,
+  wochenziel: QuestTargetSetting,
+  verschieben: PostponeSetting,
+  kategorien: CategorySettings,
+  "fokus-sperre": FocusBlockSettings,
+  ablenkung: NudgeSettings,
+  benachrichtigungen: nativeReminders ? NativeNotificationSettings : PushSettings,
+  "das-beste": DayBestSetting,
+  feiern: CelebrationSettings,
+  toene: SoundEffectSettings,
+  hinweise: HintSettings,
+  darstellung: ThemeSetting,
+  spracheingabe: VoiceInputSettings,
+  tastatur: ShortcutSettings,
+  "google-kalender": CalendarConnection,
+};
+/** Read from the server: an import makes them load again. */
+const FROM_SERVER = new Set<SettingId>([
+  "arbeitszeit",
+  "wochenziel",
+  "verschieben",
+  "kategorien",
+  "fokus-sperre",
+  "ablenkung",
+  "das-beste",
+]);
+
+const groups = computed(() =>
+  SETTING_GROUPS.map((group) => ({
+    ...group,
+    entries: group.entries.filter(
+      (entry) => entry.id !== "tastatur" || keyboardLikely.value,
+    ),
+  })),
+);
+
+/* The search: matching settings only, their groups open (or chosen). */
+const query = ref("");
+const searching = computed(() => query.value.trim() !== "");
+const shown = (entry: SettingEntry) => matches(entry, query.value);
+const hits = (group: SettingGroup) => group.entries.filter(shown);
+const foundGroups = computed(() =>
+  groups.value.filter((group) => hits(group).length > 0),
+);
+const visibleGroups = computed(() =>
+  searching.value ? foundGroups.value : groups.value,
+);
+
+function summaryOf(group: SettingGroup): string[] {
+  if (group.id === "konto") return [props.email];
+  return summaryParts(group, partOf);
 }
-function jump(name: string): void {
-  const section = document.getElementById(sectionId(name));
-  if (!section) return;
-  section.scrollIntoView?.({
-    behavior: reducedMotion.value ? "auto" : "smooth",
-    block: "start",
-  });
-  focusTitle(name);
+
+/* Which group is open (phone) or chosen (wide); the address names it. */
+const route = useRoute();
+const router = useRouter();
+const opened = ref(new Set<GroupId>());
+const addressed = computed<GroupId | null>(() => {
+  const group = groupOf(route.query[GROUP_QUERY]);
+  if (group) return group.id;
+  const setting = settingOf(route.query[SECTION_QUERY]);
+  return setting ? groupOfSetting(setting).id : null;
+});
+const chosen = computed<GroupId>(() => {
+  const wanted = addressed.value ?? "planen";
+  if (!searching.value) return wanted;
+  return foundGroups.value.some((group) => group.id === wanted)
+    ? wanted
+    : (foundGroups.value[0]?.id ?? wanted);
+});
+const chosenGroup = computed(
+  () => groups.value.find((group) => group.id === chosen.value)!,
+);
+
+function isOpen(group: SettingGroup): boolean {
+  if (wide.value) return group.id === chosen.value;
+  return searching.value || opened.value.has(group.id);
+}
+
+function toggle(group: SettingGroup): void {
+  const next = new Set(opened.value);
+  if (next.has(group.id)) next.delete(group.id);
+  else next.add(group.id);
+  opened.value = next;
+}
+
+const groupHref = (id: GroupId) =>
+  `${hrefOf("settings")}?${GROUP_QUERY}=${id}`;
+function choose(group: SettingGroup): void {
+  void router.replace({ name: "settings", query: { [GROUP_QUERY]: group.id } });
 }
 
 /*
- * "?abschnitt=kategorien" (also where #/kategorien leads): the router scrolls
- * to the section, the keyboard and screen reader start at its title.
+ * Opened by address (?gruppe=…, or ?abschnitt=… from a link elsewhere in
+ * the app): the group opens, a named setting scrolls into view and its
+ * title takes the focus.
  */
-const route = useRoute();
+function focusSetting(id: SettingId): void {
+  const card = document.getElementById(sectionId(id));
+  const title = card?.querySelector<HTMLElement>("h3");
+  if (!card || !title) return;
+  card.scrollIntoView?.({ block: "start" });
+  title.tabIndex = -1;
+  title.focus({ preventScroll: true });
+}
 watch(
-  () => route.query[SECTION_QUERY],
-  async (name) => {
-    if (typeof name !== "string") return;
+  () => [route.query[GROUP_QUERY], route.query[SECTION_QUERY]],
+  async () => {
+    const group = addressed.value;
+    if (!group) return;
+    if (!opened.value.has(group))
+      opened.value = new Set([...opened.value, group]);
+    const setting = settingOf(route.query[SECTION_QUERY]);
+    if (!setting) return;
     await nextTick();
-    focusTitle(name);
+    focusSetting(setting);
   },
   { immediate: true },
 );
 </script>
 
 <template>
-  <main class="page settings-view">
-    <header class="page-header">
-      <h1 class="page-title">Einstellungen</h1>
-    </header>
-
-    <nav class="settings-view__jump" aria-label="Abschnitte der Einstellungen">
-      <ul class="settings-view__chips">
-        <li v-for="section in jumps" :key="section.name">
-          <a
-            class="chip settings-view__chip"
-            :href="sectionHref(section.name)"
-            @click.prevent="jump(section.name)"
-            >{{ section.label }}</a
-          >
-        </li>
-      </ul>
-    </nav>
-
-    <div class="settings-view__sections">
-      <section
-        :id="sectionId('wochenziel')"
-        class="card"
-        aria-labelledby="settings-quest-hours"
+  <main class="page settings-view" :class="{ 'settings-view--wide': wide }">
+    <div class="settings-view__side">
+      <header class="page-header settings-view__header">
+        <h1 class="page-title">Einstellungen</h1>
+      </header>
+      <div class="settings-view__search" role="search">
+        <AppIcon name="search" class="settings-view__search-icon" />
+        <input
+          v-model="query"
+          class="input settings-view__search-field"
+          type="search"
+          name="settings-search"
+          autocomplete="off"
+          enterkeyhint="search"
+          spellcheck="false"
+          placeholder="Einstellung suchen"
+          aria-label="Einstellung suchen"
+        />
+      </div>
+      <nav
+        v-if="wide && visibleGroups.length"
+        class="settings-view__nav"
+        aria-label="Gruppen der Einstellungen"
       >
-        <h2 id="settings-quest-hours" class="section-title">
-          Wochenziel Kampagnen-Stunden
-        </h2>
-        <QuestTargetSetting :key="dataVersion" />
-      </section>
+        <ul>
+          <li v-for="group in visibleGroups" :key="group.id">
+            <a
+              class="settings-view__nav-item"
+              :href="groupHref(group.id)"
+              :aria-current="group.id === chosen ? 'true' : undefined"
+              @click.prevent="choose(group)"
+            >
+              <span class="settings-view__nav-title">{{ group.title }}</span>
+              <span class="settings-view__summary">
+                <template
+                  v-for="(part, index) in summaryOf(group)"
+                  :key="part"
+                  ><span v-if="index > 0" class="settings-view__dot">
+                    · </span
+                  ><span
+                    class="settings-view__part"
+                    :class="{ 'settings-view__part--loose': group.id === 'konto' }"
+                    >{{ part }}</span
+                  ></template
+                >
+              </span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+    </div>
 
-      <section
-        :id="sectionId('arbeitsziel')"
-        class="card"
-        aria-labelledby="settings-celebrations"
+    <div class="settings-view__groups">
+      <p
+        v-if="searching && !foundGroups.length"
+        class="settings-view__empty"
+        role="status"
       >
-        <h2 id="settings-celebrations" class="section-title">
-          Arbeitsziel und Feiern
-        </h2>
-        <CelebrationSettings />
-      </section>
-
+        Keine Einstellung zu „{{ query.trim() }}“
+      </p>
+      <h2 v-if="wide && foundGroups.length" class="settings-view__chosen">
+        {{ chosenGroup.title }}
+      </h2>
       <section
-        :id="sectionId('kategorien')"
-        class="card"
-        aria-labelledby="settings-categories"
+        v-for="group in groups"
+        v-show="wide ? group.id === chosen : visibleGroups.includes(group)"
+        :key="group.id"
+        class="settings-group"
+        :data-group="group.id"
+        :aria-labelledby="`settings-group-${group.id}`"
       >
-        <h2 id="settings-categories" class="section-title">Kategorien</h2>
-        <CategorySettings :key="dataVersion" />
-      </section>
-
-      <section
-        :id="sectionId('darstellung')"
-        class="card"
-        aria-labelledby="settings-theme"
-      >
-        <h2 id="settings-theme" class="section-title">Darstellung</h2>
-        <ThemeSetting />
-      </section>
-
-      <section
-        :id="sectionId('das-beste')"
-        class="card"
-        aria-labelledby="settings-day-best"
-      >
-        <h2 id="settings-day-best" class="section-title">
-          Das Beste des Tages
-        </h2>
-        <DayBestSetting :key="dataVersion" />
-      </section>
-
-      <section
-        :id="sectionId('verschieben')"
-        class="card"
-        aria-labelledby="settings-postpone"
-      >
-        <h2 id="settings-postpone" class="section-title">
-          Oft verschobene Quests
-        </h2>
-        <PostponeSetting :key="dataVersion" />
-      </section>
-
-      <section
-        :id="sectionId('fokus-sperre')"
-        class="card"
-        aria-labelledby="settings-focus-block"
-      >
-        <h2 id="settings-focus-block" class="section-title">Fokus-Sperre</h2>
-        <FocusBlockSettings :key="dataVersion" />
-      </section>
-
-      <section
-        :id="sectionId('ablenkung')"
-        class="card"
-        aria-labelledby="settings-nudges"
-      >
-        <h2 id="settings-nudges" class="section-title">
-          Erinnerungen bei Ablenkung
-        </h2>
-        <NudgeSettings :key="dataVersion" />
-      </section>
-
-      <section
-        :id="sectionId('hinweise')"
-        class="card"
-        aria-labelledby="settings-hints"
-      >
-        <h2 id="settings-hints" class="section-title">Hinweise</h2>
-        <HintSettings />
-      </section>
-
-      <section
-        :id="sectionId('fokus-klaenge')"
-        class="card"
-        aria-labelledby="settings-focus-sound"
-      >
-        <h2 id="settings-focus-sound" class="section-title">Fokus-Klänge</h2>
-        <FocusSoundSettings />
-      </section>
-
-      <section
-        :id="sectionId('toene')"
-        class="card"
-        aria-labelledby="settings-sound-effects"
-      >
-        <h2 id="settings-sound-effects" class="section-title">Töne</h2>
-        <SoundEffectSettings />
-      </section>
-
-      <section
-        :id="sectionId('spracheingabe')"
-        class="card"
-        aria-labelledby="settings-voice-input"
-      >
-        <h2 id="settings-voice-input" class="section-title">Spracheingabe</h2>
-        <VoiceInputSettings />
-      </section>
-
-      <section
-        :id="sectionId('benachrichtigungen')"
-        class="card"
-        aria-labelledby="settings-push"
-      >
-        <h2 id="settings-push" class="section-title">Benachrichtigungen</h2>
-        <NativeNotificationSettings v-if="nativeReminders" />
-        <PushSettings v-else />
-      </section>
-
-      <section
-        :id="sectionId('google-kalender')"
-        class="card"
-        aria-labelledby="settings-calendar"
-      >
-        <h2 id="settings-calendar" class="section-title">Google Kalender</h2>
-        <CalendarConnection />
-      </section>
-
-      <section
-        v-if="keyboardLikely"
-        :id="sectionId('tastatur')"
-        class="card"
-        aria-labelledby="settings-shortcuts"
-      >
-        <h2 id="settings-shortcuts" class="section-title">Tastatur</h2>
-        <ShortcutSettings />
-      </section>
-
-      <section
-        :id="sectionId('meine-daten')"
-        class="card"
-        aria-labelledby="settings-data"
-      >
-        <h2 id="settings-data" class="section-title">Meine Daten</h2>
-        <DataExportSettings @imported="dataVersion++" />
-      </section>
-
-      <section
-        :id="sectionId('konto')"
-        class="card"
-        aria-labelledby="settings-account"
-      >
-        <h2 id="settings-account" class="section-title">Konto</h2>
-        <div class="settings-view__account">
-          <p class="settings-view__email">
-            Angemeldet als <strong>{{ email }}</strong>
-          </p>
+        <h2 v-if="!wide" class="settings-group__heading">
           <button
-            class="btn btn--quiet"
+            :id="`settings-group-${group.id}`"
+            class="settings-group__toggle"
             type="button"
-            @click="$emit('signOut')"
+            :aria-expanded="isOpen(group)"
+            :aria-controls="`settings-group-${group.id}-body`"
+            @click="toggle(group)"
           >
-            <AppIcon name="logout" />
-            Abmelden
+            <span class="settings-group__text">
+              <span class="settings-group__title">{{ group.title }}</span>
+              <span class="settings-view__summary">
+                <template
+                  v-for="(part, index) in summaryOf(group)"
+                  :key="part"
+                  ><span v-if="index > 0" class="settings-view__dot">
+                    · </span
+                  ><span
+                    class="settings-view__part"
+                    :class="{ 'settings-view__part--loose': group.id === 'konto' }"
+                    >{{ part }}</span
+                  ></template
+                >
+              </span>
+            </span>
+            <span class="settings-group__chevron" aria-hidden="true">
+              <AppIcon name="chevron-down" />
+            </span>
           </button>
+        </h2>
+        <span v-else :id="`settings-group-${group.id}`" hidden>{{
+          group.title
+        }}</span>
+        <div
+          :id="`settings-group-${group.id}-body`"
+          class="settings-group__body"
+          :hidden="!isOpen(group)"
+        >
+          <template v-for="entry in group.entries" :key="entry.id">
+            <p
+              v-if="entry.note"
+              v-show="shown(entry)"
+              :id="sectionId(entry.id)"
+              class="settings-item__note"
+            >
+              {{ entry.note }}
+            </p>
+            <section
+              v-else
+              v-show="shown(entry)"
+              :id="sectionId(entry.id)"
+              class="settings-item"
+              :aria-labelledby="`settings-${entry.id}`"
+            >
+              <h3 :id="`settings-${entry.id}`" class="settings-item__title">
+                {{ entry.title }}
+              </h3>
+              <DataExportSettings
+                v-if="entry.id === 'meine-daten'"
+                @imported="dataVersion++"
+              />
+              <div v-else-if="entry.id === 'konto'" class="settings-view__account">
+                <p class="settings-view__email">
+                  Angemeldet als <strong>{{ email }}</strong>
+                </p>
+                <button
+                  class="btn btn--quiet"
+                  type="button"
+                  @click="$emit('signOut')"
+                >
+                  <AppIcon name="logout" />
+                  Abmelden
+                </button>
+              </div>
+              <component
+                :is="COMPONENTS[entry.id]"
+                v-else
+                :key="FROM_SERVER.has(entry.id) ? dataVersion : 0"
+              />
+            </section>
+          </template>
         </div>
       </section>
     </div>
@@ -303,85 +335,203 @@ watch(
 </template>
 
 <style scoped>
-.settings-view__sections {
+.settings-view__header {
+  margin-bottom: var(--space-4);
+}
+
+/* The search: a field with a quiet magnifier, as wide as the column. */
+.settings-view__search {
+  position: relative;
+  margin-bottom: var(--space-4);
+}
+
+.settings-view__search-icon {
+  position: absolute;
+  top: 50%;
+  left: var(--space-3);
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--color-ink-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.settings-view__search-field {
+  padding-left: calc(var(--space-3) + 1.25rem + var(--space-2));
+}
+
+.settings-view__search-field::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+
+.settings-view__groups {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-2);
+  align-content: start;
+}
+
+.settings-view__empty {
+  margin: 0;
+  padding: var(--space-5) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-weight: 700;
+  text-align: center;
 }
 
 /*
- * The jump list: filter chips as links. A phone keeps them on one line that
- * scrolls sideways in itself; wider, they wrap.
+ * A summary never ends in „…“: each part keeps its words together, a
+ * line breaks only between parts.
  */
-.settings-view__jump {
-  margin: calc(var(--space-2) - var(--space-5)) -1rem var(--space-4);
-}
-
-.settings-view__chips {
-  display: flex;
-  gap: var(--space-2);
-  margin: 0;
-  padding: var(--space-1) 1rem;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  list-style: none;
-  scrollbar-width: none;
-}
-
-.settings-view__chips > li {
-  flex: none;
-}
-
-.settings-view__chip {
-  display: inline-flex;
-  align-items: center;
+.settings-view__summary {
+  display: block;
+  color: var(--color-ink-muted);
   font-size: 0.9375rem;
-  text-decoration: none;
+  font-weight: 400;
+  line-height: 1.35;
+}
+
+.settings-view__part {
   white-space: nowrap;
+}
+
+/* The mail address is the one part long enough to need its own breaks. */
+.settings-view__part--loose {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Phone: one white card per group, its head a button that opens it. */
+.settings-group {
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--space-4));
+}
+
+.settings-group__heading {
+  margin: 0;
+  font: inherit;
+}
+
+.settings-group__toggle {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  width: 100%;
+  min-height: calc(var(--tap) + var(--space-4));
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-group__toggle:focus-visible {
+  outline: 3px solid var(--color-action-strong);
+  outline-offset: 2px;
+}
+
+.settings-group__text {
+  display: grid;
+  flex: 1;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.settings-group__title {
+  font-size: 1.0625rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.settings-group__chevron {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--color-action-tint);
+  color: var(--color-action-strong);
   transition: transform 420ms var(--spring);
 }
 
-.settings-view__chip:hover {
-  border-color: var(--color-line-strong);
-  color: var(--color-ink);
+.settings-group__chevron svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  transition: rotate 240ms var(--ease-out);
 }
 
-.settings-view__chip:active {
+.settings-group__toggle[aria-expanded="true"] .settings-group__chevron svg {
+  rotate: 180deg;
+}
+
+.settings-group__toggle:active .settings-group__chevron {
   transform: var(--press);
   transition-duration: 90ms;
 }
 
-@media (min-width: 40rem) {
-  .settings-view__jump {
-    margin-inline: 0;
-  }
-
-  .settings-view__chips {
-    flex-wrap: wrap;
-    padding-inline: 0;
-    overflow: visible;
+@media (prefers-reduced-motion: reduce) {
+  .settings-group__chevron svg {
+    transition: none;
   }
 }
 
-.settings-view__sections > .card {
-  padding: var(--space-5);
-  /*
-   * A section opened by address or the jump list stops a little below the
-   * page's top. On a phone the stopwatch bar sits at the bottom, over the
-   * tab bar, so only the top's safe area counts here.
-   */
+.settings-group__body {
+  display: grid;
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.settings-group__body[hidden] {
+  display: none;
+}
+
+.settings-item {
+  padding-block: var(--space-4);
+  border-top: 1px solid var(--color-line);
   scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--space-4));
   scroll-margin-bottom: calc(
     var(--tab-bar-height) + var(--timer-bar-height) + var(--space-4)
   );
 }
 
-.settings-view .section-title {
+.settings-item__title {
   margin: 0 0 var(--space-3);
+  font-size: 1rem;
+  font-weight: 800;
 }
 
-/* Its title takes the focus when the section is opened by address. */
-.settings-view .section-title:focus {
+.settings-item__title:focus {
   outline: none;
+}
+
+.settings-item__note {
+  margin: 0;
+  padding-block: var(--space-3) var(--space-1);
+  border-top: 1px solid var(--color-line);
+  color: var(--color-ink-muted);
+  max-width: 65ch;
+  text-wrap: pretty;
+}
+
+/* A group with one setting needs no second title under its own. */
+.settings-group__body > .settings-item:only-child > .settings-item__title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.settings-group__body > .settings-item:first-child,
+.settings-group__body > .settings-item__note:first-child {
+  border-top: 0;
+  padding-top: var(--space-2);
 }
 
 .settings-view__account {
@@ -404,23 +554,103 @@ watch(
   font-weight: 700;
 }
 
-/* The quiet button sits at the card's edge; pull it in line with the text. */
 .settings-view__account .btn {
   margin-inline-end: calc(var(--space-2) * -1);
 }
 
-@media (min-width: 56rem), (hover: hover) and (pointer: fine) {
-  /* Clear of the top bar of wide screens and mouse windows. */
-  .settings-view__sections > .card {
-    scroll-margin-top: calc(
-      3.5rem + env(safe-area-inset-top, 0px) + var(--space-4)
-    );
+@media (max-width: 32rem) {
+  .settings-group__toggle {
+    padding-inline: var(--space-4);
   }
 }
 
-@media (max-width: 32rem) {
-  .settings-view__sections > .card {
-    padding: var(--space-4);
-  }
+/*
+ * Wide: the groups as a list on the left, the chosen group's settings as
+ * white cards on the right, in one centred area.
+ */
+.settings-view--wide {
+  display: grid;
+  grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+  width: min(100% - 4rem, 72rem);
 }
+
+.settings-view--wide .settings-view__side {
+  position: sticky;
+  top: calc(3.5rem + env(safe-area-inset-top, 0px) + var(--space-5));
+}
+
+.settings-view__nav ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-view__nav-item {
+  display: grid;
+  gap: 0.125rem;
+  min-height: var(--tap);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--color-ink);
+  text-decoration: none;
+  transition: background-color 160ms var(--ease-out);
+}
+
+.settings-view__nav-item:hover {
+  background: var(--color-surface-quiet);
+}
+
+.settings-view__nav-item[aria-current="true"] {
+  background: var(--color-surface);
+}
+
+.settings-view__nav-item:focus-visible {
+  outline: 3px solid var(--color-action-strong);
+  outline-offset: 2px;
+}
+
+.settings-view__nav-title {
+  font-weight: 800;
+}
+
+.settings-view__nav .settings-view__summary {
+  font-size: 0.875rem;
+}
+
+.settings-view__chosen {
+  margin: var(--space-2) 0 var(--space-2);
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.settings-view--wide .settings-group {
+  background: transparent;
+}
+
+.settings-view--wide .settings-group__body {
+  gap: var(--space-2);
+  padding: 0;
+}
+
+.settings-view--wide .settings-item,
+.settings-view--wide .settings-item__note {
+  padding: var(--space-5);
+  border-top: 0;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  scroll-margin-top: calc(
+    3.5rem + env(safe-area-inset-top, 0px) + var(--space-4)
+  );
+}
+
+.settings-view--wide .settings-item__note {
+  background: transparent;
+  padding-block: var(--space-2);
+}
+
 </style>

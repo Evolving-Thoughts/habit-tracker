@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, useId } from "vue";
 import { playEffect, useSoundEffects } from "../composables/useSoundEffects";
+import { reportSummary } from "../composables/useSettingSummary";
 
 /**
  * "Töne" in Einstellungen: the switch and the volume of the app's short
@@ -9,6 +10,7 @@ import { playEffect, useSoundEffects } from "../composables/useSoundEffects";
  */
 const { settings, update } = useSoundEffects();
 const id = useId();
+reportSummary("sounds", () => (settings.value.enabled ? "Töne an" : "Töne aus"));
 const percent = computed(() => Math.round(settings.value.volume * 100));
 </script>
 

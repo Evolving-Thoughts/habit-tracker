@@ -86,6 +86,8 @@ import type {
   ClaimMomentsDto,
   ClaimMomentsResponse,
   SaveCelebrationSettingsDto,
+  SaveWorkPlanDto,
+  WorkPlanResponse,
 } from '../src/celebrations/celebration.dto';
 import type {
   Absence,
@@ -156,6 +158,8 @@ import type {
   CelebrationSettings,
   CelebrationSettingsInput,
   CelebrationsToday,
+  WorkPlan,
+  WorkPlanInput,
   ClaimMoments,
   DayOccasion,
 } from '../../frontend/src/types/celebrations';
@@ -276,7 +280,10 @@ export type Contract = [
   Assert<Reads<NudgeSettingsResponse, NudgeSettings>>,
   Assert<
     Sends<
-      Pick<NudgeSettings, 'workHours' | 'enabled' | 'workStartReminder'>,
+      Pick<
+        NudgeSettings,
+        'workHours' | 'nudgeHours' | 'enabled' | 'workStartReminder'
+      >,
       SaveNudgeSettingsDto
     >
   >,
@@ -292,6 +299,8 @@ export type Contract = [
   >,
   Assert<Reads<CelebrationSettingsResponse, CelebrationSettings>>,
   Assert<Sends<CelebrationSettingsInput, SaveCelebrationSettingsDto>>,
+  Assert<Reads<WorkPlanResponse, WorkPlan>>,
+  Assert<Sends<WorkPlanInput, SaveWorkPlanDto>>,
   Assert<Reads<CelebrationsTodayResponse, CelebrationsToday>>,
   Assert<Sends<{ occasions: DayOccasion[] }, ClaimMomentsDto>>,
   Assert<Reads<ClaimMomentsResponse, ClaimMoments>>,

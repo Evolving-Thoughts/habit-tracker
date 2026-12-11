@@ -10,15 +10,27 @@ import { cleanNotes, type NotesDocument } from '../todos/todo-notes';
  */
 export type Field<T> = {
   readonly problem: (value: unknown) => string | null;
+  /** May be missing from the row (a flag added after the format). */
+  readonly optional?: boolean;
   /** Never set; carries the value's type for `RowOf`. */
   readonly type?: T;
 };
 
 export type Shape = Record<string, Field<unknown>>;
 
+type OptionalKeys<S extends Shape> = {
+  [K in keyof S]: S[K] extends { optional: true } ? K : never;
+}[keyof S];
+
 /** The row a shape describes, as it stands in the file. */
 export type RowOf<S extends Shape> = {
-  -readonly [K in keyof S]: S[K] extends Field<infer T> ? T : never;
+  -readonly [K in Exclude<keyof S, OptionalKeys<S>>]: S[K] extends Field<
+    infer T
+  >
+    ? T
+    : never;
+} & {
+  -readonly [K in OptionalKeys<S>]?: S[K] extends Field<infer T> ? T : never;
 };
 
 const field = <T>(problem: (value: unknown) => string | null): Field<T> => ({
@@ -95,6 +107,14 @@ export const oneOf = <const V extends string>(values: readonly V[]): Field<V> =>
       : `einer der Werte ${values.join(', ')} erwartet`,
   );
 
+/** A field a row may leave out; when present it must fit `inner`. */
+export const optional = <T>(
+  inner: Field<T>,
+): Field<T | undefined> & { readonly optional: true } => ({
+  problem: inner.problem,
+  optional: true,
+});
+
 export const nullable = <T>(inner: Field<T>): Field<T | null> =>
   field((value) => (value === null ? null : inner.problem(value)));
 
@@ -134,7 +154,12 @@ export function rowProblems(value: unknown, shape: Shape): string[] {
   const row = value as Record<string, unknown>;
   const problems: string[] = [];
   for (const [key, check] of Object.entries(shape)) {
-    const problem = row[key] === undefined ? 'fehlt' : check.problem(row[key]);
+    const problem =
+      row[key] === undefined
+        ? check.optional
+          ? null
+          : 'fehlt'
+        : check.problem(row[key]);
     if (problem) problems.push(`Feld „${key}“: ${problem}`);
   }
   return problems;

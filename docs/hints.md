@@ -41,7 +41,7 @@ Rank, highest first: `cue-anchor`, `fixed-time`, `start-simple`,
 | `missed-day` | Dailies, at the end of the card | the Daily counts a series, had one (`best > 0`), stands at 0, and its last decided run (done or missed, before today, within the last 7 days) was missed |
 | `planning-buffer` | Heute, under the quick add | before 20:00: today's open Soll (minus time already worked) reaches the minutes until 22:00, or 8 quests are open |
 | `fixed-time` | Quest form and editor, below "Tag" (`PlanFields`) | a day taken away in this form (the quest had one, now none); the Questlog's own quests, which never had a day, never get it |
-| `effort-goal` | Einstellungen › "Arbeitsziel und Feiern", below the weekdays and "Arbeitsziel übernehmen" (`CelebrationSettings`) | first focus in the work goal's weekdays or fields (`focusin` on the fieldset), with or without a goal or proposal; standing below, it never moves what is being set |
+| `effort-goal` | Einstellungen › Planen und Ziele › "Arbeitszeit und Arbeitsziel", below the day rows (`WorkPlanSetting`) | first focus in the day rows (`focusin` on them), with or without times; standing below, it never moves what is being set |
 | `campaign-why` | "Neue Kampagne", below "Warum" (`CreateTodoForm` with `campaign`) | first focus in the Warum |
 | `habit-two-months` | "Monats-Challenge starten", below the lead | the dialog opens |
 | `obstacle-plan` | Dailies, at the end of the card | 3 or more missed runs in the 7 days before today |
@@ -113,7 +113,7 @@ stretch, null while paused) for `micro-break`.
 `HintSettings.vue` (`#/einstellungen?abschnitt=hinweise`): the switch
 "Hinweise zeigen", then "Alle Hinweise": every hint of the catalog
 (`PLACED_HINTS`, all twelve in rank, `effort-goal` as "Einstellungen ›
-Arbeitsziel, beim Festlegen"), per hint its sentence, where it stands, "Gesehen" (tapped "Verstanden") or "Noch nicht", "Warum?" with
+Arbeitszeit und Arbeitsziel, beim Festlegen"), per hint its sentence, where it stands, "Gesehen" (tapped "Verstanden") or "Noch nicht", "Warum?" with
 reason and sources, and for a seen one "Wieder zeigen".
 
 ## Offen

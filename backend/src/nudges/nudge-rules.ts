@@ -65,12 +65,25 @@ export function withinWorkHours(
   );
 }
 
-/** Setting work hours switches nudges on; the switch can turn them off. */
+/**
+ * The hours the nudges watch: their own once set (an empty list is none at
+ * all), else the Arbeitszeit. The work start reminder and the work goal's
+ * proposal always read the Arbeitszeit.
+ */
+export function reminderHours(settings: {
+  workHours: readonly WorkHoursRange[];
+  nudgeHours: readonly WorkHoursRange[] | null;
+}): readonly WorkHoursRange[] {
+  return settings.nudgeHours ?? settings.workHours;
+}
+
+/** Setting hours switches nudges on; the switch can turn them off. */
 export function nudgesActive(settings: {
   enabled: boolean;
   workHours: readonly WorkHoursRange[];
+  nudgeHours: readonly WorkHoursRange[] | null;
 }): boolean {
-  return settings.enabled && settings.workHours.length > 0;
+  return settings.enabled && reminderHours(settings).length > 0;
 }
 
 /** How long an appointment without a planned duration is its turn. */

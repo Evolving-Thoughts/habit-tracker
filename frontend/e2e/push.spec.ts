@@ -1,4 +1,4 @@
-import { openView } from "./helpers";
+import { openSettingsGroup, openView } from "./helpers";
 import { test, expect } from "./fixtures";
 // Real Service Worker/IndexedDB/API. Permission and the external provider
 // subscription are simulated: headless CI never calls real FCM or sends a push.
@@ -49,12 +49,14 @@ test("push setting persists explicit opt-out and rebinds opted-in devices after 
   await mockBrowserSubscription(page);
   await page.goto("/");
   await openView(page, "Einstellungen");
+  await openSettingsGroup(page, "Benachrichtigungen");
   const toggle = page.getByRole("switch", {
     name: "Benachrichtigen, wenn das Soll erreicht ist",
   });
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await openSettingsGroup(page, "Konto");
   await page.getByRole("button", { name: "Abmelden", exact: true }).click();
   await page
     .getByLabel("E-Mail-Adresse", { exact: true })
@@ -64,11 +66,13 @@ test("push setting persists explicit opt-out and rebinds opted-in devices after 
     .fill("only-for-browser-tests");
   await page.getByRole("button", { name: "Anmelden", exact: true }).click();
   await openView(page, "Einstellungen");
+  await openSettingsGroup(page, "Benachrichtigungen");
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await page.reload();
   await openView(page, "Einstellungen");
+  await openSettingsGroup(page, "Benachrichtigungen");
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await expect(page.getByText(/ohne Quest- oder Daily-Titel/)).toBeVisible();
 });
@@ -80,6 +84,7 @@ test("blocked push permission has an actionable hint and never forces a prompt",
   );
   await page.goto("/");
   await openView(page, "Einstellungen");
+  await openSettingsGroup(page, "Benachrichtigungen");
   await expect(page.getByText(/Website-Einstellungen/)).toBeVisible();
   await expect(
     page.getByRole("switch", {

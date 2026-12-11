@@ -6,6 +6,7 @@ import {
   type DictationDevice,
 } from "../composables/useDictation";
 import { useVoiceInputSettings } from "../composables/useVoiceInputSettings";
+import { reportSummary } from "../composables/useSettingSummary";
 
 /**
  * "Spracheingabe" in Einstellungen (docs/voice-input.md): the switch for
@@ -16,6 +17,9 @@ import { useVoiceInputSettings } from "../composables/useVoiceInputSettings";
  */
 const { settings, update } = useVoiceInputSettings();
 const id = useId();
+reportSummary("voice", () =>
+  settings.value.enabled ? "Sprache an" : "Sprache aus",
+);
 
 const device = shallowRef<DictationDevice | null>(null);
 const working = ref(false);

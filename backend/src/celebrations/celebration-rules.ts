@@ -33,8 +33,13 @@ export type MomentOff =
   /** A free day: „Heute frei“ or an Auszeit. Only the work goal rests. */
   | 'day-off';
 
-/** A weekday's goal in minutes; a weekday without one is free. */
-export type WorkGoal = { weekday: Weekday; minutes: number };
+/**
+ * A weekday's goal in minutes; a weekday without one is free. `custom`:
+ * typed by the person, so it stays when the Arbeitszeit moves; otherwise
+ * Einstellungen keep it at the length of the Arbeitszeit. Goals stored
+ * before the flag existed have none (docs/celebrations.md).
+ */
+export type WorkGoal = { weekday: Weekday; minutes: number; custom?: boolean };
 
 /** One day may ask for at most a whole day. */
 export const MAX_WORK_GOAL_MINUTES = 24 * 60;
@@ -160,7 +165,11 @@ export function workGoalsRefusal(goals: readonly WorkGoal[]): Refusal | null {
 /** Monday first, as Einstellungen show them. */
 export function sortedGoals(goals: readonly WorkGoal[]): WorkGoal[] {
   return [...goals]
-    .map(({ weekday, minutes }) => ({ weekday, minutes }))
+    .map(({ weekday, minutes, custom }) =>
+      custom === undefined
+        ? { weekday, minutes }
+        : { weekday, minutes, custom },
+    )
     .sort(
       (a, b) =>
         WEEKDAY_ORDER.indexOf(a.weekday) - WEEKDAY_ORDER.indexOf(b.weekday),

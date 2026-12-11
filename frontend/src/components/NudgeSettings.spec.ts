@@ -13,6 +13,7 @@ enableAutoUnmount(afterEach);
 const monday = { weekday: "monday", from: "09:00", to: "17:00" } as const;
 const settings = (over: Partial<Settings> = {}): Settings => ({
   workHours: [],
+  nudgeHours: null,
   enabled: true,
   firstNudgeShown: false,
   workStartReminder: true,
@@ -25,98 +26,76 @@ async function render() {
   return wrapper;
 }
 
+const day = (wrapper: Awaited<ReturnType<typeof render>>, name: string) =>
+  wrapper.get(`[data-test="day-${name}"]`);
+
 describe("NudgeSettings", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(getNudgeSettings).mockResolvedValue(settings());
   });
 
-  it("explains it and has no switch before work hours exist", async () => {
+  it("has seven free days and no switch before any hours exist", async () => {
     const wrapper = await render();
     expect(wrapper.text()).toContain(
-      "Sobald du Arbeitszeiten einträgst, sind die Erinnerungen an.",
-    );
-    expect(wrapper.text()).toContain(
-      "Das klappt auf dem Android-Handy, wenn dort die Fokus-Sperre eingerichtet ist, und zählt nur Apps, keine Websites.",
+      "Sobald du Zeiten einträgst, sind die Erinnerungen an.",
     );
     expect(wrapper.find('[role="switch"]').exists()).toBe(false);
-    expect(wrapper.findAll('input[type="checkbox"]')).toHaveLength(7);
-    expect(wrapper.findAll('input[name$="-from"]')).toHaveLength(0);
+    expect(wrapper.findAll('[data-test^="day-"]')).toHaveLength(7);
+    expect(wrapper.find('[aria-label="Montag frei machen"]').exists()).toBe(
+      false,
+    );
   });
 
-  it("adds a weekday with 09:00–17:00 and shows its range", async () => {
-    vi.mocked(saveNudgeSettings).mockResolvedValue(
+  it("shows the Arbeitszeit while it has no hours of its own, without „übernehmen“", async () => {
+    vi.mocked(getNudgeSettings).mockResolvedValue(
       settings({ workHours: [monday] }),
     );
     const wrapper = await render();
-    await wrapper.get('input[name="workday-monday"]').setValue(true);
-    await flushPromises();
-    expect(saveNudgeSettings).toHaveBeenCalledWith({ workHours: [monday] });
-    expect(
-      (
-        wrapper.get('input[name="workday-monday-from"]')
-          .element as HTMLInputElement
-      ).value,
-    ).toBe("09:00");
+    const from = day(wrapper, "monday").get('input[aria-label="Montag von"]');
+    expect((from.element as HTMLInputElement).value).toBe("09:00");
+    expect(wrapper.find('[data-test="take-work-hours"]').exists()).toBe(false);
     expect(wrapper.get('[role="switch"]').attributes("aria-checked")).toBe(
       "true",
     );
-    expect(wrapper.text()).toContain("Gespeichert.");
   });
 
-  it("gives a new day the hours of the day before it", async () => {
-    const early = { weekday: "monday", from: "08:00", to: "12:00" } as const;
-    vi.mocked(getNudgeSettings).mockResolvedValue(
-      settings({ workHours: [early] }),
-    );
-    vi.mocked(saveNudgeSettings).mockResolvedValue(settings());
-    const wrapper = await render();
-    await wrapper.get('input[name="workday-wednesday"]').setValue(true);
-    expect(saveNudgeSettings).toHaveBeenCalledWith({
-      workHours: [early, { ...early, weekday: "wednesday" }],
-    });
-  });
-
-  it("saves a changed time and refuses an end before the start", async () => {
+  it("stores its own hours once a day is freed, and takes the Arbeitszeit back", async () => {
     vi.mocked(getNudgeSettings).mockResolvedValue(
       settings({ workHours: [monday] }),
     );
-    vi.mocked(saveNudgeSettings).mockResolvedValue(
-      settings({ workHours: [{ ...monday, to: "18:30" }] }),
-    );
+    vi.mocked(saveNudgeSettings)
+      .mockResolvedValueOnce(settings({ workHours: [monday], nudgeHours: [] }))
+      .mockResolvedValueOnce(settings({ workHours: [monday] }));
     const wrapper = await render();
-    const to = wrapper.get('input[name="workday-monday-to"]');
-    await to.setValue("18:30");
-    await to.trigger("change");
+    await wrapper.get('[aria-label="Montag frei machen"]').trigger("click");
     await flushPromises();
-    expect(saveNudgeSettings).toHaveBeenCalledWith({
-      workHours: [{ ...monday, to: "18:30" }],
-    });
+    expect(saveNudgeSettings).toHaveBeenCalledWith({ nudgeHours: [] });
 
-    vi.mocked(saveNudgeSettings).mockClear();
-    await to.setValue("08:00");
-    await to.trigger("change");
-    expect(saveNudgeSettings).not.toHaveBeenCalled();
-    expect(wrapper.text()).toContain("Das Ende liegt vor dem Beginn.");
-    expect(to.attributes("aria-invalid")).toBe("true");
+    await wrapper.get('[data-test="take-work-hours"]').trigger("click");
+    await flushPromises();
+    expect(saveNudgeSettings).toHaveBeenLastCalledWith({ nudgeHours: null });
+    const from = day(wrapper, "monday").get('input[aria-label="Montag von"]');
+    expect((from.element as HTMLInputElement).value).toBe("09:00");
   });
 
-  it("removes a weekday and switches the nudges off", async () => {
+  it("says „Erinnerungen an 1 Tag“ in its group's summary", async () => {
+    const { provideSettingSummaries } = await import(
+      "../composables/useSettingSummary"
+    );
     vi.mocked(getNudgeSettings).mockResolvedValue(
-      settings({ workHours: [monday] }),
+      settings({ nudgeHours: [monday] }),
     );
-    vi.mocked(saveNudgeSettings).mockResolvedValue(
-      settings({ workHours: [monday], enabled: false }),
-    );
-    const wrapper = await render();
-    await wrapper.get('[role="switch"]').trigger("click");
+    let partOf: ((part: "nudges") => string | null) | undefined;
+    const { defineComponent, h } = await import("vue");
+    const Host = defineComponent({
+      setup() {
+        partOf = provideSettingSummaries().partOf;
+        return () => h(NudgeSettings);
+      },
+    });
+    mount(Host);
     await flushPromises();
-    expect(saveNudgeSettings).toHaveBeenCalledWith({ enabled: false });
-    expect(wrapper.get('[role="switch"]').attributes("aria-checked")).toBe(
-      "false",
-    );
-
-    await wrapper.get('input[name="workday-monday"]').setValue(false);
-    expect(saveNudgeSettings).toHaveBeenLastCalledWith({ workHours: [] });
+    expect(partOf!("nudges")).toBe("Erinnerungen an 1 Tag");
   });
 });

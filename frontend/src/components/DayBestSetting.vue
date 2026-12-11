@@ -8,6 +8,7 @@ import { useLoader } from "../composables/useLoader";
 import type { DayBestSettings } from "../types/day-best";
 import { minutesOfTime } from "../utils/day-best";
 import TimeField from "./TimeField.vue";
+import { reportSummary } from "../composables/useSettingSummary";
 
 /**
  * Einstellungen › Das Beste des Tages: from when Heute asks for the line,
@@ -29,6 +30,13 @@ const saved = ref("");
 const saveError = ref("");
 const time = ref<string | null>(null);
 const shownTime = computed(() => time.value ?? settings.value?.cardTime ?? "");
+reportSummary("day-best", () => {
+  const value = settings.value;
+  if (!value?.reminderEnabled) return null;
+  const [hours, minutes] = value.cardTime.split(":").map(Number);
+  if (hours >= 23) return null;
+  return `Das Beste um ${String(hours + 1).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+});
 /* The reminder needs an hour before midnight. */
 const tooLate = computed(
   () => !!shownTime.value && minutesOfTime(shownTime.value) >= 23 * 60,

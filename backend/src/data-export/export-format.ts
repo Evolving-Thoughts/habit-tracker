@@ -37,6 +37,7 @@ import {
   nullable,
   object,
   oneOf,
+  optional,
   type RowOf,
   text,
   time,
@@ -246,6 +247,7 @@ export const TABLES = {
       object({
         weekday: oneOf(Object.values(Weekday)),
         minutes: integer(1, MAX_WORK_GOAL_MINUTES),
+        custom: optional(bool()),
       }),
       7,
     ),
@@ -275,6 +277,16 @@ export const SETTINGS = {
         to: time(),
       }),
       50,
+    ),
+    nudgeHours: nullable(
+      list(
+        object({
+          weekday: oneOf(Object.values(Weekday)),
+          from: time(),
+          to: time(),
+        }),
+        50,
+      ),
     ),
     firstNudgeShown: bool(),
     workStartReminder: bool(),
