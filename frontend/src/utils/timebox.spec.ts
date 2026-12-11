@@ -51,6 +51,12 @@ describe("lines", () => {
     expect(timeboxHint("Bugfixen", 630)).toBe(
       "Loslassen legt „Bugfixen“ auf 10:30. Escape bricht ab.",
     );
+    expect(timeboxHint("Bugfixen", 630, 660)).toBe(
+      "Loslassen legt „Bugfixen“ auf 10:30, schon vorbei. Escape bricht ab.",
+    );
+    expect(timeboxHint("Bugfixen", 690, 660)).toBe(
+      "Loslassen legt „Bugfixen“ auf 11:30. Escape bricht ab.",
+    );
     expect(timeboxDoneLine("Bugfixen", 630)).toBe(
       "„Bugfixen“ um 10:30 eingeplant",
     );

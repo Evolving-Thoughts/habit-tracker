@@ -56,9 +56,17 @@ export function snappedEnd(pointer: number, start: number): number {
   return Math.max(start + TIMEBOX_SNAP, Math.min(snap(pointer), DAY_MINUTES));
 }
 
-/** The status line while a quest is over the calendar. */
-export function timeboxHint(title: string, start: number): string {
-  return `Loslassen legt „${title}“ auf ${clockLabel(start)}. Escape bricht ab.`;
+/**
+ * The status line while a quest is over the calendar; `now` (minutes, on
+ * today only) adds that the time is already over, and the drop still goes.
+ */
+export function timeboxHint(
+  title: string,
+  start: number,
+  now: number | null = null,
+): string {
+  const over = now !== null && start < now ? ", schon vorbei" : "";
+  return `Loslassen legt „${title}“ auf ${clockLabel(start)}${over}. Escape bricht ab.`;
 }
 
 /** The undo toast after a drop. */

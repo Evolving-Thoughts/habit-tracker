@@ -329,8 +329,11 @@ onUnmounted(() => {
   font-weight: 700;
   cursor: pointer;
 }
-.modal-dialog__content :deep(button[type="submit"]),
-.modal-dialog__content :deep(button[data-primary]) {
+/* The same exceptions again, so the primary outweighs the rule above. */
+.modal-dialog__content
+  :deep(button[type="submit"]:not(.segmented > button, .picker button, .dialog-own button)),
+.modal-dialog__content
+  :deep(button[data-primary]:not(.segmented > button, .picker button, .dialog-own button)) {
   background: var(--color-action);
   color: var(--color-on-action);
 }

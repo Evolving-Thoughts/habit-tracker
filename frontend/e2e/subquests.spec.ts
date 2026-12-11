@@ -58,6 +58,12 @@ test("Editor: adds Unter-Quests with Enter, ticks one and opens it", async ({
   const kapitel = await create(request, "Kapitel", { parentId: buch.id });
   await openCampaign(page, buch.id);
   const dialog = await editRow(page, kapitel.id, "Kapitel");
+  // The dialog's main step stands out from Abbrechen (one rule outweighed it once).
+  const fill = (name: string) =>
+    dialog
+      .getByRole("button", { name, exact: true })
+      .evaluate((button) => getComputedStyle(button).backgroundColor);
+  expect(await fill("Speichern")).not.toBe(await fill("Abbrechen"));
   const section = dialog.getByRole("region", { name: "Unter-Quests" });
   const field = section.getByRole("textbox", { name: "Unter-Quest hinzufügen" });
 

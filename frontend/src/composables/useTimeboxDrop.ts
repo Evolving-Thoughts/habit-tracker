@@ -46,6 +46,8 @@ export function useTimeboxDrop(means: {
   busy: (entry: DayEntry) => boolean;
   place: (quest: QuestEntry, start: number) => Promise<unknown>;
   notice: (line: string) => void;
+  /** Minutes after midnight while the calendar shows today, else null. */
+  now?: () => number | null;
 }): {
   target: DropTarget;
   state: Ref<Timebox>;
@@ -148,7 +150,7 @@ export function useTimeboxDrop(means: {
   const hint = computed(() => {
     const current = state.value;
     return current.kind === "dragging" && current.at !== null
-      ? timeboxHint(current.quest.title, current.at)
+      ? timeboxHint(current.quest.title, current.at, means.now?.() ?? null)
       : null;
   });
 

@@ -48,7 +48,12 @@ import { relationLabel } from "../utils/other-day";
 import RowDialogs from "../components/RowDialogs.vue";
 import ModalDialog from "../components/ModalDialog.vue";
 import type { TodoResponse } from "../types/todo";
-import { addDays, getCurrentDateInTimeZone } from "../utils/date";
+import {
+  addDays,
+  getCurrentDateInTimeZone,
+  getCurrentTimeInTimeZone,
+} from "../utils/date";
+import { minutesOfTime } from "../utils/day-plan";
 import {
   arrangeToday,
   formatDayHeading,
@@ -579,6 +584,10 @@ const timebox = useTimeboxDrop({
   busy: (entry) => session.busy.value || host.busy(entryKey(entry)),
   place: placeQuest,
   notice: (line) => notice(line),
+  now: () =>
+    shownDate.value === getCurrentDateInTimeZone()
+      ? minutesOfTime(getCurrentTimeInTimeZone())
+      : null,
 });
 async function placeQuest(quest: QuestEntry, start: number): Promise<void> {
   const before = {
