@@ -27,6 +27,8 @@ const props = defineProps<{
   menu?: MenuEntry[];
   /** The focused card moves with the arrow keys (an entry on a day). */
   arrows?: boolean;
+  /** The title's level: 4 below a group's heading (the Questlog column). */
+  heading?: 3 | 4;
 }>();
 
 const emit = defineEmits<{
@@ -70,7 +72,11 @@ const facts = computed(() => planFacts(props.entry));
     <div class="plan-entry__body">
       <!-- The heading keeps the plain title; the button inside says "bearbeiten". -->
       <!-- Clamped to three lines; the tooltip and the names keep the full title. -->
-      <h3 class="plan-entry__title" :aria-label="entry.title">
+      <component
+        :is="`h${heading ?? 3}`"
+        class="plan-entry__title"
+        :aria-label="entry.title"
+      >
         <span v-if="event" class="plan-entry__event" :title="entry.title">{{
           entry.title
         }}</span>
@@ -93,7 +99,7 @@ const facts = computed(() => planFacts(props.entry));
         >
           {{ entry.title }}
         </button>
-      </h3>
+      </component>
       <p v-if="forecast" class="visually-hidden">
         Eingeplant; der Lauf entsteht an seinem Tag.
       </p>
