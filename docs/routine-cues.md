@@ -69,8 +69,8 @@ When a run is completed in Heute and an open run of a follower is due today:
 
 - The follower becomes the focus card ("Gerade dran"): Heute stores the
   order so that it is the first open item (the same store call as dragging).
-  Exception, the Turn Rule: while a stopwatch runs or is paused on something
-  else, the focus card stays there and only the toast names the follower.
+  Exception: while a stopwatch runs or is paused on something else, the
+  order stays and only the toast names the follower.
 - The undo toast says "„Zähneputzen“ erledigt · Als Nächstes: Dehnen" (the
   first open follower in the order of the day). "Rückgängig" reopens the run
   and gives every place of the day back exactly as it stood: a day that was
@@ -122,6 +122,9 @@ When a run is completed in Heute and an open run of a follower is due today:
   `utils/routine-cue.ts`, read over a day's rows by `chainIndents` there,
   drawn by `DayRows.vue`). Below 40rem the row is a shallow indent with the
   line near the left edge; from 40rem it is indented under the cue's ring.
+  A quest of a Questreihe right after its parent quest (or after another
+  quest below it) hangs the same way (`seriesLinks`; the day entry carries
+  `parentId`).
 - **Delete confirmation** (card menu and editor): `KeptCueNote` names the
   followers from the habit's `followers`; the card's dialog loads the habit
   for them.

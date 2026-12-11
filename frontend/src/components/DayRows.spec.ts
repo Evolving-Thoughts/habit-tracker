@@ -110,6 +110,33 @@ describe("DayRows", () => {
     expect(off.wrapper.find(".day-rows__chained").exists()).toBe(false);
   });
 
+  it("indents the steps of a Questreihe under their quest, also under the lead card", () => {
+    const move = plannerEntry(aPlannerTodo({ todoId: 5, title: "Umzug" }));
+    const boxes = plannerEntry(
+      aPlannerTodo({ todoId: 6, title: "Kisten packen", parentId: 5 }),
+    );
+    const clean = plannerEntry(
+      aPlannerTodo({ todoId: 7, title: "Putzen", parentId: 5 }),
+    );
+    const { wrapper } = mountRows({
+      rows: [{ entry: move }, { entry: boxes }, { entry: clean }, { entry: chapter }],
+      chain: true,
+    });
+    for (const key of ["todo-6", "todo-7"])
+      expect(wrapper.get(`[data-focus-key="${key}"]`).classes()).toContain(
+        "day-rows__chained--ring",
+      );
+    for (const key of ["todo-5", "todo-1"])
+      expect(wrapper.get(`[data-focus-key="${key}"]`).classes()).not.toContain(
+        "day-rows__chained",
+      );
+
+    const led = mountRows({ rows: [{ entry: boxes }], chain: true, lead: move });
+    expect(led.wrapper.get('[data-focus-key="todo-6"]').classes()).toContain(
+      "day-rows__chained",
+    );
+  });
+
   it("indents after the time column under a timed cue, as on a later day with forecasts", () => {
     const forecast = (habitId: number, cue: typeof brushing | null, timeOfDay: string | null) =>
       wireEntry(
