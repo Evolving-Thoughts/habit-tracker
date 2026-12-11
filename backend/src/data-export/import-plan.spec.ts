@@ -157,6 +157,7 @@ describe('checkExportFile', () => {
       nudge: {
         enabled: true,
         workHours,
+        nudgeHours: null,
         firstNudgeShown: true,
         workStartReminder: true,
       },

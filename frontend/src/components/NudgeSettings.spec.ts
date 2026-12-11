@@ -13,6 +13,7 @@ enableAutoUnmount(afterEach);
 const monday = { weekday: "monday", from: "09:00", to: "17:00" } as const;
 const settings = (over: Partial<Settings> = {}): Settings => ({
   workHours: [],
+  nudgeHours: null,
   enabled: true,
   firstNudgeShown: false,
   workStartReminder: true,

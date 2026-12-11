@@ -7,7 +7,10 @@ import {
   CelebrationSettingsEntity,
   WorkGoalEntity,
 } from './celebration.entities';
-import { CelebrationsController } from './celebrations.controller';
+import {
+  CelebrationsController,
+  WorkPlanController,
+} from './celebrations.controller';
 import { CelebrationsService } from './celebrations.service';
 
 @Module({
@@ -20,7 +23,7 @@ import { CelebrationsService } from './celebrations.service';
       CelebratedCampaignEntity,
     ]),
   ],
-  controllers: [CelebrationsController],
+  controllers: [CelebrationsController, WorkPlanController],
   providers: [CelebrationsService],
 })
 export class CelebrationsModule {}

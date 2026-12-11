@@ -18,6 +18,8 @@ import {
   ClaimMomentsDto,
   type ClaimMomentsResponse,
   SaveCelebrationSettingsDto,
+  SaveWorkPlanDto,
+  type WorkPlanResponse,
 } from './celebration.dto';
 import { CelebrationsService } from './celebrations.service';
 
@@ -70,5 +72,27 @@ export class CelebrationsController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<CampaignMomentResponse> {
     return this.celebrations.claimCampaign(user.id, id);
+  }
+}
+
+/**
+ * Einstellungen › Planen und Ziele: the Arbeitszeit and the work goal per
+ * weekday, read and saved as one (docs/celebrations.md).
+ */
+@Controller('work-plan')
+export class WorkPlanController {
+  constructor(private readonly celebrations: CelebrationsService) {}
+
+  @Get()
+  find(@CurrentUser() user: AuthUser): Promise<WorkPlanResponse> {
+    return this.celebrations.workPlan(user.id);
+  }
+
+  @Put()
+  save(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: SaveWorkPlanDto,
+  ): Promise<WorkPlanResponse> {
+    return this.celebrations.saveWorkPlan(user.id, dto);
   }
 }

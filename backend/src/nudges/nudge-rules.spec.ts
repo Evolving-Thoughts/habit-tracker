@@ -3,6 +3,7 @@ import { Weekday } from '../habits/enums/weekday.enum';
 import {
   focusOf,
   nudgesActive,
+  reminderHours,
   sortedWorkHours,
   withinWorkHours,
   workHoursRefusal,
@@ -43,7 +44,37 @@ describe('work hours', () => {
     [true, [], false],
     [false, [monday], false],
   ])('enabled %s with %j: active %s', (enabled, workHours, expected) => {
-    expect(nudgesActive({ enabled, workHours })).toBe(expected);
+    expect(nudgesActive({ enabled, workHours, nudgeHours: null })).toBe(
+      expected,
+    );
+  });
+});
+
+describe('reminder hours', () => {
+  const tuesday = { weekday: Weekday.TUESDAY, from: '10:00', to: '12:00' };
+
+  it('follow the Arbeitszeit while none of their own are set', () => {
+    expect(reminderHours({ workHours: [monday], nudgeHours: null })).toEqual([
+      monday,
+    ]);
+  });
+
+  it('are their own once set, even when the Arbeitszeit differs', () => {
+    const settings = { workHours: [monday], nudgeHours: [tuesday] };
+    expect(reminderHours(settings)).toEqual([tuesday]);
+    expect(nudgesActive({ enabled: true, ...settings })).toBe(true);
+  });
+
+  it('an empty list of their own means no nudges, whatever the Arbeitszeit', () => {
+    expect(
+      nudgesActive({ enabled: true, workHours: [monday], nudgeHours: [] }),
+    ).toBe(false);
+  });
+
+  it('can nudge without any Arbeitszeit', () => {
+    expect(
+      nudgesActive({ enabled: true, workHours: [], nudgeHours: [tuesday] }),
+    ).toBe(true);
   });
 });
 

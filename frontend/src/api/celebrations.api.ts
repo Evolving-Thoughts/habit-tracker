@@ -7,6 +7,8 @@ import type {
   CelebrationsToday,
   ClaimMoments,
   DayOccasion,
+  WorkPlan,
+  WorkPlanInput,
 } from "../types/celebrations";
 
 /** Celebrations and the work goal per day (docs/celebrations.md). */
@@ -22,6 +24,18 @@ export function saveCelebrationSettings(
   return request<CelebrationSettings>("/celebrations/settings", {
     method: "PUT",
     body: JSON.stringify(change),
+  });
+}
+
+/** The Arbeitszeit and the work goal per weekday (Planen und Ziele). */
+export function getWorkPlan(signal?: AbortSignal): Promise<WorkPlan> {
+  return request<WorkPlan>("/work-plan", { signal });
+}
+
+export function saveWorkPlan(plan: WorkPlanInput): Promise<WorkPlan> {
+  return request<WorkPlan>("/work-plan", {
+    method: "PUT",
+    body: JSON.stringify(plan),
   });
 }
 

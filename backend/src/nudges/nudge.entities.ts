@@ -3,8 +3,8 @@ import { UserEntity } from '../auth/auth.entities';
 import type { WorkHoursRange } from './nudge-rules';
 
 /**
- * Einstellungen › Erinnerungen bei Ablenkung (docs/nudges.md): the work
- * hours, one range per weekday, whether nudges are on (they are once work
+ * Einstellungen › Fokus › Erinnerungen bei Ablenkung (docs/nudges.md): the
+ * work hours and the nudges' own hours, one range per weekday each, whether nudges are on (they are once work
  * hours exist, until switched off) and whether the very first nudge was
  * shown, which alone offers "Erinnerungen ausschalten". One row per person,
  * written on the first change; without one there are no work hours.
@@ -27,8 +27,13 @@ export class NudgeSettingsEntity {
   @Column({ type: 'boolean', default: true })
   enabled!: boolean;
 
+  /** The Arbeitszeit (Einstellungen › Planen und Ziele). */
   @Column({ type: 'jsonb', default: () => "'[]'" })
   workHours!: WorkHoursRange[];
+
+  /** The hours the nudges watch; null follows the Arbeitszeit. */
+  @Column({ type: 'jsonb', nullable: true })
+  nudgeHours!: WorkHoursRange[] | null;
 
   @Column({ type: 'boolean', default: false })
   firstNudgeShown!: boolean;

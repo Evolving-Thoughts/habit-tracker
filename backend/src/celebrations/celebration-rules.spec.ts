@@ -168,6 +168,18 @@ describe('setting up the goals', () => {
       ]).map((goal) => goal.weekday),
     ).toEqual([Weekday.MONDAY, Weekday.SUNDAY]);
   });
+
+  it('keeps whether a goal was typed, and leaves it out on older goals', () => {
+    expect(
+      sortedGoals([
+        { weekday: Weekday.TUESDAY, minutes: 300, custom: true },
+        { weekday: Weekday.MONDAY, minutes: 480 },
+      ]),
+    ).toEqual([
+      { weekday: Weekday.MONDAY, minutes: 480 },
+      { weekday: Weekday.TUESDAY, minutes: 300, custom: true },
+    ]);
+  });
 });
 
 describe('goalDays (week review)', () => {
