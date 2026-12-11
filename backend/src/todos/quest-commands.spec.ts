@@ -157,6 +157,55 @@ describe('saveQuest', () => {
     expect(todo.dayPosition).toBe(4);
   });
 
+  it('marks a quest that gets its first time from a drag into the day calendar', async () => {
+    const { manager } = store(null);
+    const todo = quest({ scheduledDate: '2026-10-02', timeboxed: false });
+    await saveQuest(
+      manager,
+      todo,
+      { scheduledDate: '2026-10-02', timeOfDay: '10:30', timeboxed: true },
+      NOW,
+    );
+    expect(todo).toMatchObject({ timeOfDay: '10:30', timeboxed: true });
+    // Moving the block later keeps the mark; the editor's change too.
+    await saveQuest(manager, todo, { timeOfDay: '11:00' }, NOW);
+    expect(todo.timeboxed).toBe(true);
+  });
+
+  it('leaves an appointment that already had a time as it was', async () => {
+    const { manager } = store(null);
+    const todo = quest({
+      scheduledDate: '2026-10-02',
+      timeOfDay: '09:00',
+      timeboxed: false,
+    });
+    await saveQuest(
+      manager,
+      todo,
+      { timeOfDay: '10:30', timeboxed: true },
+      NOW,
+    );
+    expect(todo).toMatchObject({ timeOfDay: '10:30', timeboxed: false });
+  });
+
+  it('clears the mark once the quest loses its time or its day', async () => {
+    const { manager } = store(null);
+    const timed = quest({
+      scheduledDate: '2026-10-02',
+      timeOfDay: '10:30',
+      timeboxed: true,
+    });
+    await saveQuest(manager, timed, { timeOfDay: null }, NOW);
+    expect(timed.timeboxed).toBe(false);
+    const gone = quest({
+      scheduledDate: '2026-10-02',
+      timeOfDay: '10:30',
+      timeboxed: true,
+    });
+    await saveQuest(store(3).manager, gone, { scheduledDate: null }, NOW);
+    expect(gone).toMatchObject({ timeOfDay: null, timeboxed: false });
+  });
+
   it('refuses a time without a day and saves nothing', async () => {
     const { manager, saved } = store(null);
     await expect(

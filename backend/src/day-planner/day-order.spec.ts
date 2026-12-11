@@ -57,6 +57,23 @@ describe('sortInDay', () => {
     ).toEqual([1, 2, 3, 5, 4]);
   });
 
+  describe('a quest dragged into the day calendar (docs/timebox.md)', () => {
+    // Zahnarzt at 14:00 heads the sorted day, Lesen and Putzen follow.
+    const zahnarzt = item(1, 0, '14:00');
+    const lesen = item(2, 1);
+
+    it('jumps above the appointment it now comes before on the clock', () => {
+      // Dropped on 13:00: a new time anchors it anew (dayPosition null).
+      const putzen = item(3, null, '13:00');
+      expect(order([zahnarzt, lesen, putzen])).toEqual([3, 1, 2]);
+    });
+
+    it('stands right after the appointment before it on the clock', () => {
+      const putzen = item(3, null, '15:00');
+      expect(order([zahnarzt, lesen, putzen])).toEqual([1, 3, 2]);
+    });
+  });
+
   it('separates days before anything else', () => {
     expect(
       order([

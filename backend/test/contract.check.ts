@@ -165,6 +165,11 @@ import type {
   NudgeState,
 } from '../../frontend/src/types/nudges';
 import type { HINT_IDS, HintsResponse } from '../../frontend/src/types/hints';
+import type { CalendarSettings } from '../../frontend/src/types/calendar-settings';
+import type {
+  CalendarSettingsResponse,
+  SaveCalendarSettingsDto,
+} from '../src/calendar/calendar-settings.dto';
 
 /** What a value looks like after JSON: enums are strings, dates too. */
 type Json<T> = T extends Date
@@ -295,4 +300,6 @@ export type Contract = [
   Assert<Reads<HintsResponseDto, HintsResponse>>,
   Assert<Sends<Pick<HintsResponse, 'enabled'>, SaveHintSettingsDto>>,
   Assert<Same<typeof BACKEND_HINT_IDS, typeof HINT_IDS>>,
+  Assert<Reads<CalendarSettingsResponse, CalendarSettings>>,
+  Assert<Sends<CalendarSettings, SaveCalendarSettingsDto>>,
 ];

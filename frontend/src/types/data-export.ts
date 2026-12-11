@@ -2,7 +2,7 @@
 export type ImportMode = "merge" | "replace";
 
 /** The versions the server imports; older ones it upgrades itself. */
-export const READABLE_FORMAT_VERSIONS = [1, 2] as const;
+export const READABLE_FORMAT_VERSIONS = [1, 2, 3] as const;
 
 export type ImportKind =
   | "todos"

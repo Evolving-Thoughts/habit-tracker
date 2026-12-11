@@ -5,6 +5,7 @@ import {
   AbsenceEntity,
   AbsenceHabitEntity,
 } from '../absences/absence.entities';
+import { CalendarSettingsEntity } from '../calendar/calendar.entities';
 import { CategoryEntity } from '../categories/category.entity';
 import {
   CelebratedCampaignEntity,
@@ -154,6 +155,11 @@ const CARRIED: Carried[] = [
     notInFile: OWNER,
   },
   { entity: HintSettingsEntity, shape: SETTINGS.hint, notInFile: OWNER },
+  {
+    entity: CalendarSettingsEntity,
+    shape: SETTINGS.calendar,
+    notInFile: OWNER,
+  },
 ];
 
 /** Tables left out on purpose; the reasons stand in docs/data-export.md. */
