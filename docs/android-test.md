@@ -109,7 +109,7 @@ Steht „Privates DNS“ in den Android-Einstellungen auf einem festen Anbieter,
 
 ## Benachrichtigungen am Handy prüfen
 
-Regeln und Aufbau: `native-notifications.md`. Für den Arbeitsbeginn in Einstellungen › Ablenkung eine Arbeitszeit für heute eintragen, die in ein paar Minuten beginnt.
+Regeln und Aufbau: `native-notifications.md`. Für den Arbeitsbeginn in Einstellungen › Planen und Ziele eine Arbeitszeit für heute eintragen, die in ein paar Minuten beginnt.
 
 1. **Erster Start:** App-Daten löschen (Einstellungen › Apps › Habit Tracker › Speicher › Daten löschen) oder die APK neu installieren, anmelden. Heute zeigt oben „Darf die App dich erinnern?“. „Erlauben“ → Android fragt (ab Android 13). Zulassen: Die Karte ist weg und kommt nach einem Neustart der App nicht wieder.
 2. **Nein respektieren:** Daten noch einmal löschen, „Nicht jetzt“: keine Android-Abfrage, die Karte kommt nicht wieder. Einstellungen › Benachrichtigungen zeigt „Erlauben“. Lehnt man dort zweimal ab, steht „Blockiert“ mit dem Weg über die App-Info; „Android-Einstellungen öffnen“ führt zu den Benachrichtigungen der App. Dort erlauben und zurück: „Erlaubt“.
@@ -119,7 +119,7 @@ Regeln und Aufbau: `native-notifications.md`. Für den Arbeitsbeginn in Einstell
 6. **Arbeitsbeginn:** Ohne laufende Stoppuhr 15 Minuten nach Beginn der Arbeitszeit warten: „Schon dran und nur die Stoppuhr vergessen?“ mit der Fokus-Quest darunter. Antippen öffnet den Fokus-Modus. Sie kommt nur einmal am Tag. Mit laufender Stoppuhr, nach „Heute frei“, in einer Auszeit oder mit dem Schalter in Einstellungen › Benachrichtigungen aus: keine Meldung.
 7. **Das Beste und Challenge:** Die Kartenzeit des Besten auf in ein paar Minuten minus eine Stunde setzen (Einstellungen › Das Beste) bzw. die Erinnerungszeit der Challenge auf in ein paar Minuten (Dailies): Die Meldung kommt zur Zeit. Antippen beim Besten öffnet Das Beste mit dem Feld für heute, der Cursor steht darin; bei der Challenge Heute. Wird die Zeile vorher am PC geschrieben oder der Lauf abgehakt, kommt nichts.
 8. **Bitte nicht stören:** Den Modus einschalten (ohne Ausnahme für die App), dann ein Soll von 1 Minute starten und das Handy sperren: kein Ton, keine Vibration, kein Aufleuchten. Nach dem Ausschalten des Modus liegt „Soll erreicht“ in der Leiste. Gegenprobe: die App in Android als Ausnahme von „Bitte nicht stören“ eintragen, wiederholen: Die Meldung kommt mit Ton.
-9. **Abmelden:** Einstellungen › Abmelden: keine Meldungen mehr, auch keine schon geplanten.
+9. **Abmelden:** Einstellungen › Konto › Abmelden: keine Meldungen mehr, auch keine schon geplanten.
 10. **Neustart:** Ein Soll oder den Arbeitsbeginn planen, Handy neu starten, ohne die App zu öffnen: Die Meldung kommt trotzdem.
 
 ## Widgets am Handy prüfen
@@ -158,6 +158,6 @@ Die App lädt jeden Klang einmal vom Server in ihren Cache und spielt ihn in ein
 7. Die Lautstärke in der App ändern: Der Klang wird sofort leiser oder lauter.
 8. Den Ton am Ende eines Solls abwarten: Er spielt einmal, der Klang läuft daneben weiter.
 9. Die App aus den letzten Apps wischen: Der Klang endet mit ihr.
-10. App wieder öffnen und in Heute eine Quest abhaken: Der „Erledigt“-Ton spielt. Unter Einstellungen › Töne den Schalter ausschalten und ein Daily abhaken: kein Ton.
+10. App wieder öffnen und in Heute eine Quest abhaken: Der „Erledigt“-Ton spielt. Unter Einstellungen › Feiern und Töne › Töne den Schalter ausschalten und ein Daily abhaken: kein Ton.
 
 Ab Android 13 dürfen Medien-Benachrichtigungen auch ohne die Erlaubnis für Benachrichtigungen erscheinen; die Wiedergabe hängt nicht davon ab.

@@ -116,7 +116,7 @@ describe("the catalog", () => {
       expect(hint.text.length).toBeLessThanOrEqual(110);
     expect(PLACED_HINTS.map((hint) => hint.id)).toEqual(HINT_RANK);
     expect(HINTS["effort-goal"].place).toBe(
-      "Einstellungen › Arbeitsziel, beim Festlegen",
+      "Einstellungen › Arbeitszeit und Arbeitsziel, beim Festlegen",
     );
   });
 });

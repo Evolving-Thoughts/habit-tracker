@@ -32,7 +32,7 @@ Die Felder jeder Liste stehen an einer Stelle: `TABLES` und `SETTINGS` in `expor
 | Version | Seit | Neu gegenüber der vorigen |
 |---|---|---|
 | 1 | Dezember 2026 | |
-| 2 | Dezember 2026 | `todos[].targetDate` und `targetKind` (Zieldatum einer Kampagne), `workGoals`, `celebratedDays`, `celebratedCampaigns`, `hintAcknowledgements`, `settings.celebration`, `settings.hint`, `settings.nudge.workStartReminder` |
+| 2 | Dezember 2026 | `todos[].targetDate` und `targetKind` (Zieldatum einer Kampagne), `workGoals`, `celebratedDays`, `celebratedCampaigns`, `hintAcknowledgements`, `settings.celebration`, `settings.hint`, `settings.nudge.workStartReminder`; später ohne neue Version dazugekommen: `settings.nudge.nudgeHours` (fehlt er, gilt `null`, also wie die Arbeitszeit) und `workGoals[].goals[].custom` (optional, fehlt = wie bisher) |
 
 Eine Datei der Version 1 liest die App so: kein Zieldatum, kein Arbeitsziel, noch kein Moment gefeiert und kein Hinweis verstanden, Feiern und Hinweise mit den Voreinstellungen (alles an), „Arbeitsbeginn ohne Stoppuhr“ an.
 

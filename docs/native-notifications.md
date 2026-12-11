@@ -66,8 +66,9 @@ einen `key`; das Handy zeigt jeden Key höchstens einmal.
 
 - Ein erhöhtes Soll gibt einen neuen Key: Die Stoppuhr meldet sich wieder.
 - Eine Stoppuhr, die schon vor der Arbeitszeit läuft, zählt als gemessen.
-- Arbeitszeiten und „Heute frei“ sind die der Erinnerungen bei Ablenkung
-  (docs/nudges.md). Der Schalter „Arbeitsbeginn ohne Stoppuhr“
+- Es gilt die Arbeitszeit (Einstellungen › Planen und Ziele,
+  `nudge_settings.workHours`), nie die eigenen Zeiten der Erinnerungen bei
+  Ablenkung, und „Heute frei“ (docs/nudges.md). Der Schalter „Arbeitsbeginn ohne Stoppuhr“
   (`nudge_settings.workStartReminder`, voreingestellt an) ist unabhängig vom
   Schalter der Ablenkungs-Erinnerungen und braucht keine Fokus-Sperre.
 - Die Monats-Challenge folgt `challengeReminderTitle`, Das Beste
