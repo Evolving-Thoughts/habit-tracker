@@ -30,7 +30,8 @@ import {
 import type { OrderRef } from "./day-order";
 import {
   backlogMove,
-  backlogStep,
+  questlogMove,
+  questlogStep,
   bringUpUndone,
   orderKeys,
   boardDrop,
@@ -533,11 +534,11 @@ describe("insertedOnTop: a quick add on top", () => {
   });
 });
 
-describe("backlogMove and backlogStep: the Questlog's own order", () => {
+describe("backlogMove and questlogStep: the Questlog's own order", () => {
   const list = [
-    { id: 1, title: "Eins" },
-    { id: 2, title: "Zwei" },
-    { id: 3, title: "Drei" },
+    { id: 1, title: "Eins", campaign: null },
+    { id: 2, title: "Zwei", campaign: null },
+    { id: 3, title: "Drei", campaign: null },
   ];
 
   it("puts a quest at its new place and writes the whole order", () => {
@@ -551,11 +552,45 @@ describe("backlogMove and backlogStep: the Questlog's own order", () => {
   });
 
   it("steps one place, and nothing past its ends", () => {
-    expect(backlogStep(list, list[1]!, "down")).toEqual(
+    expect(questlogStep(list, list[1]!, "down")).toEqual(
       backlogMove(list, list[1]!, 2),
     );
-    expect(backlogStep(list, list[0]!, "up")).toBeNull();
-    expect(backlogStep(list, list[2]!, "down")).toBeNull();
+    expect(questlogStep(list, list[0]!, "up")).toBeNull();
+    expect(questlogStep(list, list[2]!, "down")).toBeNull();
+  });
+});
+
+describe("questlogMove and questlogStep: sorted by campaign", () => {
+  const book = { id: 7, title: "Buch", color: null, icon: null };
+  const run = { id: 8, title: "Marathon", color: null, icon: null };
+  // Stored order mixes the groups; shown and written grouped.
+  const list = [
+    { id: 1, title: "Kapitel", campaign: book },
+    { id: 2, title: "Lose", campaign: null },
+    { id: 3, title: "Laufen", campaign: run },
+    { id: 4, title: "Lektorat", campaign: book },
+  ];
+
+  it("moves within its group and writes the whole grouped order", () => {
+    expect(questlogMove(list, list[3]!, { group: "7", index: 0 })).toEqual({
+      shown: [list[3], list[0], list[2], list[1]],
+      writes: [{ type: "order-questlog", order: [4, 1, 3, 2] }],
+      line: "„Lektorat“ steht jetzt an Stelle 1 von 2 in „Buch“.",
+      fallbackError: "Die Reihenfolge konnte nicht gespeichert werden.",
+    });
+  });
+
+  it("never leaves its group by dragging", () => {
+    const change = questlogMove(list, list[0]!, { group: "8", index: 0 });
+    expect(change?.shown.map(({ id }) => id)).toEqual([4, 1, 3, 2]);
+  });
+
+  it("steps within its group, not past its edges", () => {
+    expect(questlogStep(list, list[0]!, "down")?.shown.map(({ id }) => id))
+      .toEqual([4, 1, 3, 2]);
+    expect(questlogStep(list, list[3]!, "down")).toBeNull();
+    expect(questlogStep(list, list[2]!, "up")).toBeNull();
+    expect(questlogStep(list, list[1]!, "up")).toBeNull();
   });
 });
 
@@ -922,6 +957,22 @@ describe("planMove: a move that lands", () => {
       },
     },
     {
+      name: "a campaign's quest off its day, into its own group of the column",
+      board: on(SHELVES, [
+        { ...queued(1), campaign: { id: 7, title: "Buch", color: null, icon: null } },
+        queued(2),
+      ]),
+      move: { kind: "questlog", drop: { todoId: 5, index: 0, group: "none" } },
+      writes: [
+        { type: "unplan", todoId: 5 },
+        { type: "order-questlog", order: [1, 5, 2] },
+      ],
+      line: "„Quest 5“ steht jetzt an Stelle 1 von 2 in „Ohne Kampagne“.",
+      fallbackError: "Die Quest konnte nicht zurück in den Questlog.",
+      shown: (landing) =>
+        expect(landing.shown.backlog.map(({ id }) => id)).toEqual([1, 5, 2]),
+    },
+    {
       name: "a quest left behind, back into the Questlog",
       board: on(SHELVES),
       move: shelf(6, 4),
@@ -1099,6 +1150,9 @@ describe("boardDrop", () => {
       kind: "questlog",
       drop: { todoId: 4, index: 0 },
     });
+    expect(
+      boardDrop(card, element({ questlog: "", questlogGroup: "7" }), 1),
+    ).toEqual({ kind: "questlog", drop: { todoId: 4, index: 1, group: "7" } });
   });
 
   it("reads a run's drop on a day, never into the Questlog", () => {

@@ -309,7 +309,8 @@ export async function cardMenu(
 export async function grabPoint(
   card: Locator,
 ): Promise<{ x: number; y: number }> {
-  const box = (await card.locator("h3").first().boundingBox())!;
+  // h4 below a campaign's group in the Plan's Questlog column.
+  const box = (await card.locator("h3, h4").first().boundingBox())!;
   return { x: box.x + box.width - 6, y: box.y + box.height / 2 };
 }
 

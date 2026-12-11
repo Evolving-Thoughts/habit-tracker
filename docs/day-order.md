@@ -154,6 +154,24 @@ card (`useSortable`, a finger after a long press) and by "Nach oben" /
 "Nach unten" in each card's menu, the focus staying on its menu button; the
 new order shows at once and a failed write takes it back.
 
+Sorted by campaign: once at least one open quest has a `campaign`, the
+Questlog view and the Plan's Questlog column show it in groups
+(`utils/questlog-groups.ts`). Each campaign is a group, ordered by where its
+highest quest stands in the stored order; quests without one form „Ohne
+Kampagne“, always last; within a group the stored order stays. Without any
+campaign the list stays flat. A quest only moves within its group: each
+group is a list of its own (`SortableList.vue`), a card dropped into
+another group's list goes to the nearest edge of its own group, and "Nach
+oben" / "Nach unten" end at the group's edges (`questlogMove`,
+`questlogStep` in `utils/day-move.ts`). A quest from a day dropped into the
+column joins its own group the same way; a campaign new to the column lands
+where it was dropped, between groups and above „Ohne Kampagne“. Every move
+writes the whole Questlog in grouped order, so the stored order becomes
+grouped by the first sort. Each group's head folds it (shared by both
+places and kept on the device under `questlog:folded-groups`,
+`useCampaignFolds`); a folded group's quests are not drawn. The done list
+„N erledigt“ is never grouped.
+
 ## Google Calendar
 
 Of the plan, only appointments are written to the app's own Google calendar.

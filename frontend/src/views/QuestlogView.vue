@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, type Ref } from "vue";
 import { getBacklogTodos, updateTodo } from "../api/day-planner.api";
 import { useRowDialogs, type RowDialog } from "../composables/useRowDialogs";
 import { useRowHost } from "../composables/useRowHost";
@@ -8,6 +8,9 @@ import { useOrderChanges } from "../composables/useOrderChanges";
 import AppIcon from "../components/AppIcon.vue";
 import CardMeta from "../components/CardMeta.vue";
 import ItemRow from "../components/ItemRow.vue";
+import QuestGroupHeading from "../components/QuestGroupHeading.vue";
+import SortableList from "../components/SortableList.vue";
+import { useCampaignFolds } from "../composables/useCampaignFolds";
 import { useCategoryLabels } from "../composables/useCategoryLabels";
 import { useViewSession } from "../composables/useViewSession";
 import { useTicks } from "../composables/useTicks";
@@ -18,7 +21,13 @@ import CreateItemDialog from "../components/CreateItemDialog.vue";
 import RowDialogs from "../components/RowDialogs.vue";
 import type { TodoResponse } from "../types/todo";
 import { questFacts } from "../utils/card-facts";
-import { backlogMove, backlogStep } from "../utils/day-move";
+import { questlogMove, questlogStep } from "../utils/day-move";
+import {
+  groupTitle,
+  questGroups,
+  showsGroups,
+  type GroupCampaign,
+} from "../utils/questlog-groups";
 import { measureOf, questRow } from "../utils/row-actions";
 import { goBack, readReturn } from "../api/quest-return";
 import { nestedLabel, type QuestReturn } from "../utils/subquests";
@@ -100,11 +109,44 @@ function forgetDone(id: number): void {
 /* Rings and the undo toast: `useTicks`. */
 const ticks = useTicks(write);
 
-/* Each quest with what its card says about itself. */
+/*
+ * The open quests sorted by campaign, each group folding on its own and
+ * remembered on the device (`questlog-groups.ts`, `useCampaignFolds`);
+ * flat as one list while no quest has a campaign. A folded group's quests
+ * are not drawn.
+ */
+const FLAT = "all";
+const folds = useCampaignFolds();
+type OpenGroup = {
+  key: string;
+  campaign: GroupCampaign | null;
+  flat: boolean;
+  items: TodoResponse[];
+};
+const openGroups = computed<OpenGroup[]>(() =>
+  showsGroups(todos.value)
+    ? questGroups(todos.value).map((group) => ({ ...group, flat: false }))
+    : [{ key: FLAT, campaign: null, flat: true, items: todos.value }],
+);
+const shown = (group: OpenGroup) => group.flat || folds.isOpen(group.key);
+
+/* Each list with its quests and what each card says about itself. */
 const lists = computed(() =>
   [
-    { key: "open", items: todos.value },
-    { key: "done", items: doneOpen.value ? done.value : [] },
+    ...openGroups.value.map((group) => ({
+      ...group,
+      done: false,
+      count: group.items.length,
+      items: shown(group) ? group.items : [],
+    })),
+    {
+      key: "done",
+      campaign: null,
+      flat: true,
+      done: true,
+      count: done.value.length,
+      items: doneOpen.value ? done.value : [],
+    },
   ].map((list) => ({
     ...list,
     rows: list.items.map((todo) => ({
@@ -140,35 +182,43 @@ async function onCreated(): Promise<void> {
 /*
  * The Questlog keeps the order it is sorted into: the whole card drags (a
  * finger after a long press), and "Nach oben" / "Nach unten" in its menu
- * do the same by key. The new order shows at once and is then stored.
+ * do the same by key, each within its campaign's group. The new order
+ * shows at once and is then stored.
  */
-const openList = ref<HTMLElement | null>(null);
-function listRef(key: string) {
-  return (element: unknown) => {
-    if (key === "open") openList.value = (element as HTMLElement | null) ?? null;
-  };
-}
 const order = useOrderChanges(todos, session, {
   key: "order",
   said: (line) => (successMessage.value = line || null),
   root: page,
 });
-useSortable(openList, {
-  item: "[data-todo-id]",
-  onMove: (from, to) => {
-    const todo = todos.value[from];
-    if (todo && !dialogOpen.value && !isLoading.value)
-      void order.run((list) => backlogMove(list, todo, to));
-  },
-  // Held over the middle of another quest, the card goes below it.
-  dropTarget: {
-    selector: "[data-nest-target]",
-    band: 0.5,
-    accepts: () => !dialogOpen.value && !isLoading.value && !isSaving.value,
-    onDrop: (item, target) =>
-      void nestByDrag(Number(item.dataset.todoId), Number(target.dataset.todoId)),
-  },
-});
+/** Each group's list sorts on its own, so a quest stays in its group. */
+function sortGroup(list: Ref<HTMLElement | null>, key: string): void {
+  useSortable(list, {
+    item: "[data-todo-id]",
+    onMove: (from, to) => {
+      const group = openGroups.value.find((entry) => entry.key === key);
+      const todo = group?.items[from];
+      if (!group || !todo || dialogOpen.value || isLoading.value) return;
+      void order.run((current) =>
+        questlogMove(
+          current,
+          todo,
+          group.flat ? { index: to } : { group: key, index: to },
+        ),
+      );
+    },
+    // Held over the middle of another quest, the card goes below it.
+    dropTarget: {
+      selector: "[data-nest-target]",
+      band: 0.5,
+      accepts: () => !dialogOpen.value && !isLoading.value && !isSaving.value,
+      onDrop: (item, target) =>
+        void nestByDrag(
+          Number(item.dataset.todoId),
+          Number(target.dataset.todoId),
+        ),
+    },
+  });
+}
 
 /**
  * Dropped onto another quest: it becomes an Unter-Quest of that one (which
@@ -194,7 +244,7 @@ async function nestByDrag(id: number, parentId: number): Promise<void> {
 }
 function shiftInList(todo: TodoResponse, direction: "up" | "down"): void {
   if (dialogOpen.value || isLoading.value) return;
-  void order.run((list) => backlogStep(list, todo, direction), {
+  void order.run((list) => questlogStep(list, todo, direction), {
     key: `todo-${todo.id}`,
   });
 }
@@ -218,7 +268,7 @@ const host = useRowHost<TodoResponse>({
     key: `todo-${todo.id}`,
     row: questRow(todo),
     step: (direction) =>
-      backlogStep(todos.value, todo, direction)
+      questlogStep(todos.value, todo, direction)
         ? () => shiftInList(todo, direction)
         : undefined,
     ticked: (done) => {
@@ -310,10 +360,7 @@ const host = useRowHost<TodoResponse>({
 
       <!-- Each list opens with an h2, so the rows' h3 never skip a level. -->
       <template v-for="list in lists" :key="list.key">
-        <h2
-          v-if="list.key === 'done' && done.length"
-          class="dump-done__heading"
-        >
+        <h2 v-if="list.done && done.length" class="dump-done__heading">
           <button
             class="fold-toggle dump-done__toggle"
             type="button"
@@ -325,28 +372,48 @@ const host = useRowHost<TodoResponse>({
             <AppIcon name="chevron" />
           </button>
         </h2>
-        <h2
-          v-else-if="list.key !== 'done' && list.items.length"
-          class="visually-hidden"
-        >
+        <h2 v-else-if="list.flat && list.items.length" class="visually-hidden">
           Offene Quests
         </h2>
+        <QuestGroupHeading
+          v-else-if="!list.flat"
+          class="questlog__group"
+          :campaign="list.campaign"
+          :count="list.count"
+          :open="folds.isOpen(list.key)"
+          :controls="`questlog-group-${list.key}`"
+          :level="2"
+          @toggle="folds.toggle(list.key)"
+        />
 
-        <ul
+        <SortableList
           v-if="list.items.length"
-          :id="list.key === 'done' ? 'dump-done-list' : undefined"
-          :ref="listRef(list.key)"
+          :id="
+            list.done
+              ? 'dump-done-list'
+              : list.flat
+                ? undefined
+                : `questlog-group-${list.key}`
+          "
+          tag="ul"
           class="dump-list"
-          :aria-label="list.key === 'done' ? 'Erledigt' : 'Offene Quests'"
+          :aria-label="
+            list.done
+              ? 'Erledigt'
+              : list.flat
+                ? 'Offene Quests'
+                : groupTitle(list)
+          "
+          :sorts="list.done ? undefined : (element) => sortGroup(element, list.key)"
         >
           <li
             v-for="{ todo, facts } in list.rows"
             :key="todo.id"
             :data-todo-id="todo.id"
             :data-focus-key="`todo-${todo.id}`"
-            :data-nest-target="list.key === 'open' ? '' : undefined"
+            :data-nest-target="list.done ? undefined : ''"
             :data-nest-label="
-              list.key === 'open' ? `Unter „${todo.title}“ legen` : undefined
+              list.done ? undefined : `Unter „${todo.title}“ legen`
             "
           >
             <ItemRow
@@ -370,7 +437,7 @@ const host = useRowHost<TodoResponse>({
               </template>
             </ItemRow>
           </li>
-        </ul>
+        </SortableList>
       </template>
     </template>
 
@@ -446,6 +513,15 @@ const host = useRowHost<TodoResponse>({
 .dump-done__heading {
   margin: 0;
   font: inherit;
+}
+
+/* A campaign's group: its head a step apart from the group above. */
+.questlog__group {
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+.questlog__group:first-of-type {
+  margin-top: 0;
 }
 
 /* The shared disclosure (.fold-toggle in style.css); only its place here. */

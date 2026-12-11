@@ -36,6 +36,7 @@ import {
 import { entryRow, questRow, type MenuEntry } from "../utils/row-actions";
 import { addDays, getCurrentDateInTimeZone } from "../utils/date";
 import { rangeLabel, shortDate, weekdayName } from "../utils/history";
+import { groupedStepTarget } from "../utils/questlog-groups";
 import {
   boardStep,
   dropAt,
@@ -406,17 +407,15 @@ function entryCall(entry: DayEntry): RowCall {
  * menu carries the stopwatch, and up and down sort the column.
  */
 function questlogCall(todo: QuestlogQuest): RowCall {
-  const at = backlog.value.indexOf(todo);
   return {
     key: `todo-${todo.id}`,
     row: questRow(todo),
     planDays: plannableDays.value,
     menuTimer: true,
+    // Within its campaign's group, like the Questlog (`questlog-groups.ts`).
     step: (direction) => {
-      const index = at + (direction === "up" ? -1 : 1);
-      return index < 0 || index >= backlog.value.length
-        ? undefined
-        : () => void stepQuestlog(todo, index);
+      const index = groupedStepTarget(backlog.value, todo, direction);
+      return index === null ? undefined : () => void stepQuestlog(todo, index);
     },
   };
 }
