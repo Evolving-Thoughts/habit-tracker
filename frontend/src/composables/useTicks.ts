@@ -100,12 +100,23 @@ function failedText(target: ItemTarget, verb: string): string {
 }
 
 /**
- * Something else behind the same toast: a held Logbuch delete, or a quest
- * deleted from the postpone question that the undo brings back.
+ * Something else behind the same toast: a held Logbuch delete, a quest
+ * deleted from the postpone question that the undo brings back, or a quest
+ * dragged into the day calendar that the undo takes its time again
+ * (`before`: its day, time and place in the order as they were).
  */
 export type HeldOther =
   | { kind: "log"; id: number }
-  | { kind: "todo"; id: number; label: string };
+  | { kind: "todo"; id: number; label: string }
+  | {
+      kind: "timebox";
+      todoId: number;
+      before: {
+        date: string | null;
+        timeOfDay: string | null;
+        dayPosition: number | null;
+      };
+    };
 
 /**
  * Who ticked: its write, where another held step goes back to, and whether

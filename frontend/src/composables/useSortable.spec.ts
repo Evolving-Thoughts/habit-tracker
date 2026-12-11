@@ -6,6 +6,7 @@ import {
   LIFT_VIBRATION_MS,
   pressesControl,
   useSortable,
+  type DropTarget,
 } from "./useSortable";
 import { onCardClick } from "../utils/card-click";
 
@@ -172,6 +173,72 @@ describe("useSortable: a long press without a drag", () => {
     });
     handlers.onUnchoose({ item: card });
     expect(onHold).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+});
+
+describe("useSortable with drop targets", () => {
+  /** A list beside a lane that takes its cards (a day calendar, say). */
+  function targetList(target: DropTarget, onMove = vi.fn()) {
+    return defineComponent({
+      setup() {
+        const container = ref<HTMLElement | null>(null);
+        useSortable(container, {
+          item: "[data-key]",
+          onMove,
+          dropTarget: [target],
+        });
+        return () =>
+          h("div", [
+            h("div", { ref: container }, [
+              h("p", { "data-key": "A" }, "A"),
+              h("p", { "data-key": "B" }, "B"),
+            ]),
+            h("div", { "data-lane": "" }, "Kalender"),
+          ]);
+      },
+    });
+  }
+
+  it("ends a drag on Escape where it began, and tells the target", async () => {
+    const onMove = vi.fn();
+    const target = {
+      selector: "[data-lane]",
+      onDrop: vi.fn(),
+      onCancel: vi.fn(),
+    } satisfies DropTarget;
+    const wrapper = mount(targetList(target, onMove), {
+      attachTo: document.body,
+    });
+    await nextTick();
+    const handlers = sortables.at(-1)!;
+    const list = wrapper.element.firstElementChild as HTMLElement;
+    const card = list.querySelector<HTMLElement>('[data-key="B"]')!;
+    const released = vi.fn();
+    document.addEventListener("pointerup", released);
+
+    handlers.onStart({ item: card });
+    list.insertBefore(card, list.firstChild);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(released).toHaveBeenCalled();
+    handlers.onEnd({
+      item: card,
+      from: list,
+      to: list,
+      oldIndex: 1,
+      newIndex: 0,
+      oldDraggableIndex: 1,
+      newDraggableIndex: 0,
+    });
+
+    expect(onMove).not.toHaveBeenCalled();
+    expect(target.onDrop).not.toHaveBeenCalled();
+    expect(target.onCancel).toHaveBeenCalledWith(card);
+    expect([...list.children].map((node) => node.textContent)).toEqual([
+      "A",
+      "B",
+    ]);
+    document.removeEventListener("pointerup", released);
     wrapper.unmount();
   });
 });
