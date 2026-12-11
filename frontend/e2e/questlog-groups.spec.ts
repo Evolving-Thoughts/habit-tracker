@@ -39,7 +39,7 @@ test("Questlog: sorted by campaign, each group folds, here and in the Plan's col
   ]);
 
   // Sorting stays within the group; the whole order is stored grouped.
-  await cardMenu(page, "Kapitel", "Nach unten");
+  await cardMenu(page, "Kapitel", "Kapitel nach unten");
   await expect
     .poll(() => storedQuestlog(request))
     .toEqual(["Lektorat", "Kapitel", "Einkaufen"]);
@@ -47,7 +47,7 @@ test("Questlog: sorted by campaign, each group folds, here and in the Plan's col
     .getByRole("button", { name: "Aktionen für Kapitel", exact: true })
     .click();
   await expect(
-    page.getByRole("menuitem", { name: "Nach unten", exact: true }),
+    page.getByRole("menuitem", { name: "Kapitel nach unten", exact: true }),
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
 
