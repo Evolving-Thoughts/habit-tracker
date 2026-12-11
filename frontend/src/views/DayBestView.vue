@@ -157,11 +157,18 @@ watch([() => !!summary.value, anchor], ([ready]) => {
 });
 
 const found = ref<string | null>(null);
-/** Scrolls to a day's line and gives it the focus. */
+const todayField = ref<InstanceType<typeof DayBestField> | null>(null);
+/**
+ * Scrolls to a day's line and gives it the focus; today without a line
+ * (the evening reminder's tap) gets its field, ready to type.
+ */
 async function reveal(date: string): Promise<void> {
   await nextTick();
   const row = document.getElementById(`best-${date}`);
-  if (!row) return;
+  if (!row) {
+    if (date === today.value && offersToday.value) todayField.value?.focus();
+    return;
+  }
   found.value = date;
   row.scrollIntoView?.({ block: "center" });
   row.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
@@ -481,6 +488,7 @@ async function showNewest(): Promise<void> {
           </p>
         </template>
         <DayBestField
+          ref="todayField"
           :date="today"
           text=""
           label="Das Beste von heute"

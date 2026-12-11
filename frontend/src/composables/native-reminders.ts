@@ -8,6 +8,19 @@ export const REFRESH_DEBOUNCE_MS = 1_000;
 
 const OPENABLE = new Set<string>(Object.values(PATHS));
 
+const ORIGIN = "http://app.invalid";
+
+/**
+ * Only the app's own views, with their query (`/das-beste?tag=…`); anything
+ * else opens Heute.
+ */
+export function openablePath(path: string): string {
+  if (!path.startsWith("/")) return PATHS.today;
+  const url = new URL(path, ORIGIN);
+  if (url.origin !== ORIGIN || !OPENABLE.has(url.pathname)) return PATHS.today;
+  return `${url.pathname}${url.search}`;
+}
+
 /**
  * The page's side of the phone's reminders (docs/native-notifications.md)
  * while someone is signed in: hands the phone where to ask, asks it to
@@ -40,10 +53,7 @@ export function startNativeReminders(
   const stops = [
     listenDataChanged(refresh),
     listenTargetsChanged(refresh),
-    native.onOpen((path) => {
-      // Only the app's own views; anything else opens Heute.
-      void router.push(OPENABLE.has(path) ? path : PATHS.today);
-    }),
+    native.onOpen((path) => void router.push(openablePath(path))),
   ];
   document.addEventListener("visibilitychange", onVisibility);
   return () => {
