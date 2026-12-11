@@ -74,7 +74,7 @@ describe('The phone’s reminders (e2e)', () => {
         expiresAt: at(22 * 60),
         title: 'Was war heute das Beste?',
         body: 'Eine Zeile reicht.',
-        open: '/heute',
+        open: `/das-beste?tag=${MONDAY}`,
       },
     ]);
   });

@@ -105,7 +105,7 @@ export class RemindersService {
         {
           title: 'Was war heute das Beste?',
           body: 'Eine Zeile reicht.',
-          open: '/heute',
+          open: `/das-beste?tag=${day}`,
         },
       );
 
