@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { deviceChoice, oneOf } from "../composables/device-choice";
-import { computed, onDeactivated, ref, watch } from "vue";
+import { computed, onActivated, onDeactivated, ref, watch } from "vue";
 import { getHabits, getToday, getTodos } from "../api/day-planner.api";
 import { useRowDialogs } from "../composables/useRowDialogs";
 import { useRowHost, type RowCall } from "../composables/useRowHost";
@@ -69,6 +69,7 @@ import {
   bringUpUndone,
   orderKeys,
   routineFollowUp,
+  startedOnTop,
   todayDrop,
   todayStep,
   type DayPlace,
@@ -143,7 +144,6 @@ const now = useDayClock((minutes) =>
 );
 
 const timer = useTimer();
-// The card the stopwatch is on heads the day as the focus card.
 const agenda = computed(() =>
   read.value
     ? arrangeToday(read.value, now.value, timedItemKey(timer))
@@ -510,6 +510,27 @@ const orderChanges = useOrderChanges(read, session, {
 function todayDay(current: TodayRead): TodayDay | null {
   return agenda.value && { read: current, agenda: agenda.value };
 }
+
+/*
+ * A stopwatch started here (this device's own press, so `busy`) brings its
+ * card up as the focus card once (`startedOnTop`); pausing, resuming or a
+ * stopwatch read from another device moves nothing, and the card can be
+ * sorted down like any other.
+ */
+let onScreen = true;
+onActivated(() => (onScreen = true));
+onDeactivated(() => (onScreen = false));
+watch(
+  () => timedItemKey(timer),
+  (key, previous) => {
+    if (!key || key === previous || !onScreen || !timer?.busy.value) return;
+    void orderChanges.run((current) => {
+      const day = todayDay(current);
+      return day && startedOnTop(day, key);
+    });
+  },
+  { flush: "sync" },
+);
 /** "Nach oben" / "Nach unten" in the menu; the focus stays on its menu button. */
 function stepOf(item: ItemEntry, direction: "up" | "down") {
   const day = read.value && todayDay(read.value);
