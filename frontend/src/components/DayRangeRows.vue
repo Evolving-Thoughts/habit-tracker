@@ -191,6 +191,7 @@ function free(day: Weekday): void {
         <TimeField
           class="day-rows__from"
           compact
+          placeholder="–"
           :name="`${id}-${row.weekday}-from`"
           :aria-label="`${WEEKDAY_NAME[row.weekday]} von`"
           :disabled="disabled"
@@ -227,6 +228,7 @@ function free(day: Weekday): void {
         <TimeField
           class="day-rows__to"
           compact
+          placeholder="–"
           :name="`${id}-${row.weekday}-to`"
           :aria-label="`${WEEKDAY_NAME[row.weekday]} bis`"
           :aria-invalid="orderError === row.weekday"
@@ -376,6 +378,7 @@ function free(day: Weekday): void {
 }
 
 .day-rows__goal-input {
+  min-width: 0;
   padding-inline: var(--space-2);
   color: var(--color-ink-muted);
   font-variant-numeric: tabular-nums;
@@ -527,12 +530,15 @@ function free(day: Weekday): void {
  * line, the slider and the scale run under them across the row.
  */
 @container (width < 36rem) {
-  .day-rows {
-    --cols: 2rem 1fr 1fr var(--tap);
+  /* The container cannot restyle itself, so its rows take the new columns. */
+  .day-rows__head,
+  .day-rows__row,
+  .day-rows__scale {
+    --cols: 2rem minmax(0, 1fr) minmax(0, 1fr) var(--tap);
   }
 
-  .day-rows--goal {
-    --cols: 2rem 1fr 1fr 4.5rem var(--tap);
+  .day-rows--goal :is(.day-rows__head, .day-rows__row, .day-rows__scale) {
+    --cols: 2rem minmax(0, 1fr) minmax(0, 1fr) 4rem var(--tap);
   }
 
   .day-rows__head .day-rows__to {

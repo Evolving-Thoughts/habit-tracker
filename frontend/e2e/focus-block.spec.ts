@@ -1,7 +1,7 @@
 import type { APIRequestContext } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { API_URL } from "./environment";
-import { openView, today } from "./helpers";
+import { openSettingsGroup, openView, today } from "./helpers";
 import type { FocusBlockState } from "../src/types/focus-block";
 
 const focusState = async (request: APIRequestContext) =>
@@ -18,6 +18,7 @@ test("Fokus-Sperre: in the browser Einstellungen stay editable, only the device 
 }) => {
   await page.goto("/");
   await openView(page, "Einstellungen");
+  await openSettingsGroup(page, "Fokus");
   const section = page.getByRole("region", { name: "Fokus-Sperre" });
   await expect(section).toBeVisible();
   // On by default, blocking whenever a stopwatch runs.

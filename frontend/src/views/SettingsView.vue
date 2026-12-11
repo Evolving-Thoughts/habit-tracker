@@ -190,6 +190,7 @@ watch(
           name="settings-search"
           autocomplete="off"
           enterkeyhint="search"
+          spellcheck="false"
           placeholder="Einstellung suchen"
           aria-label="Einstellung suchen"
         />
@@ -483,6 +484,10 @@ watch(
 .settings-group__body {
   display: grid;
   padding: 0 var(--space-4) var(--space-4);
+}
+
+.settings-group__body[hidden] {
+  display: none;
 }
 
 .settings-item {

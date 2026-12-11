@@ -1,4 +1,4 @@
-import { openView, today } from "./helpers";
+import { openSettingsGroup, openView, today } from "./helpers";
 import { test, expect } from "./fixtures";
 import { API_URL } from "./environment";
 
@@ -173,11 +173,13 @@ test("the old address of Kategorien opens its section in Einstellungen, and Back
   await expect(page).toHaveURL(/#\/heute$/);
   await page.goto("/#/kategorien");
   await expect(page).toHaveURL(/#\/einstellungen\?abschnitt=kategorien$/);
-  const title = page.getByRole("heading", { name: "Kategorien", level: 2 });
-  await expect(title).toBeFocused();
-  await expect(title).toBeInViewport();
+  // Kategorien is a group of its own: its one setting's title takes the
+  // focus (hidden to the eye, the group already names it).
+  const card = page.locator("#abschnitt-kategorien");
+  await expect(card.getByRole("heading", { name: "Kategorien", level: 3 })).toBeFocused();
+  await expect(card).toBeInViewport();
   // Not under the fixed bar at the top of wide screens.
-  const titleTop = await title.evaluate(
+  const titleTop = await card.evaluate(
     (element) => element.getBoundingClientRect().top,
   );
   const barBottom = await page
@@ -198,7 +200,9 @@ test("a view opens at its top, and Back returns to where the page was", async ({
 }) => {
   await page.goto("/");
   await openView(page, "Einstellungen");
-  await expect(page.getByRole("heading", { name: "Konto" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Einstellungen", level: 1 })).toBeVisible();
+  // A long group, so the page has somewhere to scroll on a phone too.
+  await openSettingsGroup(page, "Planen und Ziele");
   // The page is held at its top while it loads; scroll once that is over.
   await expect(page.locator("html[data-scroll-hold]")).toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
@@ -216,7 +220,7 @@ test("a view opens at its top, and Back returns to where the page was", async ({
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 
   await page.goBack();
-  await expect(page).toHaveURL(/#\/einstellungen$/);
+  await expect(page).toHaveURL(/#\/einstellungen(\?|$)/);
   await expect
     .poll(() => page.evaluate(() => window.scrollY))
     .toBeGreaterThan(scrolled - 10);
@@ -236,7 +240,7 @@ test("phone: four tabs and Mehr, no command button and no shortcut settings", as
     navigation.getByRole("button", { name: /Befehle/ }),
   ).toBeHidden();
   await openView(page, "Einstellungen");
-  await expect(page.getByRole("heading", { name: "Konto" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Konto/ })).toBeVisible();
   await expect(page.getByRole("switch", { name: "Tastenkürzel" })).toHaveCount(
     0,
   );

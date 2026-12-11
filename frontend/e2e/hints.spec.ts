@@ -1,6 +1,12 @@
 import { test, expect } from "./fixtures";
 import { API_URL } from "./environment";
-import { berlinTime, openView, plusButton, today } from "./helpers";
+import {
+  berlinTime,
+  openSettingsGroup,
+  openView,
+  plusButton,
+  today,
+} from "./helpers";
 
 test.use({ hints: true });
 
@@ -60,6 +66,7 @@ test("A hint stands at the decision, explains itself and, once understood, stays
 
   // Einstellungen lists it as seen and lets it show again.
   await openView(page, "Einstellungen");
+  await openSettingsGroup(page, "Feiern und Töne");
   const item = page.locator('[data-hint-setting="start-simple"]');
   await expect(item).toContainText("Gesehen");
   await item.getByRole("button", { name: /wieder zeigen/ }).click();
@@ -88,6 +95,7 @@ test("Heute in the evening with quests left offers the kind restart; the switch 
   await expect(hint).toContainText("Nicht alles geschafft ist in Ordnung.");
 
   await openView(page, "Einstellungen");
+  await openSettingsGroup(page, "Feiern und Töne");
   const toggle = page.getByRole("switch", { name: "Hinweise zeigen" });
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   await toggle.click();
@@ -101,9 +109,10 @@ test("Setting about the work goal brings the hint on the time goal, once", async
   page,
   request,
 }) => {
+  // The old address of the work goal still leads to it.
   await page.goto("/#/einstellungen?abschnitt=arbeitsziel");
-  const section = page.locator("#abschnitt-arbeitsziel");
-  const monday = section.getByRole("checkbox", { name: "Montag" });
+  const section = page.locator("#abschnitt-arbeitszeit");
+  const monday = section.getByRole("combobox", { name: "Montag von" });
   await expect(monday).toBeEnabled();
   await expect(section.locator("[data-hint]")).toHaveCount(0);
 
@@ -112,13 +121,13 @@ test("Setting about the work goal brings the hint on the time goal, once", async
   const hint = section.locator("[data-hint]");
   await expect(hint).toHaveAttribute("data-hint-id", "effort-goal");
   await expect(hint).toContainText("Ein Zeitziel liegt ganz bei dir");
-  await expect(monday).not.toBeChecked();
+  await expect(monday).toHaveValue("");
 
-  // By keyboard; the focus lands on the control before it, not on the page.
+  // By keyboard; the focus stays in the setting, not on the page.
   await hint.getByRole("button", { name: "Verstanden" }).focus();
   await page.keyboard.press("Enter");
   await expect(hint).toHaveCount(0);
-  await expect(section.getByRole("checkbox", { name: "Sonntag" })).toBeFocused();
+  await expect(section.locator(":focus")).toHaveCount(1);
   const stored = await request.get(`${API_URL}/hints`);
   expect(await stored.json()).toEqual({
     enabled: true,

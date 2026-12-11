@@ -1,4 +1,4 @@
-import { openView } from "./helpers";
+import { openSettingsGroup, openView } from "./helpers";
 import { test, expect } from "./fixtures";
 
 test("built PWA has a valid standalone manifest and installable icons", async ({
@@ -63,6 +63,7 @@ test("service worker controls the built app without caching authenticated API da
   expect(status).toBe("network-unavailable");
   await context.setOffline(false);
   await openView(page, "Einstellungen");
+  await openSettingsGroup(page, "Konto");
   await page.getByRole("button", { name: "Abmelden", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Anmelden", exact: true }),
