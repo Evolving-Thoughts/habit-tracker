@@ -145,7 +145,7 @@ test("Questlog: a card dropped onto the middle of another goes below it", async 
   request,
 }, info) => {
   test.skip(
-    info.project.name !== "chromium",
+    !["chromium", "webkit"].includes(info.project.name),
     "Dragging is covered with the mouse; phones use the same code path by touch.",
   );
   const steuer = await create(request, "Steuer");

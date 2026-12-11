@@ -73,7 +73,7 @@ test("Heute: a quest dragged into the day calendar gets that time, sorts by it, 
   request,
 }, info) => {
   test.skip(
-    info.project.name !== "chromium",
+    !["chromium", "webkit"].includes(info.project.name),
     "Dragging is covered with the mouse; phones use the same code path by touch.",
   );
   const date = await today(request);
@@ -145,7 +145,7 @@ test("Heute: an own appointment's block moves in the day calendar, a Google even
   request,
 }, info) => {
   test.skip(
-    info.project.name !== "chromium",
+    !["chromium", "webkit"].includes(info.project.name),
     "Dragging is covered with the mouse; phones hold the block first.",
   );
   const date = await today(request);
