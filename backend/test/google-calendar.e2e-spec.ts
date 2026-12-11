@@ -306,7 +306,7 @@ describe('Google calendar sync (e2e)', () => {
     it("follows only the person's own setting", async () => {
       await db.getRepository(UserEntity).save({
         id: OTHER,
-        email: 'other@example.test',
+        email: 'timebox-other@example.test',
         passwordHash: 'x',
         verifiedAt: new Date(),
       });
