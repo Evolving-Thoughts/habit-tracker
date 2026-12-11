@@ -64,6 +64,8 @@ import {
 import { campaignChoices } from "../utils/campaign-style";
 import type { ParentChoice } from "../utils/parent-choice";
 import { emptyScheduleDraft, scheduleDraftOf } from "../utils/habit-schedule";
+import { goBack, readReturn } from "../api/quest-return";
+import type { QuestReturn } from "../utils/subquests";
 import {
   formatDateForGermanDisplay,
   getCurrentDateInTimeZone,
@@ -305,13 +307,15 @@ async function takePlace(todo: TodoResponse): Promise<void> {
 async function release(): Promise<void> {
   const todo = loadedTodo.value;
   if (!todo || isBusy.value) return;
-  const before = todo.parentId;
+  let place: QuestReturn = { parentId: todo.parentId, siblings: [] };
   let moved: TodoResponse | null = null;
   const went = await writeNow(
-    async () =>
-      (moved = await updateTodo(todo.id, {
+    async () => {
+      place = await readReturn(todo.id).catch(() => place);
+      moved = await updateTodo(todo.id, {
         parentId: releasedParentId(todo),
-      })),
+      });
+    },
     { fallbackError: "Die Unter-Quest konnte nicht gelöst werden." },
   );
   if (!went || !moved) return;
@@ -319,7 +323,7 @@ async function release(): Promise<void> {
   await takePlace(moved);
   ticks?.offerStep(
     `„${todo.title}“ gelöst`,
-    () => updateTodo(todo.id, { parentId: before }),
+    () => goBack(todo.id, place),
     () => void getTodo(todo.id).then(takePlace, () => undefined),
   );
 }

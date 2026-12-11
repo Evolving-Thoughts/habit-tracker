@@ -9,6 +9,8 @@ import { campaignMark } from "../utils/category-mark";
 import { nestChoices, nestedLabel } from "../utils/subquests";
 import ComboBox, { type ComboOption } from "./ComboBox.vue";
 import ModalDialog from "./ModalDialog.vue";
+import { goBack, readReturn } from "../api/quest-return";
+import type { QuestReturn } from "../utils/subquests";
 
 /**
  * "Unter eine Quest legen …" from a card's menu: the quest becomes an
@@ -84,13 +86,14 @@ async function nest(): Promise<void> {
     emit("close");
     return;
   }
-  const before = self.value.parentId;
+  let place: QuestReturn = { parentId: self.value.parentId, siblings: [] };
   busy.value = true;
   errorMessage.value = null;
   try {
+    place = await readReturn(props.todoId).catch(() => place);
     await updateTodo(props.todoId, { parentId: target.todo.id });
     ticks?.offerStep(nestedLabel(props.title, target.todo.title), () =>
-      updateTodo(props.todoId, { parentId: before }),
+      goBack(props.todoId, place),
     );
     emit("moved");
   } catch (error) {

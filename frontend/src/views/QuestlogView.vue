@@ -20,7 +20,8 @@ import type { TodoResponse } from "../types/todo";
 import { questFacts } from "../utils/card-facts";
 import { backlogMove, backlogStep } from "../utils/day-move";
 import { measureOf, questRow } from "../utils/row-actions";
-import { nestedLabel } from "../utils/subquests";
+import { goBack, readReturn } from "../api/quest-return";
+import { nestedLabel, type QuestReturn } from "../utils/subquests";
 
 const page = ref<HTMLElement | null>(null);
 
@@ -177,16 +178,19 @@ async function nestByDrag(id: number, parentId: number): Promise<void> {
   const todo = todos.value.find((entry) => entry.id === id);
   const parent = todos.value.find((entry) => entry.id === parentId);
   if (!todo || !parent || id === parentId) return;
-  const before = todo.parentId;
+  let place: QuestReturn = { parentId: todo.parentId, siblings: [] };
   successMessage.value = null;
-  const nested = await write(() => updateTodo(id, { parentId }), {
+  const nested = await write(async () => {
+    place = await readReturn(id).catch(() => place);
+    await updateTodo(id, { parentId });
+  }, {
     key: "order",
     fallbackError: "Die Quest konnte nicht verschoben werden.",
   });
   if (!nested) return;
   const label = nestedLabel(todo.title, parent.title);
   successMessage.value = `${label}.`;
-  ticks.offerStep(label, () => updateTodo(id, { parentId: before }));
+  ticks.offerStep(label, () => goBack(id, place));
 }
 function shiftInList(todo: TodoResponse, direction: "up" | "down"): void {
   if (dialogOpen.value || isLoading.value) return;

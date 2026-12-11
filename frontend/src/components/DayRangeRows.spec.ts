@@ -8,7 +8,10 @@ enableAutoUnmount(afterEach);
 
 const monday = { weekday: "monday", from: "09:00", to: "17:00" } as const;
 
-function render(rows: DayRow[] = rowsOf([monday], null), withGoal = true) {
+function render(
+  rows: DayRow[] = rowsOf([monday], [{ weekday: "monday", minutes: 480, custom: false }]),
+  withGoal = true,
+) {
   const wrapper = mount(DayRangeRows, {
     props: {
       rows,

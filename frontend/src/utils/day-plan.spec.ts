@@ -28,10 +28,12 @@ const row = (over: Partial<DayRow> = {}): DayRow => ({
 });
 
 describe("rows of the week", () => {
-  it("lets goals follow the span while none were ever set up", () => {
+  it("shows no goal where none is stored, as Heute does", () => {
     const rows = rowsOf([monday], null);
     expect(rows).toHaveLength(7);
-    expect(rows[0]).toEqual(row());
+    expect(rows[0]).toEqual(row({ goal: null }));
+    expect(rowsOf([monday], [])[0]).toEqual(row({ goal: null }));
+    expect(withSpan(rows[0]!, { from: 540, to: 960 }).goal).toBe(420);
     expect(rows[1]).toEqual({
       weekday: "tuesday",
       span: null,

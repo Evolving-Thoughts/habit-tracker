@@ -145,3 +145,19 @@ export function movedOrder(
   ids.splice(Math.max(0, Math.min(to, ids.length)), 0, moved!);
   return ids;
 }
+
+/**
+ * The way back to where a quest stands now: below which quest and, there,
+ * between which siblings. A quest that moves elsewhere comes last at its new
+ * place, so taking it back needs the old order too.
+ */
+export type QuestReturn = { parentId: number | null; siblings: number[] };
+
+export function questReturn(tree: HierarchyTodo[], id: number): QuestReturn {
+  const parentId = tree.find((todo) => todo.id === id)?.parentId ?? null;
+  return {
+    parentId,
+    siblings:
+      parentId === null ? [] : childrenOf(tree, parentId).map((todo) => todo.id),
+  };
+}

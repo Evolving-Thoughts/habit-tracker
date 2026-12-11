@@ -5,6 +5,7 @@ import {
   doneWords,
   movedOrder,
   nestChoices,
+  questReturn,
   questPlace,
   releasedParentId,
   subquestInput,
@@ -128,5 +129,18 @@ describe("movedOrder", () => {
     expect(movedOrder(children, 0, 2)).toEqual([2, 3, 1]);
     expect(movedOrder(children, 2, 0)).toEqual([3, 1, 2]);
     expect(movedOrder(children, 5, 0)).toEqual([1, 2, 3]);
+  });
+});
+
+describe("questReturn", () => {
+  it("keeps the old quest and the order of the quests there", () => {
+    const tree = [
+      aHierarchyTodo({ id: 1, parentId: null }),
+      aHierarchyTodo({ id: 2, parentId: 1 }),
+      aHierarchyTodo({ id: 3, parentId: 1 }),
+      aHierarchyTodo({ id: 4, parentId: 1 }),
+    ];
+    expect(questReturn(tree, 3)).toEqual({ parentId: 1, siblings: [2, 3, 4] });
+    expect(questReturn(tree, 1)).toEqual({ parentId: null, siblings: [] });
   });
 });

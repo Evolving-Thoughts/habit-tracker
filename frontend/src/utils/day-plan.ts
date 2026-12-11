@@ -79,8 +79,9 @@ function emptyRow(weekday: Weekday): DayRow {
 
 /**
  * The week as stored. A goal stored before the `custom` flag counts as
- * typed when it differs from its day's span, else as following it; a day
- * with a span and no goal (or goals never set up) follows its span.
+ * typed when it differs from its day's span, else as following it. A day
+ * without a stored goal (or goals never set up) shows none, as Heute does;
+ * its next new span gives it the goal that follows it.
  */
 export function rowsOf(
   hours: readonly WorkHoursRange[],
@@ -92,9 +93,8 @@ export function rowsOf(
       ? { from: minutesOfTime(range.from), to: minutesOfTime(range.to) }
       : null;
     const length = spanMinutes(span);
-    if (goals === null) return { weekday, span, goal: length, customGoal: false };
-    const goal = goals.find((item) => item.weekday === weekday);
-    if (!goal) return { weekday, span, goal: length, customGoal: false };
+    const goal = goals?.find((item) => item.weekday === weekday);
+    if (!goal) return { weekday, span, goal: null, customGoal: false };
     return {
       weekday,
       span,
