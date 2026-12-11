@@ -14,7 +14,7 @@ test("Heute: leaf to tomorrow, plan a quest there, look at yesterday and come ba
   await expect(page.locator(".focus")).toHaveCount(0);
   await expect(page.getByText("Für morgen ist noch nichts geplant.")).toBeVisible();
 
-  const field = page.getByRole("textbox", { name: "Quest für morgen hinzufügen" });
+  const field = page.getByRole("combobox", { name: "Quest für morgen hinzufügen" });
   await field.fill("Arzt anrufen");
   await field.press("Enter");
   await expect(
@@ -32,7 +32,7 @@ test("Heute: leaf to tomorrow, plan a quest there, look at yesterday and come ba
     page.getByText("An diesem Tag ist nichts erledigt worden."),
   ).toBeVisible();
   await expect(
-    page.getByRole("textbox", { name: /hinzufügen/ }),
+    page.getByRole("combobox", { name: /hinzufügen/ }),
   ).toHaveCount(0);
 
   await head.getByRole("button", { name: "Heute", exact: true }).click();

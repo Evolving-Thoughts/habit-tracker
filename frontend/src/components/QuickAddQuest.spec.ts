@@ -821,6 +821,7 @@ describe("QuickAddQuest: # tags", () => {
     await input.trigger("keydown", { key: "Enter" });
     await flushPromises();
     expect(input.element.value).toBe("Kapitel #Buch schreiben ");
+    await input.trigger("keyup", { key: "Enter" });
     expect(wrapper.find('[role="listbox"]').exists()).toBe(false);
     expect(wrapper.get('[data-kind="campaign"]').text()).toContain(
       "Buch schreiben",
@@ -847,6 +848,9 @@ describe("QuickAddQuest: # tags", () => {
     await input.trigger("keydown", { key: "Enter" });
     await flushPromises();
     expect(input.element.value).toBe("Kartons packen #Umzug ");
+    // The caret now stands after the new name: the list stays shut.
+    await input.trigger("keyup", { key: "Enter" });
+    expect(wrapper.find('[role="listbox"]').exists()).toBe(false);
     expect(wrapper.get('[data-kind="category"]').attributes("data-new")).toBe(
       "",
     );

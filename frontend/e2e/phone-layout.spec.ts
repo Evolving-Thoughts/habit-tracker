@@ -186,7 +186,7 @@ test("phone at 360 px: the Plan opens on Heute, one column per screen, and its c
   ).toHaveAttribute("aria-current", "true");
 
   // The quick add of a day writes in 16 px, so a phone does not zoom in.
-  const field = todayColumn.getByRole("textbox");
+  const field = todayColumn.getByRole("combobox");
   expect(await field.evaluate((input) => getComputedStyle(input).fontSize)).toBe("16px");
   expect(
     await page.evaluate(

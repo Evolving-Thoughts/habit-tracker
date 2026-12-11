@@ -133,7 +133,7 @@ test("Heute: quick add puts a quest at the end or at the head of today", async (
   const date = await today(request);
   await plan(request, { title: "Schon da", scheduledDate: date });
   await page.goto("/");
-  const field = page.getByRole("textbox", {
+  const field = page.getByRole("combobox", {
     name: "Quest für heute hinzufügen",
   });
 

@@ -72,6 +72,12 @@ export function useTagSuggest(options: {
     const tag = typed.value;
     if (!tag) return [];
     const query = compactName(tag.query);
+    const named = [
+      ...known.value.map((row) => compactName(row.label)),
+      ...newTags.value.map((chosen) => compactName(chosen.name)),
+    ];
+    // A whole name and a space after it: the tag is done, as after a pick.
+    if (/\s$/u.test(tag.query) && named.includes(query)) return [];
     const found = known.value
       .filter((row) => compactName(row.label).startsWith(query))
       .slice(0, MAX_ROWS);
@@ -79,7 +85,7 @@ export function useTagSuggest(options: {
     const loaded =
       options.names.value.categories !== undefined &&
       options.names.value.campaigns !== undefined;
-    const exact = known.value.some((row) => compactName(row.label) === query);
+    const exact = named.includes(query);
     if (!name || exact || !loaded) return found;
     const shown = name[0]!.toLocaleUpperCase("de-DE") + name.slice(1);
     return [

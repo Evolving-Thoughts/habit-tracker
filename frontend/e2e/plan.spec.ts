@@ -117,7 +117,7 @@ test("Plan: opens on today, steps through the days by as many as fit and keeps t
   );
 
   // The quick add sits on top of the column, above its cards.
-  const field = page.getByRole("textbox", {
+  const field = page.getByRole("combobox", {
     name: `Quest für ${dayLabel(next)} hinzufügen`,
   });
   await field.fill("Geschenk besorgen");
