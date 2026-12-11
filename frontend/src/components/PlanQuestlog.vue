@@ -229,6 +229,8 @@ const lists = computed(() =>
 
 .plan-questlog__body {
   display: grid;
+  /* The quick-add field's own width may not widen the column. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
 }
 
