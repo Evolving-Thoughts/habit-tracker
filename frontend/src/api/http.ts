@@ -1,4 +1,5 @@
 import { reportConnection } from "../composables/connection";
+import { IDEMPOTENCY_HEADER, writeKeys } from "./idempotency";
 
 /** Where the API lives: "/api" behind the same origin, or VITE_API_BASE_URL. */
 export const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || "/api").replace(
@@ -66,8 +67,18 @@ export function serverFailure(status: number, write: boolean): string {
   return "Der Server hatte gerade einen Fehler, die Änderung ist nicht gespeichert. Was du eingegeben hast, bleibt hier stehen; versuch es gleich noch einmal.";
 }
 
-/** The answer to a request, or the failure as ApiError/ConnectionError. */
+/** The server got the key of another write; the next try takes a new one. */
+const KEY_REUSED = "IDEMPOTENCY_KEY_REUSED";
+
+/**
+ * The answer to a request, or the failure as ApiError/ConnectionError. A
+ * write carries its `Idempotency-Key` (`./idempotency`).
+ */
 async function send(path: string, options?: RequestInit): Promise<Response> {
+  const method = (options?.method ?? "GET").toUpperCase();
+  const write = method !== "GET" && method !== "HEAD";
+  const body = options?.body;
+  const key = write ? writeKeys.keyFor(method, path, body) : null;
   let response: Response;
   try {
     response = await fetch(`${apiBaseUrl}${path}`, {
@@ -76,10 +87,12 @@ async function send(path: string, options?: RequestInit): Promise<Response> {
       headers: {
         "Content-Type": "application/json",
         "X-Client-Id": CLIENT_ID,
+        ...(key ? { [IDEMPOTENCY_HEADER]: key } : {}),
         ...options?.headers,
       },
     });
   } catch (cause) {
+    if (key) writeKeys.failed(method, path, body, key);
     // An abort is the caller's own doing and stays one.
     if (cause instanceof TypeError) {
       reportConnection(false);
@@ -88,8 +101,14 @@ async function send(path: string, options?: RequestInit): Promise<Response> {
     throw cause;
   }
   reportConnection(true);
-  if (!response.ok) throw await failureOf(response, path, options);
-  return response;
+  if (response.ok) {
+    if (key) writeKeys.settled(method, path, body);
+    return response;
+  }
+  const failure = await failureOf(response, path, options);
+  if (key && failure.code === KEY_REUSED) writeKeys.settled(method, path, body);
+  else if (key) writeKeys.failed(method, path, body, key);
+  throw failure;
 }
 
 async function failureOf(
