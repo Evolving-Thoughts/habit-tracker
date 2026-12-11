@@ -325,7 +325,7 @@ describe("QuestlogView", () => {
    * The Questlog edits with the shared editor (PlannerItemEditor has its
    * own spec); here only that it opens, saves and deletes like elsewhere.
    */
-  it("edits in the shared editor with Warum, Gehört zu, Kategorie and notes", async () => {
+  it("edits in the shared editor with Warum, Kampagne, Kategorie and notes", async () => {
     backlogMock.mockResolvedValue([makeTodo()]);
     const wrapper = mountView();
     await flushPromises();

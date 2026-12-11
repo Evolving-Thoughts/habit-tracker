@@ -574,7 +574,7 @@ describe("PlannerItemEditor", () => {
     };
 
     // Which groups a campaign keeps once set is told in editor-form.spec.ts.
-    it("leaves out day, duration, appointment and Gehört zu, and says what makes a campaign", async () => {
+    it("leaves out day, duration, appointment and Kampagne, and says what makes a campaign", async () => {
       vi.mocked(getTodo).mockResolvedValue(campaign);
       const wrapper = mount(PlannerItemEditor, {
         props: { kind: "todo", entityId: 1 },

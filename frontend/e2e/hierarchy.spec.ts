@@ -342,7 +342,7 @@ test("Tree: accessible move to parent and root, edit duration, preserve own sche
     "Frontend verstehen in eine Kampagne verschieben",
   );
   const dialog = page.getByRole("dialog");
-  const parent = dialog.getByRole("combobox", { name: "Gehört zu" });
+  const parent = dialog.getByRole("combobox", { name: "Kampagne" });
   // Touch screens keep the keyboard closed until the field is tapped.
   await expect(isMobile ? dialog : parent).toBeFocused();
   await pick(parent, "Backend");

@@ -255,7 +255,7 @@ const isBusy = computed(() => {
   return isLoading.value || isSaving.value;
 });
 
-/** "Gehört zu" changed: the reason now comes from there, live as ever. */
+/** The campaign changed: the reason now comes from there, live as ever. */
 function chooseParent(choice: ParentChoice | null): void {
   const next = placeBringsInEditor(choice, fields.value.categoryId, {
     returned: fields.value.parentId === loadedTodo.value?.parentId,

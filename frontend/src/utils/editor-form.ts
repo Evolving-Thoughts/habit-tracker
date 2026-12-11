@@ -171,7 +171,7 @@ export function questSections(todo: TodoResponse | null): QuestSections {
 
 /*
  * An open quest with nothing below it can become a daily; a campaign never.
- * `hasChildren` is null until "Gehört zu" has read the tree: no switch yet.
+ * `hasChildren` is null until the editor has read the tree: no switch yet.
  */
 export function canBecomeDaily(
   todo: TodoResponse | null,
@@ -184,7 +184,7 @@ export function canBecomeDaily(
 
 /*
  * The campaign a quest's chosen place belongs to: the choice's campaign once
- * "Gehört zu" has loaded, else the loaded quest's own (unless it is one
+ * the tree has loaded, else the loaded quest's own (unless it is one
  * itself). None at the top.
  */
 export function chosenCampaignId(
@@ -227,7 +227,7 @@ export type Assignment = {
 };
 
 /*
- * A chosen place ("Gehört zu" of a quest, the Kampagne of a daily) brings
+ * A chosen place (the Kampagne of a quest or a daily) brings
  * its Warum, inherited live and never copied, and its category unless the
  * entry has one already. Without a place nothing is inherited and the
  * category stays.

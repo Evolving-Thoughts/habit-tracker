@@ -30,8 +30,8 @@ test("Questlog: create, persist, rename, complete/reopen and confirmed delete", 
   await expect(
     isMobile ? dialog : dialog.locator('[name="title"]'),
   ).toBeFocused();
-  // The Questlog edits in the shared editor, with Warum and Gehört zu.
-  await expect(dialog.getByLabel("Gehört zu · optional")).toBeVisible();
+  // The Questlog edits in the shared editor, with Warum and Kampagne.
+  await expect(dialog.getByLabel("Kampagne · optional")).toBeVisible();
   await dialog.locator('[name="title"]').fill("TypeScript lernen");
   await dialog.getByRole("button", { name: "Speichern", exact: true }).click();
   await expect(dialog).not.toBeVisible();

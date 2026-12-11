@@ -638,7 +638,7 @@ describe("QuickAddQuest", () => {
         expect(wrapper.find('[role="alert"]').exists()).toBe(false);
       });
 
-      it("creates a new campaign as Gehört zu does, then the quest below it, both with the category named", async () => {
+      it("creates a new campaign as the field Kampagne does, then the quest below it, both with the category named", async () => {
         vi.mocked(createTodo).mockResolvedValueOnce(
           campaignRow(50, "Neue Wohnung", 10),
         );

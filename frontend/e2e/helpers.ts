@@ -144,7 +144,7 @@ export async function visit(
   await expect(page.locator(CREATE)).toBeEnabled();
 }
 /**
- * Picks an option of a combobox ("Gehört zu", "Kategorie", "Kampagne") the
+ * Picks an option of a combobox ("Kampagne", "Kategorie", "Unter-Quest von") the
  * way a keyboard does: type part of its name, Enter on the first match.
  */
 export async function pick(field: Locator, text: string) {

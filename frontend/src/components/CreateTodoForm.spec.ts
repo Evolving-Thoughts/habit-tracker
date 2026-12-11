@@ -619,7 +619,7 @@ describe("CreateTodoForm", () => {
       return createTodoMock.mock.calls.at(-1)![0];
     };
 
-    it("fills Gehört zu and the campaign's category from dictation", async () => {
+    it("fills Kampagne and the campaign's category from dictation", async () => {
       const wrapper = await mountForm();
       await dictate(wrapper, "Kapitel 4 gliedern morgen Kampagne Buch schreiben");
       expect(chipNames(wrapper)).toEqual([
