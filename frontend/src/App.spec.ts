@@ -407,6 +407,7 @@ describe("App shortcuts", () => {
         targetMinutes: null,
         targetReachedAt: null,
         runningSince: null,
+        runningLogId: null,
       },
     });
     const wrapper = mountApp();

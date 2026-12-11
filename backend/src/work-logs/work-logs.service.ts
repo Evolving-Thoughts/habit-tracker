@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -17,6 +18,15 @@ import {
 } from './work-log.dto';
 import { WorkLogEntity } from './work-log.entity';
 import { lengthInMinutes } from './work-time';
+import { columnsOf, followStopwatch } from '../timers/stopwatch-store';
+
+/**
+ * The log of the block a stopwatch is running in moves only with the
+ * stopwatch (`PATCH /timers/:id/start`); edited on its own, the stretch and
+ * its log would part.
+ */
+const RUNNING_BLOCK =
+  'Dieser Abschnitt läuft gerade. Pausiere die Stoppuhr, um ihn zu ändern.';
 
 @Injectable()
 export class WorkLogsService {
@@ -31,16 +41,26 @@ export class WorkLogsService {
     return this.unitOfWork.run(userId, async (manager) => {
       const title = await this.targetTitle(manager, userId, dto);
       const repository = manager.getRepository(WorkLogEntity);
+      const target = {
+        todoId: dto.kind === 'todo' ? dto.targetId : null,
+        occurrenceId: dto.kind === 'occurrence' ? dto.targetId : null,
+      };
+      const stopwatch = await followStopwatch(
+        manager,
+        userId,
+        columnsOf(target),
+        this.clock.now(),
+      );
       const log = await repository.save(
         repository.create({
           userId,
-          todoId: dto.kind === 'todo' ? dto.targetId : null,
-          occurrenceId: dto.kind === 'occurrence' ? dto.targetId : null,
+          ...target,
           title,
           source: 'manual',
           ...range,
         }),
       );
+      await stopwatch?.settle();
       return this.response(log);
     });
   }
@@ -56,7 +76,12 @@ export class WorkLogsService {
       const log = await repository.findOneBy({ id, userId });
       if (!log)
         throw new NotFoundException(`Work log with ID ${id} was not found`);
-      return this.response(await repository.save({ ...log, ...range }));
+      const stopwatch = await this.stopwatchOf(manager, log);
+      const saved = await repository.save({ ...log, ...range });
+      await stopwatch?.settle(
+        stopwatch.timer.workLogId === id ? range : undefined,
+      );
+      return this.response(saved);
     });
     void this.calendar
       .syncUser(userId)
@@ -70,11 +95,36 @@ export class WorkLogsService {
 
   /** Deletes a log in the user's unit of work, like every other change of it. */
   async remove(userId: string, id: number): Promise<void> {
-    const { affected } = await this.unitOfWork.run(userId, (manager) =>
-      manager.getRepository(WorkLogEntity).delete({ id, userId }),
+    await this.unitOfWork.run(userId, async (manager) => {
+      const repository = manager.getRepository(WorkLogEntity);
+      const log = await repository.findOneBy({ id, userId });
+      if (!log)
+        throw new NotFoundException(`Work log with ID ${id} was not found`);
+      const stopwatch = await this.stopwatchOf(manager, log);
+      await repository.delete({ id, userId });
+      await stopwatch?.settle(
+        stopwatch.timer.workLogId === id ? null : undefined,
+      );
+    });
+  }
+
+  /**
+   * The user's open stopwatch on the log's target, to follow the change;
+   * the log of the block it is running in is refused (`RUNNING_BLOCK`).
+   */
+  private async stopwatchOf(manager: EntityManager, log: WorkLogEntity) {
+    const stopwatch = await followStopwatch(
+      manager,
+      log.userId,
+      columnsOf(log),
+      this.clock.now(),
     );
-    if (!affected)
-      throw new NotFoundException(`Work log with ID ${id} was not found`);
+    if (
+      stopwatch?.timer.state === 'running' &&
+      stopwatch.timer.workLogId === log.id
+    )
+      throw new ConflictException(RUNNING_BLOCK);
+    return stopwatch;
   }
 
   private range(dto: WorkLogTimesDto): { startedAt: Date; endedAt: Date } {

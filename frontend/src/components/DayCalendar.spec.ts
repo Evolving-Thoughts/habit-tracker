@@ -1,9 +1,11 @@
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
-import type { Ref } from "vue";
+import { ref, type Ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { updateWorkLog } from "../api/work-logs.api";
 import { VIEW_SESSION, type ViewSession } from "../composables/useViewSession";
 import { useWrites } from "../composables/useWrites";
+import { timerKey, type TimerController } from "../composables/useTimer";
+import type { Timer } from "../types/timer";
 import { aHistoryItem } from "../test/builders";
 import type { HistoryResponse, HistoryWorkLog } from "../types/history";
 import DayCalendar from "./DayCalendar.vue";
@@ -59,13 +61,38 @@ const session = {
   holdWhile: vi.fn(),
 } as unknown as ViewSession;
 
+/* The stopwatch as the TimerProvider holds it, as far as the calendar reads it. */
+const running = (overrides: Partial<Timer> = {}): Timer => ({
+  id: "timer-1",
+  kind: "todo",
+  targetId: 4,
+  title: "Kapitel",
+  state: "running",
+  elapsedMilliseconds: 0,
+  targetMinutes: null,
+  targetReachedAt: null,
+  // 13:20 in Berlin.
+  runningSince: "2026-10-07T11:20:00.000Z",
+  runningLogId: null,
+  ...overrides,
+});
+const stopwatch = ref<Timer | null>(null);
+const moveStart = vi.fn(() => Promise.resolve(true));
+const controller = {
+  timer: stopwatch,
+  moveStart,
+} as unknown as TimerController;
+
 function render(props: Partial<InstanceType<typeof DayCalendar>["$props"]> = {}) {
   return mount(DayCalendar, {
     attachTo: document.body,
     props: { day: day(), today: DATE, ...props },
     global: {
       stubs: { ModalDialog: { template: "<div><slot /></div>" } },
-      provide: { [VIEW_SESSION as symbol]: session },
+      provide: {
+        [VIEW_SESSION as symbol]: session,
+        [timerKey as symbol]: controller,
+      },
     },
   });
 }
@@ -98,7 +125,10 @@ describe("DayCalendar", () => {
     vi.setSystemTime(new Date("2026-10-07T12:00:00.000Z"));
     vi.mocked(updateWorkLog).mockResolvedValue(undefined as never);
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    stopwatch.value = null;
+  });
 
   it("draws the plan, completions and the Logbuch on one column with a Jetzt line", () => {
     const wrapper = render({
@@ -362,5 +392,127 @@ describe("DayCalendar", () => {
     expect(wrapper.find(".day-calendar__hours").exists()).toBe(false);
     expect(wrapper.attributes("aria-label")).toBe("Mittwoch, 7. Okt.");
     expect(wrapper.attributes("style")).toContain("--from: 5");
+  });
+});
+
+describe("DayCalendar with the stopwatch running", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // 14:00 in Berlin.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-07T12:00:00.000Z"));
+    stopwatch.value = running();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    stopwatch.value = null;
+  });
+
+  const liveBlock = (wrapper: Wrapper) => wrapper.get(".log-block--live");
+
+  it("shows the running stretch from its start to now, marked as running", () => {
+    const wrapper = render();
+    expect(wrapper.findAll("button.log-block")).toHaveLength(2);
+    expect(liveBlock(wrapper).attributes("aria-label")).toBe(
+      "Kapitel, läuft seit 13:20, 40 Min., Kampagne Buch, Fokus-Modus öffnen",
+    );
+    expect(liveBlock(wrapper).text()).toContain("seit 13:20");
+    expect(liveBlock(wrapper).text()).toContain("läuft");
+    // It ends now: only its start drags.
+    const slot = liveBlock(wrapper).element.parentElement!;
+    expect(slot.querySelector(".log-handle--start")).not.toBeNull();
+    expect(slot.querySelector(".log-handle--end")).toBeNull();
+  });
+
+  it("appears as soon as the stopwatch starts and grows with the clock", async () => {
+    stopwatch.value = null;
+    const wrapper = render();
+    expect(wrapper.find(".log-block--live").exists()).toBe(false);
+    stopwatch.value = running({ runningSince: "2026-10-07T12:00:00.000Z" });
+    await wrapper.vm.$nextTick();
+    expect(liveBlock(wrapper).attributes("aria-label")).toContain("0 Min.");
+    vi.setSystemTime(new Date("2026-10-07T12:25:00.000Z"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await wrapper.vm.$nextTick();
+    expect(liveBlock(wrapper).attributes("aria-label")).toContain(
+      "läuft seit 14:00, 25 Min.",
+    );
+    // Paused, the stretch leaves; the reload brings its log.
+    stopwatch.value = running({ state: "paused", runningSince: null });
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find(".log-block--live").exists()).toBe(false);
+  });
+
+  it("stands in place of the block it continues", () => {
+    stopwatch.value = running({
+      runningSince: "2026-10-07T08:00:00.000Z",
+      runningLogId: 1,
+    });
+    const wrapper = render();
+    const blocks = wrapper.findAll("button.log-block");
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]!.classes()).toContain("log-block--live");
+    expect(blocks[0]!.attributes("aria-label")).toContain("läuft seit 10:00");
+  });
+
+  it("shows nothing for a stopwatch that waits paused, nor on a coming day", () => {
+    stopwatch.value = running({ state: "paused", runningSince: null });
+    expect(render().find(".log-block--live").exists()).toBe(false);
+    stopwatch.value = running();
+    expect(
+      render({ day: day({ date: "2026-10-09", items: [] }) })
+        .find(".log-block--live")
+        .exists(),
+    ).toBe(false);
+  });
+
+  it("moves the stopwatch's start when its top edge is dragged", async () => {
+    const wrapper = render();
+    const handle = liveBlock(wrapper).element.parentElement!.querySelector(
+      ".log-handle--start",
+    )!;
+    handle.dispatchEvent(
+      new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientY: 100 }),
+    );
+    handle.dispatchEvent(
+      new PointerEvent("pointermove", {
+        pointerId: 1,
+        clientY: 100 - 20 * PX_PER_MINUTE,
+      }),
+    );
+    handle.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
+    await flushPromises();
+    expect(moveStart).toHaveBeenCalledWith(
+      "2026-10-07T11:00:00.000Z",
+      "timer-1",
+    );
+    expect(updateWorkLog).not.toHaveBeenCalled();
+    expect(wrapper.get('[role="status"]').text()).toBe(
+      "„Kapitel“ läuft jetzt seit 13:00.",
+    );
+  });
+
+  it("says what the server refused when the start cannot move", async () => {
+    moveStart.mockRejectedValueOnce(
+      new Error("Der Start darf nicht in der Zukunft liegen."),
+    );
+    const wrapper = render();
+    const handle = liveBlock(wrapper).element.parentElement!.querySelector(
+      ".log-handle--start",
+    )!;
+    handle.dispatchEvent(
+      new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientY: 100 }),
+    );
+    handle.dispatchEvent(
+      new PointerEvent("pointermove", {
+        pointerId: 1,
+        clientY: 100 - 20 * PX_PER_MINUTE,
+      }),
+    );
+    handle.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain(
+      "nicht in der Zukunft",
+    );
   });
 });

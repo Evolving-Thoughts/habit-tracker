@@ -11,13 +11,29 @@ Every closed stretch of work is a row in `work_logs`
 `occurrenceId`), a copied `title`, `startedAt`, `endedAt` and
 `source: 'timer' | 'manual'`. The stopwatch writes a row when a stretch ends
 (pause, end, completion, see `timers-and-completion.md`); a running stretch has
-no row yet. It works in blocks: a stretch resumed within a minute of its pause
+no row yet, but the calendar shows it (below). It works in blocks: a stretch resumed within a minute of its pause
 extends the row of the block before it (`endedAt` moves on, the short pause is
 work), and a block shorter than a minute gets a row only once work resumes
 after a minute or more; ended right away it gets none, so quick pause and
 play never leaves 0-minute stretches. Rows are added, corrected and deleted by
 hand through `POST /work-logs`, `PATCH /work-logs/:id` and
-`DELETE /work-logs/:id`.
+`DELETE /work-logs/:id`. A running or paused stopwatch on the same quest or
+run follows each of these at once (`timers-and-completion.md`, "Following
+the Logbuch"); the log of the block a stopwatch is running in answers 409.
+
+## The running stretch
+
+While the stopwatch runs, every day calendar (`DayCalendar`: Heute beside the
+list and in "Liste · Logbuch", the Kalender's day and each column of its
+week) shows its stretch from `runningSince` to now, growing with the clock
+and marked "läuft" (`liveStretch` and `liveBlock` in `utils/logbook.ts`, from
+the stopwatch the `TimerProvider` holds, not from `GET /history`). A block
+the stretch continues (`runningLogId`) is left out behind it. A tap opens the
+Fokus-Modus; the top edge drags like any other and moves the stopwatch's
+start (`PATCH /timers/:id/start`); the end is now and does not drag. When the
+stopwatch starts, pauses or ends, here or on another device, the views load
+again, so the log takes the stretch's place. The day's total in the head
+counts only logged time.
 
 ## Rules
 

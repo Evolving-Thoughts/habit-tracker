@@ -151,6 +151,7 @@ describe("FocusCard", () => {
       targetMinutes: null,
       targetReachedAt: null,
       runningSince: null,
+      runningLogId: null,
     };
     const wrapper = mount(FocusCard, {
       props: {

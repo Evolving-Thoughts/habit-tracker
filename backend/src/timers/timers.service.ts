@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -12,6 +13,7 @@ import { TimerEntity } from './timer.entity';
 import { StartTimerDto } from './timer.dto';
 import type { FocusBlockRequestDto } from '../focus-blocks/focus-block.dto';
 import {
+  countedMilliseconds,
   findOpenTimer,
   loggedMilliseconds,
   recordTransition,
@@ -28,7 +30,7 @@ import {
 } from './stopwatch-target';
 import { Clock } from '../common/clock';
 import { UserUnitOfWork } from '../common/user-unit-of-work';
-import { elapsedAt } from './timer-math';
+import { elapsedAt, MAX_SEGMENT_MS } from './timer-math';
 import { startedStopwatch } from './timer-transition';
 import { stopwatchCatchUp, type TargetAtHand } from './stopwatch-catch-up';
 
@@ -55,6 +57,12 @@ export interface TimerResponse {
      * paused. The hint `micro-break` reads it (docs/hints.md).
      */
     runningSince: string | null;
+    /**
+     * While running on in a block resumed within the gap: the log of that
+     * block, which the running stretch already contains. The Logbuch shows
+     * the stretch in its place.
+     */
+    runningLogId: number | null;
   };
 }
 
@@ -88,6 +96,7 @@ export class TimersService {
               targetMinutes: timer.targetMinutes,
               targetReachedAt: timer.targetReachedAt?.toISOString() ?? null,
               runningSince: timer.segmentStartedAt?.toISOString() ?? null,
+              runningLogId: timer.state === 'running' ? timer.workLogId : null,
             },
     };
   }
@@ -364,6 +373,49 @@ export class TimersService {
         manager,
         timer,
         { type: 'changeTarget', minutes },
+        now,
+      );
+      return this.response(await manager.save(timer), now);
+    });
+  }
+  /**
+   * Moves the start of the running stretch, dragged in the Logbuch: never
+   * into the future and never further back than a stretch may run
+   * (`MAX_SEGMENT_MS`). The stopwatch then shows the time from there; what
+   * the stretch now shares with an earlier log of the target counts once.
+   */
+  async moveStart(
+    userId: string,
+    id: string,
+    startedAt: Date,
+  ): Promise<TimerResponse> {
+    return this.transaction(userId, async (manager) => {
+      const stored = await manager.findOneBy(TimerEntity, { id, userId });
+      if (!stored) throw new NotFoundException('Stoppuhr nicht gefunden.');
+      const now = this.clock.now();
+      const timer = await this.active(manager, userId, stored, now);
+      if (timer.state !== 'running' || !timer.segmentStartedAt)
+        throw new ConflictException('Die Stoppuhr läuft gerade nicht.');
+      if (startedAt >= now)
+        throw new BadRequestException(
+          'Der Start darf nicht in der Zukunft liegen.',
+        );
+      if (now.getTime() - startedAt.getTime() >= MAX_SEGMENT_MS)
+        throw new BadRequestException(
+          'Ein Abschnitt der Stoppuhr reicht höchstens 12 Stunden zurück.',
+        );
+      const without = timer.workLogId ?? undefined;
+      const before = await countedMilliseconds(manager, timer, now, {
+        without,
+      });
+      const after = await countedMilliseconds(manager, timer, now, {
+        without,
+        instead: startedAt,
+      });
+      await recordTransition(
+        manager,
+        timer,
+        { type: 'moveStart', startedAt, coveredDelta: after - before },
         now,
       );
       return this.response(await manager.save(timer), now);

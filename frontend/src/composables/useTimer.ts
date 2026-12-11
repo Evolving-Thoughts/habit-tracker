@@ -5,6 +5,7 @@ import {
   startTimer,
   timerAction,
   changeTimerTarget,
+  moveTimerStart,
   type Timer,
   type TimerTarget,
   type TimerResponse,
@@ -61,15 +62,21 @@ export function createTimerController() {
   // The time worked at the moment of the last answer, on the local clock.
   let sampledAt = tick.value;
   let sampledElapsed = 0;
+  /**
+   * Takes the server's answer. Returns whether the stopwatch started, paused
+   * or ended since the last answer: the Logbuch then shows a running stretch
+   * or the log that took its place.
+   */
   function apply(
     response: TimerResponse,
     startedAt: number,
     remote = false,
-  ): void {
+  ): boolean {
     const previous = timer.value;
     const answer = response.timer
       ? `${response.timer.id}:${response.timer.state}`
       : "";
+    const moved = confirmed.value !== null && answer !== confirmed.value;
     // Running now: read the quest hours ahead for the milestone sound at
     // its pause, stop or completion (`action-sounds.ts`).
     if (response.timer?.state === "running" && answer !== confirmed.value)
@@ -86,11 +93,13 @@ export function createTimerController() {
     error.value = "";
     if (
       remote &&
-      previous &&
-      (previous.id !== response.timer?.id ||
-        previous.targetMinutes !== response.timer?.targetMinutes)
+      (moved ||
+        (previous &&
+          (previous.id !== response.timer?.id ||
+            previous.targetMinutes !== response.timer?.targetMinutes)))
     )
       notifyViewsChanged();
+    return moved;
   }
   /** Time worked so far; a running stopwatch counts on from the last answer. */
   const elapsed = computed(() => {
@@ -153,9 +162,10 @@ export function createTimerController() {
     try {
       const response = await operation();
       if (!alive) return false;
-      apply(response, started);
+      const moved = apply(response, started);
       sent = true;
       if (changed) notifyDataChanged();
+      else if (moved) notifyViewsChanged();
       return true;
     } catch (cause) {
       if (alive) {
@@ -213,6 +223,7 @@ export function createTimerController() {
             targetMinutes: null,
             targetReachedAt: null,
             runningSince: null,
+            runningLogId: null,
           }
         : undefined;
     try {
@@ -287,6 +298,23 @@ export function createTimerController() {
       return false;
     }
   }
+  /**
+   * Moves the start of the running stretch (its start dragged in the
+   * Logbuch); the time shown follows the answer. Throws what the server
+   * refused, for the Logbuch to say, and changes nothing while busy.
+   */
+  async function moveStart(
+    startedAt: string,
+    expectedId: string,
+  ): Promise<boolean> {
+    const current = timer.value;
+    if (current?.id !== expectedId || current.state !== "running") {
+      throw new Error(
+        "Die Stoppuhr hat sich auf einem anderen Gerät geändert.",
+      );
+    }
+    return mutate(() => moveTimerStart(current.id, startedAt), true);
+  }
   function pulse(): void {
     tick.value = performance.now();
   }
@@ -330,6 +358,7 @@ export function createTimerController() {
     start,
     action,
     setTarget,
+    moveStart,
     pulse,
     startSync,
     dispose: () => {

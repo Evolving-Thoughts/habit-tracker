@@ -11,8 +11,10 @@ import {
   startTimer,
   timerAction,
   changeTimerTarget,
+  moveTimerStart,
   type TimerResponse,
 } from "../api/timers.api";
+import { notifyDataChanged } from "./data-sync";
 import { ApiError } from "../api/http";
 import { primeMilestones, withActionSound } from "./action-sounds";
 vi.mock("../api/timers.api", () => ({
@@ -20,6 +22,7 @@ vi.mock("../api/timers.api", () => ({
   startTimer: vi.fn(),
   timerAction: vi.fn(),
   changeTimerTarget: vi.fn(),
+  moveTimerStart: vi.fn(),
 }));
 vi.mock("./action-sounds", () => ({
   RUNNING_STOPWATCH_MS: 43_200_000,
@@ -42,6 +45,7 @@ const response = (
     targetMinutes,
     targetReachedAt: null,
     runningSince: null,
+    runningLogId: null,
   },
 });
 const target = { kind: "todo" as const, targetId: 1, title: "Schreiben" };
@@ -284,9 +288,49 @@ describe("synced Timer controller", () => {
     await c.setTarget(3);
     expect(timerAction).toHaveBeenCalledWith("timer-1", "pause");
     expect(changeTimerTarget).toHaveBeenCalledWith("timer-1", 3);
+    // Start and Soll changed the target; the pause put a log in the Logbuch.
+    expect(event).toHaveBeenCalledTimes(3);
+    c.dispose();
+    window.removeEventListener("timer-data-changed", event);
+  });
+});
+
+describe("the stopwatch and the Logbuch", () => {
+  it("tells the views when it pauses or starts elsewhere, so the Logbuch shows the log or the running stretch", async () => {
+    const event = vi.fn();
+    window.addEventListener("timer-data-changed", event);
+    const c = createTimerController();
+    await c.refresh();
+    expect(event).not.toHaveBeenCalled();
+    vi.mocked(getCurrentTimer).mockResolvedValue(response("paused"));
+    await c.refresh();
+    expect(event).toHaveBeenCalledTimes(1);
+    await c.refresh();
+    expect(event).toHaveBeenCalledTimes(1);
+    vi.mocked(getCurrentTimer).mockResolvedValue(response("running"));
+    await c.refresh();
     expect(event).toHaveBeenCalledTimes(2);
     c.dispose();
     window.removeEventListener("timer-data-changed", event);
+  });
+
+  it("moves the start of its running stretch and counts from there", async () => {
+    const c = createTimerController();
+    await c.refresh();
+    vi.mocked(moveTimerStart).mockResolvedValue(
+      response("running", 30_000 + 15 * 60_000),
+    );
+    expect(await c.moveStart("2026-10-03T09:30:00.000Z", "timer-1")).toBe(true);
+    expect(moveTimerStart).toHaveBeenCalledWith(
+      "timer-1",
+      "2026-10-03T09:30:00.000Z",
+    );
+    expect(c.elapsed.value).toBe(30_000 + 15 * 60_000);
+    await expect(
+      c.moveStart("2026-10-03T09:00:00.000Z", "another"),
+    ).rejects.toThrow("anderen Gerät");
+    expect(moveTimerStart).toHaveBeenCalledTimes(1);
+    c.dispose();
   });
 });
 
@@ -329,6 +373,22 @@ describe("startSync", () => {
     vi.advanceTimersByTime(9000);
     window.dispatchEvent(new Event("focus"));
     expect(getCurrentTimer).toHaveBeenCalledTimes(5);
+    c.dispose();
+  });
+
+  it("counts on from a corrected Logbuch as soon as a log of its quest changes", async () => {
+    const c = createTimerController();
+    const stop = c.startSync();
+    await flushPromises();
+    expect(c.elapsed.value).toBe(30_000);
+    // The earlier block was dragged 45 minutes earlier.
+    vi.mocked(getCurrentTimer).mockResolvedValue(
+      response("running", 30_000 + 45 * 60_000),
+    );
+    notifyDataChanged();
+    await flushPromises();
+    expect(c.elapsed.value).toBe(30_000 + 45 * 60_000);
+    stop();
     c.dispose();
   });
 

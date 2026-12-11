@@ -1,4 +1,6 @@
+import type { Timer } from "../types/timer";
 import type {
+  Campaign,
   HistoryDayWork,
   HistoryItem,
   HistoryPlannedItem,
@@ -83,7 +85,12 @@ export function drawnEnd(
 ): number {
   return Math.max(block.end, block.start + (block.minLength ?? minLength));
 }
-export type LogBlock = AxisBlock & { log: HistoryWorkLog };
+/**
+ * A stretch of the Logbuch. `live` is the stopwatch's running stretch: it
+ * ends now and grows, its start drags (moving the stopwatch's start), its
+ * end does not.
+ */
+export type LogBlock = AxisBlock & { log: HistoryWorkLog; live?: boolean };
 /** Everything of a day on its one column: the plan and the Logbuch. */
 export type CalendarBlock =
   | (PlanBlock & { kind: "plan" })
@@ -236,6 +243,75 @@ export function logBlocks(work: HistoryDayWork, date: string): LogBlock[] {
     const end = Math.max(start, minuteOfDay(log.endedAt, date));
     return { key: `log:${log.id}`, log, start, end, minLength: LOG_LINE_MINUTES };
   });
+}
+
+/**
+ * The stopwatch's running stretch, as the Logbuch shows it until a log
+ * takes its place: from `runningSince` to `now`, under the stopwatch's
+ * title. `replaces` is the log the stretch already holds (a block resumed
+ * within a minute), which the Logbuch then leaves out. Null unless running.
+ */
+export type LiveStretch = {
+  timerId: string;
+  log: HistoryWorkLog;
+  replaces: number | null;
+};
+export function liveStretch(
+  timer: Timer | null,
+  now: Date,
+  campaign: Campaign | null,
+): LiveStretch | null {
+  if (!timer || timer.state !== "running" || !timer.runningSince) return null;
+  const started = Date.parse(timer.runningSince);
+  if (Number.isNaN(started)) return null;
+  const ended = Math.max(started, now.getTime());
+  return {
+    timerId: timer.id,
+    replaces: timer.runningLogId,
+    log: {
+      id: timer.runningLogId ?? -1,
+      title: timer.title,
+      startedAt: timer.runningSince,
+      endedAt: new Date(ended).toISOString(),
+      minutes: Math.round((ended - started) / 60_000),
+      source: "timer",
+      todoId: timer.kind === "todo" ? timer.targetId : null,
+      occurrenceId: timer.kind === "occurrence" ? timer.targetId : null,
+      habitId: null,
+      campaign,
+    },
+  };
+}
+
+/**
+ * The running stretch on the axis of `date`, up to `latest` (now on today,
+ * midnight on a day it began before). Null on a day before it began.
+ */
+export function liveBlock(
+  stretch: LiveStretch,
+  date: string,
+  latest: number,
+): LogBlock | null {
+  const start = minuteOfDay(stretch.log.startedAt, date);
+  if (start >= DAY_MINUTES) return null;
+  return {
+    key: "live",
+    log: stretch.log,
+    start,
+    end: Math.max(start, Math.min(latest, DAY_MINUTES)),
+    minLength: LOG_LINE_MINUTES,
+    live: true,
+  };
+}
+
+/** The running stretch in words, for screen readers. */
+export function liveLabel(log: HistoryWorkLog): string {
+  return [
+    log.title,
+    `läuft seit ${formatTimeForGermanDisplay(log.startedAt)}`,
+    formatDuration(log.minutes),
+    log.campaign ? `Kampagne ${log.campaign.title}` : "ohne Kampagne",
+  ].join(", ");
 }
 
 /**
