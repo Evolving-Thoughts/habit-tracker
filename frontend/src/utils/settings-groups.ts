@@ -24,6 +24,7 @@ export type SettingId =
   | "spracheingabe"
   | "tastatur"
   | "google-kalender"
+  | "gezogene-quests"
   | "meine-daten"
   | "konto";
 
@@ -183,6 +184,11 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
         id: "google-kalender",
         title: "Google Kalender",
         keywords: ["Google", "Termine", "Synchronisieren", "Kalender"],
+      },
+      {
+        id: "gezogene-quests",
+        title: "Ins Logbuch gezogene Quests",
+        keywords: ["Logbuch", "Tageskalender", "Ziehen", "Termin", "Google"],
       },
       {
         id: "meine-daten",

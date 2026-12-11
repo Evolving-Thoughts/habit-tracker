@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch, type Component } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import AppIcon from "../components/AppIcon.vue";
 import CalendarConnection from "../components/CalendarConnection.vue";
+import CalendarDragSyncSetting from "../components/CalendarDragSyncSetting.vue";
 import CategorySettings from "../components/CategorySettings.vue";
 import CelebrationSettings from "../components/CelebrationSettings.vue";
 import DataExportSettings from "../components/DataExportSettings.vue";
@@ -69,9 +70,11 @@ const COMPONENTS: Partial<Record<SettingId, Component>> = {
   spracheingabe: VoiceInputSettings,
   tastatur: ShortcutSettings,
   "google-kalender": CalendarConnection,
+  "gezogene-quests": CalendarDragSyncSetting,
 };
 /** Read from the server: an import makes them load again. */
 const FROM_SERVER = new Set<SettingId>([
+  "gezogene-quests",
   "arbeitszeit",
   "wochenziel",
   "verschieben",
