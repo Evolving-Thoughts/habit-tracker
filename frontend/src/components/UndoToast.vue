@@ -1,7 +1,12 @@
 <script setup lang="ts">
+import { nextTick, ref, watch } from "vue";
+import { topDialog } from "../composables/open-dialogs";
+
 /**
  * The ink pill that confirms a tick and offers to take it back. The live
- * region stays mounted, so screen readers hear each new message.
+ * region stays mounted, so screen readers hear each new message. While a
+ * dialog is open (an Unter-Quest ticked in the editor) it moves into that
+ * dialog, as a popover above it: outside it would be inert and hidden.
  */
 defineProps<{
   label: string | null;
@@ -9,10 +14,26 @@ defineProps<{
   bare?: boolean;
 }>();
 const emit = defineEmits<{ undo: [] }>();
+
+const root = ref<HTMLElement | null>(null);
+watch(
+  topDialog,
+  async (dialog) => {
+    if (!dialog) return;
+    await nextTick();
+    const toast = root.value;
+    if (typeof toast?.showPopover !== "function" || !toast.isConnected) return;
+    if (!toast.matches(":popover-open")) toast.showPopover();
+  },
+  { flush: "post" },
+);
 </script>
 
 <template>
+  <Teleport :to="topDialog ?? 'body'" :disabled="!topDialog">
   <div
+    ref="root"
+    :popover="topDialog ? 'manual' : undefined"
     class="undo-toast"
     :class="{ 'undo-toast--bare': bare }"
     role="status"
@@ -23,6 +44,7 @@ const emit = defineEmits<{ undo: [] }>();
       <button type="button" @click="emit('undo')">Rückgängig</button>
     </div>
   </div>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -39,6 +61,19 @@ const emit = defineEmits<{ undo: [] }>();
   display: flex;
   justify-content: center;
   pointer-events: none;
+}
+
+/* In the top layer above a dialog: none of a popover's own frame. */
+.undo-toast[popover] {
+  top: auto;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: none;
+  color: inherit;
 }
 
 .undo-toast__body {

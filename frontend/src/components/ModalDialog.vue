@@ -16,6 +16,7 @@ import {
   useMediaQuery,
 } from "../composables/useMediaQuery";
 import { useOverlay } from "../composables/useOverlayStack";
+import { trackOpenDialog } from "../composables/open-dialogs";
 import { provideHintScreen } from "../composables/useHints";
 
 /**
@@ -166,6 +167,7 @@ function fitViewport(): void {
     window.innerHeight - view.height - view.offsetTop,
   );
 }
+let untrack: (() => void) | undefined;
 onMounted(async () => {
   fitViewport();
   window.visualViewport?.addEventListener("resize", fitViewport);
@@ -178,6 +180,7 @@ onMounted(async () => {
       : null);
   unlock = lockPageScroll();
   dialog.value?.showModal();
+  if (dialog.value) untrack = trackOpenDialog(dialog.value);
   dialog.value?.focus({ preventScroll: true });
   observer = new MutationObserver(() => {
     void focusContent();
@@ -192,6 +195,7 @@ onMounted(async () => {
   await focusContent();
 });
 onBeforeUnmount(() => {
+  untrack?.();
   observer?.disconnect();
   window.visualViewport?.removeEventListener("resize", fitViewport);
   window.visualViewport?.removeEventListener("scroll", fitViewport);
