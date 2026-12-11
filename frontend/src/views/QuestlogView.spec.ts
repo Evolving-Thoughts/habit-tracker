@@ -18,6 +18,7 @@ import { getCategories } from "../api/categories.api";
 import { choose } from "../test/combobox";
 import { aHierarchyTodo, aTodo, NO_PROGRESS } from "../test/builders";
 import QuestlogView from "./QuestlogView.vue";
+import type { DropTarget } from "../composables/useSortable";
 import { resetDeviceChoices } from "../composables/device-choice";
 import { provideTestTicks } from "../test/ticks";
 
@@ -38,6 +39,18 @@ vi.mock("../api/day-planner.api", () => ({
 }));
 
 const ticks = provideTestTicks();
+/* Every list's options, so a test can drop a card onto a quest. */
+const sortables = vi.hoisted(() => [] as { dropTarget?: DropTarget }[]);
+vi.mock("../composables/useSortable", async (original) => {
+  const real = await original<typeof import("../composables/useSortable")>();
+  return {
+    ...real,
+    useSortable: (...args: Parameters<typeof real.useSortable>) => {
+      sortables.push(args[1]);
+      return real.useSortable(...args);
+    },
+  };
+});
 enableAutoUnmount(afterEach);
 
 const backlogMock = vi.mocked(getBacklogTodos);
@@ -104,6 +117,29 @@ describe("QuestlogView", () => {
       expect.objectContaining({ title: "Neu", scheduledDate: null }),
     );
     expect(wrapper.text()).toContain("Neu");
+  });
+
+  it("puts a card dropped onto the middle of another quest below it, with the way back", async () => {
+    const lesen = makeTodo({ id: 1, title: "Lesen" });
+    const steuer = makeTodo({ id: 2, title: "Steuer" });
+    backlogMock.mockResolvedValue([lesen, steuer]);
+    const wrapper = mountView();
+    await flushPromises();
+    const target = sortables.filter((options) => options.dropTarget).at(-1)!
+      .dropTarget!;
+    expect(target.band).toBe(0.5);
+    const rows = wrapper.findAll<HTMLElement>("[data-nest-target]");
+    expect(rows[1]!.attributes("data-nest-label")).toBe("Unter „Steuer“ legen");
+    backlogMock.mockResolvedValue([steuer]);
+    target.onDrop(rows[0]!.element, rows[1]!.element);
+    await flushPromises();
+    expect(updateTodoMock).toHaveBeenCalledWith(1, { parentId: 2 });
+    expect(wrapper.findAll("[data-todo-id]")).toHaveLength(1);
+    expect(ticks.controller.undo.value?.label).toBe(
+      "„Lesen“ liegt jetzt unter „Steuer“",
+    );
+    await ticks.controller.undoLast();
+    expect(updateTodoMock).toHaveBeenLastCalledWith(1, { parentId: null });
   });
 
   it("removes a newly completed todo after reloading the backlog", async () => {
