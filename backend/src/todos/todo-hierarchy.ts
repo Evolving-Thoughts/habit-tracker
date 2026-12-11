@@ -56,6 +56,21 @@ export function inheritedWhy(
   return null;
 }
 
+/**
+ * Todos in the order siblings are shown: by their sorted place, unsorted
+ * ones after (newest last), each group by id. Only siblings compare in a
+ * meaningful way; the whole list keeps that order within every parent.
+ */
+export function bySiblingOrder<
+  T extends { id: number; siblingPosition: number | null },
+>(todos: T[]): T[] {
+  return [...todos].sort(
+    (a, b) =>
+      (a.siblingPosition ?? Infinity) - (b.siblingPosition ?? Infinity) ||
+      a.id - b.id,
+  );
+}
+
 /** The requested placement is invalid (client error). */
 export class InvalidPlacementError extends Error {}
 /** Stored data contains a cycle (server-side integrity problem). */

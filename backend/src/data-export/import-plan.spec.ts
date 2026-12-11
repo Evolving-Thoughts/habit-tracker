@@ -38,6 +38,7 @@ const todo = (
   timeOfDay: null,
   dayPosition: null,
   backlogPosition: null,
+  siblingPosition: null,
   plannedDurationMinutes: null,
   setAsideAt: null,
   startedAt: null,
@@ -106,15 +107,16 @@ describe('checkExportFile', () => {
   });
 
   it('names the version it cannot read', () => {
-    const check = checkExportFile({ ...file(empty()), formatVersion: 3 });
+    const check = checkExportFile({ ...file(empty()), formatVersion: 4 });
     expect(check).toMatchObject({ ok: false });
-    expect(!check.ok && check.problems[0]).toContain('Formatversion 3');
+    expect(!check.ok && check.problems[0]).toContain('Formatversion 4');
   });
 
   it('reads a file of version 1 as "not set" for what it did not have', () => {
     const version1Todo: Record<string, unknown> = { ...todo(1, 'Kampagne') };
     delete version1Todo.targetDate;
     delete version1Todo.targetKind;
+    delete version1Todo.siblingPosition;
     const workHours = [{ weekday: Weekday.MONDAY, from: '09:00', to: '17:00' }];
     const version1 = {
       format: EXPORT_FORMAT,
@@ -163,6 +165,21 @@ describe('checkExportFile', () => {
       postpone: { askOnPostpone: false, firstQuestionShown: true },
     });
     expect(planImport(data, noExistingKeys()).add.todos).toHaveLength(1);
+  });
+
+  it('reads a file of version 2 with the quests below a quest by creation', () => {
+    const version2Todo: Record<string, unknown> = { ...todo(1, 'Kampagne') };
+    delete version2Todo.siblingPosition;
+    const check = checkExportFile({
+      ...file({ ...empty(), todos: [version2Todo as never] }),
+      formatVersion: 2,
+    });
+    expect(check.ok && check.document.formatVersion).toBe(
+      EXPORT_FORMAT_VERSION,
+    );
+    expect(check.ok && check.document.data.todos).toEqual([
+      todo(1, 'Kampagne'),
+    ]);
   });
 
   it('checks the fields that came with version 2', () => {

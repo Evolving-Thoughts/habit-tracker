@@ -13,7 +13,7 @@ Code: `backend/src/data-export/`, Frontend `components/DataExportSettings.vue`, 
 ```json
 {
   "format": "habit-tracker-export",
-  "formatVersion": 2,
+  "formatVersion": 3,
   "exportedAt": "2026-12-04T09:30:00.000Z",
   "data": { "categories": [...], "todos": [...], ..., "settings": { ... } }
 }
@@ -25,7 +25,7 @@ Die Felder jeder Liste stehen an einer Stelle: `TABLES` und `SETTINGS` in `expor
 - `id`s verbinden nur die Zeilen derselben Datei (etwa `todos[].parentId`, `habitOccurrences[].scheduleVersionId`). Beim Import bekommt jede neue Zeile eine neue id aus der Datenbank.
 - Kein Feld nennt eine Person: `userId` steht nicht in der Datei, und ein `userId` in einer fremden oder bearbeiteten Datei wird nicht gelesen.
 - Gelöschte Quests und Dailies (`deletedAt`) gehören dazu, weil Logbuch, Läufe und Challenges auf sie verweisen. Gelöschte Kategorien nicht: Beim Löschen verliert alles seinen Verweis auf sie.
-- Die Prüfung verlangt jedes Feld und jede Liste. Ein neues Feld oder eine neue Liste braucht deshalb eine neue Formatversion (`EXPORT_FORMAT_VERSION`), ebenso eine geänderte Bedeutung. Ältere Versionen bleiben importierbar: `export-upgrade.ts` bringt sie vor der Prüfung in die Form der aktuellen, mit dem, was die App ohne den Wert tut. Neuere Versionen weist die App ab („diese App liest die Versionen 1 bis 2“).
+- Die Prüfung verlangt jedes Feld und jede Liste. Ein neues Feld oder eine neue Liste braucht deshalb eine neue Formatversion (`EXPORT_FORMAT_VERSION`), ebenso eine geänderte Bedeutung. Ältere Versionen bleiben importierbar: `export-upgrade.ts` bringt sie vor der Prüfung in die Form der aktuellen, mit dem, was die App ohne den Wert tut. Neuere Versionen weist die App ab („diese App liest die Versionen 1 bis 3“).
 
 ### Versionen
 
@@ -33,8 +33,9 @@ Die Felder jeder Liste stehen an einer Stelle: `TABLES` und `SETTINGS` in `expor
 |---|---|---|
 | 1 | Dezember 2026 | |
 | 2 | Dezember 2026 | `todos[].targetDate` und `targetKind` (Zieldatum einer Kampagne), `workGoals`, `celebratedDays`, `celebratedCampaigns`, `hintAcknowledgements`, `settings.celebration`, `settings.hint`, `settings.nudge.workStartReminder` |
+| 3 | Dezember 2026 | `todos[].siblingPosition` (Reihenfolge der Unter-Quests einer Quest) |
 
-Eine Datei der Version 1 liest die App so: kein Zieldatum, kein Arbeitsziel, noch kein Moment gefeiert und kein Hinweis verstanden, Feiern und Hinweise mit den Voreinstellungen (alles an), „Arbeitsbeginn ohne Stoppuhr“ an.
+Eine Datei der Version 1 liest die App so: kein Zieldatum, kein Arbeitsziel, noch kein Moment gefeiert und kein Hinweis verstanden, Feiern und Hinweise mit den Voreinstellungen (alles an), „Arbeitsbeginn ohne Stoppuhr“ an. Eine Datei der Version 1 oder 2 hat noch keine Reihenfolge der Unter-Quests: Sie stehen nach ihrem Anlegen, wie damals.
 
 ## Tabellen
 

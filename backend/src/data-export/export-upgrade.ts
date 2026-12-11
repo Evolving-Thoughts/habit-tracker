@@ -42,14 +42,31 @@ function fromVersion1(data: Raw): Raw {
 }
 
 /**
+ * Version 2 (December 2026) had no order among the quests below a quest:
+ * they stand by creation, as they did then.
+ */
+function fromVersion2(data: Raw): Raw {
+  return {
+    ...data,
+    todos: Array.isArray(data.todos)
+      ? data.todos.map((todo: unknown) =>
+          isObject(todo) ? { siblingPosition: null, ...todo } : todo,
+        )
+      : data.todos,
+  };
+}
+
+/**
  * A readable older file in the shape of the current version, untouched
  * otherwise. Returns the input itself for the current version.
  */
 export function upgradeExportFile(file: Raw): Raw {
-  if (file.formatVersion !== 1 || !isObject(file.data)) return file;
+  const version = file.formatVersion;
+  if ((version !== 1 && version !== 2) || !isObject(file.data)) return file;
+  const data = version === 1 ? fromVersion1(file.data) : file.data;
   return {
     ...file,
     formatVersion: EXPORT_FORMAT_VERSION,
-    data: fromVersion1(file.data),
+    data: fromVersion2(data),
   };
 }

@@ -1,4 +1,5 @@
 import {
+  bySiblingOrder,
   CorruptHierarchyError,
   HierarchyTodo,
   InvalidPlacementError,
@@ -148,5 +149,18 @@ describe('TodoTree', () => {
         InvalidPlacementError,
       );
     });
+  });
+});
+
+describe('bySiblingOrder', () => {
+  it('puts sorted quests first, unsorted ones after, each by id', () => {
+    const todos = [
+      { id: 1, siblingPosition: null },
+      { id: 2, siblingPosition: 1 },
+      { id: 3, siblingPosition: 0 },
+      { id: 4, siblingPosition: null },
+    ];
+    expect(bySiblingOrder(todos).map(({ id }) => id)).toEqual([3, 2, 1, 4]);
+    expect(todos.map(({ id }) => id)).toEqual([1, 2, 3, 4]);
   });
 });

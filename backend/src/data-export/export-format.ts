@@ -49,9 +49,9 @@ import {
  * owns whatever it takes in.
  */
 export const EXPORT_FORMAT = 'habit-tracker-export';
-export const EXPORT_FORMAT_VERSION = 2;
+export const EXPORT_FORMAT_VERSION = 3;
 /** Older versions the import still reads (export-upgrade.ts). */
-export const READABLE_FORMAT_VERSIONS = [1, EXPORT_FORMAT_VERSION] as const;
+export const READABLE_FORMAT_VERSIONS = [1, 2, EXPORT_FORMAT_VERSION] as const;
 
 const SKIPPED_BY = ['person', 'scheduler', 'pause'] as const;
 const CANCELLATION_REASONS = [
@@ -93,6 +93,7 @@ export const TABLES = {
     timeOfDay: nullable(time()),
     dayPosition: nullable(integer()),
     backlogPosition: nullable(integer()),
+    siblingPosition: nullable(integer()),
     plannedDurationMinutes: nullable(integer(0)),
     setAsideAt: nullable(instant()),
     startedAt: nullable(instant()),

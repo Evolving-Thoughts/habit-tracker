@@ -360,7 +360,7 @@ describe('Data export and import (e2e)', () => {
     const file = response.body as ExportDocument;
     expect(file).toMatchObject({
       format: 'habit-tracker-export',
-      formatVersion: 2,
+      formatVersion: 3,
     });
     expect(counts(file.data)).toMatchObject({
       categories: 1,
@@ -660,10 +660,10 @@ describe('Data export and import (e2e)', () => {
     const newer = await preview(
       TEST_USER,
       'replace',
-      { ...file, formatVersion: 3 },
+      { ...file, formatVersion: 4 },
       400,
     );
-    expect(newer.message).toContain('Formatversion 3');
+    expect(newer.message).toContain('Formatversion 4');
     const broken = await preview(
       TEST_USER,
       'replace',
