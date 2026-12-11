@@ -413,8 +413,10 @@ export type RowActions = {
   /** The card has no ▶: its menu carries the stopwatch. */
   menuTimer?: TimerController | null;
   addChild?: () => void;
-  /** "In Kampagne verschieben …": below a campaign or one of its quests. */
+  /** "In Kampagne verschieben …": directly into a campaign. */
   reparent?: () => void;
+  /** "Unter eine Quest legen …": an Unter-Quest of another quest (no campaign itself). */
+  nest?: () => void;
   /** "Zur Monats-Challenge": the Daily that carries this month's challenge. */
   openChallenge?: () => void;
   /** One place up or down in the view's order; undefined at its end. */
@@ -441,7 +443,8 @@ function isDue(row: RunRow, today: string): boolean {
  *   "Zurückstellen …" in work, the blocker while open (in work only to
  *   lift it, "Zurückstellen …" asks it there);
  * - "Überspringen" for a run that is due, "Zur Monats-Challenge" on the
- *   challenge's run, "In Kampagne verschieben …" for a quest;
+ *   challenge's run, "In Kampagne verschieben …" for a quest and "Unter
+ *   eine Quest legen …" for one that is no campaign;
  * - "Löschen" of a run or a forecast deletes the whole Daily; a row of a
  *   campaign's tree takes its quests along;
  * - a forecast run offers only its Daily's Bearbeiten and Löschen, an
@@ -536,6 +539,7 @@ export function rowMenu(
           : undefined,
       child: actions.addChild,
       reparent: quest ? actions.reparent : undefined,
+      nest: quest && !quest.campaign ? actions.nest : undefined,
       challenge: run?.monthChallenge ? actions.openChallenge : undefined,
       up: actions.step?.("up"),
       down: actions.step?.("down"),
@@ -579,6 +583,7 @@ type MenuSteps = {
   timer?: TimerStep;
   child?: () => void;
   reparent?: () => void;
+  nest?: () => void;
   challenge?: () => void;
   up?: () => void;
   down?: () => void;
@@ -589,7 +594,7 @@ type MenuSteps = {
  * Every card's menu in the one order: quick moves, "Anderer Tag …" (first
  * for a past, still open appointment), the board's steps, Überspringen,
  * Bearbeiten, Fokus-Modus, Stoppuhr, Unter-Quest, "In Kampagne verschieben
- * …", "Zur Monats-Challenge", Nach oben / Nach unten, and Löschen last,
+ * …", "Unter eine Quest legen …", "Zur Monats-Challenge", Nach oben / Nach unten, and Löschen last,
  * set apart (every view offers it, with the editor's confirmation).
  */
 function menuInOrder(
@@ -706,6 +711,14 @@ function menuInOrder(
       icon: "campaigns",
       ariaLabel: `${title} in eine Kampagne verschieben`,
       run: steps.reparent,
+    });
+  if (steps.nest)
+    add({
+      id: "nest",
+      label: "Unter eine Quest legen …",
+      icon: "child",
+      ariaLabel: `${title} unter eine Quest legen`,
+      run: steps.nest,
     });
   if (steps.challenge)
     add({

@@ -584,6 +584,7 @@ describe("QuestlogView Einplanen", () => {
       "Anderer Tag …",
       "Bearbeiten",
       "In Kampagne verschieben …",
+      "Unter eine Quest legen …",
       "Nach oben",
       "Löschen",
     ]);

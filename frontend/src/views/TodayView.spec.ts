@@ -1203,6 +1203,7 @@ describe("TodayView rows and focus card", () => {
       "Anderer Tag …",
       "Bearbeiten",
       "In Kampagne verschieben …",
+      "Unter eine Quest legen …",
       "Nach oben",
       "Löschen",
     ]);
@@ -2212,6 +2213,7 @@ describe("TodayView on other days", () => {
       "Anderer Tag …",
       "Bearbeiten",
       "In Kampagne verschieben …",
+      "Unter eine Quest legen …",
       "Löschen",
     ]);
     await choose(wrapper, "Anderer Tag …");

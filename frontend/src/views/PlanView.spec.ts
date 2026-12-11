@@ -302,6 +302,7 @@ describe("PlanView", () => {
       "Bearbeiten",
       "Stoppuhr starten",
       "In Kampagne verschieben …",
+      "Unter eine Quest legen …",
       "Löschen",
     ]);
   });
@@ -732,6 +733,7 @@ describe("PlanView Questlog column", () => {
       "Bearbeiten",
       "Stoppuhr starten",
       "In Kampagne verschieben …",
+      "Unter eine Quest legen …",
       "Löschen",
     ]);
     await wrapper

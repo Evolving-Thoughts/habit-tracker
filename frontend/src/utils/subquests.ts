@@ -128,6 +128,11 @@ export function nestChoices(tree: HierarchyTodo[], id: number): NestChoice[] {
   return choices;
 }
 
+/** The toast after a quest went below another: "„A“ liegt jetzt unter „B“". */
+export function nestedLabel(title: string, parentTitle: string): string {
+  return `„${title}“ liegt jetzt unter „${parentTitle}“`;
+}
+
 /** The ids of `children` with `id` moved to `to`, for `reorderChildren`. */
 export function movedOrder(
   children: { id: number }[],
