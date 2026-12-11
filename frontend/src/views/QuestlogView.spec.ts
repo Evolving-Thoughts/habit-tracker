@@ -40,7 +40,7 @@ vi.mock("../api/day-planner.api", () => ({
 
 const ticks = provideTestTicks();
 /* Every list's options, so a test can drop a card onto a quest. */
-const sortables = vi.hoisted(() => [] as { dropTarget?: DropTarget }[]);
+const sortables = vi.hoisted(() => [] as { dropTarget?: DropTarget | DropTarget[] }[]);
 vi.mock("../composables/useSortable", async (original) => {
   const real = await original<typeof import("../composables/useSortable")>();
   return {
@@ -126,12 +126,12 @@ describe("QuestlogView", () => {
     const wrapper = mountView();
     await flushPromises();
     const target = sortables.filter((options) => options.dropTarget).at(-1)!
-      .dropTarget!;
+      .dropTarget as DropTarget;
     expect(target.band).toBe(0.5);
     const rows = wrapper.findAll<HTMLElement>("[data-nest-target]");
     expect(rows[1]!.attributes("data-nest-label")).toBe("Unter „Steuer“ legen");
     backlogMock.mockResolvedValue([steuer]);
-    target.onDrop(rows[0]!.element, rows[1]!.element);
+    target.onDrop(rows[0]!.element, rows[1]!.element, null);
     await flushPromises();
     expect(updateTodoMock).toHaveBeenCalledWith(1, { parentId: 2 });
     expect(wrapper.findAll("[data-todo-id]")).toHaveLength(1);

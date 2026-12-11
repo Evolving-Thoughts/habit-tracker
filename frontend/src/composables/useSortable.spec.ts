@@ -323,7 +323,7 @@ describe("useSortable with targets among its own items", () => {
       oldDraggableIndex: 0,
       newDraggableIndex: 0,
     });
-    expect(onDrop).toHaveBeenCalledWith(a, b);
+    expect(onDrop).toHaveBeenCalledWith(a, b, { x: 10, y: 120 });
     expect(onMove).not.toHaveBeenCalled();
     wrapper.unmount();
   });

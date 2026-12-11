@@ -295,9 +295,9 @@ export function useSortable(
         // trade places at the first touch of an edge and jump back and forth.
         swapThreshold: 0.5,
         // Items that take a card in their middle sort only near their edges.
-        ...(options.dropTarget?.band !== undefined && {
+        ...(band() !== undefined && {
           invertSwap: true,
-          invertedSwapThreshold: 1 - options.dropTarget.band,
+          invertedSwapThreshold: 1 - (band() ?? 0),
         }),
         delay: options.handle ? 0 : TOUCH_HOLD_MS,
         delayOnTouchOnly: true,
