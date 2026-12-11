@@ -243,6 +243,23 @@ export function todayStep(
   return to === null ? null : todayDrop(day, rows.indexOf(item), to);
 }
 
+/**
+ * A stopwatch started on a card of today's order brings that card up as
+ * the focus card, stored like a drag to the head. Only once: afterwards
+ * the order is the person's again, so it can be sorted down while the
+ * stopwatch runs or waits. Null when it heads the day already or has no
+ * place today.
+ */
+export function startedOnTop(
+  day: TodayDay,
+  key: string,
+): OrderOutcome<TodayRead> {
+  const from = sortableRows(day.agenda).findIndex(
+    (row) => entryKey(row) === key,
+  );
+  return from > 0 ? todayDrop(day, from, 0) : null;
+}
+
 /** A row's stored place on Heute, named by its key: what `restoredPlaces` gives back. */
 export type DayPlace = StoredPlace & { key: string };
 
@@ -260,9 +277,8 @@ export type RoutineFollowUp = {
   next: RunEntry | null;
   /**
    * The follower brought up as the focus card, stored as the head of the
-   * order like a drag. Null while the stopwatch holds another card (the
-   * Turn Rule, read from the agenda), when it is the focus already, or
-   * without a follower.
+   * order like a drag. Null while the stopwatch runs or waits on another
+   * card, when it is the focus already, or without a follower.
    */
   bringUp: OrderOutcome<TodayRead>;
   /** Every open row's place as it stands, for the undo (`restoredPlaces`). */

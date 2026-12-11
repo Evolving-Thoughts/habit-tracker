@@ -67,6 +67,8 @@ type ItemFacts = {
 export type QuestEntry = Shared & {
   kind: "quest";
   todoId: number;
+  /** The quest it is a step of in a Questreihe; null or absent on its own. */
+  parentId?: number | null;
   status: "pending" | "completed";
   /** The day it is planned for; null in the Questlog. */
   date: string | null;
@@ -243,6 +245,7 @@ export function wireEntry(entry: WireEntry, date: string | null): DayEntry {
       ...shared,
       kind: "quest",
       todoId: entry.todoId,
+      parentId: entry.parentId ?? null,
       status: entry.status,
       date: entry.scheduledDate,
       timerEligible: entry.timerEligible,

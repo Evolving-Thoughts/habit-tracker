@@ -48,9 +48,10 @@ export type ListEntry =
 
 export type TodayAgenda = {
   /**
-   * The one thing that is up now, shown large with its why: the open item
-   * the stopwatch is on (`timed`), else what is due (`due`). The Turn Rule:
-   * nothing else takes the focus from a stopwatch.
+   * The one thing that is up now, shown large with its why: what is due
+   * (`due`), the head of the order once the day is sorted. The order is the
+   * person's: a stopwatch pins nothing there (starting one brings its card
+   * up once, `startedOnTop`); only a carried-over item it is on comes up.
    */
   focus: ItemEntry | null;
   /** The open item the stopwatch runs or is paused on (`timedKey`); null without one. */
@@ -281,8 +282,9 @@ function eventEnd(event: EventEntry): number {
  * Berlin. The focus card always heads the day; in the evening today's open
  * run of the Monats-Challenge follows it right away (`eveningChallenge`).
  * With `timedKey` (the `entryKey` of what the stopwatch is on, running or
- * paused) that item is the focus while it is open, wherever it is stored,
- * one carried over from an earlier day too.
+ * paused) that item is `timed`. One of today stays at its place in the
+ * order, so it can be sorted below others while it runs or waits; one
+ * carried over from an earlier day has no place and becomes the focus.
  */
 export function arrangeToday(
   read: TodayRead,
@@ -295,8 +297,11 @@ export function arrangeToday(
         (item) => item.status === "pending" && entryKey(item) === timedKey,
       ) ?? null)
     : null;
+  // Only a carried-over item, which has no place in today's order, rises
+  // with the stopwatch; one of today keeps the place it is sorted to.
+  const lifted = timed?.isOverdue ? timed : null;
   let carriedOver = items.filter(
-    (item) => item.isOverdue && item.status === "pending" && item !== timed,
+    (item) => item.isOverdue && item.status === "pending" && item !== lifted,
   );
   const today = items.filter((item) => !item.isOverdue);
   const pending = today.filter((item) => item.status === "pending");
@@ -310,7 +315,7 @@ export function arrangeToday(
     .sort((first, second) => first.clock.minutes - second.clock.minutes);
   const queue = pending.filter((item) => plannedClock(item) === null);
   const due = currentItem(pending, queue, now);
-  const focus = timed ?? due;
+  const focus = lifted ?? due;
 
   // A ticked-off event leaves the open list for "abgeschlossen"; the day
   // calendar on the side keeps it.

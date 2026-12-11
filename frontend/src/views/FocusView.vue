@@ -83,16 +83,18 @@ const now = useDayClock((minutes) =>
 );
 
 /*
- * In view is Heute's focus card (`arrangeToday`): what the stopwatch runs
- * on, else what is up now (an appointment during its turn, else the head
- * of the order).
+ * In view is what the stopwatch is on, wherever Heute has it sorted, else
+ * Heute's focus card (`arrangeToday`): what is up now (an appointment
+ * during its turn, else the head of the order).
  */
 const agenda = computed(() =>
   today.value
     ? arrangeToday(today.value, now.value, timedItemKey(timer))
     : null,
 );
-const current = computed<ItemEntry | null>(() => agenda.value?.focus ?? null);
+const current = computed<ItemEntry | null>(
+  () => agenda.value?.timed ?? agenda.value?.focus ?? null,
+);
 const timed = computed(() => !!agenda.value?.timed);
 const running = computed(
   () => timed.value && timer?.timer.value?.state === "running",

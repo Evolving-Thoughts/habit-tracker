@@ -45,6 +45,7 @@ import {
   restoredPlaces,
   routineFollowUp,
   stepDrop,
+  startedOnTop,
   stepNeighbour,
   todayDrop,
   todayStep,
@@ -343,6 +344,33 @@ describe("todayStep: Nach oben, Nach unten", () => {
   });
 });
 
+describe("a stopwatch and the order of the day", () => {
+  const planner = heute([item(1, 0), item(2, 1), item(3, 2)]);
+
+  it("lets the card the stopwatch is on be dragged below another, and keeps it there", () => {
+    // Started and paused on Q1, which heads the day.
+    const day = { read: planner, agenda: arrangeToday(planner, nine, "todo-1") };
+    expect(day.agenda.focus?.title).toBe("Q1");
+    const moved = landed(todayDrop(day, 0, 1))!;
+    expect(ids(moved.order)).toEqual([2, 1, 3]);
+    // Read back with the stopwatch still on Q1: the order holds.
+    const after = arrangeToday(moved.read, nine, "todo-1");
+    expect(after.focus?.title).toBe("Q2");
+    expect(after.timed?.title).toBe("Q1");
+    expect(sortableRows(after).map((row) => row.title)).toEqual(["Q2", "Q1", "Q3"]);
+  });
+
+  it("brings a card up once its stopwatch starts, stored like a drag", () => {
+    const day = { read: planner, agenda: arrangeToday(planner, nine, "todo-3") };
+    const brought = landed(startedOnTop(day, "todo-3"))!;
+    expect(ids(brought.order)).toEqual([3, 1, 2]);
+    expect(arrangeToday(brought.read, nine, "todo-3").focus?.title).toBe("Q3");
+    // Nothing to do on the head of the day, or for a card not in it.
+    expect(startedOnTop(day, "todo-1")).toBeNull();
+    expect(startedOnTop(day, "todo-99")).toBeNull();
+  });
+});
+
 describe("postponedToEnd: Nicht jetzt in the Fokus-Modus", () => {
   const planner = heute([item(1, 0), item(2, 1), item(3, 2, "14:00"), item(4, 3)]);
   const agenda = arrangeToday(planner, nine);
@@ -464,8 +492,8 @@ describe("routineFollowUp and restoredPlaces: after ticking a cue", () => {
     const held = routineFollowUp(dayOf(after, "todo-1"), cueOf(after));
     expect(held.next?.title).toBe("Dehnen");
     expect(held.bringUp).toBeNull();
-    // On the follower itself the stopwatch holds nothing back: it is the focus.
-    expect(routineFollowUp(dayOf(after, "habit-12"), cueOf(after)).bringUp).toBeNull();
+    // On the follower itself the stopwatch holds nothing back.
+    expect(routineFollowUp(dayOf(after, "habit-12"), cueOf(after)).bringUp).not.toBeNull();
     expect(routineFollowUp(dayOf(after), cueOf(after)).bringUp).not.toBeNull();
   });
 

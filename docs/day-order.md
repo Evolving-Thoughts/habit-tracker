@@ -235,10 +235,16 @@ and its tick live on the row; a sync never writes them.
 - `utils/today-agenda.ts` arranges Heute on today's entries
   (`arrangeToday` over `todayRead`), for Heute and the Fokus-Modus; the
   other days read theirs from the Plan (`planRead`), and both count a day
-  by `tallyOfEntries`. Both hand it the stopwatch's card (`timedKey`):
-  the Turn Rule lives only here, so the focus is the open card the
-  stopwatch is on (`timed`), else what is due (`due`, `currentItem`). The
-  Fokus-Modus shows the focus and names a due appointment the stopwatch
+  by `tallyOfEntries`. Both hand it the stopwatch's card (`timedKey`,
+  `timed`). The order is the person's: the focus is what is due (`due`,
+  `currentItem`), and a card of today whose stopwatch runs or is paused
+  keeps its place, so it can be dragged down and stays there. Only a
+  carried-over card the stopwatch is on, which has no place today, becomes
+  the focus. Starting a stopwatch on a card in Heute brings it up once
+  (`startedOnTop` in `day-move.ts`, stored like a drag; only this device's
+  own start while Heute is shown, not a pause, resume or a stopwatch read
+  from another device). The Fokus-Modus shows the stopwatch's card
+  (`timed`), else the focus, and names a due appointment the stopwatch
   keeps out of view. `currentItem` is the one rule for
   what is up now, shared by Heute's focus card and the Fokus-Modus. Once the
   day has a saved order (an open item carries a `dayPosition`), its first

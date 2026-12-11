@@ -40,6 +40,8 @@ type WireEntryFacts = {
 export type WireTodoEntry = WireEntryFacts & {
   type: "todo";
   todoId: number;
+  /** The quest it is a step of in a Questreihe; null for one on its own. */
+  parentId?: number | null;
   status: "pending" | "completed";
   /** The day it is planned for; before today when overdue. */
   scheduledDate: string;

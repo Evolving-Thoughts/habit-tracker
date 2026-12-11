@@ -212,24 +212,26 @@ describe("arrangeToday", () => {
     });
   });
 
-  it("puts the item the stopwatch is on into focus, wherever it is stored", () => {
+  it("keeps the item the stopwatch is on at its place in the order", () => {
     const first = todo({ todoId: 1, dayPosition: 0 });
     const second = todo({ todoId: 2, dayPosition: 1 });
     const run = habit({ occurrenceId: 2, dayPosition: 2 });
     const day = planner([first, second, run]);
     const onTodo = arrangeToday(day, at(8), "todo-2");
-    expect(onTodo.focus).toBe(second);
-    // The Turn Rule: the stopwatch holds the focus; what is due stays known.
+    // The order is the person's: a stopwatch, running or paused, pins nothing.
     expect(onTodo.timed).toBe(second);
+    expect(onTodo.focus).toBe(first);
     expect(onTodo.due).toBe(first);
-    expect(onTodo.list.map(({ entry }) => entry)).toEqual([
-      first,
+    expect(onTodo.list.map(({ entry }) => entry)).toEqual([second, run]);
+    // A daily's run and a quest with the same number stay apart.
+    expect(arrangeToday(day, at(8), "habit-2").timed).toBe(run);
+    // Sorted to the head, it is the focus card.
+    const ahead = planner([
+      { ...second, dayPosition: 0 },
+      { ...first, dayPosition: 1 },
       run,
     ]);
-    // A daily's run and a quest with the same number stay apart.
-    expect(arrangeToday(day, at(8), "habit-2").focus).toBe(run);
-    // The stored order is untouched: without the stopwatch the head is back.
-    expect(arrangeToday(day, at(8)).focus).toBe(first);
+    expect(arrangeToday(ahead, at(8), "todo-2").focus?.title).toBe(second.title);
   });
 
   it("brings a timed item up out of Nachholen, but never a resolved one", () => {

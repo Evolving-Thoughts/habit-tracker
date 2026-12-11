@@ -45,6 +45,7 @@ export function dayEntryDto(entry: DayEntry): DayEntryDto {
       ...facts,
       type: 'todo',
       todoId: todo.id,
+      parentId: todo.parentId ?? null,
       status: entry.open ? 'pending' : 'completed',
       scheduledDate: entry.scheduledDate,
       completedAt: todo.completedAt?.toISOString() ?? null,

@@ -44,6 +44,7 @@ import { deleteWorkLog } from "../api/work-logs.api";
 import type { HistoryWorkLog } from "../types/history";
 import { getTodoHierarchy } from "../api/todo-hierarchy.api";
 import { createTimerController, timerKey } from "../composables/useTimer";
+import { startTimer } from "../api/timers.api";
 import { resetDeviceChoices } from "../composables/device-choice";
 import { provideTestTicks } from "../test/ticks";
 
@@ -58,6 +59,12 @@ vi.mock("vue-router", async (original) => ({
   useRoute: () => route,
 }));
 vi.mock("../api/history.api", () => ({ getHistory: vi.fn() }));
+vi.mock("../api/timers.api", () => ({
+  getCurrentTimer: vi.fn(),
+  startTimer: vi.fn(),
+  timerAction: vi.fn(),
+  changeTimerTarget: vi.fn(),
+}));
 /* Every list's options, so a test can drop a card on a day pill. */
 const sortables = vi.hoisted(() => [] as { dropTarget?: DropTarget }[]);
 vi.mock("../composables/useSortable", async (original) => {
@@ -1210,11 +1217,11 @@ describe("TodayView rows and focus card", () => {
     );
   });
 
-  it("puts the card whose stopwatch runs on top as the focus card", async () => {
+  it("leaves a card whose stopwatch runs or waits at its place in the order", async () => {
     getTodayMock.mockResolvedValue(
       aDayPlanner({ items: [
-        aPlannerTodo({ todoId: 1, title: "Erstens" }),
-        aPlannerTodo({ todoId: 2, title: "Zweitens" }),
+        aPlannerTodo({ todoId: 1, title: "Erstens", dayPosition: 0 }),
+        aPlannerTodo({ todoId: 2, title: "Zweitens", dayPosition: 1 }),
       ] }),
     );
     const controller = createTimerController();
@@ -1223,7 +1230,7 @@ describe("TodayView rows and focus card", () => {
       kind: "todo",
       targetId: 2,
       title: "Zweitens",
-      state: "running",
+      state: "paused",
       elapsedMilliseconds: 1000,
       targetMinutes: null,
       targetReachedAt: null,
@@ -1233,25 +1240,53 @@ describe("TodayView rows and focus card", () => {
       global: { provide: { [timerKey as symbol]: controller } },
     });
     await flushPromises();
-    // "Zweitens" is stored second, but the stopwatch brings it up.
-    const card = wrapper.get(".focus");
-    expect(card.attributes("data-focus-key")).toBe("todo-2");
-    expect(card.get(".focus__running").text()).toBe("läuft");
+    // Sorted below "Erstens", the paused "Zweitens" stays there.
+    expect(wrapper.get(".focus").attributes("data-focus-key")).toBe("todo-1");
     expect(
-      card
-        .find('[aria-label="Stoppuhr für Zweitens läuft, pausieren"]')
+      wrapper
+        .find('[aria-label="Stoppuhr für Zweitens fortsetzen"]')
         .exists(),
     ).toBe(true);
-    expect(wrapper.find(".item-row__running").exists()).toBe(false);
 
-    controller.timer.value = {
-      ...controller.timer.value,
-      targetId: 1,
-      title: "Erstens",
-      state: "paused",
-    };
+    // Running, read from the server, it still keeps its place.
+    controller.timer.value = { ...controller.timer.value, state: "running" };
     await flushPromises();
-    expect(wrapper.get(".focus__running").text()).toBe("pausiert");
+    expect(wrapper.get(".focus").attributes("data-focus-key")).toBe("todo-1");
+    expect(wrapper.get(".item-row__running").text()).toBe("läuft");
+    expect(reorderDay).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  it("brings a card up as the focus card once its stopwatch is started here", async () => {
+    getTodayMock.mockResolvedValue(
+      aDayPlanner({ items: [
+        aPlannerTodo({ todoId: 1, title: "Erstens", dayPosition: 0 }),
+        aPlannerTodo({ todoId: 2, title: "Zweitens", dayPosition: 1 }),
+      ] }),
+    );
+    vi.mocked(startTimer).mockReturnValue(new Promise(() => {}));
+    vi.mocked(reorderDay).mockImplementation(async () => {
+      getTodayMock.mockResolvedValue(
+        aDayPlanner({ items: [
+          aPlannerTodo({ todoId: 2, title: "Zweitens", dayPosition: 0 }),
+          aPlannerTodo({ todoId: 1, title: "Erstens", dayPosition: 1 }),
+        ] }),
+      );
+    });
+    const controller = createTimerController();
+    const wrapper = mount(TodayView, {
+      global: { provide: { [timerKey as symbol]: controller } },
+    });
+    await flushPromises();
+    await wrapper
+      .get('[aria-label="Stoppuhr für Zweitens starten"]')
+      .trigger("click");
+    await flushPromises();
+    expect(reorderDay).toHaveBeenCalledWith([
+      { type: "todo", id: 2 },
+      { type: "todo", id: 1 },
+    ]);
+    expect(wrapper.get(".focus").attributes("data-focus-key")).toBe("todo-2");
     controller.dispose();
   });
 });
