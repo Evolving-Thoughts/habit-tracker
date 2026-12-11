@@ -5,11 +5,18 @@ import {
   theme,
   themeChoice,
 } from "../composables/useTheme";
+import { reportSummary } from "../composables/useSettingSummary";
 
 /**
  * Light, dark or as the device says, stored on this device. A radio group
  * in the segmented look: arrow keys move the choice, as with any radios.
  */
+reportSummary(
+  "theme",
+  () =>
+    THEME_CHOICES.find((choice) => choice.value === themeChoice.value)?.label ??
+    null,
+);
 </script>
 
 <template>

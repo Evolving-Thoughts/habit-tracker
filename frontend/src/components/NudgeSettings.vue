@@ -3,153 +3,95 @@ import { computed, onMounted, ref } from "vue";
 import { getNudgeSettings, saveNudgeSettings } from "../api/nudges.api";
 import { useFocusBlock } from "../composables/useFocusBlock";
 import { useLoader } from "../composables/useLoader";
+import { useSerialSave } from "../composables/useSerialSave";
+import { reportSummary } from "../composables/useSettingSummary";
 import { nudgeNative } from "../native/nudge-plugin";
-import type { Weekday } from "../types/habit";
-import type { NudgeSettings, WorkHoursRange } from "../types/nudges";
-import { WEEKDAY_OPTIONS } from "../utils/habit";
-import TimeField from "./TimeField.vue";
+import type { NudgeSettings } from "../types/nudges";
+import { hoursOf, rowsOf, spansInOrder, type DayRow } from "../utils/day-plan";
+import DayRangeRows from "./DayRangeRows.vue";
 
 /**
- * Einstellungen › Erinnerungen bei Ablenkung (docs/nudges.md): the
- * Arbeitszeiten, one range per weekday, and the switch. Setting work hours
- * switches the nudges on. Stored on the server; only the Android app with
- * the Fokus-Sperre set up nudges, so in the app the section also says what
- * the phone still lacks.
+ * Einstellungen › Fokus › Erinnerungen bei Ablenkung (docs/nudges.md): the
+ * hours the nudges watch, a row per weekday. Until the person changes
+ * them they are the Arbeitszeit (Planen und Ziele); „Arbeitszeit
+ * übernehmen“ makes them follow it again. The switch turns the nudges off
+ * without losing the hours. Only the Android app with the Fokus-Sperre set
+ * up nudges, so in the app the section also says what the phone lacks.
  */
+const rows = ref<DayRow[]>([]);
+const saving = useSerialSave(
+  (week: DayRow[]) => saveNudgeSettings({ nudgeHours: hoursOf(week) }),
+  (result: NudgeSettings) => {
+    settings.value = settings.value && {
+      ...settings.value,
+      nudgeHours: result.nudgeHours,
+      workHours: result.workHours,
+    };
+  },
+);
+const settled = () =>
+  saving.state.value.kind !== "saving" && saving.state.value.kind !== "failed";
+
 const {
   data: settings,
   isLoading,
   errorMessage: loadError,
   reload,
-} = useLoader<NudgeSettings | null>((signal) => getNudgeSettings(signal), {
-  initial: null,
-  fallbackError: "Die Arbeitszeiten konnten nicht geladen werden.",
-});
+} = useLoader<NudgeSettings | null>(
+  async (signal) => {
+    const result = await getNudgeSettings(signal);
+    if (settled())
+      rows.value = rowsOf(result.nudgeHours ?? result.workHours, []);
+    return result;
+  },
+  {
+    initial: null,
+    fallbackError: "Die Erinnerungszeiten konnten nicht geladen werden.",
+    // The Arbeitszeit may have changed above; following rows show it.
+    refreshOnChange: settled,
+  },
+);
 
-const DEFAULT_RANGE = { from: "09:00", to: "17:00" };
-const SHORT: Record<Weekday, string> = {
-  monday: "Mo",
-  tuesday: "Di",
-  wednesday: "Mi",
-  thursday: "Do",
-  friday: "Fr",
-  saturday: "Sa",
-  sunday: "So",
-};
+const following = computed(() => settings.value?.nudgeHours === null);
+const days = computed(() => rows.value.filter((row) => row.span).length);
+const hasHours = computed(() => days.value > 0);
 
-/** What the fields show: the stored hours, or what was typed since. */
-const draft = ref<Partial<Record<Weekday, { from: string; to: string }>>>({});
-const rangeOf = (day: Weekday) =>
-  draft.value[day] ??
-  settings.value?.workHours.find((range) => range.weekday === day) ??
-  null;
-const checked = (day: Weekday) =>
-  settings.value?.workHours.some((range) => range.weekday === day) ?? false;
-const wrongOrder = (day: Weekday) => {
-  const range = rangeOf(day);
-  return !!range && checked(day) && range.from >= range.to;
-};
-const hasHours = computed(() => (settings.value?.workHours.length ?? 0) > 0);
+function onCommit(week: DayRow[]): void {
+  if (spansInOrder(week)) saving.save(week);
+}
 
 const busy = ref(false);
 const saved = ref("");
 const saveError = ref("");
-let revision = 0;
 async function save(
-  change: Partial<Pick<NudgeSettings, "workHours" | "enabled">>,
+  change: Partial<Pick<NudgeSettings, "enabled" | "nudgeHours">>,
 ): Promise<void> {
-  const current = ++revision;
   busy.value = true;
   saved.value = "";
   saveError.value = "";
   try {
     const result = await saveNudgeSettings(change);
-    if (current !== revision) return;
     settings.value = result;
-    // A field shows the stored range again, unless it differs (typed since).
-    draft.value = Object.fromEntries(
-      Object.entries(draft.value).filter(([day, range]) => {
-        const stored = result.workHours.find((item) => item.weekday === day);
-        return stored && (stored.from !== range.from || stored.to !== range.to);
-      }),
-    );
+    if ("nudgeHours" in change && settled())
+      rows.value = rowsOf(result.nudgeHours ?? result.workHours, []);
     saved.value = "Gespeichert.";
   } catch (cause) {
-    if (current !== revision) return;
     saveError.value =
       cause instanceof Error
         ? cause.message
         : "Die Einstellung konnte nicht gespeichert werden.";
   } finally {
-    if (current === revision) busy.value = false;
+    busy.value = false;
   }
 }
 
-/** The stored days with `day` set to `range`; null when it ends before it starts. */
-function hoursWith(
-  day: Weekday,
-  range: { from: string; to: string } | null,
-): WorkHoursRange[] | null {
-  const result: WorkHoursRange[] = [];
-  for (const option of WEEKDAY_OPTIONS) {
-    const shown =
-      option.value === day
-        ? range
-        : (settings.value?.workHours.find(
-            (stored) => stored.weekday === option.value,
-          ) ?? null);
-    if (!shown) continue;
-    if (shown.from >= shown.to) return null;
-    result.push({ weekday: option.value, ...shown });
-  }
-  return result;
-}
-
-function toggle(day: Weekday): void {
-  if (checked(day)) {
-    // The other days as stored: a half-typed range elsewhere waits.
-    void save({
-      workHours: (settings.value?.workHours ?? []).filter(
-        (range) => range.weekday !== day,
-      ),
-    });
-    return;
-  }
-  // A new day starts with the hours of the day before it, else 09:00–17:00.
-  const earlier = [...(settings.value?.workHours ?? [])]
-    .reverse()
-    .find(
-      (range) =>
-        WEEKDAY_OPTIONS.findIndex((option) => option.value === range.weekday) <
-        WEEKDAY_OPTIONS.findIndex((option) => option.value === day),
-    );
-  const first = settings.value?.workHours[0];
-  const source = earlier ?? first ?? DEFAULT_RANGE;
-  void save({
-    workHours: [
-      ...(settings.value?.workHours ?? []),
-      { weekday: day, from: source.from, to: source.to },
-    ],
-  });
-}
-
-function onTime(day: Weekday, edge: "from" | "to", value: string): void {
-  const current = rangeOf(day);
-  if (!current) return;
-  draft.value = { ...draft.value, [day]: { ...current, [edge]: value } };
-}
-
-/** A time is settled (left, Enter, picked): whole times in order are saved. */
-function onTimeSettled(day: Weekday): void {
-  const range = rangeOf(day);
-  if (!range) return;
-  if (!/^\d{2}:\d{2}$/.test(range.from) || !/^\d{2}:\d{2}$/.test(range.to))
-    return;
-  const hours = hoursWith(day, range);
-  const stored = settings.value?.workHours ?? [];
-  if (hours && JSON.stringify(hours) !== JSON.stringify(stored))
-    void save({ workHours: hours });
-}
+reportSummary("nudges", () => {
+  if (!settings.value) return null;
+  if (!settings.value.enabled || !hasHours.value) return "Erinnerungen aus";
+  return days.value === 1
+    ? "Erinnerungen an 1 Tag"
+    : `Erinnerungen an ${days.value} Tagen`;
+});
 
 /* The phone: what it still needs before a nudge can come. */
 const focus = useFocusBlock();
@@ -183,67 +125,24 @@ onMounted(readNotifications);
 
 <template>
   <div class="nudge-settings">
-    <p class="nudge-settings__text">
-      Bist du während deiner Arbeitszeit eine Weile in ablenkenden Apps,
-      erinnert dich das Handy an deine Fokus-Quest: zuerst freundlich, dann mit
-      „Nur 5 Minuten?“ und der Fokus-Sperre. Wie lange vorher Pause ist, hängt
-      davon ab, wie viel du heute schon gearbeitet hast.
-    </p>
-
-    <fieldset class="nudge-settings__days" :disabled="!settings">
-      <legend class="nudge-settings__legend">Arbeitszeiten</legend>
-      <ul class="nudge-settings__list">
-        <li
-          v-for="option in WEEKDAY_OPTIONS"
-          :key="option.value"
-          class="nudge-settings__day"
-        >
-          <label class="nudge-settings__toggle">
-            <input
-              type="checkbox"
-              :name="`workday-${option.value}`"
-              :checked="checked(option.value)"
-              :disabled="busy"
-              @change="toggle(option.value)"
-            />
-            <span aria-hidden="true">{{ SHORT[option.value] }}</span>
-            <span class="visually-hidden">{{ option.label }}</span>
-          </label>
-          <span v-if="checked(option.value)" class="nudge-settings__range">
-            <TimeField
-              class="nudge-settings__time"
-              compact
-              required
-              :name="`workday-${option.value}-from`"
-              :aria-label="`${option.label} ab`"
-              :model-value="rangeOf(option.value)?.from ?? ''"
-              @update:model-value="onTime(option.value, 'from', $event)"
-              @commit="onTimeSettled(option.value)"
-            />
-            <span aria-hidden="true">–</span>
-            <TimeField
-              class="nudge-settings__time"
-              compact
-              required
-              :name="`workday-${option.value}-to`"
-              :aria-label="`${option.label} bis`"
-              :aria-invalid="wrongOrder(option.value)"
-              :model-value="rangeOf(option.value)?.to ?? ''"
-              @update:model-value="onTime(option.value, 'to', $event)"
-              @commit="onTimeSettled(option.value)"
-            />
-          </span>
-          <span v-else class="nudge-settings__free">frei</span>
-          <p
-            v-if="wrongOrder(option.value)"
-            class="form-error nudge-settings__order"
-            role="alert"
-          >
-            Das Ende liegt vor dem Beginn.
-          </p>
-        </li>
-      </ul>
-    </fieldset>
+    <div v-if="!settings && isLoading" class="skeleton nudge-settings__skeleton" />
+    <DayRangeRows
+      v-if="rows.length"
+      v-model:rows="rows"
+      label="Erinnerungszeiten"
+      :disabled="busy"
+      @commit="onCommit"
+    />
+    <button
+      v-if="settings && !following"
+      class="btn nudge-settings__take"
+      type="button"
+      data-test="take-work-hours"
+      :disabled="busy || saving.pending.value"
+      @click="save({ nudgeHours: null })"
+    >
+      Arbeitszeit übernehmen
+    </button>
 
     <div v-if="hasHours" class="nudge-settings__row">
       <span id="nudge-enabled-label" class="nudge-settings__label">
@@ -267,8 +166,8 @@ onMounted(readNotifications);
     <p id="nudge-enabled-text" class="nudge-settings__text">
       {{
         hasHours
-          ? "Nur innerhalb der Arbeitszeiten."
-          : "Sobald du Arbeitszeiten einträgst, sind die Erinnerungen an."
+          ? "Nur innerhalb dieser Zeiten."
+          : "Sobald du Zeiten einträgst, sind die Erinnerungen an."
       }}
       Das klappt auf dem Android-Handy, wenn dort die Fokus-Sperre eingerichtet
       ist, und zählt nur Apps, keine Websites. Welche Apps du nutzt, bleibt auf
@@ -304,7 +203,21 @@ onMounted(readNotifications);
       </button>
     </div>
 
-    <p class="nudge-settings__saved" role="status">{{ saved }}</p>
+    <p class="nudge-settings__saved" role="status">
+      {{ saving.state.value.kind === "saved" ? "Gespeichert." : saved }}
+    </p>
+    <p v-if="saving.state.value.kind === 'failed'" class="form-error" role="alert">
+      {{ saving.state.value.message }} Was du eingegeben hast, bleibt hier
+      stehen.
+    </p>
+    <button
+      v-if="saving.state.value.kind === 'failed'"
+      class="btn btn--quiet"
+      type="button"
+      @click="saving.retry()"
+    >
+      Erneut speichern
+    </button>
     <p v-if="saveError || loadError" class="form-error" role="alert">
       {{ saveError || loadError }}
     </p>
@@ -335,86 +248,12 @@ onMounted(readNotifications);
   text-wrap: pretty;
 }
 
-.nudge-settings__days {
-  min-width: 0;
-  margin: var(--space-2) 0 0;
-  padding: 0;
-  border: 0;
+.nudge-settings__skeleton {
+  height: 18rem;
 }
 
-.nudge-settings__legend {
-  margin-bottom: var(--space-2);
-  padding: 0;
-  color: var(--color-ink-muted);
-  font-size: 0.875rem;
-  font-weight: 700;
-}
-
-.nudge-settings__list {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.nudge-settings__day {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  align-items: center;
-  min-height: calc(var(--tap) + var(--space-2));
-  border-bottom: 1px solid var(--color-line);
-}
-
-.nudge-settings__day:last-child {
-  border-bottom: 0;
-}
-
-/* The weekday as a chip that holds its checkbox, like a Daily's weekdays. */
-.nudge-settings__toggle {
-  display: inline-flex;
-  flex: none;
-  gap: var(--space-2);
-  align-items: center;
-  min-width: 4.75rem;
-  min-height: var(--tap);
-  padding: 0 var(--space-3);
-  border: 1.5px solid var(--color-line);
-  border-radius: var(--radius-pill);
-  color: var(--color-ink-muted);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.nudge-settings__toggle:has(input:checked) {
-  border-color: var(--color-ink);
-  color: var(--color-ink);
-}
-
-.nudge-settings__toggle input {
-  width: 1.125rem;
-  height: 1.125rem;
-  margin: 0;
-}
-
-.nudge-settings__range {
-  display: inline-flex;
-  gap: var(--space-2);
-  align-items: center;
-  color: var(--color-ink-muted);
-}
-
-.nudge-settings__time {
-  width: 6.5rem;
-}
-
-.nudge-settings__free {
-  color: var(--color-ink-muted);
-}
-
-.nudge-settings__order {
-  flex-basis: 100%;
-  padding-bottom: var(--space-2);
+.nudge-settings__take {
+  justify-self: start;
 }
 
 .nudge-settings__row {
@@ -442,5 +281,9 @@ onMounted(readNotifications);
   color: var(--color-ink-muted);
   font-size: 0.875rem;
   font-weight: 700;
+}
+
+.nudge-settings .btn--quiet {
+  justify-self: start;
 }
 </style>

@@ -10,10 +10,15 @@ import {
 import { notifyDataChanged } from "../composables/data-sync";
 import { APP_LOCALE } from "../utils/locale";
 import AppIcon from "./AppIcon.vue";
+import { reportSummary } from "../composables/useSettingSummary";
 
 const status = ref<CalendarStatus | null>(null);
 const busy = ref(false);
 const error = ref("");
+reportSummary("calendar", () => {
+  if (!status.value?.configured) return null;
+  return status.value.connected ? "Google verbunden" : "Nicht verbunden";
+});
 
 async function run(work: () => Promise<void>): Promise<void> {
   busy.value = true;

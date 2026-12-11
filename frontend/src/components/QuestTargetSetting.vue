@@ -3,6 +3,8 @@ import { onMounted, ref } from "vue";
 import { getQuestTarget } from "../api/quest-hours.api";
 import { notifyDataChanged } from "../composables/data-sync";
 import QuestTargetForm from "./QuestTargetForm.vue";
+import { reportSummary } from "../composables/useSettingSummary";
+import { hoursLabel } from "../utils/day-plan";
 
 const stored = ref<number | null>(null);
 const loaded = ref(false);
@@ -33,6 +35,9 @@ function onSaved(minutes: number | null): void {
 }
 
 onMounted(load);
+reportSummary("campaign-hours", () =>
+  stored.value === null ? null : `Kampagnen ${hoursLabel(stored.value)}`,
+);
 </script>
 
 <template>

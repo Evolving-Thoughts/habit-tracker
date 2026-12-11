@@ -19,6 +19,7 @@ import {
   categoryMark,
   newCategoryColor,
 } from "../utils/category-mark";
+import { reportSummary } from "../composables/useSettingSummary";
 
 const newName = ref("");
 /** The new category's colour; null takes the first one no category shows. */
@@ -56,6 +57,14 @@ const {
 const { write, busy: isSaving } = session;
 
 onUnmounted(() => clearTimeout(feedbackTimer));
+
+reportSummary("categories", () => {
+  const names = categories.value.map((category) => category.name);
+  if (isLoading.value && !names.length) return null;
+  if (!names.length) return "Keine Kategorien";
+  if (names.length <= 3) return names.join(", ").replace(/, ([^,]*)$/, " und $1");
+  return `${names.slice(0, 3).join(", ")} und ${names.length - 3} weitere`;
+});
 
 const run = (action: () => Promise<unknown>): Promise<boolean> =>
   write(action, {

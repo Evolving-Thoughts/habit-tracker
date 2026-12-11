@@ -133,6 +133,8 @@ describe("NativeNotificationSettings", () => {
       notifications: "granted",
       exactAlarms: true,
     });
-    expect(wrapper.text()).toContain("Braucht Arbeitszeiten");
+    const link = wrapper.get('a[href$="abschnitt=arbeitszeit"]');
+    expect(link.text()).toContain("Braucht eine Arbeitszeit");
+    expect(link.text()).toContain("Planen und Ziele");
   });
 });

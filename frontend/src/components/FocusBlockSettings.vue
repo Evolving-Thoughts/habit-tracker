@@ -13,6 +13,7 @@ import { FIXED_ALLOWED_APPS } from "../utils/focus-block";
 import AppIcon from "./AppIcon.vue";
 import FocusBlockSetupHint from "./FocusBlockSetupHint.vue";
 import ModalDialog from "./ModalDialog.vue";
+import { reportSummary } from "../composables/useSettingSummary";
 
 /**
  * Einstellungen › Fokus-Sperre: when a running stopwatch blocks (always,
@@ -27,6 +28,9 @@ const focus = useFocusBlock();
 const id = useId();
 const state = computed(() => focus?.state.value ?? null);
 const settings = computed(() => state.value?.settings ?? null);
+reportSummary("focus-block", () =>
+  settings.value ? (settings.value.enabled ? "Sperre an" : "Sperre aus") : null,
+);
 const native = focus?.native ?? null;
 const saved = ref("");
 const lockedActive = computed(() => focus?.block.value?.mode === "locked");
