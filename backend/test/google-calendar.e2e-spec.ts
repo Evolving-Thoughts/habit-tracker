@@ -3,9 +3,11 @@ import { Test } from '@nestjs/testing';
 import type { Server } from 'node:http';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
+import { UserEntity } from '../src/auth/auth.entities';
 import {
   CalendarConnectionEntity,
   CalendarLinkEntity,
+  CalendarSettingsEntity,
 } from '../src/calendar/calendar.entities';
 import {
   GoogleAccessRevokedError,
@@ -235,6 +237,91 @@ describe('Google calendar sync (e2e)', () => {
     expect(google.events(OWN)).toHaveLength(1);
     expect(google.events(OWN)[0].summary).toBe('Bericht');
     expect(new Set(google.writes)).toEqual(new Set([OWN]));
+  });
+
+  describe('quests dragged into the day calendar (docs/timebox.md)', () => {
+    const OTHER = '33333333-3333-4333-8333-333333333333';
+    const live = () =>
+      google.events(OWN).filter((event) => event.status !== 'cancelled');
+    const settings = (syncDraggedQuests: boolean) =>
+      request(server)
+        .put('/calendar/settings')
+        .send({ syncDraggedQuests })
+        .expect(200);
+    /** "Putzen" planned for the day, then dragged onto 10:30. */
+    const dragged = async (): Promise<number> => {
+      const { id } = (
+        await request(server)
+          .post('/todos')
+          .send({ title: 'Putzen', scheduledDate: '2026-10-30' })
+          .expect(201)
+      ).body as { id: number };
+      await request(server)
+        .patch(`/todos/${id}`)
+        .send({
+          scheduledDate: '2026-10-30',
+          timeOfDay: '10:30',
+          timeboxed: true,
+        })
+        .expect(200);
+      return id;
+    };
+
+    it('stand in Google by default, leave it with the setting off and come back', async () => {
+      await connect();
+      expect(
+        (await request(server).get('/calendar/settings').expect(200)).body,
+      ).toEqual({ syncDraggedQuests: true });
+      const id = await dragged();
+      await scheduledTodo();
+      await sync();
+      expect(
+        live()
+          .map((event) => event.summary)
+          .sort(),
+      ).toEqual(['Bericht', 'Putzen']);
+      expect(
+        (await db.getRepository(TodoEntity).findOneByOrFail({ id })).timeboxed,
+      ).toBe(true);
+
+      await settings(false);
+      await sync();
+      // Only the dragged-in quest leaves; the appointment from the editor stays.
+      expect(live().map((event) => event.summary)).toEqual(['Bericht']);
+      const todo = await db.getRepository(TodoEntity).findOneByOrFail({ id });
+      expect(todo).toMatchObject({
+        timeOfDay: '10:30',
+        scheduledDate: '2026-10-30',
+      });
+
+      await settings(true);
+      await sync();
+      expect(
+        live()
+          .map((event) => event.summary)
+          .sort(),
+      ).toEqual(['Bericht', 'Putzen']);
+    });
+
+    it("follows only the person's own setting", async () => {
+      await db.getRepository(UserEntity).save({
+        id: OTHER,
+        email: 'other@example.test',
+        passwordHash: 'x',
+        verifiedAt: new Date(),
+      });
+      await db
+        .getRepository(CalendarSettingsEntity)
+        .insert({ userId: OTHER, syncDraggedQuests: false });
+      await connect();
+      await dragged();
+      await sync();
+      expect(live().map((event) => event.summary)).toEqual(['Putzen']);
+      expect(
+        (await request(server).get('/calendar/settings').expect(200)).body,
+      ).toEqual({ syncDraggedQuests: true });
+      await db.getRepository(UserEntity).delete({ id: OTHER });
+    });
   });
 
   it('writes habit runs with a time and leaves others out', async () => {

@@ -271,6 +271,7 @@ export class TodosService {
           timeOfDay: dto.timeOfDay,
           completed: dto.completed,
           blocked: dto.blocked,
+          timeboxed: dto.timeboxed,
         },
         this.clock.now(),
       );

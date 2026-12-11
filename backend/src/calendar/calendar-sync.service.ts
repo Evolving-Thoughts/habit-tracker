@@ -15,6 +15,7 @@ import { Clock } from '../common/clock';
 import { LiveService } from '../live/live.service';
 import { addDays, endOfDay, startOfDay } from '../common/date/local-day';
 import { UserUnitOfWork } from '../common/user-unit-of-work';
+import { syncsDraggedQuests } from './calendar-settings';
 import { HabitOccurrenceEntity } from '../habit-occurrences/entities/habit-occurrence.entity';
 import { HabitOccurrenceStatus } from '../habit-occurrences/enums/habit-occurrence-status.enum';
 import { HabitSchedulingService } from '../habits/scheduling/habit-scheduling.service';
@@ -476,7 +477,8 @@ export class CalendarSyncService {
         lastDay: lastSyncedDay(today),
       })
       .getMany();
-    return this.carryOut(manager, todoPushes(links, known, open));
+    const syncDragged = await syncsDraggedQuests(manager, userId);
+    return this.carryOut(manager, todoPushes(links, known, open, syncDragged));
   }
 
   private async runChanges(

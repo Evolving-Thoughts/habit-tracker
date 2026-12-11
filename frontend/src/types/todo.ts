@@ -42,6 +42,8 @@ export type UpdateTodoInput = Partial<Omit<CreateTodoInput, "backlogPlace">> &
   TodoGoalInput & {
     /** Held up by something outside the quest (set on the campaign board). */
     blocked?: boolean;
+    /** The time comes from a drag into the day calendar (docs/timebox.md). */
+    timeboxed?: boolean;
   };
 
 /** A reason taken over from the entry above, and which one that is. */

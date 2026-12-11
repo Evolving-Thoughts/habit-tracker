@@ -1,4 +1,5 @@
 import { request } from "./http";
+import type { CalendarSettings } from "../types/calendar-settings";
 
 export type ReadCalendar = {
   id: string;
@@ -28,6 +29,21 @@ export function startCalendarConnection(): Promise<{ url: string }> {
 
 export function syncCalendar(): Promise<void> {
   return request<void>("/calendar/google/sync", { method: "POST" });
+}
+
+export function getCalendarSettings(
+  signal?: AbortSignal,
+): Promise<CalendarSettings> {
+  return request<CalendarSettings>("/calendar/settings", { signal });
+}
+
+export function saveCalendarSettings(
+  syncDraggedQuests: boolean,
+): Promise<CalendarSettings> {
+  return request<CalendarSettings>("/calendar/settings", {
+    method: "PUT",
+    body: JSON.stringify({ syncDraggedQuests }),
+  });
 }
 
 export function disconnectCalendar(): Promise<void> {

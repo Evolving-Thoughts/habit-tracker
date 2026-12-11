@@ -187,3 +187,29 @@ export class ExternalEventEntity {
   @Column({ type: 'timestamptz', nullable: true })
   doneAt!: Date | null;
 }
+
+/**
+ * A person's calendar settings, kept apart from the connection so they hold
+ * across a disconnect. `syncDraggedQuests` is "Ins Logbuch gezogene Quests":
+ * whether a quest that became an appointment by being dragged into the day
+ * calendar (`todos.timeboxed`) stands in Google Kalender too. One row per
+ * person, written on the first change; without one the default holds (on).
+ */
+@Entity('calendar_settings')
+export class CalendarSettingsEntity {
+  @PrimaryColumn({
+    type: 'uuid',
+    primaryKeyConstraintName: 'PK_calendar_settings',
+  })
+  userId!: string;
+
+  @ManyToOne(() => UserEntity, { onDelete: 'CASCADE' })
+  @JoinColumn({
+    name: 'userId',
+    foreignKeyConstraintName: 'FK_calendar_settings_user',
+  })
+  user?: UserEntity;
+
+  @Column({ type: 'boolean', default: true })
+  syncDraggedQuests!: boolean;
+}

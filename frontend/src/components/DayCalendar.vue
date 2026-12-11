@@ -13,6 +13,13 @@ import AppIcon from "./AppIcon.vue";
 import CampaignChip from "./CampaignChip.vue";
 import WorkLogDialog from "./WorkLogDialog.vue";
 import { updateWorkLog, type WorkTarget } from "../api/work-logs.api";
+import { updateTodo } from "../api/day-planner.api";
+import type { TimeboxPreview } from "../composables/useTimeboxDrop";
+import {
+  DRAG_DISTANCE_PX,
+  LIFT_VIBRATION_MS,
+  TOUCH_HOLD_MS,
+} from "../composables/useSortable";
 import { withWorkLogSound } from "../composables/action-sounds";
 import { notifyDataChanged } from "../composables/data-sync";
 import { useDayClock } from "../composables/useDayClock";
@@ -51,6 +58,7 @@ import {
   type LogLabelMode,
   type Placed,
 } from "../utils/logbook";
+import { blockMovedLine, snappedEnd, snappedStart } from "../utils/timebox";
 
 type Day = HistoryResponse["days"][number];
 type Edge = "start" | "end";
@@ -92,8 +100,16 @@ const props = withDefaults(
      * itself; on open the page moves to now (Heute's Logbuch on a phone).
      */
     flow?: boolean;
+    /** A quest dragged over the lane from Heute's list, where it would land. */
+    dropPreview?: TimeboxPreview | null;
   }>(),
-  { compact: false, hours: undefined, hiddenLogs: undefined, flow: false },
+  {
+    compact: false,
+    hours: undefined,
+    hiddenLogs: undefined,
+    flow: false,
+    dropPreview: null,
+  },
 );
 const emit = defineEmits<{ removeLog: [log: HistoryWorkLog] }>();
 
@@ -212,9 +228,17 @@ const { writeShown, isWriting } = useParentSession().childWrites(error);
 type Dialog =
   | { kind: "edit"; log: HistoryWorkLog }
   | { kind: "add"; from?: string; to?: string };
-/* One thing at a time: an edge dragged or a dialog open, never both. */
+/*
+ * One thing at a time: an edge of a stretch dragged, an appointment's block
+ * pressed (waiting for a finger's hold or a mouse's first pixels) or
+ * dragged, or a dialog open; never two.
+ */
 const interaction = ref<
-  { kind: "drag"; drag: Drag } | { kind: "dialog"; dialog: Dialog } | null
+  | { kind: "drag"; drag: Drag }
+  | { kind: "press"; press: BlockPress }
+  | { kind: "block"; drag: BlockDrag }
+  | { kind: "dialog"; dialog: Dialog }
+  | null
 >(null);
 const dialog = computed(() =>
   interaction.value?.kind === "dialog" ? interaction.value.dialog : null,
@@ -360,10 +384,219 @@ function onDragKey(event: KeyboardEvent): void {
   event.stopPropagation();
   stopDrag();
 }
-onBeforeUnmount(stopDrag);
+/*
+ * An own appointment's block (DESIGN.md › Tageskalender): the block moves
+ * its time, its bottom edge its Soll, on the quarter-hour grid; the block
+ * names its times live, Escape cancels, a status line says the result. A
+ * mouse moves it after a few pixels; a finger first holds it, so a swipe
+ * still scrolls. The quest's editor is the keyboard's way to the same.
+ */
+type BlockMode = "move" | "end";
+type BlockPress = {
+  todoId: number;
+  title: string;
+  original: { start: number; end: number };
+  pointerId: number;
+  x: number;
+  y: number;
+  touch: boolean;
+  timer: ReturnType<typeof setTimeout> | null;
+  handle: HTMLElement;
+};
+type BlockDrag = {
+  todoId: number;
+  title: string;
+  mode: BlockMode;
+  pointerId: number;
+  y: number;
+  scale: number;
+  original: { start: number; end: number };
+  start: number;
+  end: number;
+  handle: HTMLElement;
+};
+const blockDrag = computed(() =>
+  interaction.value?.kind === "block" ? interaction.value.drag : null,
+);
+/** After a save the block keeps its new place until the reload brings it. */
+const settledPlan = ref<{ todoId: number; start: number; end: number } | null>(
+  null,
+);
+
+/** While a finger moves a block, the page does not scroll under it. */
+function holdScrollStill(event: TouchEvent): void {
+  if (interaction.value?.kind === "block") event.preventDefault();
+}
+
+function liftBlock(press: BlockPress, mode: BlockMode): void {
+  if (press.timer) clearTimeout(press.timer);
+  interaction.value = {
+    kind: "block",
+    drag: {
+      todoId: press.todoId,
+      title: press.title,
+      mode,
+      pointerId: press.pointerId,
+      y: press.y,
+      scale: minutesPerPixel(),
+      original: press.original,
+      start: press.original.start,
+      end: press.original.end,
+      handle: press.handle,
+    },
+  };
+  if (!press.handle.hasPointerCapture?.(press.pointerId))
+    press.handle.setPointerCapture?.(press.pointerId);
+  press.handle.addEventListener("touchmove", holdScrollStill, {
+    passive: false,
+  });
+  error.value = null;
+  window.addEventListener("keydown", onBlockKey, true);
+}
+
+function pressBlock(
+  event: PointerEvent,
+  block: Placed<CalendarBlock>,
+  mode: BlockMode,
+): void {
+  if (
+    block.kind !== "plan" ||
+    block.todoId === undefined ||
+    event.button !== 0 ||
+    interaction.value ||
+    isWriting(`todo-${block.todoId}`)
+  )
+    return;
+  event.stopPropagation();
+  const handle = event.currentTarget as HTMLElement;
+  const press: BlockPress = {
+    todoId: block.todoId,
+    title: block.title,
+    original: { start: block.start, end: block.end },
+    pointerId: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    touch: event.pointerType === "touch",
+    timer: null,
+    handle,
+  };
+  // The bottom edge is a handle of its own: it drags at once.
+  if (mode === "end") {
+    event.preventDefault();
+    liftBlock(press, "end");
+    return;
+  }
+  if (press.touch)
+    press.timer = setTimeout(() => {
+      if (interaction.value?.kind !== "press") return;
+      navigator.vibrate?.(LIFT_VIBRATION_MS);
+      liftBlock(interaction.value.press, "move");
+    }, TOUCH_HOLD_MS);
+  else handle.setPointerCapture?.(event.pointerId);
+  interaction.value = { kind: "press", press };
+}
+
+function moveBlock(event: PointerEvent): void {
+  const current = interaction.value;
+  if (current?.kind === "press") {
+    const { press } = current;
+    if (event.pointerId !== press.pointerId) return;
+    const distance = Math.hypot(event.clientX - press.x, event.clientY - press.y);
+    // A finger that moves before its hold is over scrolls instead.
+    if (press.touch && distance > 5) endPress();
+    else if (!press.touch && distance >= DRAG_DISTANCE_PX)
+      liftBlock(press, "move");
+    return;
+  }
+  const drag = blockDrag.value;
+  if (!drag || event.pointerId !== drag.pointerId) return;
+  const delta = (event.clientY - drag.y) * drag.scale;
+  if (drag.mode === "end") {
+    drag.end = snappedEnd(drag.original.end + delta, drag.original.start);
+    return;
+  }
+  const length = drag.original.end - drag.original.start;
+  drag.start = snappedStart(drag.original.start + delta, length);
+  drag.end = drag.start + length;
+}
+
+function endPress(): void {
+  const current = interaction.value;
+  if (current?.kind !== "press") return;
+  if (current.press.timer) clearTimeout(current.press.timer);
+  const { handle, pointerId } = current.press;
+  if (handle.hasPointerCapture?.(pointerId)) handle.releasePointerCapture(pointerId);
+  interaction.value = null;
+}
+
+function stopBlock(): BlockDrag | null {
+  endPress();
+  const drag = blockDrag.value;
+  if (!drag) return null;
+  window.removeEventListener("keydown", onBlockKey, true);
+  drag.handle.removeEventListener("touchmove", holdScrollStill);
+  if (drag.handle.hasPointerCapture?.(drag.pointerId))
+    drag.handle.releasePointerCapture(drag.pointerId);
+  interaction.value = null;
+  return drag;
+}
+
+function releaseBlock(event: PointerEvent): void {
+  const current = interaction.value;
+  if (current?.kind === "press") {
+    if (event.pointerId === current.press.pointerId) endPress();
+    return;
+  }
+  if (!blockDrag.value || event.pointerId !== blockDrag.value.pointerId) return;
+  const done = stopBlock();
+  if (
+    done &&
+    (done.start !== done.original.start || done.end !== done.original.end)
+  )
+    void saveBlock(done);
+}
+
+function onBlockKey(event: KeyboardEvent): void {
+  if (event.key !== "Escape") return;
+  event.preventDefault();
+  event.stopPropagation();
+  stopBlock();
+}
+
+async function saveBlock(done: BlockDrag): Promise<void> {
+  const change =
+    done.mode === "move"
+      ? { timeOfDay: clockLabel(done.start) }
+      : { plannedDurationMinutes: done.end - done.start };
+  const saved = await writeShown(
+    () => {
+      settledPlan.value = {
+        todoId: done.todoId,
+        start: done.start,
+        end: done.end,
+      };
+      return () => (settledPlan.value = null);
+    },
+    () => updateTodo(done.todoId, change),
+    {
+      key: `todo-${done.todoId}`,
+      fallbackError: "Der Termin konnte nicht verschoben werden.",
+      reloadOnFailure: false,
+    },
+  );
+  if (!saved) return;
+  settledPlan.value = null;
+  announcement.value = blockMovedLine(done.title, done.start, done.end);
+}
+
+onBeforeUnmount(() => {
+  stopDrag();
+  stopBlock();
+});
 // Heute hidden behind another view (KeepAlive): a drag ends, a dialog closes.
 onDeactivated(() => {
   stopDrag();
+  stopBlock();
   closeDialog();
 });
 
@@ -441,7 +674,13 @@ function openLive(): void {
 
 /** Where a block is drawn: dragged and just saved blocks at their new times. */
 function span(block: Placed<CalendarBlock>): { start: number; end: number } {
-  if (block.kind !== "log") return block;
+  if (block.kind !== "log") {
+    if (block.todoId === undefined) return block;
+    const moving = blockDrag.value;
+    if (moving?.todoId === block.todoId) return moving;
+    if (settledPlan.value?.todoId === block.todoId) return settledPlan.value;
+    return block;
+  }
   const current = drag.value;
   if (current?.log.id === block.log.id) return current;
   // The running stretch keeps growing to now from its new start.
@@ -464,7 +703,24 @@ function place(block: Placed<CalendarBlock>) {
   };
 }
 const resizing = (block: Placed<CalendarBlock>) =>
-  block.kind === "log" && drag.value?.log.id === block.log.id;
+  block.kind === "log"
+    ? drag.value?.log.id === block.log.id
+    : block.todoId !== undefined && blockDrag.value?.todoId === block.todoId;
+/** An appointment's time as drawn: live while its block is dragged. */
+function planTime(block: Placed<CalendarBlock> & { kind: "plan" }): string {
+  if (!resizing(block)) return block.time;
+  const { start, end } = span(block);
+  return `${clockLabel(start)}–${clockLabel(end)}`;
+}
+/** Where a quest dragged from Heute's list would land on the lane. */
+const previewStyle = computed(() =>
+  props.dropPreview
+    ? {
+        "--top": props.dropPreview.start - axis.value.from * 60,
+        "--length": props.dropPreview.end - props.dropPreview.start,
+      }
+    : null,
+);
 /**
  * A one-line label adds the length only with the lane's whole width: where
  * stretches share it, the title is what tells them apart (the length is in
@@ -528,6 +784,7 @@ watch(
   () => props.day.date,
   () => {
     stopDrag();
+    stopBlock();
     closeDialog();
     error.value = null;
     void scrollToStart();
@@ -596,6 +853,9 @@ watch(
           ref="lane"
           class="day-calendar__lane"
           :class="{ 'day-calendar__lane--addable': targets.length }"
+          data-timebox-lane
+          :data-axis-from="axis.from"
+          :data-axis-to="axis.to"
           @click="onLaneClick"
         >
           <ol class="day-calendar__blocks" aria-label="Zeitachse">
@@ -627,21 +887,41 @@ watch(
                     >{{ block.title }}, erledigt um {{ block.time }}</span
                   >
                 </div>
+                <!-- An own quest's block drags by pointer; its editor is the keyboard's way. -->
                 <div
                   v-else
                   class="plan-block"
-                  :class="{ 'plan-block--event': block.source === 'event' }"
+                  :class="{
+                    'plan-block--event': block.source === 'event',
+                    'plan-block--movable': block.todoId !== undefined,
+                  }"
+                  :data-no-swipe="block.todoId !== undefined ? '' : undefined"
+                  @pointerdown="pressBlock($event, block, 'move')"
+                  @pointermove="moveBlock"
+                  @pointerup="releaseBlock"
+                  @pointercancel="stopBlock"
+                  @lostpointercapture="releaseBlock"
                 >
                   <strong class="day-calendar__title-text">{{
                     block.title
                   }}</strong>
                   <span class="day-calendar__meta"
-                    >{{ block.time
+                    >{{ planTime(block)
                     }}<template v-if="block.source === 'event'">
                       · Google</template
                     ></span
                   >
                 </div>
+                <span
+                  v-if="block.source !== 'done' && block.todoId !== undefined"
+                  class="log-handle log-handle--end plan-handle"
+                  data-no-swipe
+                  aria-hidden="true"
+                  @pointerdown="pressBlock($event, block, 'end')"
+                  @pointermove="moveBlock"
+                  @pointerup="releaseBlock"
+                  @pointercancel="stopBlock"
+                />
               </template>
               <template v-else>
                 <button
@@ -733,6 +1013,23 @@ watch(
               </template>
             </li>
           </ol>
+          <!-- Where a quest dragged from the list would land: dashed, not yet there. -->
+          <div
+            v-if="dropPreview && previewStyle"
+            class="drop-preview"
+            :class="{ 'drop-preview--saving': dropPreview.saving }"
+            :style="previewStyle"
+            aria-hidden="true"
+          >
+            <strong class="day-calendar__title-text">{{
+              dropPreview.title
+            }}</strong>
+            <span class="day-calendar__meta"
+              >{{ clockLabel(dropPreview.start) }}–{{
+                clockLabel(dropPreview.end)
+              }}</span
+            >
+          </div>
           <div
             v-if="showsNow"
             class="day-calendar__now"
@@ -1032,6 +1329,51 @@ watch(
 /* Read-only events of a Google calendar: the same block without its edge. */
 .plan-block--event {
   box-shadow: none;
+}
+
+/* An own quest's appointment moves by dragging; a finger holds it first. */
+.plan-block--movable {
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.day-calendar__slot--resizing .plan-block {
+  background: var(--color-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--color-line),
+    var(--shadow-card);
+  cursor: grabbing;
+}
+
+/*
+ * A quest dragged from Heute's list over the lane: a dashed block in the
+ * action colour where it would land, with its times. A drop target, not
+ * yet a plan; while it is saved it stays, quieter.
+ */
+.drop-preview {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--top) * var(--minute));
+  right: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-height: var(--tap);
+  height: calc(var(--length) * var(--minute));
+  overflow: hidden;
+  padding: 0.25rem 0.375rem 0.25rem 0.625rem;
+  border: 2px dashed var(--color-action);
+  border-radius: 0.625rem;
+  background: var(--color-action-tint);
+  color: var(--color-ink);
+  pointer-events: none;
+}
+
+.drop-preview--saving {
+  border-style: solid;
+  opacity: 0.7;
 }
 
 /*

@@ -47,6 +47,7 @@ const todo = (
   postponedThrough: null,
   postponeAskedAt: null,
   focusBlock: 'default',
+  timeboxed: false,
   createdAt: AT,
   updatedAt: AT,
   deletedAt: null,
@@ -80,6 +81,7 @@ const empty = (): ExportData => ({
     dayBest: null,
     celebration: null,
     hint: null,
+    calendar: null,
   },
 });
 
@@ -106,9 +108,9 @@ describe('checkExportFile', () => {
   });
 
   it('names the version it cannot read', () => {
-    const check = checkExportFile({ ...file(empty()), formatVersion: 3 });
+    const check = checkExportFile({ ...file(empty()), formatVersion: 4 });
     expect(check).toMatchObject({ ok: false });
-    expect(!check.ok && check.problems[0]).toContain('Formatversion 3');
+    expect(!check.ok && check.problems[0]).toContain('Formatversion 4');
   });
 
   it('reads a file of version 1 as "not set" for what it did not have', () => {
@@ -163,6 +165,23 @@ describe('checkExportFile', () => {
       postpone: { askOnPostpone: false, firstQuestionShown: true },
     });
     expect(planImport(data, noExistingKeys()).add.todos).toHaveLength(1);
+  });
+
+  it('reads a file of version 2 without dragged-in quests and with default calendar settings', () => {
+    const version2Todo: Record<string, unknown> = { ...todo(1, 'Putzen') };
+    delete version2Todo.timeboxed;
+    const version2Settings: Record<string, unknown> = { ...empty().settings };
+    delete version2Settings.calendar;
+    const check = checkExportFile({
+      format: EXPORT_FORMAT,
+      formatVersion: 2,
+      exportedAt: AT,
+      data: { ...empty(), todos: [version2Todo], settings: version2Settings },
+    });
+    expect(check.ok).toBe(true);
+    const data = check.ok ? check.document.data : empty();
+    expect(data.todos).toEqual([todo(1, 'Putzen')]);
+    expect(data.settings.calendar).toBeNull();
   });
 
   it('checks the fields that came with version 2', () => {

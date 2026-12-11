@@ -2,14 +2,16 @@ import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { ref, type Ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { updateWorkLog } from "../api/work-logs.api";
+import { updateTodo } from "../api/day-planner.api";
 import { VIEW_SESSION, type ViewSession } from "../composables/useViewSession";
 import { useWrites } from "../composables/useWrites";
 import { timerKey, type TimerController } from "../composables/useTimer";
 import type { Timer } from "../types/timer";
-import { aHistoryItem } from "../test/builders";
+import { aHistoryItem, aPlannedItem } from "../test/builders";
 import type { HistoryResponse, HistoryWorkLog } from "../types/history";
 import DayCalendar from "./DayCalendar.vue";
 
+vi.mock("../api/day-planner.api", () => ({ updateTodo: vi.fn() }));
 vi.mock("../api/work-logs.api", () => ({
   createWorkLog: vi.fn(),
   updateWorkLog: vi.fn(),
@@ -392,6 +394,109 @@ describe("DayCalendar", () => {
     expect(wrapper.find(".day-calendar__hours").exists()).toBe(false);
     expect(wrapper.attributes("aria-label")).toBe("Mittwoch, 7. Okt.");
     expect(wrapper.attributes("style")).toContain("--from: 5");
+  });
+});
+
+describe("DayCalendar: an own quest's appointment (docs/timebox.md)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-07T12:00:00.000Z"));
+    vi.mocked(updateTodo).mockResolvedValue(undefined as never);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const withAppointment = () =>
+    render({
+      day: day({
+        planned: [
+          aPlannedItem({
+            key: "todo:5",
+            id: 5,
+            title: "Telefonat",
+            date: DATE,
+            scheduledDate: DATE,
+            timeOfDay: "16:30",
+            plannedDurationMinutes: 30,
+          }),
+        ],
+        external: [
+          {
+            id: 9,
+            title: "Besprechung",
+            start: "2026-10-07T13:00:00.000Z",
+            end: "2026-10-07T14:00:00.000Z",
+          },
+        ],
+      }),
+    });
+  const appointment = (wrapper: Wrapper) =>
+    wrapper.get(".plan-block--movable");
+  async function move(
+    target: ReturnType<Wrapper["get"]>,
+    minutes: number,
+    finish: "up" | "escape" = "up",
+  ) {
+    await target.trigger("pointerdown", { button: 0, pointerId: 3, clientY: 100 });
+    // The first pixels lift it; then it follows the pointer.
+    await target.trigger("pointermove", { pointerId: 3, clientY: 108 });
+    await target.trigger("pointermove", {
+      pointerId: 3,
+      clientY: 100 + minutes * PX_PER_MINUTE,
+    });
+    if (finish === "escape")
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    else await target.trigger("pointerup", { pointerId: 3 });
+    await flushPromises();
+  }
+
+  it("moves its time on the quarter-hour grid and says so", async () => {
+    const wrapper = withAppointment();
+    const block = appointment(wrapper);
+    await block.trigger("pointerdown", { button: 0, pointerId: 3, clientY: 100 });
+    await block.trigger("pointermove", { pointerId: 3, clientY: 108 });
+    await block.trigger("pointermove", {
+      pointerId: 3,
+      clientY: 100 + 52 * PX_PER_MINUTE,
+    });
+    // Live times on the block while it moves.
+    expect(block.text()).toContain("17:15–17:45");
+    await block.trigger("pointerup", { pointerId: 3 });
+    await flushPromises();
+    expect(updateTodo).toHaveBeenCalledWith(5, { timeOfDay: "17:15" });
+    expect(wrapper.get('[role="status"]').text()).toBe(
+      "„Telefonat“ geht jetzt von 17:15 bis 17:45.",
+    );
+  });
+
+  it("changes its Soll by the bottom edge", async () => {
+    const wrapper = withAppointment();
+    await move(wrapper.get(".plan-handle"), 40);
+    expect(updateTodo).toHaveBeenCalledWith(5, { plannedDurationMinutes: 75 });
+  });
+
+  it("goes back on Escape and saves nothing", async () => {
+    const wrapper = withAppointment();
+    await move(appointment(wrapper), 60, "escape");
+    expect(appointment(wrapper).text()).toContain("16:30");
+    await appointment(wrapper).trigger("pointerup", { pointerId: 3 });
+    await flushPromises();
+    expect(updateTodo).not.toHaveBeenCalled();
+  });
+
+  it("leaves a Google event where it is", () => {
+    const wrapper = withAppointment();
+    expect(wrapper.findAll(".plan-block--movable")).toHaveLength(1);
+    expect(wrapper.findAll(".plan-handle")).toHaveLength(1);
+  });
+
+  it("draws a quest dragged from the list where it would land", () => {
+    const wrapper = render({
+      dropPreview: { title: "Bugfixen", start: 630, end: 675, saving: false },
+    });
+    const preview = wrapper.get(".drop-preview");
+    expect(preview.text()).toContain("Bugfixen");
+    expect(preview.text()).toContain("10:30–11:15");
   });
 });
 

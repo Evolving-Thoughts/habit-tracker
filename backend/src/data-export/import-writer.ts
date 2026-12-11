@@ -34,6 +34,7 @@ import { ReflectionEntity } from '../reflections/reflection.entity';
 import { TodoEntity } from '../todos/entities/todo.entity';
 import { GoalSnapshotEntity } from '../todos/goal-snapshot.entity';
 import { PostponeSettingsEntity } from '../todos/postpone-settings.entity';
+import { CalendarSettingsEntity } from '../calendar/calendar.entities';
 import { cleanNotes } from '../todos/todo-notes';
 import { WeekReviewEntity } from '../week-review/week-review.entity';
 import { WorkLogEntity } from '../work-logs/work-log.entity';
@@ -265,6 +266,7 @@ export async function wipeAccount(
     'celebration_settings',
     'hint_acknowledgements',
     'hint_settings',
+    'calendar_settings',
   ])
     await run(`DELETE FROM "${table}" WHERE "userId" = $1`);
 }
@@ -299,6 +301,11 @@ export async function writeSettings(
     });
   if (settings.hint)
     await manager.insert(HintSettingsEntity, { userId, ...settings.hint });
+  if (settings.calendar)
+    await manager.insert(CalendarSettingsEntity, {
+      userId,
+      ...settings.calendar,
+    });
 }
 
 /** Parents before their children, so every parent id is known in time. */

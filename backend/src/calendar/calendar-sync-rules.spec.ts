@@ -382,6 +382,7 @@ describe('calendar sync: quests going out', () => {
     completedAt: null,
     deletedAt: null,
     updatedAt: T1,
+    timeboxed: false,
     ...change,
   });
 
@@ -465,6 +466,42 @@ describe('calendar sync: quests going out', () => {
         '2026-11-20T23:15:00.000Z',
       ),
       localUpdatedAt: T1,
+    });
+  });
+
+  describe('quests dragged into the day calendar', () => {
+    const dragged = (id: number) => todo(id, { timeboxed: true });
+
+    it('stand in Google like any appointment while the setting is on', () => {
+      const plan = todoPushes([], [], [dragged(1), todo(2)], true);
+      expect(names(plan.push)).toEqual(['insert 1', 'insert 2']);
+    });
+
+    it('get no event while the setting is off; other appointments still do', () => {
+      const plan = todoPushes([], [], [dragged(1), todo(2)], false);
+      expect(names(plan.push)).toEqual(['insert 2']);
+    });
+
+    it('lose an event they already have once the setting goes off', () => {
+      const plan = todoPushes(
+        [link('a', { todoId: 1 }), link('b', { todoId: 2 })],
+        [dragged(1), todo(2)],
+        [dragged(1), todo(2)],
+        false,
+      );
+      expect(names(plan.push)).toEqual(['delete a']);
+      expect(plan.unlink).toEqual([]);
+    });
+
+    it('keep their link when completed, as any appointment does', () => {
+      const plan = todoPushes(
+        [link('a', { todoId: 1 })],
+        [todo(1, { timeboxed: true, completedAt: T2 })],
+        [],
+        true,
+      );
+      expect(plan.push).toEqual([]);
+      expect(plan.unlink.map(({ name }) => name)).toEqual(['a']);
     });
   });
 });

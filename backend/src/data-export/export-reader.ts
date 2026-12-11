@@ -34,6 +34,7 @@ import { ReflectionEntity } from '../reflections/reflection.entity';
 import { TodoEntity } from '../todos/entities/todo.entity';
 import { GoalSnapshotEntity } from '../todos/goal-snapshot.entity';
 import { PostponeSettingsEntity } from '../todos/postpone-settings.entity';
+import { CalendarSettingsEntity } from '../calendar/calendar.entities';
 import { WeekReviewEntity } from '../week-review/week-review.entity';
 import { WorkLogEntity } from '../work-logs/work-log.entity';
 import type { RowOf, Shape } from './export-fields';
@@ -263,6 +264,7 @@ export async function readExportData(
         CelebrationSettingsEntity,
       ),
       hint: await setting(SETTINGS.hint, HintSettingsEntity),
+      calendar: await setting(SETTINGS.calendar, CalendarSettingsEntity),
     },
   };
 }

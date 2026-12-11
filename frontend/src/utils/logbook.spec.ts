@@ -108,6 +108,8 @@ describe("blocks of a day", () => {
       ["Telefonat", 990, 1020, "16:30"],
       ["Besprechung", 780, 840, "13:00–14:00"],
     ]);
+    // Only the own open quest's block can be dragged.
+    expect(blocks.map(({ todoId }) => todoId)).toEqual([undefined, 5, undefined]);
   });
 });
 

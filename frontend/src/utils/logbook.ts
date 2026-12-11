@@ -76,6 +76,11 @@ export type PlanBlock = AxisBlock & {
   time: string;
   /** "done" marks the moment something without a planned time was ticked off. */
   source: "appointment" | "event" | "done";
+  /**
+   * An own open quest's appointment: its block drags in the calendar to
+   * move the time or, by its bottom edge, change its Soll (docs/timebox.md).
+   */
+  todoId?: number;
 };
 
 /** Where a block ends as drawn: a short one still takes its least room. */
@@ -181,12 +186,17 @@ export function planBlocks(day: PlannedDay): PlanBlock[] {
     ...(day.planned ?? []).flatMap((item) =>
       item.timeOfDay
         ? [
-            timed(
-              `planned:${item.key}`,
-              item.title,
-              item.timeOfDay,
-              item.plannedDurationMinutes,
-            ),
+            {
+              ...timed(
+                `planned:${item.key}`,
+                item.title,
+                item.timeOfDay,
+                item.plannedDurationMinutes,
+              ),
+              ...(item.type === "todo" && item.id !== null
+                ? { todoId: item.id }
+                : {}),
+            },
           ]
         : [],
     ),

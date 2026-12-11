@@ -1,12 +1,26 @@
 <script setup lang="ts">
 import { deviceChoice, oneOf } from "../composables/device-choice";
 import { computed, onActivated, onDeactivated, ref, watch } from "vue";
-import { getHabits, getToday, getTodos } from "../api/day-planner.api";
+import {
+  getHabits,
+  getToday,
+  getTodos,
+  restoreDayPlaces,
+  updateTodo,
+} from "../api/day-planner.api";
 import { useRowDialogs } from "../composables/useRowDialogs";
 import { useRowHost, type RowCall } from "../composables/useRowHost";
 import { useSortable } from "../composables/useSortable";
 import { useSwipePages } from "../composables/useSwipePages";
 import { useDayDrop } from "../composables/useDayDrop";
+import { useTimeboxDrop } from "../composables/useTimeboxDrop";
+import type { HeldOther } from "../composables/useTicks";
+import { clockLabel } from "../utils/logbook";
+import {
+  timeboxAnnouncement,
+  timeboxDoneLine,
+  timeboxMinutes,
+} from "../utils/timebox";
 import { useViewSession } from "../composables/useViewSession";
 import { useTicks } from "../composables/useTicks";
 import { useLogRemoval } from "../composables/useLogRemoval";
@@ -56,6 +70,7 @@ import {
   withinWindow,
   type EventEntry,
   type ItemEntry,
+  type QuestEntry,
   type RunEntry,
   type TodayRead,
 } from "../utils/day-entry";
@@ -225,8 +240,14 @@ const weekGoal = computed(() => {
     ),
   };
 });
-/* Wide screens: the day calendar stands beside the list. */
-const wide = useMediaQuery("(min-width: 64rem)");
+/*
+ * Wide screens, and a phone held sideways (landscape and low, yet wide
+ * enough for both): the day calendar stands beside the list. Keep in step
+ * with the `today-view--split` rules below.
+ */
+const wide = useMediaQuery(
+  "(min-width: 64rem), (orientation: landscape) and (max-height: 30rem) and (min-width: 40rem)",
+);
 /*
  * Narrower, the list and the day calendar take turns: "Liste · Logbuch"
  * under the head, remembered on this device; the list comes first. A day
@@ -294,6 +315,7 @@ const openAppointments = computed(() =>
 const ticks = useTicks(session.write, {
   onOtherUndo: (held) => {
     if (held.kind === "log") restoreLog(held.id);
+    if (held.kind === "timebox") void undoTimebox(held);
   },
 });
 const { hiddenLogs, removeLog, restoreLog } = useLogRemoval(
@@ -545,6 +567,71 @@ function stepOf(item: ItemEntry, direction: "up" | "down") {
     );
 }
 
+/*
+ * Planen per Ziehen (docs/timebox.md): a card dropped on the day calendar
+ * beside the list gets the day and the quarter hour it lands on, its Soll
+ * stays its length; it becomes an appointment, sorted by its time among the
+ * others. The toast takes it back.
+ */
+const timebox = useTimeboxDrop({
+  entryOf: (drag) =>
+    sortables.value.find((entry) => isDragged(entry, drag)) ?? null,
+  busy: (entry) => session.busy.value || host.busy(entryKey(entry)),
+  place: placeQuest,
+  notice: (line) => notice(line),
+});
+async function placeQuest(quest: QuestEntry, start: number): Promise<void> {
+  const before = {
+    date: quest.date,
+    timeOfDay: quest.timeOfDay,
+    dayPosition: quest.dayPosition ?? null,
+  };
+  const placed = await session.write(
+    () =>
+      updateTodo(quest.todoId, {
+        scheduledDate: today.value,
+        timeOfDay: clockLabel(start),
+        timeboxed: true,
+      }),
+    {
+      key: entryKey(quest),
+      fallbackError: `„${quest.title}“ konnte nicht eingeplant werden.`,
+    },
+  );
+  if (!placed) return;
+  orderMessage.value = timeboxAnnouncement(
+    quest.title,
+    start,
+    timeboxMinutes(quest.plannedDurationMinutes),
+  );
+  ticks.offerUndo(
+    { kind: "timebox", todoId: quest.todoId, before },
+    timeboxDoneLine(quest.title, start),
+  );
+}
+/** "Rückgängig": its day and time as they were, and its place in the order. */
+async function undoTimebox(
+  held: Extract<HeldOther, { kind: "timebox" }>,
+): Promise<void> {
+  const { todoId, before } = held;
+  await session.write(
+    async () => {
+      await updateTodo(todoId, {
+        scheduledDate: before.date,
+        timeOfDay: before.timeOfDay,
+      });
+      if (before.date)
+        await restoreDayPlaces([
+          { type: "todo", id: todoId, dayPosition: before.dayPosition },
+        ]);
+    },
+    {
+      key: `todo-${todoId}`,
+      fallbackError: "Das Einplanen ließ sich nicht zurücknehmen.",
+    },
+  );
+}
+
 /* The whole card drags: the focus card and every row of the order. */
 useSortable(order, {
   item: DRAGGABLE,
@@ -554,16 +641,20 @@ useSortable(order, {
       return day && todayDrop(day, from, to);
     }),
   // A card dropped on "Auf morgen" in the head moves there, at once, an
-  // appointment with its time; what may not move says why.
-  dropTarget: useDayDrop({
-    entryOf: (drag) =>
-      sortables.value.find((entry) => isDragged(entry, drag)) ??
-      null,
-    today: () => today.value,
-    busy: (entry) => session.busy.value || host.busy(entryKey(entry)),
-    ticks,
-    notice: (line) => notice(line),
-  }),
+  // appointment with its time; what may not move says why. One dropped on
+  // the day calendar beside the list is planned at that time.
+  dropTarget: [
+    useDayDrop({
+      entryOf: (drag) =>
+        sortables.value.find((entry) => isDragged(entry, drag)) ??
+        null,
+      today: () => today.value,
+      busy: (entry) => session.busy.value || host.busy(entryKey(entry)),
+      ticks,
+      notice: (line) => notice(line),
+    }),
+    timebox.target,
+  ],
 });
 
 /** A short line above the list: what a drop did or why it did not. */
@@ -736,7 +827,11 @@ onDeactivated(() => {
 </script>
 
 <template>
-  <main ref="page" class="today-view" :class="{ 'today-view--split': wide }">
+  <main
+    ref="page"
+    class="today-view"
+    :class="{ 'today-view--split': wide }"
+  >
     <div class="today-view__list" v-bind="swipeSurface">
       <header class="today-view__header">
         <div class="today-view__title">
@@ -1192,6 +1287,8 @@ onDeactivated(() => {
       :date="shownDate"
       :hidden-logs="hiddenLogs"
       :flow="!wide"
+      :drop-preview="otherDay ? null : timebox.preview.value"
+      :drop-hint="otherDay ? null : timebox.hint.value"
       @remove-log="removeLog"
     />
     <div
@@ -1683,6 +1780,35 @@ onDeactivated(() => {
 
   .today-view--split .today-view__title {
     flex: 1 1 16rem;
+  }
+}
+
+/*
+ * A phone held sideways: list and calendar side by side as on a wide
+ * screen, closer together, the calendar a little narrower and as tall as
+ * the low window allows. Keep the query in step with `wide` above.
+ */
+@media (orientation: landscape) and (max-height: 30rem) and (min-width: 40rem) and (max-width: 63.99rem) {
+  .today-view--split {
+    --calendar-width: clamp(16rem, 40vw, 22rem);
+
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--calendar-width);
+    gap: var(--space-4);
+    align-items: start;
+    width: calc(100% - 2 * var(--space-4));
+    padding-top: var(--space-3);
+    padding-bottom: var(--space-4);
+  }
+
+  .today-view--split .today-view__calendar {
+    position: sticky;
+    top: calc(3.5rem + var(--space-2));
+    height: calc(100dvh - 3.5rem - var(--space-4));
+  }
+
+  .today-view--split .today-view__header {
+    flex-wrap: wrap;
   }
 }
 

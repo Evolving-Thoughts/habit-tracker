@@ -48,10 +48,11 @@ type SortableOptions = {
   sort?: boolean;
   /**
    * Targets outside the list a card can be dropped on, such as "Morgen" in
-   * Heute's head (`[data-day-drop]`). Over one the card's place in the list
-   * does not change; on release `onDrop` runs instead of `onMove`.
+   * Heute's head (`[data-day-drop]`) or the day calendar beside it. Over one
+   * the card's place in the list does not change; on release `onDrop` runs
+   * instead of `onMove`.
    */
-  dropTarget?: DropTarget;
+  dropTarget?: DropTarget | DropTarget[];
   /**
    * A finger held a card long enough to lift it and let go without moving
    * it: no drag, a gesture of its own (the campaign board marks the card).
@@ -60,15 +61,25 @@ type SortableOptions = {
   onHold?: (item: HTMLElement) => void;
 };
 
+/** Where the pointer is, in the viewport's pixels. */
+export type DropPoint = { x: number; y: number };
+
 /** A place outside the list that takes a card (see `dropTarget`). */
 export type DropTarget = {
   /** Selector of the elements that take a card. */
   selector: string;
   /** Whether this card may land there; a target it may not stays quiet. */
   accepts?: (item: HTMLElement, target: HTMLElement) => boolean;
-  onDrop: (item: HTMLElement, target: HTMLElement) => void;
+  onDrop: (item: HTMLElement, target: HTMLElement, point: DropPoint | null) => void;
   /** Released over a target that does not take this card: say why. */
   onRefuse?: (item: HTMLElement, target: HTMLElement) => void;
+  /**
+   * Follows every move of the drag: the target under the pointer that takes
+   * the card, or null. For a target that shows where the card would land.
+   */
+  track?: (item: HTMLElement, target: HTMLElement | null, point: DropPoint) => void;
+  /** The drag ended anywhere but on this target, Escape included. */
+  onCancel?: (item: HTMLElement) => void;
 };
 
 /**
@@ -100,17 +111,20 @@ function pointOf(event: Event): { x: number; y: number } | null {
  * The drag layer lets the pointer through (`pointer-events: none`), so the
  * element under it is the page's own.
  */
-function trackDropTarget(target: DropTarget, item: HTMLElement) {
-  let over: HTMLElement | null = null;
+function trackDropTarget(targets: DropTarget[], item: HTMLElement) {
+  let over: { target: DropTarget; element: HTMLElement } | null = null;
   /** A target under the pointer that does not take this card. */
-  let refused: HTMLElement | null = null;
-  let point: { x: number; y: number } | null = null;
+  let refused: { target: DropTarget; element: HTMLElement } | null = null;
+  let point: DropPoint | null = null;
   const root = document.documentElement;
-  const mark = (next: HTMLElement | null) => {
-    if (next === over) return;
-    over?.classList.remove(DROP_OVER_CLASS);
+  const mark = (next: typeof over) => {
+    if (next?.element === over?.element) {
+      over = next;
+      return;
+    }
+    over?.element.classList.remove(DROP_OVER_CLASS);
     over = next;
-    over?.classList.add(DROP_OVER_CLASS);
+    over?.element.classList.add(DROP_OVER_CLASS);
     // The card under the pointer shrinks towards it, so the target shows.
     const card = document.querySelector<HTMLElement>(".sortable-fallback");
     if (card && point && over) {
@@ -125,17 +139,29 @@ function trackDropTarget(target: DropTarget, item: HTMLElement) {
   const onMove = (event: Event) => {
     point = pointOf(event);
     if (!point) return;
-    const hit = document
-      .elementFromPoint(point.x, point.y)
-      ?.closest<HTMLElement>(target.selector);
-    const takes = !!hit && (target.accepts?.(item, hit) ?? true);
-    const next = hit && !takes ? hit : null;
-    if (next !== refused) {
-      refused?.classList.remove(DROP_REFUSED_CLASS);
-      next?.classList.add(DROP_REFUSED_CLASS);
-      refused = next;
+    const under = document.elementFromPoint(point.x, point.y);
+    let hit: { target: DropTarget; element: HTMLElement } | null = null;
+    for (const target of targets) {
+      const element = under?.closest<HTMLElement>(target.selector);
+      if (element) {
+        hit = { target, element };
+        break;
+      }
     }
-    mark(takes ? hit! : null);
+    const takes = !!hit && (hit.target.accepts?.(item, hit.element) ?? true);
+    const next = hit && !takes ? hit : null;
+    if (next?.element !== refused?.element) {
+      refused?.element.classList.remove(DROP_REFUSED_CLASS);
+      next?.element.classList.add(DROP_REFUSED_CLASS);
+    }
+    refused = next;
+    mark(takes ? hit : null);
+    for (const target of targets)
+      target.track?.(
+        item,
+        over?.target === target ? over.element : null,
+        point,
+      );
   };
   const events = ["mousemove", "touchmove", "pointermove"] as const;
   for (const name of events)
@@ -144,19 +170,32 @@ function trackDropTarget(target: DropTarget, item: HTMLElement) {
   return {
     /**
      * Where the card was released: on a target that takes it, on one that
-     * does not, or neither. Ends the tracking.
+     * does not, or neither, and the last point. Ends the tracking.
      */
-    stop(): { landed: HTMLElement | null; refused: HTMLElement | null } {
+    stop(): {
+      landed: { target: DropTarget; element: HTMLElement } | null;
+      refused: { target: DropTarget; element: HTMLElement } | null;
+      point: DropPoint | null;
+    } {
       for (const name of events)
         document.removeEventListener(name, onMove, { capture: true });
       root.removeAttribute(DRAGGING_ATTRIBUTE);
-      const result = { landed: over, refused };
+      const result = { landed: over, refused, point };
       mark(null);
-      refused?.classList.remove(DROP_REFUSED_CLASS);
+      refused?.element.classList.remove(DROP_REFUSED_CLASS);
       refused = null;
       return result;
     },
   };
+}
+
+/**
+ * Ends the drag SortableJS is running, as a release would: it listens for
+ * the release on the document (pointer, mouse or touch, by browser).
+ */
+function releaseDrag(): void {
+  for (const type of ["pointerup", "mouseup", "touchend"])
+    document.dispatchEvent(new Event(type, { bubbles: true }));
 }
 
 /** A finger has to rest this long before a card lifts, so a swipe still scrolls. */
@@ -191,6 +230,21 @@ export function useSortable(
    */
   let home: { parent: Node; next: Node | null } | null = null;
   let tracking: ReturnType<typeof trackDropTarget> | null = null;
+  /** Escape during a drag: it ends where it began, nothing changes. */
+  let cancelled = false;
+  const targets = (): DropTarget[] =>
+    options.dropTarget === undefined
+      ? []
+      : Array.isArray(options.dropTarget)
+        ? options.dropTarget
+        : [options.dropTarget];
+  function onDragKey(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || !lifted) return;
+    event.preventDefault();
+    event.stopPropagation();
+    cancelled = true;
+    releaseDrag();
+  }
 
   watch(
     container,
@@ -254,8 +308,9 @@ export function useSortable(
           home = item.parentNode
             ? { parent: item.parentNode, next: item.nextSibling }
             : null;
-          if (options.dropTarget)
-            tracking = trackDropTarget(options.dropTarget, item);
+          cancelled = false;
+          window.addEventListener("keydown", onDragKey, true);
+          if (targets().length) tracking = trackDropTarget(targets(), item);
         },
         onEnd({
           item,
@@ -268,13 +323,18 @@ export function useSortable(
         }) {
           if (lifted) noteDragEnd();
           lifted = false;
+          window.removeEventListener("keydown", onDragKey, true);
           const origin = home;
           home = null;
-          const { landed, refused } = tracking?.stop() ?? {
+          const { landed, refused, point } = tracking?.stop() ?? {
             landed: null,
             refused: null,
+            point: null,
           };
           tracking = null;
+          for (const target of targets())
+            if (cancelled || landed?.target !== target)
+              target.onCancel?.(item);
           const putBack = () => {
             // Back exactly where it stood; the data decides where it shows.
             if (
@@ -285,14 +345,19 @@ export function useSortable(
             else if (oldIndex !== undefined)
               from.insertBefore(item, from.children[oldIndex] ?? null);
           };
-          if (landed && options.dropTarget) {
+          if (cancelled) {
+            cancelled = false;
             putBack();
-            options.dropTarget.onDrop(item, landed);
             return;
           }
-          if (refused && options.dropTarget) {
+          if (landed) {
             putBack();
-            options.dropTarget.onRefuse?.(item, refused);
+            landed.target.onDrop(item, landed.element, point);
+            return;
+          }
+          if (refused) {
+            putBack();
+            refused.target.onRefuse?.(item, refused.element);
             return;
           }
           if (
@@ -316,6 +381,7 @@ export function useSortable(
   );
 
   onBeforeUnmount(() => {
+    window.removeEventListener("keydown", onDragKey, true);
     tracking?.stop();
     sortable?.destroy();
   });

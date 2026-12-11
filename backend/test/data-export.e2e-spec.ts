@@ -243,6 +243,10 @@ describe('Data export and import (e2e)', () => {
       })
       .expect(200);
     await client.put('/hint-settings').send({ enabled: false }).expect(200);
+    await client
+      .put('/calendar/settings')
+      .send({ syncDraggedQuests: false })
+      .expect(200);
     await client.put('/hints/cue-anchor/acknowledgement').expect(200);
     // Spent moments, as a device's claim leaves them.
     await db.getRepository(CelebratedDayEntity).insert({
@@ -360,7 +364,7 @@ describe('Data export and import (e2e)', () => {
     const file = response.body as ExportDocument;
     expect(file).toMatchObject({
       format: 'habit-tracker-export',
-      formatVersion: 2,
+      formatVersion: 3,
     });
     expect(counts(file.data)).toMatchObject({
       categories: 1,
@@ -405,6 +409,7 @@ describe('Data export and import (e2e)', () => {
         workGoalNotification: true,
       },
       hint: { enabled: false },
+      calendar: { syncDraggedQuests: false },
     });
     expect(file.data.settings.postpone).toEqual({
       askOnPostpone: false,
@@ -469,6 +474,9 @@ describe('Data export and import (e2e)', () => {
       enabled: false,
       acknowledged: ['cue-anchor'],
     });
+    expect(
+      (await as(USER_C).get('/calendar/settings').expect(200)).body,
+    ).toEqual({ syncDraggedQuests: false });
   });
 
   it('still imports a file of format version 1', async () => {
@@ -488,7 +496,7 @@ describe('Data export and import (e2e)', () => {
           'hintAcknowledgements',
         ),
         todos: current.data.todos.map((todo) =>
-          without(todo, 'targetDate', 'targetKind'),
+          without(todo, 'targetDate', 'targetKind', 'timeboxed'),
         ),
         settings: {
           nudge: without(nudge!, 'workStartReminder'),
@@ -518,6 +526,7 @@ describe('Data export and import (e2e)', () => {
           nudge: { ...nudge!, workStartReminder: true },
           celebration: null,
           hint: null,
+          calendar: null,
         },
       }),
     );
@@ -660,10 +669,10 @@ describe('Data export and import (e2e)', () => {
     const newer = await preview(
       TEST_USER,
       'replace',
-      { ...file, formatVersion: 3 },
+      { ...file, formatVersion: 4 },
       400,
     );
-    expect(newer.message).toContain('Formatversion 3');
+    expect(newer.message).toContain('Formatversion 4');
     const broken = await preview(
       TEST_USER,
       'replace',

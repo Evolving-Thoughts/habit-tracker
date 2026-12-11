@@ -42,14 +42,36 @@ function fromVersion1(data: Raw): Raw {
 }
 
 /**
+ * Version 2 (until December 2026) had no dragged-in quests (docs/timebox.md):
+ * none of its quests is one, and the calendar settings are the defaults.
+ */
+function fromVersion2(data: Raw): Raw {
+  const settings = data.settings;
+  return {
+    ...data,
+    todos: Array.isArray(data.todos)
+      ? data.todos.map((todo: unknown) =>
+          isObject(todo) ? { timeboxed: false, ...todo } : todo,
+        )
+      : data.todos,
+    settings: isObject(settings) ? { calendar: null, ...settings } : settings,
+  };
+}
+
+/**
  * A readable older file in the shape of the current version, untouched
  * otherwise. Returns the input itself for the current version.
  */
 export function upgradeExportFile(file: Raw): Raw {
-  if (file.formatVersion !== 1 || !isObject(file.data)) return file;
+  if (
+    (file.formatVersion !== 1 && file.formatVersion !== 2) ||
+    !isObject(file.data)
+  )
+    return file;
+  const data = file.formatVersion === 1 ? fromVersion1(file.data) : file.data;
   return {
     ...file,
     formatVersion: EXPORT_FORMAT_VERSION,
-    data: fromVersion1(file.data),
+    data: fromVersion2(data),
   };
 }
