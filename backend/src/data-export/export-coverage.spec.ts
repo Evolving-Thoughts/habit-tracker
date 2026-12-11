@@ -165,6 +165,7 @@ const LEFT_OUT = [
   'push_subscriptions',
   'push_deliveries',
   'wake_tokens',
+  'idempotency_keys',
   'calendar_connections',
   'calendar_oauth_states',
   'external_calendars',

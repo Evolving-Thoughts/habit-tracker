@@ -41,6 +41,7 @@ import { WorkStartReminder1798400000000 } from './migrations/1798400000000-WorkS
 import { Celebrations1798500000000 } from './migrations/1798500000000-Celebrations';
 import { Hints1798600000000 } from './migrations/1798600000000-Hints';
 import { WakeTokens1798700000000 } from './migrations/1798700000000-WakeTokens';
+import { IdempotencyKeys1798800000000 } from './migrations/1798800000000-IdempotencyKeys';
 
 type PostgresOptions = Extract<DataSourceOptions, { type: 'postgres' }>;
 
@@ -104,6 +105,7 @@ export function databaseOptions(
       Celebrations1798500000000,
       Hints1798600000000,
       WakeTokens1798700000000,
+      IdempotencyKeys1798800000000,
     ],
   };
 }

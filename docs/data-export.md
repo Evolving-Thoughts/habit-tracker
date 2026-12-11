@@ -78,6 +78,7 @@ Bewusst nicht in der Datei:
 | `users`, `auth_sessions`, `auth_tokens`, `auth_rate_limits` | Anmeldedaten (Passwort-Hash, Sitzungen, Tokens) gehören nie in eine Datei |
 | `push_subscriptions`, `push_deliveries` | Schlüssel eines Geräts und Zustellstand; ein anderes Gerät braucht eigene |
 | `wake_tokens` | Weckruf ans Handy, an ein Gerät und seine Sitzung gebunden; das Gerät meldet sich nach der Anmeldung neu an |
+| `idempotency_keys` | Schlüssel gegen doppelte Änderungen, nach einem Tag ohne Wert (`docs/idempotency.md`) |
 | `calendar_connections`, `calendar_oauth_states` | Google-Tokens |
 | `external_calendars`, `external_events` | Kopie aus Google, die der Abgleich neu liest |
 | `calendar_links` | Verknüpfungen mit Ereignissen in Google; nach einem Import müsste der Kalender neu verbunden werden |

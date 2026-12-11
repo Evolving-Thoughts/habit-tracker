@@ -20,6 +20,7 @@ import { CalendarModule } from './calendar/calendar.module';
 import { LiveModule } from './live/live.module';
 import { CategoriesModule } from './categories/categories.module';
 import { DataExportModule } from './data-export/data-export.module';
+import { IdempotencyModule } from './idempotency/idempotency.module';
 import { Module } from '@nestjs/common';
 import { CommonModule } from './common/clock';
 import { databaseOptions } from './database/database.options';
@@ -46,6 +47,7 @@ import { DayPlannerModule } from './day-planner/day-planner.module';
     }),
     CommonModule,
     LiveModule,
+    IdempotencyModule,
     AuthModule,
     CategoriesModule,
     TimersModule,
