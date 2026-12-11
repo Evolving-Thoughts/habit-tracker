@@ -14,6 +14,8 @@ Aus der Wurzel des Repos, Node nach `.node-version`. Backend (NestJS, `backend/`
 | Backend-E2E (Supertest, eigene DB `habit_tracker_test`) | `npm run test:e2e` in `backend` |
 | Frontend prüfen | `npm test`, `npm run test:tunnel`, `npm run test:push-worker`, `npm run typecheck:e2e`, `npm run build` in `frontend` |
 | Browser-E2E | `docker compose -f compose.e2e.yaml -p habit-tracker-e2e up -d --wait`, Backend bauen, dann `npm run test:e2e` in `frontend`; danach `docker compose -f compose.e2e.yaml -p habit-tracker-e2e down` |
+| Gezielt testen (nach Zwischenschritten) | `npx vitest related <geänderte Dateien> --run` in `frontend`; `npm test -- <Name>` und `npm run test:e2e -- <Name>` in `backend` (z. B. `celebrations`); `npm run test:e2e -- e2e/<datei>.spec.ts` in `frontend` |
+| Ladezeit messen | Chrome DevTools MCP (global eingerichtet): gegen `npm run build` + `npx vite preview` in `frontend` messen, nicht gegen den Dev-Server, dessen Ladezeit nichts über die echte App sagt |
 | Android | siehe `docs/android-test.md`; `./gradlew.bat test assembleDebug` in `frontend/android` |
 
 Nie `npx jest` direkt aufrufen, immer über die npm-Skripte (ES-Module brauchen `--experimental-vm-modules`). Mehr zu den Testebenen: `docs/e2e-and-ci.md`.
@@ -33,9 +35,8 @@ Prüfen wie ein Nutzer: Skill `verify` (`.claude/skills/verify`). Ein Stop-Hook 
 
 Gilt für neue Bildschirme und jede sichtbare Änderung, nicht für reine Logik, Tests oder Tippfehler.
 
-1. Nutze den Skill `impeccable` (`.claude/skills/impeccable`). PRODUCT.md und DESIGN.md gehen jedem eigenen Geschmack vor. DESIGN.md ist sehr lang: Lies den Überblick, die benannten Regeln und die Abschnitte der Komponenten, die der Bildschirm nutzt, nicht jedes Mal das ganze Dokument.
-2. Bei einem neuen Bildschirm oder Ablauf zuerst `shape`: Welche Entscheidung trifft die Person hier, welche Zustände gibt es (erster Start, leer, lädt, Fehler, sehr viel Inhalt), was ist die eine Hauptaktion. Erst dann Code.
-3. Nimm die vorhandenen Komponenten und Tokens aus DESIGN.md und `frontend/src/style.css`. Eine neue Komponente nur, wenn keine passt, und dann in DESIGN.md nachtragen.
-4. Lies vor jeder Änderung an der Oberfläche `reference/craft-floor.md` des Skills.
-5. Fertig ist es erst nach dem Anschauen im Browser: bei 375 px und bei Desktop-Breite, hell und dunkel, jeder betroffene Zustand. Behebe, was ein Blick zeigt, gesammelt und schau dann noch einmal hin.
-6. Zum Schluss `critique` und `audit` auf den geänderten Bildschirm. Was davon offen bleibt, nennst du im Abschluss.
+Arbeite mit dem Skill `impeccable` (`.claude/skills/impeccable`); PRODUCT.md und DESIGN.md gehen jedem eigenen Geschmack vor. DESIGN.md ist sehr lang: Lies den Überblick, die benannten Regeln und die Abschnitte der Komponenten, die der Bildschirm nutzt. Vor einer Änderung an der Oberfläche `reference/craft-floor.md` des Skills lesen.
+
+Bei einem neuen Bildschirm oder Ablauf zuerst mit `shape` klären, welche Entscheidung die Person trifft, welche Zustände es gibt (erster Start, leer, lädt, Fehler, sehr viel Inhalt) und was die eine Hauptaktion ist; erst dann Code, sonst beantwortet der Code die falsche Frage. Vorhandene Komponenten und Tokens aus DESIGN.md und `frontend/src/style.css` nehmen; eine neue Komponente nur, wenn keine passt, und dann in DESIGN.md nachtragen.
+
+Fertig ist es, wenn der Skill `verify` jeden betroffenen Zustand bei 375 px und Desktop-Breite, hell und dunkel, mit Screenshots belegt (was ein Blick zeigt, gesammelt beheben und dann noch einmal hinsehen) und `critique` und `audit` auf dem geänderten Bildschirm gelaufen sind. Was davon offen bleibt, nennst du im Abschluss.
