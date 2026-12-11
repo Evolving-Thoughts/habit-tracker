@@ -148,6 +148,17 @@ Regeln (`utils/quest-parse-names.ts`):
 - Nur offene Kampagnen (erledigte nicht, lose oberste Quests nicht; `parentChoices(…, { campaignsOnly: true })`) und nur die eigenen Kategorien.
 - `matches` liefert `campaign` (mit `id` und dem Symbol der Kampagne) und `category` (mit `id` und Marke); das Ergebnis `campaignId` und `categoryId`.
 
+### Getippt mit „#“
+
+Im Schnell-Anlegen ordnet ein Hashtag eine Quest zu: „Bugfixen #Arbeit“ kommt in die Kategorie Arbeit, „Kapitel 4 #Buch schreiben“ unter die Kampagne. Regeln (`findHashtags`, `typedTagAt`):
+
+- **Genau geschrieben:** Nach dem „#“ muss der Name stimmen, Groß- und Kleinschreibung, Umlaute und die Lücken zwischen Wörtern ausgenommen („#BuchSchreiben“, „#buch-schreiben“). Fehler werden nicht verziehen, anders als nach einem Schlüsselwort. Ein „#“ mitten im Wort („C#“) ist kein Tag.
+- **Vor den Schlüsselwörtern:** Ein Tag geht vor; ein Schlüsselwort derselben Art bleibt dann im Titel. Je eine Kampagne und eine Kategorie zählen.
+- **Gleicher Name:** Heißen eine Kategorie und eine Kampagne gleich, meint der Tag die Kategorie. Wählt man die Kampagne aus den Vorschlägen, schreibt die App „Kampagne Arbeit“ statt „#Arbeit“. Wirft man den Kategorie-Chip weg, gilt der Tag für die gleichnamige Kampagne.
+- **Vorschläge beim Tippen:** Ab dem „#“ zeigt eine Liste unter dem Feld die Kategorien und Kampagnen, deren Name so beginnt, mit dem Wort „Kategorie“ oder „Kampagne“ daneben (`TagSuggestList`, `useTagSuggest`). Pfeile wandern, Enter oder Tab wählt, Escape schließt die Liste bis zum nächsten „#“. Steht der Name schon vollständig da, bleibt die Liste zu, und Enter legt die Quest an.
+- **Neu:** Passt kein Name genau, bieten die letzten Zeilen „Neue Kategorie „…““ und „Neue Kampagne „…““. Die Wahl bleibt als „#Name“ im Feld (`newTags` an `parseQuest`) und wird wie ein neuer Name nach Schlüsselwort beim Anlegen erstellt. Ein unbekannter Tag ohne diese Wahl bleibt im Titel.
+- Ein Tag braucht die Listen der Kampagnen und Kategorien; sie laden, sobald ein „#“ im Text steht.
+
 ### Neue Kampagne, neue Kategorie
 
 Passt ein Name **nach seinem Schlüsselwort** zu keiner Kampagne bzw. Kategorie (auch nicht mit Hörfehler), bietet die App an, sie anzulegen (`parseQuest(…, { offerNew: true })`, `findNewAfterKeyword` in `quest-parse-names.ts`). Nach einem bloßen „für“ nie: Dort zählt weiter nur eine Kampagne, die es genau so gibt.

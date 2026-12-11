@@ -49,7 +49,8 @@ const TOKEN = /[\p{L}\p{N}]+|[&+]/gu;
 
 function tokenize(text: string): Token[] {
   return [...text.matchAll(TOKEN)].map((match) => ({
-    norm: match[0] === "&" || match[0] === "+" ? "und" : normaliseName(match[0]),
+    norm:
+      match[0] === "&" || match[0] === "+" ? "und" : normaliseName(match[0]),
     start: match.index,
     end: match.index + match[0].length,
   }));
@@ -126,7 +127,8 @@ function nameAt(
       if (words < 1 || last >= tokens.length) continue;
       let connected = true;
       for (let index = from; index < last; index++)
-        if (!joinable(text, tokens[index]!, tokens[index + 1]!)) connected = false;
+        if (!joinable(text, tokens[index]!, tokens[index + 1]!))
+          connected = false;
       if (!connected) continue;
       const window = tokens.slice(from, last + 1).map((token) => token.norm);
       const errors = fuzzy
@@ -174,7 +176,10 @@ function leadIn(text: string, tokens: Token[], keyword: number): number {
       (word, offset) =>
         tokens[first + offset]!.norm === word &&
         /^\s+$/u.test(
-          text.slice(tokens[first + offset]!.end, tokens[first + offset + 1]!.start),
+          text.slice(
+            tokens[first + offset]!.end,
+            tokens[first + offset + 1]!.start,
+          ),
         ),
     );
     if (fits) return tokens[first]!.start;
@@ -224,7 +229,9 @@ export function findAfterFuer(
   const tokens = tokenize(text);
   for (let index = 0; index < tokens.length - 1; index++) {
     if (tokens[index]!.norm !== "fuer") continue;
-    if (!/^\s+$/u.test(text.slice(tokens[index]!.end, tokens[index + 1]!.start)))
+    if (
+      !/^\s+$/u.test(text.slice(tokens[index]!.end, tokens[index + 1]!.start))
+    )
       continue;
     const found = nameAt(text, tokens, index + 1, list, false);
     if (found)
@@ -330,3 +337,110 @@ export function findNewAfterKeyword(
   }
   return null;
 }
+
+export type HashtagKind = "campaign" | "category";
+
+export type HashtagFind = NamedFind & { kind: HashtagKind };
+
+/** A "#" that starts a tag: at the start or after a space or bracket, so "C#" stays. */
+const HASH = /(?<![\p{L}\p{N}#])#(?=[\p{L}\p{N}])/gu;
+
+/** Between the words of a tagged name: no comma, no second tag, no sentence end. */
+const tagJoinable = (text: string, left: Token, right: Token) =>
+  !/[,;:!?()[\]#\n]/u.test(text.slice(left.end, right.start));
+
+/**
+ * The campaign or category tagged at `hash` ("#Arbeit", "#Buch schreiben",
+ * "#BuchSchreiben", "#buch-schreiben"): spelt exactly, case, umlauts and
+ * the gaps between words aside. The longest name wins; a name that is both
+ * a category and a campaign counts as the category.
+ */
+function tagAt(
+  text: string,
+  tokens: Token[],
+  first: number,
+  lists: { kind: HashtagKind; items: Prepared[] }[],
+): { kind: HashtagKind; entry: NamedEntry; last: number } | null {
+  let best: { kind: HashtagKind; entry: NamedEntry; last: number } | null =
+    null;
+  for (const { kind, items } of lists) {
+    for (const item of items) {
+      for (let words = 1; words <= item.tokens.length; words++) {
+        const last = first + words - 1;
+        if (last >= tokens.length) break;
+        if (words > 1 && !tagJoinable(text, tokens[last - 1]!, tokens[last]!))
+          break;
+        const window = tokens.slice(first, last + 1).map((token) => token.norm);
+        const same =
+          window.join(" ") === item.tokens.join(" ") ||
+          window.join("") === item.joined;
+        if (!same) continue;
+        const longer =
+          !best ||
+          last > best.last ||
+          (last === best.last && kind === "category" && best.kind !== kind);
+        if (longer) best = { kind, entry: item.entry, last };
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * Campaigns and categories tagged with "#" ("Bugfixen #Arbeit"): the first
+ * of each kind; a tag that names nothing stays in the text.
+ */
+export function findHashtags(
+  text: string,
+  lists: {
+    campaigns?: readonly NamedEntry[];
+    categories?: readonly NamedEntry[];
+  },
+): HashtagFind[] {
+  const prepared = [
+    { kind: "category" as const, items: prepare(lists.categories ?? []) },
+    { kind: "campaign" as const, items: prepare(lists.campaigns ?? []) },
+  ].filter((list) => list.items.length > 0);
+  if (!prepared.length || !text.includes("#")) return [];
+  const tokens = tokenize(text);
+  const found: HashtagFind[] = [];
+  for (const match of text.matchAll(HASH)) {
+    const first = tokens.findIndex((token) => token.start === match.index + 1);
+    if (first < 0) continue;
+    const open = prepared.filter(
+      (list) => !found.some((tag) => tag.kind === list.kind),
+    );
+    if (!open.length) break;
+    const tag = tagAt(text, tokens, first, open);
+    if (tag)
+      found.push({
+        kind: tag.kind,
+        entry: tag.entry,
+        start: match.index,
+        end: tokens[tag.last]!.end,
+      });
+  }
+  return found;
+}
+
+/** The tag being typed at the caret: from its "#" to the caret. */
+export type TypedTag = { start: number; end: number; query: string };
+
+/** Longest stretch a tag being typed may span, spaces included. */
+const MAX_TAG_TYPED = 60;
+
+export function typedTagAt(text: string, caret: number): TypedTag | null {
+  const before = text.slice(0, caret);
+  const hash = before.lastIndexOf("#");
+  if (hash < 0 || caret - hash > MAX_TAG_TYPED) return null;
+  if (hash > 0 && /[\p{L}\p{N}#]/u.test(text[hash - 1]!)) return null;
+  const query = before.slice(hash + 1);
+  if (/[,;:!?()[\]\n]/u.test(query) || /^\s/u.test(query)) return null;
+  return { start: hash, end: caret, query };
+}
+
+/** Lower case without umlauts, accents and the gaps between words. */
+export const compactName = (name: string) =>
+  tokenize(name)
+    .map((token) => token.norm)
+    .join("");

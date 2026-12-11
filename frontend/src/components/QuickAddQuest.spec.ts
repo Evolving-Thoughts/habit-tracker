@@ -83,7 +83,10 @@ describe("QuickAddQuest", () => {
       }),
     );
     // From the Questlog a time alone plans it for today.
-    vi.useFakeTimers({ now: new Date("2026-11-26T09:00:00Z"), toFake: ["Date"] });
+    vi.useFakeTimers({
+      now: new Date("2026-11-26T09:00:00Z"),
+      toFake: ["Date"],
+    });
     try {
       const questlog = mount(QuickAddQuest, { props: { date: null } });
       await questlog.get('input[name="quickTitle"]').setValue("Anruf 15:30");
@@ -106,7 +109,9 @@ describe("QuickAddQuest", () => {
       props: { date: null, label: "Quest ins Questlog hinzufügen" },
     });
     const field = wrapper.get('input[name="quickTitle"]');
-    expect(field.attributes("aria-label")).toBe("Quest ins Questlog hinzufügen");
+    expect(field.attributes("aria-label")).toBe(
+      "Quest ins Questlog hinzufügen",
+    );
     await field.setValue("Steuern");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
@@ -134,10 +139,12 @@ describe("QuickAddQuest", () => {
     const group = wrapper.get('[role="group"]');
     expect(group.attributes("aria-label")).toBe("Neue Quests einfügen");
     expect(
-      group.findAll("button").map((button) => [
-        button.attributes("aria-label"),
-        button.attributes("aria-pressed"),
-      ]),
+      group
+        .findAll("button")
+        .map((button) => [
+          button.attributes("aria-label"),
+          button.attributes("aria-pressed"),
+        ]),
     ).toEqual([
       ["Oben einfügen", "false"],
       ["Unten einfügen", "true"],
@@ -148,7 +155,9 @@ describe("QuickAddQuest", () => {
     const { wrapper, type } = mountField();
     await wrapper.get('button[aria-label="Oben einfügen"]').trigger("click");
     expect(
-      wrapper.get('button[aria-label="Oben einfügen"]').attributes("aria-pressed"),
+      wrapper
+        .get('button[aria-label="Oben einfügen"]')
+        .attributes("aria-pressed"),
     ).toBe("true");
     await type("Kapitel schreiben");
 
@@ -169,7 +178,10 @@ describe("QuickAddQuest", () => {
     await wrapper.get('input[name="quickTitle"]').setValue("Kapitel schreiben");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
-    expect(reorderDay).toHaveBeenCalledWith([{ type: "todo", id: 7 }, ...order]);
+    expect(reorderDay).toHaveBeenCalledWith([
+      { type: "todo", id: 7 },
+      ...order,
+    ]);
   });
 
   it("names its day and joins the end of a day without an order", async () => {
@@ -233,9 +245,9 @@ describe("QuickAddQuest", () => {
     expect(createTodo).toHaveBeenCalledTimes(1);
     finish();
     await flushPromises();
-    expect(vi.mocked(createTodo).mock.calls.map(([input]) => input.title)).toEqual(
-      ["Kapitel schreiben", "Wäsche"],
-    );
+    expect(
+      vi.mocked(createTodo).mock.calls.map(([input]) => input.title),
+    ).toEqual(["Kapitel schreiben", "Wäsche"]);
     expect(wrapper.emitted("created")).toHaveLength(2);
   });
 
@@ -343,7 +355,9 @@ describe("QuickAddQuest", () => {
       const wrapper = mountWithMic();
       const field = wrapper.get('input[name="quickTitle"]');
       await field.setValue("Wäsche morgen");
-      await wrapper.get('[aria-label="Tag: morgen, entfernen"]').trigger("click");
+      await wrapper
+        .get('[aria-label="Tag: morgen, entfernen"]')
+        .trigger("click");
       expect(wrapper.findAll(".parse-chip")).toHaveLength(0);
       expect((field.element as HTMLInputElement).value).toBe("Wäsche morgen");
       // Typing on does not bring the chip back.
@@ -362,7 +376,9 @@ describe("QuickAddQuest", () => {
 
     it("says a day typed into the Questlog plans the quest out of it", async () => {
       const wrapper = mountWithMic(null);
-      await wrapper.get('input[name="quickTitle"]').setValue("Rasen mähen am 3.12.");
+      await wrapper
+        .get('input[name="quickTitle"]')
+        .setValue("Rasen mähen am 3.12.");
       expect(chips(wrapper)).toEqual([
         {
           text: "→ Do., 3.12.",
@@ -382,7 +398,9 @@ describe("QuickAddQuest", () => {
 
     it("takes a duration alone and keeps the row's day", async () => {
       const wrapper = mountWithMic();
-      await wrapper.get('input[name="quickTitle"]').setValue("Lesen eine halbe Stunde");
+      await wrapper
+        .get('input[name="quickTitle"]')
+        .setValue("Lesen eine halbe Stunde");
       await wrapper.get("form").trigger("submit");
       await flushPromises();
       expect(createTodo).toHaveBeenCalledWith(
@@ -464,7 +482,10 @@ describe("QuickAddQuest", () => {
 
     it("shows the campaign as a chip and creates the quest below it, with its category", async () => {
       const wrapper = mountAt();
-      await typeIn(wrapper, "Kapitel 4 gliedern Kampagne Buch schreiben morgen");
+      await typeIn(
+        wrapper,
+        "Kapitel 4 gliedern Kampagne Buch schreiben morgen",
+      );
       expect(chipNames(wrapper)).toEqual([
         "Kampagne: Buch schreiben, entfernen",
         "Tag: morgen, entfernen",
@@ -510,9 +531,9 @@ describe("QuickAddQuest", () => {
         wrapper,
         "Gliederung Kategorie Schreiben Kampagne Buch schreiben",
       );
-      expect(
-        wrapper.findAll(".parse-chip").map((chip) => chip.text()),
-      ).toEqual(["Kategorie: Schreiben", "Kampagne: Buch schreiben"]);
+      expect(wrapper.findAll(".parse-chip").map((chip) => chip.text())).toEqual(
+        ["Kategorie: Schreiben", "Kampagne: Buch schreiben"],
+      );
       await wrapper.get("form").trigger("submit");
       await flushPromises();
       expect(createTodo).toHaveBeenCalledWith({
@@ -580,7 +601,10 @@ describe("QuickAddQuest", () => {
         vi.mocked(fn).mock.invocationCallOrder[0]!;
 
       it("offers a new category as a chip apart from a match and creates it first", async () => {
-        vi.mocked(createCategory).mockResolvedValue({ id: 12, name: "Haushalt" });
+        vi.mocked(createCategory).mockResolvedValue({
+          id: 12,
+          name: "Haushalt",
+        });
         const changed = vi.fn();
         window.addEventListener("timer-data-changed", changed);
         const wrapper = mountAt();
@@ -736,5 +760,118 @@ describe("QuickAddQuest", () => {
         expect(wrapper.findAll(".parse-chip")).toHaveLength(0);
       });
     });
+  });
+});
+
+describe("QuickAddQuest: # tags", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.resetAllMocks();
+    forgetQuestParseContext();
+    vi.mocked(createTodo).mockResolvedValue(created);
+    vi.mocked(getTodoHierarchy).mockResolvedValue([
+      aHierarchyTodo({
+        id: 1,
+        title: "Buch schreiben",
+        isCampaign: true,
+        categoryId: null,
+      }),
+    ]);
+    vi.mocked(getCategories).mockResolvedValue([
+      { id: 10, name: "Arbeit", color: "pine" },
+      { id: 11, name: "Release" },
+    ]);
+  });
+
+  function mountTags() {
+    const wrapper = mount(QuickAddQuest, {
+      props: { date: "2026-11-24", order },
+      global: { stubs: { MicButton: MicStub } },
+    });
+    const input = wrapper.get<HTMLInputElement>('input[name="quickTitle"]');
+    const typeIn = async (text: string) => {
+      await input.setValue(text);
+      await flushPromises();
+    };
+    const rows = () =>
+      wrapper.findAll('[role="option"]').map((row) => row.text());
+    return { wrapper, input, typeIn, rows };
+  }
+
+  it("suggests categories and campaigns after a #, filtered as it is typed", async () => {
+    const { input, typeIn, rows } = mountTags();
+    await typeIn("Bugfixen #");
+    expect(rows()).toEqual([
+      "ArbeitKategorie",
+      "ReleaseKategorie",
+      "Buch schreibenKampagne",
+    ]);
+    expect(input.attributes("aria-expanded")).toBe("true");
+    await typeIn("Bugfixen #re");
+    expect(rows()).toEqual([
+      "ReleaseKategorie",
+      "Neue Kategorie „Re“",
+      "Neue Kampagne „Re“",
+    ]);
+  });
+
+  it("writes the picked name into the field and shows it as a chip", async () => {
+    const { wrapper, input, typeIn } = mountTags();
+    await typeIn("Kapitel #bu");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(input.element.value).toBe("Kapitel #Buch schreiben ");
+    expect(wrapper.find('[role="listbox"]').exists()).toBe(false);
+    expect(wrapper.get('[data-kind="campaign"]').text()).toContain(
+      "Buch schreiben",
+    );
+    expect(createTodo).not.toHaveBeenCalled();
+  });
+
+  it("adds the quest with the tagged category on Enter once the name is typed out", async () => {
+    const { wrapper, typeIn } = mountTags();
+    await typeIn("Bugfixen #Arbeit");
+    expect(wrapper.find('[role="listbox"]').exists()).toBe(false);
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(createTodo).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Bugfixen", categoryId: 10 }),
+    );
+  });
+
+  it("offers a new name as category or campaign and creates the chosen one", async () => {
+    vi.mocked(createCategory).mockResolvedValue({ id: 12, name: "Umzug" });
+    const { wrapper, input, typeIn, rows } = mountTags();
+    await typeIn("Kartons packen #umzug");
+    expect(rows()).toEqual(["Neue Kategorie „Umzug“", "Neue Kampagne „Umzug“"]);
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(input.element.value).toBe("Kartons packen #Umzug ");
+    expect(wrapper.get('[data-kind="category"]').attributes("data-new")).toBe(
+      "",
+    );
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(createCategory).toHaveBeenCalledWith("Umzug");
+    expect(createTodo).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Kartons packen", categoryId: 12 }),
+    );
+  });
+
+  it("wanders with the arrows and closes on Escape until a new tag", async () => {
+    const { wrapper, input, typeIn } = mountTags();
+    await typeIn("Bugfixen #");
+    await input.trigger("keydown", { key: "ArrowDown" });
+    const active = wrapper.get(".tag-list__option--active");
+    expect(active.text()).toContain("Release");
+    expect(input.attributes("aria-activedescendant")).toBe(
+      active.attributes("id"),
+    );
+    await input.trigger("keydown", { key: "Escape" });
+    expect(wrapper.find('[role="listbox"]').exists()).toBe(false);
+    await typeIn("Bugfixen #ar");
+    expect(wrapper.find('[role="listbox"]').exists()).toBe(false);
+    await typeIn("Bugfixen #ar #");
+    expect(wrapper.find('[role="listbox"]').exists()).toBe(true);
   });
 });
