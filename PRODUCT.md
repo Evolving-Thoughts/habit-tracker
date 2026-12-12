@@ -8,7 +8,7 @@ web
 
 ## Users
 
-Der Projektinhaber und wenige Bekannte. Sie planen damit ihren eigenen Alltag: Quests (einzelne Aufgaben), Dailies (Gewohnheiten) und Kampagnen (längerfristige Ziele). Später ist eine öffentliche Nutzung möglich, aber nicht beschlossen. Registrieren kann sich jede Person mit bestätigter E-Mail-Adresse; die Anmeldung bietet es als Nebenweg an.
+Heute der Projektinhaber und wenige Bekannte; das Ziel ist eine öffentliche App im Play Store und im App Store (entschieden am 12.12.2026, `docs/store-release.md`). Die Nutzer planen damit ihren eigenen Alltag: Quests (einzelne Aufgaben), Dailies (Gewohnheiten) und Kampagnen (längerfristige Ziele). Registrieren kann sich jede Person mit bestätigter E-Mail-Adresse; die Anmeldung bietet es als Nebenweg an.
 
 Die App ist zugleich ein Lernprojekt für sauberes TypeScript und Architekturentscheidungen.
 
@@ -51,7 +51,7 @@ Oberflächensprache ist Deutsch, auch auf einem Gerät in einer anderen Sprache:
 - Navigation: am Handy eine Leiste unten mit vier Tabs (Heute, Fokus, Kalender, Questlog) und "Mehr"; ab 56rem oder bei Bedienung mit Maus oder Trackpad eine obere Leiste, in der jede Ansicht ihren beschrifteten Tab hat, nach Absicht gruppiert (Heute · Fokus | Kalender · Plan · Questlog | Kampagnen · Dailies | Wochenrückblick · Das Beste), ganz rechts "Befehle" als Lupe und Einstellungen als Zahnrad. Eine neue Ansicht beginnt oben und bleibt dort, während sie lädt; Zurück kehrt an die gemerkte Stelle zurück.
 - Fachbegriffe: siehe Glossar. Daily und Ausführung (einzelner Lauf eines Dailys) sind zu unterscheiden.
 - Technik: Vue 3, NestJS, PostgreSQL; Android über Capacitor als Hülle um die Web-App.
-- Offen: ob und wann die App öffentlich wird.
+- Ziel: Play Store und App Store, mit Capacitor als Hülle auch für iOS; offen ist nur, wann. Voraussetzungen in `docs/store-release.md`.
 
 ## Glossar
 

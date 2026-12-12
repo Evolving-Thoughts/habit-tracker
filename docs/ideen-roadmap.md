@@ -1,28 +1,35 @@
-# Ideen-Roadmap (Stand 03.12.2026)
+# Ideen-Roadmap (Stand 12.12.2026)
 
 Gesammelte Ideen, abgeglichen mit PRODUCT.md und DESIGN.md, mit den Entscheidungen vom 03.12.2026. Jedes größere Thema geht vor dem Bau durch `/prototype` (Varianten als Artifact) und eine Spec.
+
+**Neu am 12.12.2026:** Die App soll später in den Play Store und den App Store, für alle, nicht mehr nur privat und für Bekannte. Was das für Architektur und Reihenfolge heißt, steht in Abschnitt 9 und in [store-release.md](store-release.md).
 
 ## Stand und Reihenfolge
 
 | # | Thema | Stand |
 |---|---|---|
-| – | Native Benachrichtigungen (Android) mit Erlaubnis beim ersten Start, Erinnerung zum Arbeitsbeginn | in Arbeit, PR #103 |
+| – | Native Benachrichtigungen (Android) mit Erlaubnis beim ersten Start, Erinnerung zum Arbeitsbeginn | gebaut (PR #103) |
 | – | Stoppuhr: Leiste nur bei laufender Stoppuhr, Wechsel aus der Pause ohne Rückfrage | gebaut |
 | – | Handy-Leiste: Heute · Fokus · Kalender · Questlog · Mehr (Kampagnen im Mehr) | gebaut |
-| 1 | Logo und Maskottchen | als Nächstes |
-| 2 | Feiern und Arbeitszeit-Ziel pro Tag | danach, nutzt die Figur aus 1 |
-| 3 | Kampagnen mit Zieldatum | geplant |
-| 4 | Datenexport und Import | geplant |
-| 5 | Hinweise nach Forschungsstand | geplant, Recherche zuerst |
-| 6 | Widgets (Android) | geplant |
-| 7 | Texte überarbeiten und Englisch | zuletzt, wenn 1–6 ihre Texte haben |
+| – | Dranbleiben: Schwierigkeit und Level je Daily, Auszeit, verschobene Quests, Anstupser (`dranbleiben.md`) | gebaut |
+| – | Kampagnen-Board, Planen per Ziehen in Plan und Tageskalender, Questlog nach Kampagne gruppiert | gebaut (bis PR #129) |
+| 1 | Logo und Maskottchen | offen; der Feier-Moment hält ihr schon einen Platz frei (`celebrations.md`), App-Icon und Favicon sind noch die alten. Für die Stores Pflicht (Icon, Grafiken) |
+| 2 | Feiern und Arbeitszeit-Ziel pro Tag | gebaut (`celebrations.md`), noch ohne die Figur aus 1 |
+| 3 | Kampagnen mit Zieldatum | gebaut (`campaign-target-date.md`) |
+| 4 | Datenexport und Import | gebaut (`data-export.md`) |
+| 5 | Hinweise nach Forschungsstand | gebaut (`hints.md`, Katalog in `research/hinweise.md`) |
+| 6 | Widgets (Android) | gebaut (`widgets.md`); die Stoppuhr als Benachrichtigung statt als eigenes Widget |
+| 7 | Texte überarbeiten und Englisch | offen; mit den Stores wichtiger, weil 1–6 ihre Texte jetzt haben, kann es beginnen |
 | 8 | Freunde, geteilte Challenges, geteiltes Bestes | später |
+| 9 | Play Store und App Store | neu, Ziel; Voraussetzungen in Abschnitt 9 |
+
+Vorschlag für die Reihenfolge ab hier: 1 (Icon und Figur braucht jeder Store-Eintrag), die Pflichtpunkte aus 9 für den Play Store, 7, dann iOS.
 
 ---
 
 ## Erledigt oder in Arbeit
 
-### Native Benachrichtigungen (PR #103)
+### Native Benachrichtigungen (PR #103, gebaut)
 Web Push geht in der APK nicht (die WebView hat kein `PushManager`). Entschieden: Die APK benachrichtigt nativ und fragt beim ersten Start einmal nach der Erlaubnis. Gebaut als lokale Benachrichtigungen für Soll erreicht, Das Beste des Tages, Monats-Challenge und neu: **Arbeitsbeginn ohne Stoppuhr** (15 Minuten nach Beginn der Arbeitszeit aus den Erinnerungen bei Ablenkung, wenn noch nichts gemessen wurde, höchstens einmal am Tag). Am Handy noch zu prüfen.
 
 ### Stoppuhr
@@ -143,3 +150,11 @@ Kandidaten (Quellen in einer Recherche mit `/research` prüfen, daraus ein Katal
 - Geteiltes Bestes des Tages: zwei Personen sehen gegenseitig ihre Zeile.
 - Grenze: Heute ist alles "nur für sich", und nichts, was eine Person tut, darf die App für andere ändern. Teilen heißt: ausdrücklich je Eintrag, jederzeit zurücknehmbar, nur lesen. Braucht ein eigenes Freigabe-Modell und eine eigene Spec.
 - Jetzt nur darauf achten, dass neue Datenmodelle (Zieldatum, Momente) das später nicht verbauen.
+
+## 9. Play Store und App Store
+
+**Entschieden (12.12.2026):** Die App soll in beide Stores, für alle. PRODUCT.md nennt das als Ziel.
+
+**Einschätzung zur Architektur:** Capacitor reicht; ein Umbau auf getrennte native Apps lohnt sich nicht. Alles, was die Web-App nicht kann (Erinnerungen, Fokus-Sperre, Anstupser, Widgets, Sprache, Klänge, Weckruf), steckt schon heute in nativen Plugins neben der Hülle, und das bleibt der Weg, auch für iOS. Neu gebaut werden müssten sonst die ganze Oberfläche und ihre Tests, zweimal.
+
+Was sich trotzdem ändern muss, und was davon schwer ist, steht in [store-release.md](store-release.md): endgültige App-ID, Konto löschen in der App, Datenschutz, die Store-Regeln für Bedienungshilfe und VPN der Fokus-Sperre, Googles Prüfung für den Kalender-Zugriff, alte App-Versionen gegen ein Backend, das bei jedem Merge live geht, und für iOS je Plugin ein Gegenstück in Swift.
