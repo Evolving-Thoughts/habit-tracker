@@ -45,7 +45,9 @@ Heute · Fokus · Kalender · Questlog · Mehr. Kampagnen stehen im Mehr nach Pl
 
 ## 1. Logo und Maskottchen
 
-**Entschieden:** eine Strichfigur in warmer Tinte testen (Plugin `line-art-animation`), nicht wieder 2D- oder 3D-Rendern.
+**Neu entschieden (12.12.2026):** Das Maskottchen wird ein **Drache**, vermutlich nicht im einfachen Tintenstil. (Bis dahin galt: eine Strichfigur in warmer Tinte testen.)
+
+**Namen der App (Merkliste, 12.12.2026):** Todaily (today + daily, darin auch Todai), Todai (liest sich wie today, japanisch 灯台 Leuchtturm), Questline. Verfügbarkeit in den Stores, als Domain und Marke noch nicht geprüft.
 
 - Genre: Gewohnheiten gehören zu **Character**: eine Figur, die auf dich reagiert und eine Aufgabe hat. Ihre Aufgabe hier: Abschlüsse feiern (Abschnitt 2). Sonst bleibt die App ruhig ("Der warme Küchentisch").
 - Das jetzige Favicon (blaues Häkchen, `#2457c5`) passt nicht zur Palette und wird ersetzt.
