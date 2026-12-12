@@ -43,6 +43,7 @@ Beide nutzen die Bedienungshilfe-Schnittstelle, die Sperre dazu `VpnService`. Go
 
 - Früh einen Testlauf in der Play-Konsole (interner Test) mit genau diesen Berechtigungen, bevor viel anderes daran hängt.
 - Plan B bereithalten: die Usage-Stats-Berechtigung statt der Bedienungshilfe zum Erkennen der Vordergrund-App, eine Sperre nur über das Overlay, oder eine Store-Fassung ohne harte Sperre.
+- **Websites ohne VPN** (Überlegung vom 12.12.2026): Die Bedienungshilfe, die Apps schon sperrt, liest die Adressleiste bekannter Browser und legt den Sperrbildschirm darüber. Das spart die VPN-Erlaubnis und Googles VPN-Prüfung, und Privates DNS oder DNS über HTTPS umgehen die Sperre nicht mehr (`focus-block.md` › Limits). Dafür wirkt es nur in Browsern, deren Adressleiste die App kennt (Chrome, Firefox, Samsung Internet, Edge, Brave …), und ein Browser-Update kann das Auslesen brechen. Mit nativen Apps statt Capacitor hätte das nichts zu tun: Die Plugins sind schon nativer Code und können dieselben Schnittstellen nutzen.
 
 ### Fokus-Sperre auf dem iPhone
 
